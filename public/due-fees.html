@@ -1,0 +1,1736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>BBCC Skill Hub — Student Due Fees &amp; Bill Portal</title>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" href="/data/branding/logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        :root {
+            --bg-canvas: #eef2f6;
+            --surface: #ffffff;
+            --primary: #1d4ed8;
+            --primary-dark: #0f172a;
+            --primary-soft: #eff6ff;
+            --success: #059669;
+            --success-soft: #ecfdf5;
+            --danger: #dc2626;
+            --danger-soft: #fef2f2;
+            --warning: #d97706;
+            --warning-soft: #fffbeb;
+            --whatsapp: #16a34a;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --radius-card: 18px;
+            --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.05);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: var(--bg-canvas);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding-bottom: calc(82px + env(safe-area-inset-bottom));
+            overscroll-behavior-y: contain;
+        }
+
+        .app-shell {
+            max-width: 760px;
+            margin: 0 auto;
+            min-height: 100vh;
+            background: var(--bg-canvas);
+            position: relative;
+        }
+
+        /* ANDROID STICKY TOP APP BAR */
+        .app-header {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+            color: #ffffff;
+            padding: 12px 16px 14px;
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.22);
+            border-bottom-left-radius: 20px;
+            border-bottom-right-radius: 20px;
+        }
+
+        .app-bar-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .brand-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .brand-logo {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: #ffffff;
+            padding: 2px;
+            object-fit: contain;
+            flex-shrink: 0;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        }
+
+        .brand-title h1 {
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: -0.2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .brand-title p {
+            font-size: 11px;
+            color: #bfdbfe;
+            font-weight: 500;
+            margin-top: 1px;
+        }
+
+        .app-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .icon-pill-btn {
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #ffffff;
+            width: 36px;
+            height: 36px;
+            border-radius: 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            cursor: pointer;
+            transition: transform 0.15s, background 0.15s;
+            text-decoration: none;
+        }
+
+        .icon-pill-btn:active {
+            transform: scale(0.92);
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        /* SUMMARY STATS STRIP */
+        .stats-strip {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .stat-mini {
+            background: rgba(255, 255, 255, 0.11);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 12px;
+            padding: 8px 10px;
+            text-align: center;
+            backdrop-filter: blur(6px);
+        }
+
+        .stat-mini .val {
+            font-size: 15px;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        .stat-mini .lbl {
+            font-size: 10px;
+            color: #cbd5e1;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            margin-top: 2px;
+        }
+
+        /* SEARCH & FILTER BAR */
+        .controls-wrap {
+            padding: 12px 14px 6px;
+        }
+
+        .search-box {
+            background: var(--surface);
+            border: 1.5px solid var(--border);
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            height: 46px;
+            box-shadow: var(--shadow-card);
+            transition: border-color 0.2s;
+        }
+
+        .search-box:focus-within {
+            border-color: var(--primary);
+        }
+
+        .search-box i.fa-search {
+            color: var(--text-muted);
+            font-size: 14px;
+            margin-right: 10px;
+        }
+
+        .search-box input {
+            flex: 1;
+            border: none;
+            outline: none;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-main);
+            background: transparent;
+        }
+
+        .search-clear-btn {
+            border: none;
+            background: #e2e8f0;
+            color: #475569;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            font-size: 11px;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .chips-scroll {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 10px 0 4px;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .chips-scroll::-webkit-scrollbar {
+            display: none;
+        }
+
+        .filter-chip {
+            flex-shrink: 0;
+            padding: 7px 14px;
+            border-radius: 20px;
+            font-size: 12.5px;
+            font-weight: 700;
+            border: 1.5px solid var(--border);
+            background: var(--surface);
+            color: #334155;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .filter-chip.active {
+            background: var(--primary-dark);
+            border-color: var(--primary-dark);
+            color: #ffffff;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.2);
+        }
+
+        .filter-chip:active {
+            transform: scale(0.95);
+        }
+
+        /* LIST CONTAINER */
+        .list-meta-row {
+            padding: 4px 16px 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .students-list {
+            padding: 0 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+        }
+
+        /* ANDROID MATERIAL STUDENT CARD */
+        .student-card {
+            background: var(--surface);
+            border-radius: var(--radius-card);
+            padding: 14px;
+            box-shadow: var(--shadow-card);
+            border: 1px solid var(--border);
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+
+        .student-card::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 4.5px;
+            background: var(--danger);
+        }
+
+        .student-card.is-clear::before {
+            background: var(--success);
+        }
+
+        .card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .student-identity {
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .avatar-badge {
+            width: 42px;
+            height: 42px;
+            border-radius: 13px;
+            background: linear-gradient(135deg, #dbeafe 0%, #eff6ff 100%);
+            color: #1e40af;
+            font-size: 15px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            border: 1px solid #bfdbfe;
+        }
+
+        .student-card.is-clear .avatar-badge {
+            background: linear-gradient(135deg, #d1fae5 0%, #ecfdf5 100%);
+            color: #065f46;
+            border-color: #a7f3d0;
+        }
+
+        .student-info {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .student-name {
+            font-size: 15.5px;
+            font-weight: 800;
+            color: var(--text-main);
+            line-height: 1.25;
+            word-break: break-word;
+        }
+
+        .student-sub-meta {
+            font-size: 12.5px;
+            color: #475569;
+            margin-top: 3px;
+            font-weight: 500;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .class-pill {
+            display: inline-flex;
+            align-items: center;
+            background: #f1f5f9;
+            color: #0f172a;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 6px;
+            border: 1px solid #cbd5e1;
+        }
+
+        .amount-status-box {
+            text-align: right;
+            flex-shrink: 0;
+        }
+
+        .due-amount-val {
+            font-size: 18px;
+            font-weight: 900;
+            color: var(--danger);
+            line-height: 1.1;
+        }
+
+        .due-label {
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: var(--danger);
+            background: var(--danger-soft);
+            padding: 2px 7px;
+            border-radius: 6px;
+            display: inline-block;
+            margin-top: 4px;
+            letter-spacing: 0.4px;
+        }
+
+        .clear-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: var(--success-soft);
+            color: var(--success);
+            border: 1.5px solid #6ee7b7;
+            font-size: 12px;
+            font-weight: 800;
+            padding: 5px 11px;
+            border-radius: 10px;
+            letter-spacing: 0.4px;
+        }
+
+        .months-preview {
+            margin-top: 9px;
+            padding: 6px 10px;
+            background: #f8fafc;
+            border-radius: 10px;
+            font-size: 11.5px;
+            color: #475569;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            border: 1px dashed #cbd5e1;
+        }
+
+        .card-actions {
+            margin-top: 11px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .btn-action {
+            border: none;
+            border-radius: 12px;
+            padding: 10px 12px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: transform 0.12s, opacity 0.15s;
+            text-decoration: none;
+        }
+
+        .btn-action:active {
+            transform: scale(0.96);
+        }
+
+        .btn-view-fees {
+            background: #f1f5f9;
+            color: #0f172a;
+            border: 1px solid #cbd5e1;
+        }
+
+        .btn-pay-now {
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+        }
+
+        .btn-whatsapp-sms {
+            background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+            color: #ffffff;
+            box-shadow: 0 3px 10px rgba(22, 163, 74, 0.25);
+        }
+
+        /* BOTTOM NAVIGATION BAR (ANDROID APP STYLE) */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 760px;
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(12px);
+            border-top: 1px solid var(--border);
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+            z-index: 45;
+            box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.06);
+        }
+
+        .bnav-item {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            padding: 6px 4px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: none;
+            border-radius: 12px;
+        }
+
+        .bnav-item i {
+            font-size: 16px;
+        }
+
+        .bnav-item.active {
+            color: var(--primary);
+            background: var(--primary-soft);
+        }
+
+        /* ANDROID BOTTOM SHEET MODAL */
+        .sheet-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(4px);
+            z-index: 1000;
+            display: none;
+            align-items: flex-end;
+            justify-content: center;
+        }
+
+        .sheet-overlay.open {
+            display: flex;
+        }
+
+        .bottom-sheet {
+            background: var(--surface);
+            width: 100%;
+            max-width: 560px;
+            max-height: 90vh;
+            border-top-left-radius: 24px;
+            border-top-right-radius: 24px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            animation: sheetSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.25);
+        }
+
+        @media (min-width: 640px) {
+            .sheet-overlay {
+                align-items: center;
+                padding: 16px;
+            }
+            .bottom-sheet {
+                border-radius: 22px;
+            }
+        }
+
+        @keyframes sheetSlideUp {
+            from { transform: translateY(40px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .sheet-handle {
+            width: 40px;
+            height: 4.5px;
+            background: #cbd5e1;
+            border-radius: 4px;
+            margin: 10px auto 2px;
+            flex-shrink: 0;
+        }
+
+        .sheet-header {
+            padding: 10px 18px 14px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .sheet-header h3 {
+            font-size: 16.5px;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+
+        .sheet-close-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            border: none;
+            background: #f1f5f9;
+            color: #475569;
+            font-size: 15px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .sheet-body {
+            padding: 16px 18px 24px;
+            overflow-y: auto;
+        }
+
+        .bill-student-box {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 12px 14px;
+            margin-bottom: 14px;
+        }
+
+        .bill-meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            font-size: 12.5px;
+        }
+
+        .bill-meta-grid span {
+            display: block;
+            font-size: 10.5px;
+            color: var(--text-muted);
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .bill-meta-grid strong {
+            color: var(--text-main);
+            font-weight: 700;
+        }
+
+        .month-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 14px;
+            font-size: 13px;
+        }
+
+        .month-table th {
+            text-align: left;
+            padding: 9px 10px;
+            background: #0f172a;
+            color: #ffffff;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+
+        .month-table th:first-child { border-top-left-radius: 10px; }
+        .month-table th:last-child { border-top-right-radius: 10px; text-align: right; }
+
+        .month-table td {
+            padding: 10px;
+            border-bottom: 1px solid var(--border);
+            font-weight: 600;
+        }
+
+        .month-table td:last-child {
+            text-align: right;
+        }
+
+        .m-status-paid {
+            color: var(--success);
+            background: var(--success-soft);
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 800;
+        }
+
+        .m-status-due {
+            color: var(--danger);
+            background: var(--danger-soft);
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 800;
+        }
+
+        .bill-total-card {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #ffffff;
+            border-radius: 14px;
+            padding: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .toast-msg {
+            position: fixed;
+            bottom: 84px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #0f172a;
+            color: #ffffff;
+            padding: 10px 18px;
+            border-radius: 24px;
+            font-size: 12.5px;
+            font-weight: 700;
+            z-index: 2000;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+            display: none;
+            white-space: nowrap;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 48px 20px;
+            background: var(--surface);
+            border-radius: var(--radius-card);
+            border: 1px dashed #cbd5e1;
+        }
+
+        .empty-state i {
+            font-size: 36px;
+            color: #94a3b8;
+            margin-bottom: 10px;
+        }
+
+        .input-field {
+            width: 100%;
+            padding: 11px 14px;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 12px;
+            font-size: 14px;
+            outline: none;
+            margin-top: 5px;
+        }
+
+        .input-field:focus {
+            border-color: var(--primary);
+        }
+
+        /* PRINT BILL AREA */
+        @media print {
+            body * { visibility: hidden !important; }
+            #printableBillArea, #printableBillArea * { visibility: visible !important; }
+            #printableBillArea {
+                position: fixed !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                padding: 20px !important;
+                background: #ffffff !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- STICKY ANDROID TOP APP BAR -->
+        <header class="app-header">
+            <div class="app-bar-row">
+                <div class="brand-left">
+                    <img src="/data/branding/logo.png" alt="BBCC" class="brand-logo" onerror="this.src='/logo.png'">
+                    <div class="brand-title">
+                        <h1>BBCC Student Fee Portal</h1>
+                        <p>Bal Bharti Coaching Center • Due &amp; Bill Desk</p>
+                    </div>
+                </div>
+                <div class="app-actions">
+                    <button type="button" class="icon-pill-btn" onclick="sharePortalLink()" title="Share in WhatsApp Group">
+                        <i class="fas fa-share-nodes"></i>
+                    </button>
+                    <button type="button" class="icon-pill-btn" onclick="loadDueFeesList(true)" title="Refresh List">
+                        <i class="fas fa-rotate" id="refreshSpinIcon"></i>
+                    </button>
+                    <a href="/" class="icon-pill-btn" title="Home">
+                        <i class="fas fa-house"></i>
+                    </a>
+                </div>
+            </div>
+
+            <div class="stats-strip">
+                <div class="stat-mini">
+                    <div class="val" id="statTotalStudents">0</div>
+                    <div class="lbl">Students</div>
+                </div>
+                <div class="stat-mini">
+                    <div class="val" id="statPendingDue" style="color:#fca5a5;">₹0</div>
+                    <div class="lbl">Pending Due (<span id="statPendingCount">0</span>)</div>
+                </div>
+                <div class="stat-mini">
+                    <div class="val" id="statClearedCount" style="color:#6ee7b7;">0</div>
+                    <div class="lbl">Cleared</div>
+                </div>
+            </div>
+        </header>
+
+        <!-- SEARCH & FILTER CONTROLS -->
+        <div class="controls-wrap">
+            <div class="search-box">
+                <i class="fas fa-search"></i>
+                <input type="text" id="feeSearchInput" placeholder="Search name, father name, class or last 4 digits..." oninput="applyFilters()">
+                <button type="button" id="searchClearBtn" class="search-clear-btn" onclick="clearSearch()">✕</button>
+            </div>
+
+            <div class="chips-scroll" id="classFilterChips">
+                <button type="button" class="filter-chip active" onclick="setClassFilter('all', this)">All Classes</button>
+            </div>
+        </div>
+
+        <div class="list-meta-row">
+            <span id="showingCountText">Loading student list...</span>
+            <span style="color:#16a34a;"><i class="fab fa-whatsapp"></i> Helpline: 9971095964</span>
+        </div>
+
+        <!-- STUDENT DUE LIST CARDS -->
+        <div class="students-list" id="studentsListContainer">
+            <div class="empty-state">
+                <i class="fas fa-spinner fa-spin"></i>
+                <h4 style="font-size:15px; color:#334155;">Loading Due Fees List...</h4>
+            </div>
+        </div>
+    </div>
+
+    <!-- ANDROID BOTTOM NAVIGATION BAR -->
+    <nav class="bottom-nav">
+        <button type="button" class="bnav-item active" id="bnav-all" onclick="setStatusFilter('all')">
+            <i class="fas fa-users"></i>
+            <span>All</span>
+        </button>
+        <button type="button" class="bnav-item" id="bnav-due" onclick="setStatusFilter('DUE')">
+            <i class="fas fa-clock"></i>
+            <span>Pending Due</span>
+        </button>
+        <button type="button" class="bnav-item" id="bnav-clear" onclick="setStatusFilter('CLEAR')">
+            <i class="fas fa-circle-check"></i>
+            <span>Cleared</span>
+        </button>
+        <a href="https://wa.me/919971095964?text=Namaste%20Sir%2C%20mujhe%20BBCC%20Due%20Fee%20portal%20ke%20baare%20mein%20jankari%20chahiye." target="_blank" class="bnav-item">
+            <i class="fab fa-whatsapp" style="color:#16a34a;"></i>
+            <span>WhatsApp</span>
+        </a>
+    </nav>
+
+    <!-- BOTTOM SHEET 1: VIEW FEES (MONTH-WISE BREAKDOWN & BILL PDF DOWNLOAD) -->
+    <div class="sheet-overlay" id="viewFeesSheet" onclick="closeSheetIfBackdrop(event, 'viewFeesSheet')">
+        <div class="bottom-sheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header">
+                <h3><i class="fas fa-file-invoice-dollar" style="color:#1d4ed8;"></i> Student Fee Details &amp; History</h3>
+                <button type="button" class="sheet-close-btn" onclick="closeSheet('viewFeesSheet')">✕</button>
+            </div>
+            <div class="sheet-body" id="viewFeesSheetBody"></div>
+        </div>
+    </div>
+
+    <!-- BOTTOM SHEET 2: PAY CONFIRMATION SHEET -->
+    <div class="sheet-overlay" id="payConfirmSheet" onclick="closeSheetIfBackdrop(event, 'payConfirmSheet')">
+        <div class="bottom-sheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header">
+                <h3><i class="fas fa-shield-halved" style="color:#1d4ed8;"></i> Clear Student Due Fee</h3>
+                <button type="button" class="sheet-close-btn" onclick="closeSheet('payConfirmSheet')">✕</button>
+            </div>
+            <div class="sheet-body" id="payConfirmSheetBody"></div>
+        </div>
+    </div>
+
+    <!-- BOTTOM SHEET 3: PAYMENT CLEAR + DIRECT WHATSAPP SMS TO 9971095964 -->
+    <div class="sheet-overlay" id="paymentSuccessSheet" onclick="closeSheetIfBackdrop(event, 'paymentSuccessSheet')">
+        <div class="bottom-sheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header">
+                <h3 style="color:#059669;"><i class="fas fa-circle-check"></i> Fee Cleared Successfully!</h3>
+                <button type="button" class="sheet-close-btn" onclick="closeSheet('paymentSuccessSheet')">✕</button>
+            </div>
+            <div class="sheet-body" id="paymentSuccessSheetBody"></div>
+        </div>
+    </div>
+
+    <!-- HIDDEN PRINT BILL FALLBACK -->
+    <div id="printableBillArea" style="display:none;"></div>
+
+    <!-- TOAST -->
+    <div class="toast-msg" id="toastMsg"></div>
+
+    <script>
+        const OFFICE_WHATSAPP_NUMBER = '919971095964';
+        let allStudents = [];
+        let activeClassFilter = 'all';
+        let activeStatusFilter = 'all';
+        let currentPayingStudent = null;
+
+        function showToast(msg) {
+            const el = document.getElementById('toastMsg');
+            el.textContent = msg;
+            el.style.display = 'block';
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2800);
+        }
+
+        function escHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        function getInitials(name) {
+            const parts = String(name || 'S').trim().split(/\s+/);
+            if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+            return (parts[0][0] || 'S').toUpperCase();
+        }
+
+        function formatRupees(n) {
+            return '₹' + Number(n || 0).toLocaleString('en-IN');
+        }
+
+        function closeSheet(id) {
+            document.getElementById(id).classList.remove('open');
+        }
+
+        function closeSheetIfBackdrop(e, id) {
+            if (e.target && e.target.id === id) closeSheet(id);
+        }
+
+        // Share portal link in WhatsApp groups
+        async function sharePortalLink() {
+            const shareUrl = window.location.origin + '/due-fees';
+            const shareText = `📢 *BBCC Skill Hub — Student Due Fees & Monthly Bill Link*\nApna naam check karein, month-wise fee bill PDF download karein aur online fee clear karein:\n${shareUrl}`;
+            if (navigator.share) {
+                try {
+                    await navigator.share({ title: 'BBCC Student Fee Portal', text: shareText, url: shareUrl });
+                    return;
+                } catch (e) {}
+            }
+            try {
+                await navigator.clipboard.writeText(shareUrl);
+                showToast('Link copied! WhatsApp group mein paste karein.');
+            } catch (e) {
+                window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank');
+            }
+        }
+
+        // Load student list from backend
+        async function loadDueFeesList(showFeedback = false) {
+            const spinIcon = document.getElementById('refreshSpinIcon');
+            if (spinIcon) spinIcon.classList.add('fa-spin');
+            try {
+                const res = await fetch('/api/public/due-fees?_t=' + Date.now(), { cache: 'no-store' });
+                const result = await res.json();
+                if (result.success && Array.isArray(result.data)) {
+                    allStudents = result.data;
+                    renderSummary(result.summary || {});
+                    renderClassChips(result.summary && result.summary.classes ? result.summary.classes : []);
+                    applyFilters();
+                    if (showFeedback) showToast('Updated fee list loaded!');
+                } else {
+                    throw new Error(result.message || 'Unable to fetch');
+                }
+            } catch (err) {
+                document.getElementById('studentsListContainer').innerHTML = `
+                    <div class="empty-state">
+                        <i class="fas fa-wifi"></i>
+                        <h4 style="color:#334155;">Network Error</h4>
+                        <p style="font-size:13px; color:#64748b; margin:6px 0 14px;">Unable to load student fee list. Please check internet and retry.</p>
+                        <button type="button" class="btn-action btn-pay-now" onclick="loadDueFeesList(true)">Retry Now</button>
+                    </div>
+                `;
+            } finally {
+                if (spinIcon) spinIcon.classList.remove('fa-spin');
+            }
+        }
+
+        function renderSummary(summary) {
+            const total = summary.totalStudents ?? allStudents.length;
+            const pendingCount = summary.pendingCount ?? allStudents.filter(s => s.status !== 'CLEAR' && s.dueAmount > 0).length;
+            const clearedCount = summary.clearedCount ?? allStudents.filter(s => s.status === 'CLEAR' || s.dueAmount === 0).length;
+            const totalDue = summary.totalDueAmount ?? allStudents.reduce((acc, s) => acc + (s.status !== 'CLEAR' ? Number(s.dueAmount || 0) : 0), 0);
+
+            document.getElementById('statTotalStudents').textContent = total;
+            document.getElementById('statPendingDue').textContent = formatRupees(totalDue);
+            document.getElementById('statPendingCount').textContent = pendingCount;
+            document.getElementById('statClearedCount').textContent = clearedCount;
+        }
+
+        function renderClassChips(classes) {
+            const container = document.getElementById('classFilterChips');
+            const uniqueClasses = classes.length > 0
+                ? classes
+                : [...new Set(allStudents.map(s => s.className).filter(Boolean))];
+
+            let html = `<button type="button" class="filter-chip ${activeClassFilter === 'all' ? 'active' : ''}" onclick="setClassFilter('all', this)">All Classes</button>`;
+            uniqueClasses.forEach(cls => {
+                const active = activeClassFilter === cls ? 'active' : '';
+                html += `<button type="button" class="filter-chip ${active}" onclick="setClassFilter('${escHtml(cls)}', this)">${escHtml(cls)}</button>`;
+            });
+            container.innerHTML = html;
+        }
+
+        function setClassFilter(cls, btnEl) {
+            activeClassFilter = cls;
+            document.querySelectorAll('#classFilterChips .filter-chip').forEach(b => b.classList.remove('active'));
+            if (btnEl) btnEl.classList.add('active');
+            applyFilters();
+        }
+
+        function setStatusFilter(status) {
+            activeStatusFilter = status;
+            document.querySelectorAll('.bnav-item').forEach(b => b.classList.remove('active'));
+            if (status === 'all') document.getElementById('bnav-all').classList.add('active');
+            if (status === 'DUE') document.getElementById('bnav-due').classList.add('active');
+            if (status === 'CLEAR') document.getElementById('bnav-clear').classList.add('active');
+            applyFilters();
+        }
+
+        function clearSearch() {
+            document.getElementById('feeSearchInput').value = '';
+            document.getElementById('searchClearBtn').style.display = 'none';
+            applyFilters();
+        }
+
+        function applyFilters() {
+            const q = (document.getElementById('feeSearchInput').value || '').trim().toLowerCase();
+            document.getElementById('searchClearBtn').style.display = q ? 'inline-flex' : 'none';
+
+            const filtered = allStudents.filter(s => {
+                const isClear = (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
+                if (activeStatusFilter === 'DUE' && isClear) return false;
+                if (activeStatusFilter === 'CLEAR' && !isClear) return false;
+                if (activeClassFilter !== 'all' && s.className !== activeClassFilter) return false;
+
+                if (q) {
+                    const hay = `${s.studentName} ${s.fatherName} ${s.className} ${s.mobileLast4 || ''} ${s.studentCode}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+
+            document.getElementById('showingCountText').textContent = allStudents.length === 0
+                ? 'Student Fee List • Coming Soon...'
+                : `Showing ${filtered.length} of ${allStudents.length} Students`;
+            renderStudentCards(filtered);
+        }
+
+        function formatMaskedMobile(last4) {
+            const clean = String(last4 || '').replace(/\D/g, '').slice(-4);
+            return clean ? `******${clean}` : 'Not Linked';
+        }
+
+        function buildWhatsAppConfirmationUrl(student, extra = {}) {
+            const months = (student.monthlyBreakdown || []).map(m => `${m.month} (Rs.${m.amount})`).join(', ');
+            const paidAmt = extra.paidNow || student.paidAmount || 0;
+            const receiptNo = extra.receiptNo || student.receiptNo || 'BBCC-CLEAR';
+            const txId = extra.paymentId || student.lastPaymentId || 'ONLINE-VERIFIED';
+            const mobMasked = formatMaskedMobile(student.mobileLast4);
+            const timeStr = new Date(student.paidAt || Date.now()).toLocaleString('en-IN', {
+                day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+            });
+
+            const msg =
+                `*BBCC SKILL HUB - FEE CLEAR CONFIRMATION* ✅\n\n` +
+                `*Student Name:* ${student.studentName}\n` +
+                `*Father's Name:* ${student.fatherName || '-'}\n` +
+                `*Class:* ${student.className}\n` +
+                `*Mobile (Last 4):* ${mobMasked}\n` +
+                (months ? `*Fee Details:* ${months}\n` : '') +
+                `*Amount Paid:* Rs. ${paidAmt}\n` +
+                `*Fee Status:* CLEAR ✅\n` +
+                `*Receipt No:* ${receiptNo}\n` +
+                `*Transaction ID:* ${txId}\n` +
+                `*Date:* ${timeStr}\n\n` +
+                `Sir, mera due fee online clear ho gaya hai. Kripya record clear/update kar dein.`;
+
+            return `https://wa.me/${OFFICE_WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
+        }
+
+        function renderStudentCards(students) {
+            const container = document.getElementById('studentsListContainer');
+
+            // Coming Soon screen when master student fee data has not been uploaded yet
+            if (allStudents.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state" style="padding: 40px 22px; border: 1.5px solid #cbd5e1; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);">
+                        <div style="display:inline-flex; align-items:center; gap:6px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-size:11.5px; font-weight:800; padding:5px 14px; border-radius:20px; letter-spacing:0.6px; margin-bottom:14px;">
+                            <i class="fas fa-hourglass-half"></i> COMING SOON...
+                        </div>
+                        <h3 style="font-size:19px; font-weight:900; color:#0f172a; margin-bottom:8px;">Student Fee List Updating Soon!</h3>
+                        <p style="font-size:13px; color:#475569; line-height:1.55; max-width:440px; margin:0 auto 18px;">
+                            Bal Bharti Coaching Center (BBCC) ke sabhi students ka <b>Class, Name, Father's Name, Mobile (Last 4 Digits), Jama Fees Date &amp; Pending Due</b> data jald hi yahan live update kiya jayega.
+                        </p>
+                        <div style="background:#f1f5f9; border-radius:14px; padding:12px 14px; text-align:left; max-width:420px; margin:0 auto 18px; font-size:12px; color:#334155;">
+                            <div style="font-weight:800; color:#0f172a; margin-bottom:6px;"><i class="fas fa-bolt" style="color:#d97706;"></i> Is Portal par kya milega:</div>
+                            <div style="margin-bottom:4px;">✓ Apne Name, Father Name ya Mobile Last 4 Digit se search karein</div>
+                            <div style="margin-bottom:4px;">✓ Kab-kab kitni fees jama hui hai, poori history &amp; Bill PDF dekhein</div>
+                            <div>✓ Direct Online Pay karke WhatsApp par <b>9971095964</b> par confirmation bhejein</div>
+                        </div>
+                        <a href="https://wa.me/${OFFICE_WHATSAPP_NUMBER}?text=${encodeURIComponent('Namaste Sir, BBCC Student Fee Portal link open kiya hai. Kripya meri fee details update/share karein.')}" target="_blank" class="btn-action btn-whatsapp-sms" style="padding:12px 20px; font-size:13.5px;">
+                            <i class="fab fa-whatsapp" style="font-size:16px;"></i> Office Helpline: 9971095964
+                        </a>
+                    </div>
+                `;
+                return;
+            }
+
+            if (!students || students.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <i class="fas fa-folder-open"></i>
+                        <h4 style="color:#334155;">No Matching Student Found</h4>
+                        <p style="font-size:13px; color:#64748b; margin-top:4px;">Try another name, father name, class or mobile last 4 digits.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = students.map(s => {
+                const isClear = (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
+                const months = Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [];
+                const history = Array.isArray(s.paymentHistory) ? s.paymentHistory : [];
+                const mobMasked = formatMaskedMobile(s.mobileLast4);
+                const lastPaidObj = history.length > 0 ? history[history.length - 1] : null;
+                const paidLine = history.length > 0
+                    ? `Jama: <b>${formatRupees(s.paidAmount)}</b> (Last: ${escHtml(lastPaidObj.date)})`
+                    : `Jama: <b>${formatRupees(s.paidAmount)}</b>`;
+
+                const waUrl = isClear ? buildWhatsAppConfirmationUrl(s) : '';
+
+                return `
+                    <div class="student-card ${isClear ? 'is-clear' : ''}" id="card-${escHtml(s._id)}">
+                        <div class="card-top" onclick="openViewFeesModal('${escHtml(s._id)}')" style="cursor:pointer;">
+                            <div class="student-identity">
+                                <div class="avatar-badge">${getInitials(s.studentName)}</div>
+                                <div class="student-info">
+                                    <div class="student-name">${escHtml(s.studentName)} <i class="fas fa-chevron-right" style="font-size:11px; color:#94a3b8; margin-left:3px;"></i></div>
+                                    <div class="student-sub-meta">
+                                        <span class="class-pill">${escHtml(s.className)}</span>
+                                        <span>Father: <b>${escHtml(s.fatherName || 'N/A')}</b></span>
+                                    </div>
+                                    <div class="student-sub-meta" style="margin-top:4px; font-size:11.5px; color:#64748b;">
+                                        <span><i class="fas fa-mobile-screen" style="color:#2563eb;"></i> Mob: <b>${escHtml(mobMasked)}</b></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="amount-status-box">
+                                ${isClear
+                                    ? `<div class="clear-pill"><i class="fas fa-circle-check"></i> CLEAR</div>`
+                                    : `<div class="due-amount-val">${formatRupees(s.dueAmount)}</div>
+                                       <div class="due-label">DUE FEE</div>`
+                                }
+                            </div>
+                        </div>
+
+                        <div class="months-preview" onclick="openViewFeesModal('${escHtml(s._id)}')" style="cursor:pointer;">
+                            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                                <i class="fas fa-clock-rotate-left" style="color:#059669;"></i>
+                                ${paidLine}
+                            </span>
+                            <span style="color:#1d4ed8; flex-shrink:0; font-weight:700;">Tap for History →</span>
+                        </div>
+
+                        <div class="card-actions">
+                            <button type="button" class="btn-action btn-view-fees" onclick="openViewFeesModal('${escHtml(s._id)}')">
+                                <i class="fas fa-receipt" style="color:#dc2626;"></i> View History / Bill
+                            </button>
+                            ${isClear
+                                ? `<a href="${waUrl}" target="_blank" class="btn-action btn-whatsapp-sms">
+                                        <i class="fab fa-whatsapp"></i> Send Clear SMS
+                                   </a>`
+                                : `<button type="button" class="btn-action btn-pay-now" onclick="openPayConfirmModal('${escHtml(s._id)}')">
+                                        <i class="fas fa-lock"></i> Pay ${formatRupees(s.dueAmount)}
+                                   </button>`
+                            }
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // BOTTOM SHEET 1: FULL PAYMENT HISTORY (DATES + PAID AMOUNTS) + CURRENT DUE + BILL PDF
+        function openViewFeesModal(studentId) {
+            const s = allStudents.find(x => String(x._id) === String(studentId));
+            if (!s) return;
+
+            const isClear = (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
+            const history = Array.isArray(s.paymentHistory) ? s.paymentHistory : [];
+            const months = Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [];
+            const mobMasked = formatMaskedMobile(s.mobileLast4);
+
+            const bodyHtml = `
+                <div class="bill-student-box">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:1px dashed #cbd5e1; padding-bottom:8px;">
+                        <div>
+                            <div style="font-size:16px; font-weight:800; color:#0f172a;">${escHtml(s.studentName)}</div>
+                            <div style="font-size:12px; color:#64748b; font-weight:600;">${escHtml(s.className)}</div>
+                        </div>
+                        ${isClear
+                            ? `<span class="clear-pill"><i class="fas fa-check-circle"></i> CLEAR</span>`
+                            : `<span class="due-label" style="font-size:11px; padding:4px 10px;">DUE: ${formatRupees(s.dueAmount)}</span>`
+                        }
+                    </div>
+                    <div class="bill-meta-grid">
+                        <div><span>Father's Name</span><strong>${escHtml(s.fatherName || 'N/A')}</strong></div>
+                        <div><span>Mobile (Last 4)</span><strong>${escHtml(mobMasked)}</strong></div>
+                    </div>
+                </div>
+
+                <!-- TOTAL PAID vs CURRENT DUE SUMMARY -->
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+                    <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:12px; padding:10px 12px;">
+                        <div style="font-size:10.5px; font-weight:800; color:#065f46; text-transform:uppercase;">Total Jama (Paid)</div>
+                        <div style="font-size:19px; font-weight:900; color:#059669; margin-top:2px;">${formatRupees(s.paidAmount)}</div>
+                    </div>
+                    <div style="background:${isClear ? '#ecfdf5' : '#fef2f2'}; border:1px solid ${isClear ? '#a7f3d0' : '#fecaca'}; border-radius:12px; padding:10px 12px;">
+                        <div style="font-size:10.5px; font-weight:800; color:${isClear ? '#065f46' : '#991b1b'}; text-transform:uppercase;">Abhi Due (Baki)</div>
+                        <div style="font-size:19px; font-weight:900; color:${isClear ? '#059669' : '#dc2626'}; margin-top:2px;">${isClear ? '₹0 (CLEAR)' : formatRupees(s.dueAmount)}</div>
+                    </div>
+                </div>
+
+                <!-- PAYMENT HISTORY (KAB KAB JAMA KIYA HAI) -->
+                <div style="font-size:12px; font-weight:800; color:#0f172a; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
+                    <i class="fas fa-calendar-check" style="color:#059669;"></i> Kab-Kab Fees Jama Hui (Payment History)
+                </div>
+                ${history.length > 0 ? `
+                    <table class="month-table">
+                        <thead>
+                            <tr>
+                                <th>Jama Date</th>
+                                <th>Particular / Mode</th>
+                                <th>Jama (₹)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${history.map(h => `
+                                <tr>
+                                    <td><b>${escHtml(h.date)}</b></td>
+                                    <td style="font-size:12px; color:#475569;">${escHtml(h.note || 'Fee Paid')} <span style="font-size:10px; color:#64748b;">(${escHtml(h.mode || 'Office')})</span></td>
+                                    <td style="color:#059669; font-weight:800;">+${formatRupees(h.amount)}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                ` : `
+                    <div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:10px; padding:10px 12px; font-size:12px; color:#64748b; margin-bottom:14px;">
+                        Abhi tak koi pichhla jama record darj nahi hai.
+                    </div>
+                `}
+
+                <!-- PENDING / MONTH BREAKDOWN (IF PRESENT) -->
+                ${months.length > 0 ? `
+                    <div style="font-size:12px; font-weight:800; color:#0f172a; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
+                        <i class="fas fa-list-check" style="color:#1d4ed8;"></i> Month-wise Fee Details
+                    </div>
+                    <table class="month-table">
+                        <thead>
+                            <tr>
+                                <th>Month / Particular</th>
+                                <th>Status</th>
+                                <th>Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${months.map(m => {
+                                const mPaid = (m.status || '').toLowerCase() === 'paid' || isClear;
+                                return `
+                                    <tr>
+                                        <td>${escHtml(m.month)}</td>
+                                        <td><span class="${mPaid ? 'm-status-paid' : 'm-status-due'}">${mPaid ? 'PAID' : 'DUE'}</span></td>
+                                        <td>${formatRupees(m.amount)}</td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                ` : ''}
+
+                <div style="display:grid; gap:10px; margin-top:8px;">
+                    <button type="button" class="btn-action" style="background:#dc2626; color:#ffffff; padding:12px; font-size:14px;" onclick="downloadBillPdf('${escHtml(s._id)}')">
+                        <i class="fas fa-file-arrow-down"></i> Download Official Fee Bill (PDF)
+                    </button>
+                    ${!isClear ? `
+                        <button type="button" class="btn-action btn-pay-now" style="padding:13px; font-size:14.5px;" onclick="closeSheet('viewFeesSheet'); openPayConfirmModal('${escHtml(s._id)}')">
+                            <i class="fas fa-lock"></i> Pay Due Fee ${formatRupees(s.dueAmount)} Now
+                        </button>
+                    ` : `
+                        <a href="${buildWhatsAppConfirmationUrl(s)}" target="_blank" class="btn-action btn-whatsapp-sms" style="padding:12px; font-size:14px;">
+                            <i class="fab fa-whatsapp"></i> Send Clear SMS to 9971095964
+                        </a>
+                    `}
+                </div>
+            `;
+
+            document.getElementById('viewFeesSheetBody').innerHTML = bodyHtml;
+            document.getElementById('viewFeesSheet').classList.add('open');
+        }
+
+        // REAL BILL-STYLE PDF GENERATOR (Includes Payment History Dates + Pending Due)
+        function downloadBillPdf(studentId) {
+            const s = allStudents.find(x => String(x._id) === String(studentId));
+            if (!s) return;
+
+            const isClear = (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
+            const history = Array.isArray(s.paymentHistory) ? s.paymentHistory : [];
+            const months = Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [];
+            const mobMasked = formatMaskedMobile(s.mobileLast4);
+
+            const billNo = s.receiptNo || s.studentCode || ('BBCC-' + String(s._id).slice(-6).toUpperCase());
+            const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+
+            if (window.jspdf && window.jspdf.jsPDF) {
+                try {
+                    const { jsPDF } = window.jspdf;
+                    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+                    doc.setDrawColor(15, 23, 42);
+                    doc.setLineWidth(0.6);
+                    doc.rect(10, 10, 190, 277);
+
+                    doc.setFillColor(15, 23, 42);
+                    doc.rect(10, 10, 190, 34, 'F');
+
+                    doc.setTextColor(255, 255, 255);
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(17);
+                    doc.text('BAL BHARTI COACHING CENTER (BBCC)', 105, 22, { align: 'center' });
+
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(9.5);
+                    doc.setTextColor(191, 219, 254);
+                    doc.text('BBCC SKILL HUB - STUDENT FEE LEDGER, HISTORY & OFFICIAL BILL', 105, 29, { align: 'center' });
+                    doc.text('Chakdah Chowk, Madhubani, Bihar | WhatsApp Helpline: +91 9971095964', 105, 36, { align: 'center' });
+
+                    doc.setFillColor(241, 245, 249);
+                    doc.rect(14, 49, 182, 12, 'F');
+                    doc.setTextColor(15, 23, 42);
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(10);
+                    doc.text(`BILL / RECEIPT NO: ${billNo}`, 18, 57);
+                    doc.text(`DATE: ${dateStr}`, 192, 57, { align: 'right' });
+
+                    doc.setDrawColor(203, 213, 225);
+                    doc.setLineWidth(0.4);
+                    doc.rect(14, 65, 182, 34);
+
+                    doc.setFontSize(10);
+                    doc.setFont('helvetica', 'bold');
+                    doc.text('Student Name:', 18, 73);
+                    doc.setFont('helvetica', 'normal');
+                    doc.text(String(s.studentName || '-'), 52, 73);
+
+                    doc.setFont('helvetica', 'bold');
+                    doc.text("Father's Name:", 18, 80);
+                    doc.setFont('helvetica', 'normal');
+                    doc.text(String(s.fatherName || '-'), 52, 80);
+
+                    doc.setFont('helvetica', 'bold');
+                    doc.text('Class / Batch:', 18, 87);
+                    doc.setFont('helvetica', 'normal');
+                    doc.text(String(s.className || '-'), 52, 87);
+
+                    doc.setFont('helvetica', 'bold');
+                    doc.text('Mobile (Last 4):', 18, 94);
+                    doc.setFont('helvetica', 'normal');
+                    doc.text(String(mobMasked), 52, 94);
+
+                    if (isClear) {
+                        doc.setFillColor(220, 252, 231);
+                        doc.setDrawColor(22, 163, 74);
+                        doc.rect(146, 72, 44, 18, 'FD');
+                        doc.setTextColor(21, 128, 61);
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(11);
+                        doc.text('STATUS: CLEAR', 168, 80, { align: 'center' });
+                        doc.setFontSize(8);
+                        doc.text('PAID IN FULL', 168, 86, { align: 'center' });
+                    } else {
+                        doc.setFillColor(254, 226, 226);
+                        doc.setDrawColor(220, 38, 38);
+                        doc.rect(146, 72, 44, 18, 'FD');
+                        doc.setTextColor(185, 28, 28);
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(11);
+                        doc.text('STATUS: DUE', 168, 80, { align: 'center' });
+                        doc.setFontSize(8.5);
+                        doc.text(`Rs. ${Number(s.dueAmount || 0).toLocaleString('en-IN')}`, 168, 86, { align: 'center' });
+                    }
+
+                    let nextY = 105;
+
+                    // Payment History Section
+                    doc.setTextColor(15, 23, 42);
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(10.5);
+                    doc.text('1. Payment History (Jama Fees Record)', 14, nextY);
+                    nextY += 3;
+
+                    const histRows = history.length > 0
+                        ? history.map((h, i) => [
+                            String(i + 1),
+                            String(h.date || '-'),
+                            String(h.note || 'Fee Payment'),
+                            String(h.mode || 'Office'),
+                            `Rs. ${Number(h.amount || 0).toLocaleString('en-IN')}`
+                        ])
+                        : [['-', '-', 'No previous payment recorded', '-', 'Rs. 0']];
+
+                    doc.autoTable({
+                        startY: nextY,
+                        margin: { left: 14, right: 14 },
+                        head: [['Sr.', 'Payment Date', 'Particulars', 'Mode', 'Paid (INR)']],
+                        body: histRows,
+                        theme: 'grid',
+                        headStyles: { fillColor: [5, 150, 105], textColor: 255, fontStyle: 'bold', fontSize: 9.5 },
+                        styles: { fontSize: 9.5, cellPadding: 3.5, textColor: [15, 23, 42] },
+                        columnStyles: {
+                            0: { halign: 'center', cellWidth: 14 },
+                            4: { halign: 'right', cellWidth: 36, fontStyle: 'bold' }
+                        }
+                    });
+
+                    nextY = (doc.lastAutoTable ? doc.lastAutoTable.finalY : nextY + 25) + 8;
+
+                    if (months.length > 0) {
+                        doc.setTextColor(15, 23, 42);
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(10.5);
+                        doc.text('2. Month-wise Fee Summary', 14, nextY);
+                        nextY += 3;
+
+                        const mRows = months.map((m, idx) => {
+                            const mPaid = (m.status || '').toLowerCase() === 'paid' || isClear;
+                            return [
+                                String(idx + 1),
+                                String(m.month || 'Monthly Fee'),
+                                mPaid ? 'PAID' : 'DUE',
+                                `Rs. ${Number(m.amount || 0).toLocaleString('en-IN')}`
+                            ];
+                        });
+
+                        doc.autoTable({
+                            startY: nextY,
+                            margin: { left: 14, right: 14 },
+                            head: [['Sr.', 'Month / Fee Particular', 'Status', 'Amount (INR)']],
+                            body: mRows,
+                            theme: 'grid',
+                            headStyles: { fillColor: [29, 78, 216], textColor: 255, fontStyle: 'bold', fontSize: 9.5 },
+                            styles: { fontSize: 9.5, cellPadding: 3.5, textColor: [15, 23, 42] },
+                            columnStyles: {
+                                0: { halign: 'center', cellWidth: 14 },
+                                2: { halign: 'center', cellWidth: 30 },
+                                3: { halign: 'right', cellWidth: 38, fontStyle: 'bold' }
+                            }
+                        });
+                        nextY = (doc.lastAutoTable ? doc.lastAutoTable.finalY : nextY + 25) + 8;
+                    }
+
+                    // Totals Summary Box
+                    doc.setFillColor(248, 250, 252);
+                    doc.setDrawColor(203, 213, 225);
+                    doc.rect(112, nextY, 84, 28, 'FD');
+
+                    doc.setTextColor(15, 23, 42);
+                    doc.setFontSize(10);
+                    doc.setFont('helvetica', 'bold');
+                    doc.text('Total Jama (Paid):', 117, nextY + 9);
+                    doc.text(`Rs. ${Number(s.paidAmount || 0).toLocaleString('en-IN')}`, 191, nextY + 9, { align: 'right' });
+
+                    doc.text('Abhi Balance Due:', 117, nextY + 18);
+                    doc.setTextColor(isClear ? 22 : 220, isClear ? 163 : 38, isClear ? 74 : 38);
+                    doc.setFontSize(11.5);
+                    doc.text(isClear ? 'Rs. 0 (CLEAR)' : `Rs. ${Number(s.dueAmount || 0).toLocaleString('en-IN')}`, 191, nextY + 18, { align: 'right' });
+
+                    if (s.lastPaymentId) {
+                        doc.setTextColor(71, 85, 105);
+                        doc.setFontSize(8);
+                        doc.setFont('helvetica', 'normal');
+                        doc.text(`Txn ID: ${s.lastPaymentId}`, 117, nextY + 25);
+                    }
+
+                    doc.setTextColor(71, 85, 105);
+                    doc.setFontSize(9);
+                    doc.setFont('helvetica', 'normal');
+                    doc.text('Note:', 14, nextY + 8);
+                    doc.text('1. System-generated student fee ledger & receipt by BBCC Skill Hub.', 14, nextY + 14);
+                    doc.text('2. After online payment, send confirmation on WhatsApp: 9971095964.', 14, nextY + 20);
+
+                    doc.setDrawColor(100, 116, 139);
+                    doc.line(140, 262, 192, 262);
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(9.5);
+                    doc.setTextColor(15, 23, 42);
+                    doc.text('Authorized Signatory', 166, 268, { align: 'center' });
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(8);
+                    doc.text('Bal Bharti Coaching Center', 166, 273, { align: 'center' });
+
+                    const cleanFileName = `BBCC_Fee_Bill_${String(s.studentName || 'Student').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+                    doc.save(cleanFileName);
+                    showToast('Fee Bill PDF Downloaded!');
+                    return;
+                } catch (pdfErr) {
+                    console.warn('PDF generator fallback:', pdfErr);
+                }
+            }
+
+            const printHtml = `
+                <div style="font-family: sans-serif; border: 2px solid #0f172a; padding: 20px; max-width: 720px; margin: auto;">
+                    <h2 style="text-align:center; margin:0;">BAL BHARTI COACHING CENTER (BBCC)</h2>
+                    <p style="text-align:center; color:#475569; margin:4px 0 14px;">Official Student Fee History &amp; Bill</p>
+                    <hr/>
+                    <p><b>Bill No:</b> ${escHtml(billNo)} | <b>Date:</b> ${dateStr}</p>
+                    <p><b>Student:</b> ${escHtml(s.studentName)} | <b>Father:</b> ${escHtml(s.fatherName || '-')}</p>
+                    <p><b>Class:</b> ${escHtml(s.className)} | <b>Mobile (Last 4):</b> ${escHtml(mobMasked)}</p>
+                    <h4>Payment History</h4>
+                    <table style="width:100%; border-collapse:collapse;" border="1" cellpadding="6">
+                        <tr style="background:#059669; color:#fff;"><th>Date</th><th>Details</th><th>Paid</th></tr>
+                        ${(history.length > 0 ? history : [{ date: '-', note: 'No previous payment', amount: 0 }]).map(h => `<tr><td>${escHtml(h.date)}</td><td>${escHtml(h.note)}</td><td>Rs. ${h.amount}</td></tr>`).join('')}
+                    </table>
+                    <h3 style="text-align:right; margin-top:14px;">Total Jama: Rs. ${s.paidAmount || 0} | ${isClear ? 'Due: Rs. 0 (CLEAR)' : 'Current Due: Rs. ' + s.dueAmount}</h3>
+                </div>
+            `;
+            const area = document.getElementById('printableBillArea');
+            area.innerHTML = printHtml;
+            area.style.display = 'block';
+            window.print();
+            area.style.display = 'none';
+        }
+
+        // BOTTOM SHEET 2: PAY CONFIRMATION
+        function openPayConfirmModal(studentId) {
+            const s = allStudents.find(x => String(x._id) === String(studentId));
+            if (!s) return;
+            if (s.status === 'CLEAR' || Number(s.dueAmount) <= 0) {
+                showToast('Fee is already CLEAR!');
+                return;
+            }
+            currentPayingStudent = s;
+            const savedPhone = localStorage.getItem('bbcc_fee_payer_phone') || '';
+            const dueMonths = (s.monthlyBreakdown || []).filter(m => m.status !== 'Paid');
+            const mobMasked = formatMaskedMobile(s.mobileLast4);
+
+            document.getElementById('payConfirmSheetBody').innerHTML = `
+                <div class="bill-student-box">
+                    <div style="font-size:16px; font-weight:800; color:#0f172a;">${escHtml(s.studentName)}</div>
+                    <div style="font-size:12.5px; color:#475569; margin-top:3px;">
+                        Class: <b>${escHtml(s.className)}</b> • Father: <b>${escHtml(s.fatherName || '-')}</b>
+                    </div>
+                    <div style="font-size:12px; color:#64748b; margin-top:3px;">
+                        Mobile (Last 4): <b>${escHtml(mobMasked)}</b> • Jama: <b style="color:#059669;">${formatRupees(s.paidAmount)}</b>
+                    </div>
+                    ${dueMonths.length > 0 ? `
+                        <div style="font-size:11.5px; color:#1d4ed8; margin-top:8px; font-weight:600;">
+                            <i class="far fa-calendar"></i> Paying for: ${dueMonths.map(m => `${escHtml(m.month)} (₹${m.amount})`).join(', ')}
+                        </div>
+                    ` : ''}
+                </div>
+
+                <div class="bill-total-card" style="background:linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);">
+                    <div>
+                        <div style="font-size:11px; color:#bfdbfe; font-weight:700; text-transform:uppercase;">Total Fee Payable</div>
+                        <div style="font-size:12px; color:#e0e7ff;">Direct Official BBCC Account</div>
+                    </div>
+                    <div style="font-size:24px; font-weight:900; color:#ffffff;">${formatRupees(s.dueAmount)}</div>
+                </div>
+
+                <form onsubmit="startDueFeePayment(event)">
+                    <label style="font-size:12px; font-weight:700; color:#334155;">Student / Parent Mobile Number (Optional for Receipt)</label>
+                    <input type="tel" id="payerPhoneInput" class="input-field" value="${escHtml(savedPhone)}" placeholder="10-digit WhatsApp number" maxlength="13">
+
+                    <button type="submit" id="btnStartFeePay" class="btn-action btn-pay-now" style="width:100%; padding:14px; font-size:15px; margin-top:16px;">
+                        <i class="fas fa-lock"></i> Pay ${formatRupees(s.dueAmount)} &amp; Clear Fee
+                    </button>
+
+                    <div style="text-align:center; margin-top:10px; font-size:11.5px; color:#64748b;">
+                        <i class="fab fa-whatsapp" style="color:#16a34a;"></i> Payment clear hote hi WhatsApp confirmation <b>9971095964</b> par send ho jayega.
+                    </div>
+                </form>
+            `;
+
+            document.getElementById('payConfirmSheet').classList.add('open');
+        }
+
+        async function startDueFeePayment(e) {
+            e.preventDefault();
+            if (!currentPayingStudent) return;
+
+            const s = currentPayingStudent;
+            const btn = document.getElementById('btnStartFeePay');
+            const phone = (document.getElementById('payerPhoneInput')?.value || '').trim();
+            if (phone) localStorage.setItem('bbcc_fee_payer_phone', phone);
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Connecting Payment Gateway...';
+
+            try {
+                const orderRes = await fetch('/api/public/due-fees/create-order', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        studentId: s._id,
+                        payerPhone: phone
+                    })
+                });
+                const orderData = await orderRes.json();
+
+                if (!orderRes.ok || !orderData.success) {
+                    throw new Error(orderData.message || 'Unable to start payment. Please try again.');
+                }
+
+                if (typeof Razorpay === 'undefined') {
+                    throw new Error('Payment checkout library failed to load. Please refresh the page.');
+                }
+
+                const options = {
+                    key: orderData.keyId,
+                    amount: orderData.amountInPaise,
+                    currency: 'INR',
+                    name: 'BBCC Skill Hub',
+                    description: `Fee Clear: ${s.studentName} (${s.className})`,
+                    image: '/data/branding/logo.png',
+                    order_id: orderData.orderId,
+                    prefill: {
+                        name: s.studentName,
+                        contact: phone || s.mobile || ''
+                    },
+                    theme: { color: '#1d4ed8' },
+                    modal: {
+                        ondismiss: function() {
+                            btn.disabled = false;
+                            btn.innerHTML = `<i class="fas fa-lock"></i> Pay ${formatRupees(s.dueAmount)} &amp; Clear Fee`;
+                        }
+                    },
+                    handler: async function(paymentResponse) {
+                        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Clearing Student Record...';
+                        try {
+                            const verifyRes = await fetch('/api/public/due-fees/verify-payment', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    razorpay_order_id: paymentResponse.razorpay_order_id,
+                                    razorpay_payment_id: paymentResponse.razorpay_payment_id,
+                                    razorpay_signature: paymentResponse.razorpay_signature,
+                                    studentId: s._id,
+                                    payerPhone: phone
+                                })
+                            });
+                            const verifyData = await verifyRes.json();
+                            if (!verifyRes.ok || !verifyData.success) {
+                                throw new Error(verifyData.message || 'Payment verification failed.');
+                            }
+
+                            // Update student locally in allStudents immediately -> hides Pay button & shows CLEAR
+                            const updated = verifyData.student;
+                            const idx = allStudents.findIndex(x => String(x._id) === String(s._id));
+                            if (idx !== -1) {
+                                allStudents[idx] = { ...allStudents[idx], ...updated, status: 'CLEAR', dueAmount: 0 };
+                            }
+                            renderSummary({});
+                            applyFilters();
+
+                            closeSheet('payConfirmSheet');
+                            openPaymentSuccessModal(allStudents[idx] || updated, verifyData);
+                        } catch (vErr) {
+                            alert('Verification Notice: ' + vErr.message);
+                        } finally {
+                            btn.disabled = false;
+                            btn.innerHTML = `<i class="fas fa-lock"></i> Pay ${formatRupees(s.dueAmount)} &amp; Clear Fee`;
+                        }
+                    }
+                };
+
+                const checkout = new Razorpay(options);
+                checkout.open();
+            } catch (err) {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fas fa-lock"></i> Pay ${formatRupees(s.dueAmount)} &amp; Clear Fee`;
+                alert(err.message || 'Payment service could not connect right now.');
+            }
+        }
+
+        // BOTTOM SHEET 3: CELEBRATION + DIRECT WHATSAPP SMS TO 9971095964
+        function openPaymentSuccessModal(student, verifyData) {
+            const waUrl = buildWhatsAppConfirmationUrl(student, verifyData);
+
+            document.getElementById('paymentSuccessSheetBody').innerHTML = `
+                <div style="text-align:center; padding:6px 0 14px;">
+                    <div style="width:64px; height:64px; border-radius:50%; background:#ecfdf5; border:2px solid #34d399; color:#059669; font-size:30px; display:flex; align-items:center; justify-content:center; margin:0 auto 10px;">
+                        <i class="fas fa-check"></i>
+                    </div>
+                    <h4 style="font-size:19px; font-weight:900; color:#0f172a;">Payment Clear Ho Gaya!</h4>
+                    <p style="font-size:12.5px; color:#475569; margin-top:4px;">
+                        <b>${escHtml(student.studentName)}</b> (${escHtml(student.className)}) ka fee status ab <b>CLEAR</b> hai.
+                    </p>
+                </div>
+
+                <div class="bill-student-box">
+                    <div class="bill-meta-grid">
+                        <div><span>Student Name</span><strong>${escHtml(student.studentName)}</strong></div>
+                        <div><span>Father's Name</span><strong>${escHtml(student.fatherName || '-')}</strong></div>
+                        <div><span>Class</span><strong>${escHtml(student.className)}</strong></div>
+                        <div><span>Amount Paid</span><strong style="color:#059669;">${formatRupees(verifyData.paidNow || student.paidAmount)}</strong></div>
+                        <div><span>Receipt No</span><strong>${escHtml(verifyData.receiptNo || student.receiptNo)}</strong></div>
+                        <div><span>Status</span><strong style="color:#059669;">✓ CLEAR</strong></div>
+                    </div>
+                </div>
+
+                <div style="background:#f0fdf4; border:1.5px solid #86efac; border-radius:14px; padding:12px; margin-bottom:14px; font-size:12px; color:#166534; font-weight:600; text-align:center;">
+                    <i class="fab fa-whatsapp" style="font-size:15px;"></i> Apne WhatsApp se direct <b>9971095964</b> par fee clear message send karein:
+                </div>
+
+                <div style="display:grid; gap:10px;">
+                    <a href="${waUrl}" target="_blank" id="autoWhatsAppBtn" class="btn-action btn-whatsapp-sms" style="padding:14px; font-size:15px;">
+                        <i class="fab fa-whatsapp" style="font-size:18px;"></i> Send Clear SMS to 9971095964
+                    </a>
+                    <button type="button" class="btn-action" style="background:#dc2626; color:#ffffff; padding:12px; font-size:14px;" onclick="downloadBillPdf('${escHtml(student._id)}')">
+                        <i class="fas fa-file-pdf"></i> Download Official Paid Bill (PDF)
+                    </button>
+                </div>
+            `;
+
+            document.getElementById('paymentSuccessSheet').classList.add('open');
+
+            // Automatically trigger WhatsApp confirmation redirect after 1.2s
+            setTimeout(() => {
+                try {
+                    window.open(waUrl, '_blank');
+                } catch (e) {}
+            }, 1200);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadDueFeesList(false);
+        });
+    </script>
+</body>
+</html>

@@ -263,6 +263,9 @@
             <button class="admin-nav-btn" id="navBtn-gallery" onclick="switchAdminTab('gallery')">
                 <i class="fas fa-images" style="color:#f59e0b;"></i> 12. Campus Photo Gallery
             </button>
+            <button class="admin-nav-btn" id="navBtn-due-fees" onclick="switchAdminTab('due-fees')">
+                <i class="fas fa-file-invoice-dollar" style="color:#34d399;"></i> 13. Student Due Fees Link
+            </button>
 
             <!-- Category Title: DIRECTORATE TOOLS & STUDIO -->
             <div style="margin-top:16px; padding:6px 12px; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:1px; color:#64748b; border-top:1px solid rgba(255,255,255,0.08); padding-top:12px;">
@@ -3385,6 +3388,114 @@
                 </div>
             </div>
 
+            <!-- TAB 13: STUDENT DUE FEES & BILL PORTAL MANAGER -->
+            <div class="admin-tab" id="tab-due-fees">
+                <div class="card-console" style="margin-bottom:20px; border-color:rgba(52,211,153,0.4);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                        <div>
+                            <h3 style="font-family:'Cinzel',serif; font-size:18px; margin:0; color:#34d399;">
+                                <i class="fas fa-mobile-screen-button"></i> Shareable Student Due Fees App Link
+                            </h3>
+                            <p style="font-size:12.5px; color:#cbd5e1; margin-top:4px;">
+                                Send this link in Student &amp; Parent WhatsApp Groups. Students can view month-wise due fees, download PDF bills, pay online &amp; send WhatsApp confirmation to 9971095964.
+                            </p>
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" onclick="copyDueFeesLink()" class="btn-aurora btn-gold" style="padding:8px 14px; font-size:12px;">
+                                <i class="fas fa-copy"></i> Copy Link
+                            </button>
+                            <a href="/due-fees" target="_blank" class="btn-aurora" style="background:rgba(52,211,153,0.18); border:1px solid #34d399; color:#6ee7b7; padding:8px 14px; font-size:12px; text-decoration:none;">
+                                <i class="fas fa-external-link-alt"></i> Open Live Page
+                            </a>
+                        </div>
+                    </div>
+                    <div id="dueFeesShareUrlBox" style="margin-top:10px; padding:10px 14px; background:rgba(15,23,42,0.7); border-radius:10px; font-family:monospace; font-size:12.5px; color:#93c5fd;">
+                        Loading URL...
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:20px;">
+                    <div class="card-console">
+                        <h4 style="margin-bottom:12px; color:#fbbf24;"><i class="fas fa-user-plus"></i> Add Single Student Due</h4>
+                        <form onsubmit="addAdminDueFeeStudent(event)">
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+                                <div>
+                                    <label style="font-size:11.5px; color:#cbd5e1;">Student Name *</label>
+                                    <input type="text" id="dfName" required placeholder="e.g. Aarav Kumar" class="console-input">
+                                </div>
+                                <div>
+                                    <label style="font-size:11.5px; color:#cbd5e1;">Father's Name *</label>
+                                    <input type="text" id="dfFather" required placeholder="e.g. Rajesh Prasad" class="console-input">
+                                </div>
+                            </div>
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+                                <div>
+                                    <label style="font-size:11.5px; color:#cbd5e1;">Class *</label>
+                                    <input type="text" id="dfClass" required placeholder="e.g. Class 10th" class="console-input">
+                                </div>
+                                <div>
+                                    <label style="font-size:11.5px; color:#cbd5e1;">Mobile / Last 4 Digits</label>
+                                    <input type="tel" id="dfMobile" placeholder="e.g. 9876544821 or 4821" class="console-input">
+                                </div>
+                            </div>
+                            <div style="margin-bottom:10px;">
+                                <label style="font-size:11.5px; color:#cbd5e1;">Jama History (Date:Amount, ...)</label>
+                                <input type="text" id="dfPaidHistory" placeholder="e.g. 10 Sep 2026:500, 12 Oct 2026:500" class="console-input">
+                            </div>
+                            <div style="margin-bottom:12px;">
+                                <label style="font-size:11.5px; color:#cbd5e1;">Abhi Due Fees (Month:Amount, ... OR 500) *</label>
+                                <input type="text" id="dfMonths" required placeholder="e.g. Nov 2026:500 (or 500)" class="console-input">
+                            </div>
+                            <button type="submit" class="btn-aurora btn-gold" style="width:100%; padding:10px;">
+                                <i class="fas fa-plus"></i> Add Student to Fee Portal
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="card-console">
+                        <h4 style="margin-bottom:10px; color:#38bdf8;"><i class="fas fa-file-import"></i> Bulk Import / Replace List</h4>
+                        <p style="font-size:11.5px; color:#94a3b8; margin-bottom:8px;">
+                            Paste 1 student per line: <code>Class | Name | Father | Mobile/Last4 | Jama(Date:Amt) | Due(Month:Amt)</code>
+                        </p>
+                        <textarea id="dfBulkInput" rows="5" class="console-input" style="font-family:monospace; font-size:12px;" placeholder="Class 10th | Rohan Kumar | Suresh Kumar | 4821 | 10 Sep:500, 12 Oct:500 | Nov 2026:500&#10;Class 12th | Pooja Kumari | Anil Prasad | 9912 | 15 Oct:600 | Nov 2026:600"></textarea>
+                        <div style="display:flex; gap:8px; margin-top:10px;">
+                            <button type="button" onclick="bulkImportDueFees('append')" class="btn-aurora" style="flex:1; padding:9px; background:rgba(56,189,248,0.18); border:1px solid #38bdf8; color:#7dd3fc;">
+                                <i class="fas fa-plus-circle"></i> Append Rows
+                            </button>
+                            <button type="button" onclick="bulkImportDueFees('replace')" class="btn-aurora" style="flex:1; padding:9px; background:rgba(245,158,11,0.18); border:1px solid #f59e0b; color:#fcd34d;">
+                                <i class="fas fa-arrows-rotate"></i> Replace Full List
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card-console">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                        <h4 style="margin:0;">Active Student Due Fees List (<span id="adminDfCount">0</span>)</h4>
+                        <button type="button" onclick="loadAdminDueFees()" class="btn-aurora btn-gold" style="padding:6px 12px; font-size:12px;">
+                            <i class="fas fa-rotate"></i> Refresh
+                        </button>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="admin-table" style="width:100%;">
+                            <thead>
+                                <tr>
+                                    <th>Student Name</th>
+                                    <th>Class</th>
+                                    <th>Father's Name</th>
+                                    <th>Due Amount</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminDueFeesTableBody">
+                                <tr><td colspan="6" style="text-align:center; color:#94a3b8;">Loading...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
             <!-- TAB 9: WITHDRAWALS & PAYOUTS DESK -->
             <div class="admin-tab" id="tab-payouts">
                 <div class="card-console">
@@ -5397,6 +5508,7 @@ Provide authentic information and direct escalation links to leadership or cente
             }
             if (targetId === 'banners') loadAllBanners();
             if (targetId === 'gallery') loadAdminGallery();
+            if (targetId === 'due-fees') loadAdminDueFees();
             if (targetId === 'students') loadStudents();
             if (targetId === 'database-hub') loadDatabaseStats();
             if (targetId === 'ai-engines' || targetId === 'razorpay' || targetId === 'youtube' || targetId === 'settings' || targetId === 'founder' || targetId === 'templates') {
@@ -8199,6 +8311,222 @@ Provide authentic information and direct escalation links to leadership or cente
             } catch(e) {
                 alert('Connection error');
             }
+        }
+
+        // ============================================
+        // STUDENT DUE FEES & BILL PORTAL MANAGER
+        // ============================================
+        function copyDueFeesLink() {
+            const url = window.location.origin + '/due-fees';
+            navigator.clipboard.writeText(url).then(() => {
+                showToast('Shareable link copied: ' + url);
+            }).catch(() => {
+                prompt('Copy this shareable link:', url);
+            });
+        }
+
+        function parseMonthsText(monthsText) {
+            const breakdown = [];
+            String(monthsText || '').split(',').forEach(part => {
+                const seg = part.trim();
+                if (!seg) return;
+                if (seg.includes(':')) {
+                    const [m, a] = seg.split(':');
+                    breakdown.push({ month: m.trim(), amount: Math.max(0, Number(a) || 0), status: 'Due' });
+                } else {
+                    const amt = Math.max(0, Number(seg.replace(/[^0-9.]/g, '')) || 0);
+                    if (amt > 0) breakdown.push({ month: 'Pending Fee', amount: amt, status: 'Due' });
+                }
+            });
+            return breakdown;
+        }
+
+        async function loadAdminDueFees() {
+            const urlBox = document.getElementById('dueFeesShareUrlBox');
+            if (urlBox) urlBox.textContent = window.location.origin + '/due-fees';
+            const tbody = document.getElementById('adminDueFeesTableBody');
+            if (!tbody) return;
+
+            try {
+                const res = await fetch('/api/admin/due-fees', {
+                    headers: { 'Authorization': `Bearer ${getAdminToken()}` }
+                });
+                const data = await res.json();
+                const list = (data.success && Array.isArray(data.data)) ? data.data : [];
+                const countEl = document.getElementById('adminDfCount');
+                if (countEl) countEl.textContent = list.length;
+
+                if (list.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#94a3b8;">No student due fee records yet.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = list.map(s => {
+                    const isClear = s.status === 'CLEAR' || Number(s.dueAmount) <= 0;
+                    const sid = s._id || s.id;
+                    return `
+                        <tr>
+                            <td><b>${s.studentName}</b></td>
+                            <td>${s.className}</td>
+                            <td>${s.fatherName || '-'}</td>
+                            <td style="font-weight:800; color:${isClear ? '#34d399' : '#fbbf24'};">₹${Number(s.dueAmount || 0)}</td>
+                            <td>
+                                <span style="padding:3px 9px; border-radius:8px; font-size:11px; font-weight:800; background:${isClear ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)'}; color:${isClear ? '#34d399' : '#fca5a5'};">
+                                    ${isClear ? '✓ CLEAR' : 'DUE'}
+                                </span>
+                            </td>
+                            <td style="display:flex; gap:6px;">
+                                ${!isClear ? `<button type="button" onclick="markAdminDueFeeClear('${sid}')" class="btn-aurora" style="padding:4px 8px; font-size:11px; background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#6ee7b7;">Mark Clear</button>` : ''}
+                                <button type="button" onclick="deleteAdminDueFee('${sid}')" class="btn-aurora" style="padding:4px 8px; font-size:11px; background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#fca5a5;"><i class="fas fa-trash"></i></button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#ef4444;">Error loading records.</td></tr>';
+            }
+        }
+
+        function parsePaidHistoryText(histText) {
+            const history = [];
+            String(histText || '').split(',').forEach(part => {
+                const seg = part.trim();
+                if (!seg) return;
+                if (seg.includes(':')) {
+                    const [d, a] = seg.split(':');
+                    const amt = Math.max(0, Number(a) || 0);
+                    if (amt > 0) history.push({ date: d.trim(), amount: amt, note: 'Tuition Fee', mode: 'Office' });
+                }
+            });
+            return history;
+        }
+
+        async function addAdminDueFeeStudent(e) {
+            e.preventDefault();
+            const studentName = document.getElementById('dfName').value.trim();
+            const fatherName = document.getElementById('dfFather').value.trim();
+            const className = document.getElementById('dfClass').value.trim();
+            const mobile = document.getElementById('dfMobile').value.trim();
+            const paymentHistory = parsePaidHistoryText(document.getElementById('dfPaidHistory')?.value || '');
+            const paidAmount = paymentHistory.reduce((s, h) => s + h.amount, 0);
+            const monthlyBreakdown = parseMonthsText(document.getElementById('dfMonths').value);
+            const dueAmount = monthlyBreakdown.reduce((s, m) => s + m.amount, 0);
+
+            try {
+                const res = await fetch('/api/admin/due-fees', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${getAdminToken()}`
+                    },
+                    body: JSON.stringify({ studentName, fatherName, className, mobile, paymentHistory, paidAmount, monthlyBreakdown, dueAmount })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast('Student added to Due Fees Portal!');
+                    e.target.reset();
+                    loadAdminDueFees();
+                } else {
+                    alert(data.message || 'Error adding student');
+                }
+            } catch (err) {
+                alert('Network error: ' + err.message);
+            }
+        }
+
+        async function bulkImportDueFees(mode) {
+            const raw = (document.getElementById('dfBulkInput').value || '').trim();
+            if (!raw) return alert('Please paste student lines first.');
+            if (mode === 'replace' && !confirm('Replace the entire existing Due Fees list with these lines?')) return;
+
+            const students = [];
+            raw.split(/\r?\n/).forEach(line => {
+                const trimmed = line.trim();
+                if (!trimmed) return;
+                const cols = trimmed.includes('|') ? trimmed.split('|') : trimmed.split('\t');
+                if (cols.length < 3) return;
+                const className = (cols[0] || '').trim();
+                const studentName = (cols[1] || '').trim();
+                const fatherName = (cols[2] || '').trim();
+                let mobile = '';
+                let paymentHistory = [];
+                let monthsCol = '';
+
+                if (cols.length >= 6) {
+                    mobile = (cols[3] || '').trim();
+                    paymentHistory = parsePaidHistoryText(cols[4] || '');
+                    monthsCol = (cols[5] || '').trim();
+                } else if (cols.length === 5) {
+                    mobile = (cols[3] || '').trim();
+                    monthsCol = (cols[4] || '').trim();
+                } else {
+                    monthsCol = (cols[3] || '').trim();
+                }
+
+                const paidAmount = paymentHistory.reduce((s, h) => s + h.amount, 0);
+                const monthlyBreakdown = parseMonthsText(monthsCol);
+                const dueAmount = monthlyBreakdown.reduce((s, m) => s + m.amount, 0);
+                if (studentName && className) {
+                    students.push({ className, studentName, fatherName, mobile, paymentHistory, paidAmount, monthlyBreakdown, dueAmount });
+                }
+            });
+
+            if (students.length === 0) return alert('No valid student lines parsed. Format: Class | Student Name | Father Name | Month:Amt');
+
+            try {
+                const res = await fetch('/api/admin/due-fees/bulk-import', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${getAdminToken()}`
+                    },
+                    body: JSON.stringify({ mode, students })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(data.message);
+                    document.getElementById('dfBulkInput').value = '';
+                    loadAdminDueFees();
+                } else {
+                    alert(data.message || 'Import error');
+                }
+            } catch (err) {
+                alert('Connection error: ' + err.message);
+            }
+        }
+
+        async function markAdminDueFeeClear(sid) {
+            if (!confirm('Mark this student fee as CLEAR (Cash/Offline received)?')) return;
+            try {
+                const res = await fetch(`/api/admin/due-fees/${sid}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${getAdminToken()}`
+                    },
+                    body: JSON.stringify({ status: 'CLEAR' })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast('Marked CLEAR!');
+                    loadAdminDueFees();
+                }
+            } catch (e) {}
+        }
+
+        async function deleteAdminDueFee(sid) {
+            if (!confirm('Delete this student record permanently?')) return;
+            try {
+                const res = await fetch(`/api/admin/due-fees/${sid}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${getAdminToken()}` }
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast('Student deleted');
+                    loadAdminDueFees();
+                }
+            } catch (e) {}
         }
 
         function handleBoardLogoUpload(e) {

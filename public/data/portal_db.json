@@ -105,13 +105,21 @@
     "books": []
   },
   "paymentTransactions": [],
+  "dueFeesStudents": [],
   "bookOrders": [],
   "withdrawals": [],
   "supportTickets": [],
   "admissionInquiries": [],
   "affiliationApplications": [],
   "liveSessions": [],
-  "bharti_auto_push_log": {},
+  "bharti_auto_push_log": {
+    "2026-12-01_evening": {
+      "dispatchedAt": "2026-12-01T14:32:47.878Z",
+      "slot": "evening",
+      "title": "🤖 भारती AI — शाम का चेक-इन 🌙",
+      "body": "शाम का अध्ययन समय: पढ़ाई में कोई भी डाउट हो तो सीधे मुझसे (भारती AI) पूछें! मैं 24/7 आपकी सहायता के लिए तैयार हूँ। 🌙"
+    }
+  },
   "coupons": [],
   "plans": [
     {

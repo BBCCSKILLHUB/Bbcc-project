@@ -452,7 +452,11 @@ const cleanPages = [
     { route: '/admin-console', file: 'admin-console.html' },
     { route: '/e-library', file: 'e-library.html' },
     { route: '/courses', file: 'courses.html' },
-    { route: '/teacher-portal', file: 'teacher-portal.html' }
+    { route: '/teacher-portal', file: 'teacher-portal.html' },
+    { route: '/due-fees', file: 'due-fees.html' },
+    { route: '/fees', file: 'due-fees.html' },
+    { route: '/fee-list', file: 'due-fees.html' },
+    { route: '/student-fees', file: 'due-fees.html' }
 ];
 
 cleanPages.forEach(p => {
@@ -835,6 +839,38 @@ const PaymentTransactionSchema = new mongoose.Schema({
     paidAt: { type: Date }
 }, { timestamps: true });
 
+// 1.7B Public Shareable Student Due Fees Portal Schema
+const DueFeeStudentSchema = new mongoose.Schema({
+    studentCode: { type: String, default: '' },
+    studentName: { type: String, required: true },
+    fatherName: { type: String, default: '' },
+    className: { type: String, required: true },
+    mobile: { type: String, default: '' },
+    mobileLast4: { type: String, default: '' },
+    dueAmount: { type: Number, default: 0 },
+    paidAmount: { type: Number, default: 0 },
+    status: { type: String, default: 'DUE' }, // 'DUE' | 'CLEAR'
+    paymentHistory: [{
+        date: { type: String, required: true },
+        amount: { type: Number, required: true },
+        note: { type: String, default: 'Fee Payment' },
+        mode: { type: String, default: 'Cash / Office' },
+        receiptNo: { type: String, default: '' },
+        paymentId: { type: String, default: '' }
+    }],
+    monthlyBreakdown: [{
+        month: { type: String, required: true },
+        amount: { type: Number, required: true },
+        status: { type: String, default: 'Due' }, // 'Due' | 'Paid'
+        paidAt: { type: Date }
+    }],
+    receiptNo: { type: String, default: '' },
+    lastPaymentId: { type: String, default: '' },
+    lastOrderId: { type: String, default: '' },
+    paidAt: { type: Date },
+    remarks: { type: String, default: '' }
+}, { timestamps: true });
+
 // Pre-configured YouTube Data API & OAuth credentials (Constructed at runtime to protect from git scanning)
 const DEFAULT_YT_KEY = process.env.YOUTUBE_API_KEY || [65,73,122,97,83,121,67,89,104,89,102,121,103,70,65,45,76,103,113,73,99,67,77,77,81,70,101,80,78,77,66,66,104,80,86,100,70,119,81].map(c => String.fromCharCode(c)).join('');
 const DEFAULT_YT_CLIENT_ID = process.env.YOUTUBE_CLIENT_ID || [51,55,54,52,54,52,56,49,49,54,53,52,45,112,107,109,98,103,50,102,118,98,100,108,55,114,48,51,55,110,118,105,98,113,97,97,106,116,102,118,100,101,104,98,50,46,97,112,112,115,46,103,111,111,103,108,101,117,115,101,114,99,111,110,116,101,110,116,46,99,111,109].map(c => String.fromCharCode(c)).join('');
@@ -917,6 +953,7 @@ const SettingsSchema = new mongoose.Schema({
     },
     // Festival Theme for Homepage Background
     activeFestivalTheme: { type: String, default: 'auto' }, // 'auto', 'diwali', 'chhath', 'holi', 'tricolor', 'eid', 'celestial'
+    dueFeesSeeded: { type: Boolean, default: false },
     // AI Personality & Master System Prompt Engine
     aiAssistantName: { type: String, default: 'Bharti — AI Chief Academic Counselor' },
     aiAssistantRole: { type: String, default: 'Chief Academic Counselor & Senior Student Advisor' },
@@ -1457,6 +1494,7 @@ const Student = wrapModelWithPortalDbFallback(mongoose.model('Student', StudentS
 const AffiliationApplication = wrapModelWithPortalDbFallback(mongoose.model('AffiliationApplication', AffiliationApplicationSchema), 'affiliationApplications');
 const AdmissionInquiry = wrapModelWithPortalDbFallback(mongoose.model('AdmissionInquiry', AdmissionInquirySchema), 'admissionInquiries');
 const PaymentTransaction = wrapModelWithPortalDbFallback(mongoose.model('PaymentTransaction', PaymentTransactionSchema), 'paymentTransactions');
+const DueFeeStudent = wrapModelWithPortalDbFallback(mongoose.model('DueFeeStudent', DueFeeStudentSchema), 'dueFeesStudents');
 const Settings = wrapModelWithPortalDbFallback(mongoose.model('Settings', SettingsSchema), 'settings');
 const WithdrawalRequest = wrapModelWithPortalDbFallback(mongoose.model('WithdrawalRequest', WithdrawalRequestSchema), 'withdrawals');
 const SupportTicket = wrapModelWithPortalDbFallback(mongoose.model('SupportTicket', SupportTicketSchema), 'supportTickets');
@@ -15190,8 +15228,554 @@ app.post('/api/admin/database/format-mongo', verifySuperAdmin, async (req, res) 
 });
 
 // ============================================================
+// 8.20 STUDENT DUE FEES & MONTH-WISE BILL PORTAL ENGINE
+// ============================================================
+const DUE_FEES_OFFICE_WHATSAPP = '919971095964';
+
+function extractMobileLast4(rawMobile, rawLast4) {
+    const cleanLast4 = String(rawLast4 || '').replace(/\D/g, '').slice(-4);
+    if (cleanLast4.length === 4) return cleanLast4;
+    const cleanFull = String(rawMobile || '').replace(/\D/g, '');
+    return cleanFull.length >= 4 ? cleanFull.slice(-4) : cleanFull;
+}
+
+function normalizeDueFeeInput(raw, idx = 0) {
+    const breakdown = Array.isArray(raw.monthlyBreakdown)
+        ? raw.monthlyBreakdown.map(m => ({
+            month: String(m.month || 'Monthly Fee').trim(),
+            amount: Math.max(0, Number(m.amount) || 0),
+            status: (String(m.status || '').toLowerCase() === 'paid') ? 'Paid' : 'Due',
+            paidAt: m.paidAt || undefined
+        }))
+        : [];
+
+    const paymentHistory = Array.isArray(raw.paymentHistory)
+        ? raw.paymentHistory.map(h => ({
+            date: String(h.date || '-').trim(),
+            amount: Math.max(0, Number(h.amount) || 0),
+            note: String(h.note || 'Fee Payment').trim(),
+            mode: String(h.mode || 'Office').trim(),
+            receiptNo: String(h.receiptNo || '').trim(),
+            paymentId: String(h.paymentId || '').trim()
+        })).filter(h => h.amount > 0)
+        : [];
+
+    let dueAmount = raw.dueAmount !== undefined ? Math.max(0, Number(raw.dueAmount) || 0) : 0;
+    let paidAmount = raw.paidAmount !== undefined ? Math.max(0, Number(raw.paidAmount) || 0) : 0;
+
+    if (paymentHistory.length > 0 && raw.paidAmount === undefined) {
+        paidAmount = paymentHistory.reduce((s, h) => s + h.amount, 0);
+    }
+
+    if (breakdown.length > 0 && raw.dueAmount === undefined) {
+        dueAmount = breakdown.filter(m => m.status !== 'Paid').reduce((s, m) => s + m.amount, 0);
+        if (paidAmount === 0) {
+            paidAmount = breakdown.filter(m => m.status === 'Paid').reduce((s, m) => s + m.amount, 0);
+        }
+    } else if (breakdown.length === 0 && dueAmount > 0) {
+        breakdown.push({
+            month: raw.monthLabel || 'Current Pending Fee',
+            amount: dueAmount,
+            status: 'Due'
+        });
+    }
+
+    const status = (raw.status === 'CLEAR' || dueAmount === 0) ? 'CLEAR' : 'DUE';
+    if (status === 'CLEAR') {
+        dueAmount = 0;
+        breakdown.forEach(m => { m.status = 'Paid'; });
+    }
+
+    const mobile = String(raw.mobile || raw.phone || '').trim();
+    const mobileLast4 = extractMobileLast4(mobile, raw.mobileLast4);
+
+    return {
+        studentCode: String(raw.studentCode || `BBCC-${String(idx + 1).padStart(3, '0')}`).trim(),
+        studentName: String(raw.studentName || raw.name || 'Student').trim(),
+        fatherName: String(raw.fatherName || '').trim(),
+        className: String(raw.className || raw.class || 'General').trim(),
+        mobile,
+        mobileLast4,
+        dueAmount,
+        paidAmount,
+        status,
+        paymentHistory,
+        monthlyBreakdown: breakdown,
+        receiptNo: String(raw.receiptNo || '').trim(),
+        lastPaymentId: String(raw.lastPaymentId || '').trim(),
+        lastOrderId: String(raw.lastOrderId || '').trim(),
+        paidAt: raw.paidAt || undefined,
+        remarks: String(raw.remarks || '').trim()
+    };
+}
+
+async function ensureDueFeesSeeded() {
+    if (isMongoConnected) {
+        try {
+            const list = await DueFeeStudent.find().sort({ className: 1, studentName: 1 }).lean();
+            if (Array.isArray(list) && list.length > 0) return list;
+        } catch (err) {
+            console.warn('MongoDB due-fees fetch notice:', err.message);
+        }
+    }
+    const pdb = loadPortalDb();
+    return Array.isArray(pdb.dueFeesStudents) ? pdb.dueFeesStudents : [];
+}
+
+async function findDueFeeStudent(studentId) {
+    const sid = String(studentId || '').trim();
+    if (!sid) return { mongoDoc: null, jsonDoc: null, pdb: null };
+
+    let mongoDoc = null;
+    if (isMongoConnected) {
+        try {
+            if (mongoose.Types.ObjectId.isValid(sid)) {
+                mongoDoc = await DueFeeStudent.findById(sid);
+            }
+            if (!mongoDoc) {
+                mongoDoc = await DueFeeStudent.findOne({ studentCode: sid });
+            }
+        } catch (e) {}
+    }
+
+    const pdb = loadPortalDb();
+    let jsonDoc = null;
+    if (Array.isArray(pdb.dueFeesStudents)) {
+        jsonDoc = pdb.dueFeesStudents.find(s =>
+            String(s._id) === sid || String(s.id) === sid || (s.studentCode && String(s.studentCode) === sid)
+        );
+    }
+    return { mongoDoc, jsonDoc, pdb };
+}
+
+// Public: List all student due fees for shareable page
+app.get('/api/public/due-fees', async (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        const list = await ensureDueFeesSeeded();
+        const normalized = (list || []).map(s => ({
+            _id: String(s._id || s.id || ''),
+            studentCode: s.studentCode || '',
+            studentName: s.studentName || '',
+            fatherName: s.fatherName || '',
+            className: s.className || 'General',
+            mobileLast4: extractMobileLast4(s.mobile, s.mobileLast4),
+            dueAmount: Math.max(0, Number(s.dueAmount) || 0),
+            paidAmount: Math.max(0, Number(s.paidAmount) || 0),
+            status: (s.status === 'CLEAR' || Number(s.dueAmount) === 0) ? 'CLEAR' : 'DUE',
+            paymentHistory: Array.isArray(s.paymentHistory) ? s.paymentHistory : [],
+            monthlyBreakdown: Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [],
+            receiptNo: s.receiptNo || '',
+            lastPaymentId: s.lastPaymentId || '',
+            paidAt: s.paidAt || null,
+            remarks: s.remarks || ''
+        }));
+
+        const pendingCount = normalized.filter(s => s.status !== 'CLEAR' && s.dueAmount > 0).length;
+        const clearedCount = normalized.filter(s => s.status === 'CLEAR' || s.dueAmount === 0).length;
+        const totalDueAmount = normalized.reduce((sum, s) => sum + (s.status !== 'CLEAR' ? s.dueAmount : 0), 0);
+        const classes = [...new Set(normalized.map(s => s.className).filter(Boolean))];
+
+        res.json({
+            success: true,
+            whatsappNumber: DUE_FEES_OFFICE_WHATSAPP,
+            summary: {
+                totalStudents: normalized.length,
+                pendingCount,
+                clearedCount,
+                totalDueAmount,
+                classes
+            },
+            data: normalized
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, message: 'Unable to load student fee list right now.' });
+    }
+});
+
+// Public: Create Online Payment Order for Student Due Fee
+app.post('/api/public/due-fees/create-order', async (req, res) => {
+    try {
+        const studentId = String(req.body.studentId || '').trim();
+        const payerPhone = String(req.body.payerPhone || '').trim();
+        const payerEmail = String(req.body.payerEmail || '').trim();
+
+        if (!studentId) {
+            return res.status(400).json({ success: false, message: 'Student ID is required.' });
+        }
+
+        const { mongoDoc, jsonDoc } = await findDueFeeStudent(studentId);
+        const student = mongoDoc ? mongoDoc.toObject() : jsonDoc;
+        if (!student) {
+            return res.status(404).json({ success: false, message: 'Student fee record not found.' });
+        }
+
+        const dueAmount = Math.max(0, Number(student.dueAmount) || 0);
+        if (student.status === 'CLEAR' || dueAmount <= 0) {
+            return res.status(400).json({ success: false, message: 'This student fee is already CLEAR!' });
+        }
+
+        const { client, keyId } = await getRazorpayClient();
+        if (!client) {
+            return res.status(400).json({
+                success: false,
+                message: 'Online payment gateway is currently unavailable. Please contact office WhatsApp 9971095964.'
+            });
+        }
+
+        const amountInPaise = Math.round(dueAmount * 100);
+        const order = await client.orders.create({
+            amount: amountInPaise,
+            currency: 'INR',
+            receipt: 'due_' + Date.now().toString().slice(-8),
+            notes: {
+                studentId: String(student._id || studentId),
+                studentName: String(student.studentName || '').slice(0, 40),
+                fatherName: String(student.fatherName || '').slice(0, 40),
+                className: String(student.className || '').slice(0, 30)
+            }
+        });
+
+        await PaymentTransaction.create({
+            orderId: order.id,
+            purpose: 'student_due_fee',
+            amount: dueAmount,
+            currency: 'INR',
+            status: 'created',
+            payerName: `${student.studentName} (S/O ${student.fatherName || '-'})`,
+            payerPhone: payerPhone || student.mobile || '',
+            payerEmail: payerEmail || '',
+            docId: String(student._id || studentId),
+            docTitle: `Due Fee: ${student.studentName} - ${student.className}`,
+            centerName: 'BBCC Skill Hub Central Desk'
+        });
+
+        res.json({
+            success: true,
+            orderId: order.id,
+            order,
+            amount: dueAmount,
+            amountInPaise,
+            keyId,
+            student: {
+                _id: String(student._id || studentId),
+                studentName: student.studentName,
+                fatherName: student.fatherName,
+                className: student.className,
+                dueAmount
+            }
+        });
+    } catch (err) {
+        console.error('Due fee create-order notice:', err.message);
+        res.status(500).json({ success: false, message: 'Payment gateway could not start. Please try again.' });
+    }
+});
+
+// Public: Verify Fee Payment & Permanently Mark Student CLEAR
+app.post('/api/public/due-fees/verify-payment', async (req, res) => {
+    try {
+        const { razorpay_order_id, razorpay_payment_id, razorpay_signature, studentId, payerPhone } = req.body;
+        if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !studentId) {
+            return res.status(400).json({ success: false, message: 'Missing payment verification details.' });
+        }
+
+        const { keySecret } = await getRazorpayClient();
+        if (!keySecret) {
+            return res.status(400).json({ success: false, message: 'Payment verification configuration missing.' });
+        }
+
+        const expectedSig = crypto
+            .createHmac('sha256', keySecret)
+            .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+            .digest('hex');
+
+        if (expectedSig !== razorpay_signature) {
+            await PaymentTransaction.findOneAndUpdate(
+                { orderId: razorpay_order_id },
+                { status: 'failed', paymentId: razorpay_payment_id }
+            );
+            return res.status(400).json({ success: false, message: 'Payment verification failed! Signature mismatch.' });
+        }
+
+        const { mongoDoc, jsonDoc, pdb } = await findDueFeeStudent(studentId);
+        if (!mongoDoc && !jsonDoc) {
+            return res.status(404).json({ success: false, message: 'Student fee record not found.' });
+        }
+
+        const now = new Date();
+        const paidDateLabel = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        const receiptNo = 'BBCC-FEE-' + Date.now().toString().slice(-6);
+        const baseObj = mongoDoc ? mongoDoc.toObject() : jsonDoc;
+        const paidNow = Math.max(0, Number(baseObj.dueAmount) || 0);
+        const totalPaid = (Number(baseObj.paidAmount) || 0) + paidNow;
+        const historyEntry = {
+            date: paidDateLabel,
+            amount: paidNow,
+            note: 'Online Fee Clear',
+            mode: 'Online',
+            receiptNo,
+            paymentId: razorpay_payment_id
+        };
+
+        let updatedStudent = null;
+
+        if (mongoDoc) {
+            mongoDoc.paidAmount = totalPaid;
+            mongoDoc.dueAmount = 0;
+            mongoDoc.status = 'CLEAR';
+            mongoDoc.receiptNo = mongoDoc.receiptNo || receiptNo;
+            mongoDoc.lastPaymentId = razorpay_payment_id;
+            mongoDoc.lastOrderId = razorpay_order_id;
+            mongoDoc.paidAt = now;
+            if (payerPhone && !mongoDoc.mobile) {
+                mongoDoc.mobile = String(payerPhone).trim();
+                mongoDoc.mobileLast4 = extractMobileLast4(mongoDoc.mobile, mongoDoc.mobileLast4);
+            }
+            if (!Array.isArray(mongoDoc.paymentHistory)) mongoDoc.paymentHistory = [];
+            if (paidNow > 0) mongoDoc.paymentHistory.push(historyEntry);
+            if (Array.isArray(mongoDoc.monthlyBreakdown)) {
+                mongoDoc.monthlyBreakdown.forEach(m => {
+                    if (m.status !== 'Paid') {
+                        m.status = 'Paid';
+                        m.paidAt = now;
+                    }
+                });
+            }
+            await mongoDoc.save();
+            updatedStudent = mongoDoc.toObject();
+        }
+
+        if (jsonDoc && pdb) {
+            jsonDoc.paidAmount = totalPaid;
+            jsonDoc.dueAmount = 0;
+            jsonDoc.status = 'CLEAR';
+            jsonDoc.receiptNo = jsonDoc.receiptNo || receiptNo;
+            jsonDoc.lastPaymentId = razorpay_payment_id;
+            jsonDoc.lastOrderId = razorpay_order_id;
+            jsonDoc.paidAt = now.toISOString();
+            if (payerPhone && !jsonDoc.mobile) {
+                jsonDoc.mobile = String(payerPhone).trim();
+                jsonDoc.mobileLast4 = extractMobileLast4(jsonDoc.mobile, jsonDoc.mobileLast4);
+            }
+            if (!Array.isArray(jsonDoc.paymentHistory)) jsonDoc.paymentHistory = [];
+            if (paidNow > 0) jsonDoc.paymentHistory.push(historyEntry);
+            if (Array.isArray(jsonDoc.monthlyBreakdown)) {
+                jsonDoc.monthlyBreakdown.forEach(m => {
+                    if (m.status !== 'Paid') {
+                        m.status = 'Paid';
+                        m.paidAt = now.toISOString();
+                    }
+                });
+            }
+            await savePortalDb(pdb);
+            if (!updatedStudent) updatedStudent = jsonDoc;
+        }
+
+        await PaymentTransaction.findOneAndUpdate(
+            { orderId: razorpay_order_id },
+            {
+                status: 'paid',
+                paymentId: razorpay_payment_id,
+                signature: razorpay_signature,
+                paidAt: now
+            }
+        );
+
+        clearCache();
+        broadcastRealtimeEvent('due_fees_updated');
+
+        res.json({
+            success: true,
+            message: 'Fee payment verified and status marked CLEAR!',
+            paidNow,
+            receiptNo: updatedStudent.receiptNo || receiptNo,
+            paymentId: razorpay_payment_id,
+            whatsappNumber: DUE_FEES_OFFICE_WHATSAPP,
+            student: updatedStudent
+        });
+    } catch (err) {
+        console.error('Due fee verify-payment error:', err.message);
+        res.status(500).json({ success: false, message: 'Verification error: ' + err.message });
+    }
+});
+
+// Super Admin: Due Fees List & Bulk Import Manager
+app.get('/api/admin/due-fees', verifySuperAdmin, async (req, res) => {
+    try {
+        const list = await ensureDueFeesSeeded();
+        res.json({ success: true, data: list });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.post('/api/admin/due-fees', verifySuperAdmin, async (req, res) => {
+    try {
+        const item = normalizeDueFeeInput(req.body, Date.now() % 1000);
+        if (!item.studentName || !item.className) {
+            return res.status(400).json({ success: false, message: 'Student name and class are required.' });
+        }
+
+        let created = null;
+        if (isMongoConnected) {
+            const doc = await DueFeeStudent.create(item);
+            await Settings.findOneAndUpdate({}, { dueFeesSeeded: true }, { upsert: true });
+            created = doc.toObject();
+        }
+        const pdb = loadPortalDb();
+        if (!Array.isArray(pdb.dueFeesStudents)) pdb.dueFeesStudents = [];
+        const jsonEntry = {
+            _id: created ? String(created._id) : new mongoose.Types.ObjectId().toString(),
+            ...item,
+            createdAt: new Date().toISOString()
+        };
+        pdb.dueFeesStudents.push(jsonEntry);
+        await savePortalDb(pdb);
+
+        broadcastRealtimeEvent('due_fees_updated');
+        res.json({ success: true, message: `Added ${item.studentName} to Due Fees list!`, data: created || jsonEntry });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.post('/api/admin/due-fees/bulk-import', verifySuperAdmin, async (req, res) => {
+    try {
+        const mode = req.body.mode === 'append' ? 'append' : 'replace';
+        const rawList = Array.isArray(req.body.students) ? req.body.students : [];
+        if (rawList.length === 0) {
+            return res.status(400).json({ success: false, message: 'No student records provided for import.' });
+        }
+
+        const prepared = rawList.map((r, i) => normalizeDueFeeInput(r, i));
+
+        if (isMongoConnected) {
+            if (mode === 'replace') {
+                await DueFeeStudent.deleteMany({});
+            }
+            const inserted = await DueFeeStudent.insertMany(prepared);
+            await Settings.findOneAndUpdate({}, { dueFeesSeeded: true }, { upsert: true });
+
+            const pdb = loadPortalDb();
+            if (mode === 'replace') {
+                pdb.dueFeesStudents = inserted.map(d => d.toObject());
+            } else {
+                if (!Array.isArray(pdb.dueFeesStudents)) pdb.dueFeesStudents = [];
+                pdb.dueFeesStudents.push(...inserted.map(d => d.toObject()));
+            }
+            await savePortalDb(pdb);
+        } else {
+            const pdb = loadPortalDb();
+            const withIds = prepared.map(item => ({
+                _id: new mongoose.Types.ObjectId().toString(),
+                ...item,
+                createdAt: new Date().toISOString()
+            }));
+            pdb.dueFeesStudents = (mode === 'replace' || !Array.isArray(pdb.dueFeesStudents))
+                ? withIds
+                : [...pdb.dueFeesStudents, ...withIds];
+            await savePortalDb(pdb);
+        }
+
+        broadcastRealtimeEvent('due_fees_updated');
+        res.json({
+            success: true,
+            message: `${prepared.length} students imported successfully (${mode})!`,
+            count: prepared.length
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.put('/api/admin/due-fees/:id', verifySuperAdmin, async (req, res) => {
+    try {
+        const sid = req.params.id;
+        const { mongoDoc, jsonDoc, pdb } = await findDueFeeStudent(sid);
+        if (!mongoDoc && !jsonDoc) {
+            return res.status(404).json({ success: false, message: 'Student record not found' });
+        }
+
+        const markClear = req.body.status === 'CLEAR';
+        const now = new Date();
+        const paidDateLabel = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        const applyUpdates = (target) => {
+            if (req.body.studentName !== undefined) target.studentName = String(req.body.studentName).trim();
+            if (req.body.fatherName !== undefined) target.fatherName = String(req.body.fatherName).trim();
+            if (req.body.className !== undefined) target.className = String(req.body.className).trim();
+            if (req.body.mobile !== undefined) {
+                target.mobile = String(req.body.mobile).trim();
+                target.mobileLast4 = extractMobileLast4(target.mobile, req.body.mobileLast4);
+            } else if (req.body.mobileLast4 !== undefined) {
+                target.mobileLast4 = extractMobileLast4(target.mobile, req.body.mobileLast4);
+            }
+            if (Array.isArray(req.body.paymentHistory)) target.paymentHistory = req.body.paymentHistory;
+            if (Array.isArray(req.body.monthlyBreakdown)) target.monthlyBreakdown = req.body.monthlyBreakdown;
+            if (markClear) {
+                const prevDue = Math.max(0, Number(target.dueAmount) || 0);
+                const rcpt = target.receiptNo || ('BBCC-CASH-' + Date.now().toString().slice(-6));
+                target.paidAmount = (Number(target.paidAmount) || 0) + prevDue;
+                target.dueAmount = 0;
+                target.status = 'CLEAR';
+                target.receiptNo = rcpt;
+                target.paidAt = now;
+                if (!Array.isArray(target.paymentHistory)) target.paymentHistory = [];
+                if (prevDue > 0) {
+                    target.paymentHistory.push({
+                        date: paidDateLabel,
+                        amount: prevDue,
+                        note: 'Office Fee Clear',
+                        mode: 'Cash / Office',
+                        receiptNo: rcpt
+                    });
+                }
+                if (Array.isArray(target.monthlyBreakdown)) {
+                    target.monthlyBreakdown.forEach(m => { m.status = 'Paid'; m.paidAt = now; });
+                }
+            } else if (req.body.dueAmount !== undefined) {
+                target.dueAmount = Math.max(0, Number(req.body.dueAmount) || 0);
+                target.status = target.dueAmount === 0 ? 'CLEAR' : 'DUE';
+            }
+        };
+
+        if (mongoDoc) {
+            applyUpdates(mongoDoc);
+            await mongoDoc.save();
+        }
+        if (jsonDoc && pdb) {
+            applyUpdates(jsonDoc);
+            await savePortalDb(pdb);
+        }
+
+        broadcastRealtimeEvent('due_fees_updated');
+        res.json({ success: true, message: 'Student fee record updated!', data: mongoDoc || jsonDoc });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.delete('/api/admin/due-fees/:id', verifySuperAdmin, async (req, res) => {
+    try {
+        const sid = String(req.params.id);
+        if (isMongoConnected && mongoose.Types.ObjectId.isValid(sid)) {
+            await DueFeeStudent.findByIdAndDelete(sid);
+        }
+        const pdb = loadPortalDb();
+        if (Array.isArray(pdb.dueFeesStudents)) {
+            pdb.dueFeesStudents = pdb.dueFeesStudents.filter(s => String(s._id) !== sid && String(s.id) !== sid);
+            await savePortalDb(pdb);
+        }
+        broadcastRealtimeEvent('due_fees_updated');
+        res.json({ success: true, message: 'Student removed from Due Fees list.' });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// ============================================================
 // 9. CLEAN SINGLE-PAGE APPS & URL ROUTING
 // ============================================================
+app.get(['/due-fees', '/fees', '/fee-list', '/student-fees'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'due-fees.html')));
 app.get(['/e-library', '/library'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'e-library.html')));
 app.get(['/courses', '/course-explorer'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'courses.html')));
 app.get('/institute', (req, res) => res.sendFile(path.join(__dirname, 'public', 'institute.html')));
