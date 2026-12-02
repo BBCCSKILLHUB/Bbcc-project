@@ -11,11 +11,11 @@
     <link rel="icon" type="image/png" href="/data/branding/logo.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
     <style>
         :root {
             --bg-canvas: #eef2f6;
@@ -41,7 +41,7 @@
             margin: 0;
             padding: 0;
             box-sizing: border-box;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-family: 'Inter', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             -webkit-tap-highlight-color: transparent;
         }
 
@@ -879,8 +879,9 @@
         </div>
     </div>
 
-    <!-- HIDDEN PRINT BILL FALLBACK -->
+    <!-- HIDDEN PRINT & CANVAS PDF RENDER HOST -->
     <div id="printableBillArea" style="display:none;"></div>
+    <div id="pdfBillCanvasHost" style="position:fixed; left:-9999px; top:0; width:794px; background:#ffffff; z-index:-1;"></div>
 
     <!-- TOAST -->
     <div class="toast-msg" id="toastMsg"></div>
@@ -1045,7 +1046,7 @@
 
         function formatMaskedMobile(last4) {
             const clean = String(last4 || '').replace(/\D/g, '').slice(-4);
-            return clean ? `******${clean}` : 'Not Linked';
+            return clean ? `******${clean}` : 'दर्ज नहीं';
         }
 
         function buildWhatsAppConfirmationUrl(student, extra = {}) {
@@ -1114,12 +1115,13 @@
                 return;
             }
 
-            container.innerHTML = students.map(s => {
+            container.innerHTML = students.map((s, idx) => {
                 const isClear = (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
                 const months = Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [];
                 const history = Array.isArray(s.paymentHistory) ? s.paymentHistory : [];
                 const mobMasked = formatMaskedMobile(s.mobileLast4);
                 const lastPaidObj = history.length > 0 ? history[history.length - 1] : null;
+                const serialTag = s.studentCode || `#${idx + 1}`;
                 const paidLine = history.length > 0
                     ? `Jama: <b>${formatRupees(s.paidAmount)}</b> (Last: ${escHtml(lastPaidObj.date)})`
                     : `Jama: <b>${formatRupees(s.paidAmount)}</b>`;
@@ -1134,11 +1136,12 @@
                                 <div class="student-info">
                                     <div class="student-name">${escHtml(s.studentName)} <i class="fas fa-chevron-right" style="font-size:11px; color:#94a3b8; margin-left:3px;"></i></div>
                                     <div class="student-sub-meta">
+                                        <span class="class-pill">${escHtml(serialTag)}</span>
                                         <span class="class-pill">${escHtml(s.className)}</span>
-                                        <span>Father: <b>${escHtml(s.fatherName || 'N/A')}</b></span>
                                     </div>
-                                    <div class="student-sub-meta" style="margin-top:4px; font-size:11.5px; color:#64748b;">
-                                        <span><i class="fas fa-mobile-screen" style="color:#2563eb;"></i> Mob: <b>${escHtml(mobMasked)}</b></span>
+                                    <div class="student-sub-meta" style="margin-top:4px; font-size:11.5px; color:#475569;">
+                                        <span>Father: <b>${escHtml(s.fatherName || 'दर्ज नहीं')}</b></span>
+                                        <span>• Mob: <b>${escHtml(mobMasked)}</b></span>
                                     </div>
                                 </div>
                             </div>
@@ -1206,7 +1209,7 @@
                 </div>
 
                 <!-- TOTAL PAID vs CURRENT DUE SUMMARY -->
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:${s.remarks ? '10px' : '14px'};">
                     <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:12px; padding:10px 12px;">
                         <div style="font-size:10.5px; font-weight:800; color:#065f46; text-transform:uppercase;">Total Jama (Paid)</div>
                         <div style="font-size:19px; font-weight:900; color:#059669; margin-top:2px;">${formatRupees(s.paidAmount)}</div>
@@ -1216,6 +1219,11 @@
                         <div style="font-size:19px; font-weight:900; color:${isClear ? '#059669' : '#dc2626'}; margin-top:2px;">${isClear ? '₹0 (CLEAR)' : formatRupees(s.dueAmount)}</div>
                     </div>
                 </div>
+                ${s.remarks ? `
+                    <div style="background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:10px; padding:8px 11px; font-size:11.5px; font-weight:600; margin-bottom:14px;">
+                        <i class="fas fa-circle-info"></i> ${escHtml(s.remarks)}
+                    </div>
+                ` : ''}
 
                 <!-- PAYMENT HISTORY (KAB KAB JAMA KIYA HAI) -->
                 <div style="font-size:12px; font-weight:800; color:#0f172a; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
@@ -1294,233 +1302,176 @@
             document.getElementById('viewFeesSheet').classList.add('open');
         }
 
-        // REAL BILL-STYLE PDF GENERATOR (Includes Payment History Dates + Pending Due)
-        function downloadBillPdf(studentId) {
+        // REAL BILL-STYLE PDF GENERATOR (HTML2Canvas -> jsPDF supporting crisp Hindi + English text)
+        async function downloadBillPdf(studentId) {
             const s = allStudents.find(x => String(x._id) === String(studentId));
             if (!s) return;
 
+            showToast('Fee Bill PDF तैयार हो रहा है...');
             const isClear = (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
             const history = Array.isArray(s.paymentHistory) ? s.paymentHistory : [];
             const months = Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [];
             const mobMasked = formatMaskedMobile(s.mobileLast4);
-
             const billNo = s.receiptNo || s.studentCode || ('BBCC-' + String(s._id).slice(-6).toUpperCase());
             const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
-            if (window.jspdf && window.jspdf.jsPDF) {
+            const billHtml = `
+                <div style="font-family: 'Inter', 'Noto Sans Devanagari', sans-serif; width: 794px; padding: 28px; background: #ffffff; color: #0f172a; box-sizing: border-box;">
+                    <div style="border: 2px solid #0f172a; padding: 22px; border-radius: 6px;">
+                        <div style="background: #0f172a; color: #ffffff; padding: 18px 20px; border-radius: 6px; text-align: center;">
+                            <div style="font-size: 22px; font-weight: 800; letter-spacing: 0.4px;">BAL BHARTI COACHING CENTER (BBCC)</div>
+                            <div style="font-size: 12px; color: #bfdbfe; margin-top: 4px;">BBCC SKILL HUB — OFFICIAL STUDENT FEE LEDGER, HISTORY &amp; BILL</div>
+                            <div style="font-size: 11px; color: #cbd5e1; margin-top: 3px;">Chakdah Chowk, Madhubani, Bihar | WhatsApp Helpline: +91 9971095964</div>
+                        </div>
+
+                        <div style="background: #f1f5f9; padding: 10px 14px; margin-top: 14px; border-radius: 6px; display: flex; justify-content: space-between; font-size: 13px; font-weight: 700;">
+                            <span>BILL / RECEIPT NO: ${escHtml(billNo)}</span>
+                            <span>DATE: ${escHtml(dateStr)}</span>
+                        </div>
+
+                        <div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 14px; margin-top: 12px; display: flex; justify-content: space-between; align-items: center; gap: 16px;">
+                            <div style="font-size: 13px; line-height: 1.7; flex: 1;">
+                                <div><b>Student Name:</b> ${escHtml(s.studentName)}</div>
+                                <div><b>Father's Name:</b> ${escHtml(s.fatherName || 'दर्ज नहीं')}</div>
+                                <div><b>Class / Course:</b> ${escHtml(s.className)} &nbsp;|&nbsp; <b>Mobile (Last 4):</b> ${escHtml(mobMasked)}</div>
+                                ${s.remarks ? `<div style="color:#475569; font-size:12px; margin-top:3px;"><b>Note:</b> ${escHtml(s.remarks)}</div>` : ''}
+                            </div>
+                            <div style="min-width: 150px; text-align: center; padding: 12px 14px; border-radius: 8px; border: 2px solid ${isClear ? '#16a34a' : '#dc2626'}; background: ${isClear ? '#dcfce7' : '#fee2e2'}; color: ${isClear ? '#15803d' : '#b91c1c'};">
+                                <div style="font-size: 14px; font-weight: 900;">${isClear ? 'STATUS: CLEAR' : 'STATUS: DUE'}</div>
+                                <div style="font-size: 13px; font-weight: 800; margin-top: 2px;">${isClear ? 'PAID IN FULL' : formatRupees(s.dueAmount)}</div>
+                            </div>
+                        </div>
+
+                        <div style="margin-top: 16px;">
+                            <div style="font-size: 13.5px; font-weight: 800; color: #0f172a; margin-bottom: 6px;">1. जमा की गई फीस का विवरण (Payment History)</div>
+                            <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+                                <thead>
+                                    <tr style="background: #059669; color: #ffffff;">
+                                        <th style="padding: 8px; border: 1px solid #cbd5e1; width: 44px;">क्र.</th>
+                                        <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: left;">जमा तारीख (Date)</th>
+                                        <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: left;">विवरण (Particulars)</th>
+                                        <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: center; width: 90px;">माध्यम</th>
+                                        <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: right; width: 110px;">राशि (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${(history.length > 0 ? history : [{ date: '-', note: 'कोई पिछली फीस जमा नहीं', mode: '-', amount: 0 }]).map((h, i) => `
+                                        <tr>
+                                            <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center;">${history.length > 0 ? i + 1 : '-'}</td>
+                                            <td style="padding: 7px 8px; border: 1px solid #cbd5e1; font-weight: 600;">${escHtml(h.date)}</td>
+                                            <td style="padding: 7px 8px; border: 1px solid #cbd5e1;">${escHtml(h.note || 'फीस जमा')}</td>
+                                            <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center;">${escHtml(h.mode || 'Office')}</td>
+                                            <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700;">${formatRupees(h.amount)}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        ${months.length > 0 ? `
+                            <div style="margin-top: 16px;">
+                                <div style="font-size: 13.5px; font-weight: 800; color: #0f172a; margin-bottom: 6px;">2. बकाया एवं शुल्क विवरण (Due / Fee Summary)</div>
+                                <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+                                    <thead>
+                                        <tr style="background: #1d4ed8; color: #ffffff;">
+                                            <th style="padding: 8px; border: 1px solid #cbd5e1; width: 44px;">क्र.</th>
+                                            <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: left;">माह / विवरण</th>
+                                            <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: center; width: 90px;">स्थिति</th>
+                                            <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: right; width: 110px;">राशि (₹)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${months.map((m, i) => {
+                                            const mPaid = (m.status || '').toLowerCase() === 'paid' || isClear;
+                                            return `
+                                                <tr>
+                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center;">${i + 1}</td>
+                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; font-weight: 600;">${escHtml(m.month)}</td>
+                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center; font-weight: 800; color: ${mPaid ? '#059669' : '#dc2626'};">${mPaid ? 'PAID' : 'DUE'}</td>
+                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700;">${formatRupees(m.amount)}</td>
+                                                </tr>
+                                            `;
+                                        }).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ` : ''}
+
+                        <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 18px; gap: 20px;">
+                            <div style="font-size: 11.5px; color: #475569; line-height: 1.6;">
+                                <b>नोट:</b><br/>
+                                1. यह BBCC Skill Hub द्वारा जनरेट किया गया आधिकारिक शुल्क विवरण है।<br/>
+                                2. ऑनलाइन भुगतान के बाद कन्फर्मेशन WhatsApp नंबर <b>9971095964</b> पर भेजें।
+                            </div>
+                            <div style="min-width: 260px; background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 12px 14px;">
+                                <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
+                                    <span><b>कुल जमा (Paid):</b></span>
+                                    <span style="font-weight: 800; color: #059669;">${formatRupees(s.paidAmount)}</span>
+                                </div>
+                                <div style="display: flex; justify-content: space-between; font-size: 15px; border-top: 1px dashed #cbd5e1; padding-top: 6px;">
+                                    <span><b>शेष बकाया (Due):</b></span>
+                                    <span style="font-weight: 900; color: ${isClear ? '#059669' : '#dc2626'};">${isClear ? '₹0 (CLEAR)' : formatRupees(s.dueAmount)}</span>
+                                </div>
+                                ${s.lastPaymentId ? `<div style="font-size: 10.5px; color: #64748b; margin-top: 4px;">Txn ID: ${escHtml(s.lastPaymentId)}</div>` : ''}
+                            </div>
+                        </div>
+
+                        <div style="margin-top: 26px; display: flex; justify-content: flex-end;">
+                            <div style="text-align: center; min-width: 190px; border-top: 1px solid #64748b; padding-top: 6px;">
+                                <div style="font-size: 12.5px; font-weight: 800;">Authorized Signatory</div>
+                                <div style="font-size: 11px; color: #475569;">Bal Bharti Coaching Center</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            if (window.html2canvas && window.jspdf && window.jspdf.jsPDF) {
                 try {
-                    const { jsPDF } = window.jspdf;
-                    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-
-                    doc.setDrawColor(15, 23, 42);
-                    doc.setLineWidth(0.6);
-                    doc.rect(10, 10, 190, 277);
-
-                    doc.setFillColor(15, 23, 42);
-                    doc.rect(10, 10, 190, 34, 'F');
-
-                    doc.setTextColor(255, 255, 255);
-                    doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(17);
-                    doc.text('BAL BHARTI COACHING CENTER (BBCC)', 105, 22, { align: 'center' });
-
-                    doc.setFont('helvetica', 'normal');
-                    doc.setFontSize(9.5);
-                    doc.setTextColor(191, 219, 254);
-                    doc.text('BBCC SKILL HUB - STUDENT FEE LEDGER, HISTORY & OFFICIAL BILL', 105, 29, { align: 'center' });
-                    doc.text('Chakdah Chowk, Madhubani, Bihar | WhatsApp Helpline: +91 9971095964', 105, 36, { align: 'center' });
-
-                    doc.setFillColor(241, 245, 249);
-                    doc.rect(14, 49, 182, 12, 'F');
-                    doc.setTextColor(15, 23, 42);
-                    doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(10);
-                    doc.text(`BILL / RECEIPT NO: ${billNo}`, 18, 57);
-                    doc.text(`DATE: ${dateStr}`, 192, 57, { align: 'right' });
-
-                    doc.setDrawColor(203, 213, 225);
-                    doc.setLineWidth(0.4);
-                    doc.rect(14, 65, 182, 34);
-
-                    doc.setFontSize(10);
-                    doc.setFont('helvetica', 'bold');
-                    doc.text('Student Name:', 18, 73);
-                    doc.setFont('helvetica', 'normal');
-                    doc.text(String(s.studentName || '-'), 52, 73);
-
-                    doc.setFont('helvetica', 'bold');
-                    doc.text("Father's Name:", 18, 80);
-                    doc.setFont('helvetica', 'normal');
-                    doc.text(String(s.fatherName || '-'), 52, 80);
-
-                    doc.setFont('helvetica', 'bold');
-                    doc.text('Class / Batch:', 18, 87);
-                    doc.setFont('helvetica', 'normal');
-                    doc.text(String(s.className || '-'), 52, 87);
-
-                    doc.setFont('helvetica', 'bold');
-                    doc.text('Mobile (Last 4):', 18, 94);
-                    doc.setFont('helvetica', 'normal');
-                    doc.text(String(mobMasked), 52, 94);
-
-                    if (isClear) {
-                        doc.setFillColor(220, 252, 231);
-                        doc.setDrawColor(22, 163, 74);
-                        doc.rect(146, 72, 44, 18, 'FD');
-                        doc.setTextColor(21, 128, 61);
-                        doc.setFont('helvetica', 'bold');
-                        doc.setFontSize(11);
-                        doc.text('STATUS: CLEAR', 168, 80, { align: 'center' });
-                        doc.setFontSize(8);
-                        doc.text('PAID IN FULL', 168, 86, { align: 'center' });
-                    } else {
-                        doc.setFillColor(254, 226, 226);
-                        doc.setDrawColor(220, 38, 38);
-                        doc.rect(146, 72, 44, 18, 'FD');
-                        doc.setTextColor(185, 28, 28);
-                        doc.setFont('helvetica', 'bold');
-                        doc.setFontSize(11);
-                        doc.text('STATUS: DUE', 168, 80, { align: 'center' });
-                        doc.setFontSize(8.5);
-                        doc.text(`Rs. ${Number(s.dueAmount || 0).toLocaleString('en-IN')}`, 168, 86, { align: 'center' });
+                    const host = document.getElementById('pdfBillCanvasHost');
+                    host.innerHTML = billHtml;
+                    if (document.fonts && document.fonts.ready) {
+                        await document.fonts.ready;
                     }
-
-                    let nextY = 105;
-
-                    // Payment History Section
-                    doc.setTextColor(15, 23, 42);
-                    doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(10.5);
-                    doc.text('1. Payment History (Jama Fees Record)', 14, nextY);
-                    nextY += 3;
-
-                    const histRows = history.length > 0
-                        ? history.map((h, i) => [
-                            String(i + 1),
-                            String(h.date || '-'),
-                            String(h.note || 'Fee Payment'),
-                            String(h.mode || 'Office'),
-                            `Rs. ${Number(h.amount || 0).toLocaleString('en-IN')}`
-                        ])
-                        : [['-', '-', 'No previous payment recorded', '-', 'Rs. 0']];
-
-                    doc.autoTable({
-                        startY: nextY,
-                        margin: { left: 14, right: 14 },
-                        head: [['Sr.', 'Payment Date', 'Particulars', 'Mode', 'Paid (INR)']],
-                        body: histRows,
-                        theme: 'grid',
-                        headStyles: { fillColor: [5, 150, 105], textColor: 255, fontStyle: 'bold', fontSize: 9.5 },
-                        styles: { fontSize: 9.5, cellPadding: 3.5, textColor: [15, 23, 42] },
-                        columnStyles: {
-                            0: { halign: 'center', cellWidth: 14 },
-                            4: { halign: 'right', cellWidth: 36, fontStyle: 'bold' }
-                        }
+                    const targetNode = host.firstElementChild;
+                    const canvas = await window.html2canvas(targetNode, {
+                        scale: 2,
+                        useCORS: true,
+                        backgroundColor: '#ffffff'
                     });
 
-                    nextY = (doc.lastAutoTable ? doc.lastAutoTable.finalY : nextY + 25) + 8;
+                    const imgData = canvas.toDataURL('image/png');
+                    const { jsPDF } = window.jspdf;
+                    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                    const pdfWidth = 210;
+                    const pageHeight = 297;
+                    const imgHeight = (canvas.height * pdfWidth) / canvas.width;
 
-                    if (months.length > 0) {
-                        doc.setTextColor(15, 23, 42);
-                        doc.setFont('helvetica', 'bold');
-                        doc.setFontSize(10.5);
-                        doc.text('2. Month-wise Fee Summary', 14, nextY);
-                        nextY += 3;
+                    let heightLeft = imgHeight;
+                    let position = 0;
 
-                        const mRows = months.map((m, idx) => {
-                            const mPaid = (m.status || '').toLowerCase() === 'paid' || isClear;
-                            return [
-                                String(idx + 1),
-                                String(m.month || 'Monthly Fee'),
-                                mPaid ? 'PAID' : 'DUE',
-                                `Rs. ${Number(m.amount || 0).toLocaleString('en-IN')}`
-                            ];
-                        });
+                    pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
+                    heightLeft -= pageHeight;
 
-                        doc.autoTable({
-                            startY: nextY,
-                            margin: { left: 14, right: 14 },
-                            head: [['Sr.', 'Month / Fee Particular', 'Status', 'Amount (INR)']],
-                            body: mRows,
-                            theme: 'grid',
-                            headStyles: { fillColor: [29, 78, 216], textColor: 255, fontStyle: 'bold', fontSize: 9.5 },
-                            styles: { fontSize: 9.5, cellPadding: 3.5, textColor: [15, 23, 42] },
-                            columnStyles: {
-                                0: { halign: 'center', cellWidth: 14 },
-                                2: { halign: 'center', cellWidth: 30 },
-                                3: { halign: 'right', cellWidth: 38, fontStyle: 'bold' }
-                            }
-                        });
-                        nextY = (doc.lastAutoTable ? doc.lastAutoTable.finalY : nextY + 25) + 8;
+                    while (heightLeft > 0) {
+                        position = heightLeft - imgHeight;
+                        pdf.addPage();
+                        pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
+                        heightLeft -= pageHeight;
                     }
 
-                    // Totals Summary Box
-                    doc.setFillColor(248, 250, 252);
-                    doc.setDrawColor(203, 213, 225);
-                    doc.rect(112, nextY, 84, 28, 'FD');
-
-                    doc.setTextColor(15, 23, 42);
-                    doc.setFontSize(10);
-                    doc.setFont('helvetica', 'bold');
-                    doc.text('Total Jama (Paid):', 117, nextY + 9);
-                    doc.text(`Rs. ${Number(s.paidAmount || 0).toLocaleString('en-IN')}`, 191, nextY + 9, { align: 'right' });
-
-                    doc.text('Abhi Balance Due:', 117, nextY + 18);
-                    doc.setTextColor(isClear ? 22 : 220, isClear ? 163 : 38, isClear ? 74 : 38);
-                    doc.setFontSize(11.5);
-                    doc.text(isClear ? 'Rs. 0 (CLEAR)' : `Rs. ${Number(s.dueAmount || 0).toLocaleString('en-IN')}`, 191, nextY + 18, { align: 'right' });
-
-                    if (s.lastPaymentId) {
-                        doc.setTextColor(71, 85, 105);
-                        doc.setFontSize(8);
-                        doc.setFont('helvetica', 'normal');
-                        doc.text(`Txn ID: ${s.lastPaymentId}`, 117, nextY + 25);
-                    }
-
-                    doc.setTextColor(71, 85, 105);
-                    doc.setFontSize(9);
-                    doc.setFont('helvetica', 'normal');
-                    doc.text('Note:', 14, nextY + 8);
-                    doc.text('1. System-generated student fee ledger & receipt by BBCC Skill Hub.', 14, nextY + 14);
-                    doc.text('2. After online payment, send confirmation on WhatsApp: 9971095964.', 14, nextY + 20);
-
-                    doc.setDrawColor(100, 116, 139);
-                    doc.line(140, 262, 192, 262);
-                    doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(9.5);
-                    doc.setTextColor(15, 23, 42);
-                    doc.text('Authorized Signatory', 166, 268, { align: 'center' });
-                    doc.setFont('helvetica', 'normal');
-                    doc.setFontSize(8);
-                    doc.text('Bal Bharti Coaching Center', 166, 273, { align: 'center' });
-
-                    const cleanFileName = `BBCC_Fee_Bill_${String(s.studentName || 'Student').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
-                    doc.save(cleanFileName);
-                    showToast('Fee Bill PDF Downloaded!');
+                    const cleanCode = (s.studentCode || 'Student').replace(/[^a-zA-Z0-9_-]/g, '_');
+                    pdf.save(`BBCC_Fee_Bill_${cleanCode}.pdf`);
+                    host.innerHTML = '';
+                    showToast('Fee Bill PDF डाउनलोड हो गया!');
                     return;
                 } catch (pdfErr) {
-                    console.warn('PDF generator fallback:', pdfErr);
+                    console.warn('Canvas PDF fallback:', pdfErr);
                 }
             }
 
-            const printHtml = `
-                <div style="font-family: sans-serif; border: 2px solid #0f172a; padding: 20px; max-width: 720px; margin: auto;">
-                    <h2 style="text-align:center; margin:0;">BAL BHARTI COACHING CENTER (BBCC)</h2>
-                    <p style="text-align:center; color:#475569; margin:4px 0 14px;">Official Student Fee History &amp; Bill</p>
-                    <hr/>
-                    <p><b>Bill No:</b> ${escHtml(billNo)} | <b>Date:</b> ${dateStr}</p>
-                    <p><b>Student:</b> ${escHtml(s.studentName)} | <b>Father:</b> ${escHtml(s.fatherName || '-')}</p>
-                    <p><b>Class:</b> ${escHtml(s.className)} | <b>Mobile (Last 4):</b> ${escHtml(mobMasked)}</p>
-                    <h4>Payment History</h4>
-                    <table style="width:100%; border-collapse:collapse;" border="1" cellpadding="6">
-                        <tr style="background:#059669; color:#fff;"><th>Date</th><th>Details</th><th>Paid</th></tr>
-                        ${(history.length > 0 ? history : [{ date: '-', note: 'No previous payment', amount: 0 }]).map(h => `<tr><td>${escHtml(h.date)}</td><td>${escHtml(h.note)}</td><td>Rs. ${h.amount}</td></tr>`).join('')}
-                    </table>
-                    <h3 style="text-align:right; margin-top:14px;">Total Jama: Rs. ${s.paidAmount || 0} | ${isClear ? 'Due: Rs. 0 (CLEAR)' : 'Current Due: Rs. ' + s.dueAmount}</h3>
-                </div>
-            `;
             const area = document.getElementById('printableBillArea');
-            area.innerHTML = printHtml;
+            area.innerHTML = billHtml;
             area.style.display = 'block';
             window.print();
             area.style.display = 'none';

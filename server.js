@@ -15310,16 +15310,39 @@ function normalizeDueFeeInput(raw, idx = 0) {
 }
 
 async function ensureDueFeesSeeded() {
+    const pdb = loadPortalDb();
+    const jsonList = Array.isArray(pdb.dueFeesStudents) ? pdb.dueFeesStudents : [];
+
     if (isMongoConnected) {
         try {
-            const list = await DueFeeStudent.find().sort({ className: 1, studentName: 1 }).lean();
+            const count = await DueFeeStudent.countDocuments();
+            const settings = await Settings.findOne();
+            const alreadySeeded = Boolean(settings && settings.dueFeesSeeded);
+
+            if (count === 0 && !alreadySeeded && jsonList.length > 0) {
+                const docsToInsert = jsonList.map((s, idx) => {
+                    const norm = normalizeDueFeeInput(s, idx);
+                    if (s._id && mongoose.Types.ObjectId.isValid(s._id)) {
+                        norm._id = new mongoose.Types.ObjectId(s._id);
+                    }
+                    return norm;
+                });
+                await DueFeeStudent.insertMany(docsToInsert, { ordered: false }).catch(() => {});
+                if (settings) {
+                    settings.dueFeesSeeded = true;
+                    await settings.save();
+                } else {
+                    await Settings.create({ dueFeesSeeded: true });
+                }
+            }
+
+            const list = await DueFeeStudent.find().sort({ studentCode: 1, createdAt: 1 }).lean();
             if (Array.isArray(list) && list.length > 0) return list;
         } catch (err) {
             console.warn('MongoDB due-fees fetch notice:', err.message);
         }
     }
-    const pdb = loadPortalDb();
-    return Array.isArray(pdb.dueFeesStudents) ? pdb.dueFeesStudents : [];
+    return jsonList;
 }
 
 async function findDueFeeStudent(studentId) {

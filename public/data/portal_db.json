@@ -105,7 +105,1356 @@
     "books": []
   },
   "paymentTransactions": [],
-  "dueFeesStudents": [],
+  "dueFeesStudents": [
+    {
+      "_id": "690000000000000000000001",
+      "studentCode": "BBCC-01",
+      "studentName": "राजा + शंकर (Raja + Shankar)",
+      "fatherName": "दर्ज नहीं",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 12500,
+      "dueAmount": 5300,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — 2025 सत्र का ₹2,000 + Jan–Mar 2026 का ₹900 + Jul–Nov 2026 का ₹2,400",
+      "paymentHistory": [
+        {
+          "date": "बिना तारीख (2025 सत्र)",
+          "amount": 700,
+          "note": "2025 सत्र शुल्क",
+          "mode": "Office"
+        },
+        {
+          "date": "17 Apr 2025",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "30 Jul 2025",
+          "amount": 800,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "04 Sep 2025",
+          "amount": 800,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "17 Oct 2025",
+          "amount": 800,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "19 Dec 2025",
+          "amount": 800,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "26 Jan 2026",
+          "amount": 800,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "04 Apr 2026",
+          "amount": 1900,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "25 Apr 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "03 Jun 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "31 Jul 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "13 Sep 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "05 Oct 2026",
+          "amount": 600,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "2025 सत्र शेष",
+          "amount": 2000,
+          "status": "Due"
+        },
+        {
+          "month": "Jan–Mar 2026",
+          "amount": 900,
+          "status": "Due"
+        },
+        {
+          "month": "Jul–Nov 2026",
+          "amount": 2400,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000002",
+      "studentCode": "BBCC-02",
+      "studentName": "रंजना कुमारी (Ranjana Kumari)",
+      "fatherName": "महाविर दास",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 9200,
+      "dueAmount": 800,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — पिछला शेष ₹200 + Nov 2026: ₹600",
+      "paymentHistory": [
+        {
+          "date": "06 Aug 2025",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "10 Dec 2025",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "15 Jan 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "19 Jan 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "11 Apr 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "11 May 2026",
+          "amount": 600,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "17 Jun 2026",
+          "amount": 1200,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "07 Sep 2026",
+          "amount": 1200,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "12 Oct 2026",
+          "amount": 1200,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "पिछला शेष",
+          "amount": 200,
+          "status": "Due"
+        },
+        {
+          "month": "Nov 2026",
+          "amount": 600,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000003",
+      "studentCode": "BBCC-03",
+      "studentName": "हरिशंकर कुमार (Harishankar Kumar)",
+      "fatherName": "श्री उमेश दास",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 3000,
+      "dueAmount": 4500,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — पिछला शेष ₹2,500 + Aug–Nov 2026",
+      "paymentHistory": [
+        {
+          "date": "24 Nov 2025",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "07 Sep 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "पिछला शेष",
+          "amount": 2500,
+          "status": "Due"
+        },
+        {
+          "month": "Aug 2026",
+          "amount": 500,
+          "status": "Due"
+        },
+        {
+          "month": "Sep 2026",
+          "amount": 500,
+          "status": "Due"
+        },
+        {
+          "month": "Oct 2026",
+          "amount": 500,
+          "status": "Due"
+        },
+        {
+          "month": "Nov 2026",
+          "amount": 500,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000004",
+      "studentCode": "BBCC-04",
+      "studentName": "अरविंद कुमार (Arvind Kumar)",
+      "fatherName": "दर्ज नहीं",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 8600,
+      "dueAmount": 600,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — Nov 2026: ₹600",
+      "paymentHistory": [
+        {
+          "date": "17 Oct 2025",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "बिना तारीख (2025 सत्र)",
+          "amount": 800,
+          "note": "2025 सत्र शुल्क",
+          "mode": "Office"
+        },
+        {
+          "date": "03 Feb 2026",
+          "amount": 900,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "07 Mar 2026",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "2026 सत्र समायोजन",
+          "amount": 1400,
+          "note": "सत्र समायोजन",
+          "mode": "Office"
+        },
+        {
+          "date": "2026 सत्र समायोजन",
+          "amount": 1000,
+          "note": "सत्र समायोजन",
+          "mode": "Office"
+        },
+        {
+          "date": "15 Oct 2026",
+          "amount": 3000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Nov 2026",
+          "amount": 600,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000005",
+      "studentCode": "BBCC-05",
+      "studentName": "प्रियांशु कुमार (Priyanshu Kumar)",
+      "fatherName": "दर्ज नहीं",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 6700,
+      "dueAmount": 500,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — Nov 2026: ₹500",
+      "paymentHistory": [
+        {
+          "date": "15 May 2025",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "16 Jul 2025",
+          "amount": 700,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "29 Aug 2025",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "13 Oct 2025",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "18 Nov 2025",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "25 May 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "01 Jul 2026",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "25 Sep 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "03 Nov 2026",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Nov 2026",
+          "amount": 500,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000006",
+      "studentCode": "BBCC-06",
+      "studentName": "खुशबु कुमारी (Khushbu Kumari)",
+      "fatherName": "दर्ज नहीं",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 1500,
+      "dueAmount": 2200,
+      "status": "DUE",
+      "remarks": "Mar 2026 तक अपडेटेड — 2025 सत्र ₹1,000 + Feb 2026: ₹600 + Mar 2026: ₹600",
+      "paymentHistory": [
+        {
+          "date": "06 Oct 2025",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "19 Nov 2025",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "Jan 2026",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "2025 सत्र शेष",
+          "amount": 1000,
+          "status": "Due"
+        },
+        {
+          "month": "Feb 2026",
+          "amount": 600,
+          "status": "Due"
+        },
+        {
+          "month": "Mar 2026",
+          "amount": 600,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000007",
+      "studentCode": "BBCC-07",
+      "studentName": "दिपक कुमार (Deepak Kumar)",
+      "fatherName": "दर्ज नहीं",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 2200,
+      "dueAmount": 1200,
+      "status": "DUE",
+      "remarks": "May 2026 तक अपडेटेड — Apr 2026: ₹600 + May 2026: ₹600",
+      "paymentHistory": [
+        {
+          "date": "10 Dec 2025",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "07 Jan 2026",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "Mar 2026 में जमा",
+          "amount": 600,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "11 Apr 2026",
+          "amount": 600,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Apr 2026",
+          "amount": 600,
+          "status": "Due"
+        },
+        {
+          "month": "May 2026",
+          "amount": 600,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000008",
+      "studentCode": "BBCC-08",
+      "studentName": "गायत्री कुमारी (Gayatri Kumari)",
+      "fatherName": "दर्ज नहीं",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 3500,
+      "dueAmount": 1500,
+      "status": "DUE",
+      "remarks": "Oct 2026 तक अपडेटेड — 2025 सत्र का ₹500 + Jun–Oct 2026 शेष: ₹1,000",
+      "paymentHistory": [
+        {
+          "date": "01 Mar 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "2026 सत्र समायोजन",
+          "amount": 500,
+          "note": "सत्र समायोजन",
+          "mode": "Office"
+        },
+        {
+          "date": "2026 सत्र समायोजन",
+          "amount": 1000,
+          "note": "सत्र समायोजन",
+          "mode": "Office"
+        },
+        {
+          "date": "02 Oct 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "2025 सत्र शेष",
+          "amount": 500,
+          "status": "Due"
+        },
+        {
+          "month": "Jun–Oct 2026 शेष",
+          "amount": 1000,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000009",
+      "studentCode": "BBCC-09",
+      "studentName": "नितिश कुमार (Nitish Kumar)",
+      "fatherName": "दर्ज नहीं",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 7800,
+      "dueAmount": 2100,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — Sep 2026: ₹700 + Oct 2026: ₹700 + Nov 2026: ₹700",
+      "paymentHistory": [
+        {
+          "date": "05 Feb 2026",
+          "amount": 800,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "11 Mar 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "11 Apr 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "20 May 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "Jun 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "02 Sep 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Sep 2026",
+          "amount": 700,
+          "status": "Due"
+        },
+        {
+          "month": "Oct 2026",
+          "amount": 700,
+          "status": "Due"
+        },
+        {
+          "month": "Nov 2026",
+          "amount": 700,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000010",
+      "studentCode": "BBCC-10",
+      "studentName": "कैशरअली (Kaishar Ali)",
+      "fatherName": "इम्तियाज",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 1500,
+      "dueAmount": 4100,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — Mar–Nov 2026 कुल ₹5,600 में से ₹1,500 जमा घटाने के बाद शेष",
+      "paymentHistory": [
+        {
+          "date": "13 Nov 2026",
+          "amount": 1500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Mar–Nov 2026 शेष (कुल ₹5,600 - ₹1,500 जमा)",
+          "amount": 4100,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000011",
+      "studentCode": "BBCC-11",
+      "studentName": "ललन कुमार यादव (Lalan Kumar Yadav)",
+      "fatherName": "शिवजी यादव",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 1500,
+      "dueAmount": 1000,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — पिछला शेष ₹500 + Nov 2026: ₹500",
+      "paymentHistory": [
+        {
+          "date": "19 May 2026",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "25 Aug 2026",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "बिना तारीख",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "पिछला शेष",
+          "amount": 500,
+          "status": "Due"
+        },
+        {
+          "month": "Nov 2026",
+          "amount": 500,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000012",
+      "studentCode": "BBCC-12",
+      "studentName": "गोपाल कुमार शर्मा + दिपाली शर्मा (Gopal Kumar Sharma + Dipali Sharma)",
+      "fatherName": "सुमन कुमार शर्मा",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 11400,
+      "dueAmount": 800,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — ₹2,800 में से ₹2,000 जमा होने के बाद शेष",
+      "paymentHistory": [
+        {
+          "date": "24 Sep 2025",
+          "amount": 600,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "23 Jan 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Online"
+        },
+        {
+          "date": "18 Mar 2026",
+          "amount": 800,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "09 Apr 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "09 Apr 2026",
+          "amount": 1000,
+          "note": "सत्र समायोजन",
+          "mode": "Office"
+        },
+        {
+          "date": "19 May 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "19 Jun 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "10 Sep 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "10 Nov 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Nov 2026 तक शेष (₹2,800 - ₹2,000 जमा)",
+          "amount": 800,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000013",
+      "studentCode": "BBCC-13",
+      "studentName": "रंजना कुमारी-I + मानव कुमार (Ranjana Kumari-I + Manav Kumar)",
+      "fatherName": "दर्ज नहीं",
+      "className": "Class 9th / 10th",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 7200,
+      "dueAmount": 200,
+      "status": "DUE",
+      "remarks": "डायरी में 8th और 9th का पिछला हिसाब दर्ज — कुल ₹7,400 में से ₹7,200 जमा बाद शेष",
+      "paymentHistory": [
+        {
+          "date": "18 Mar 2025",
+          "amount": 1200,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "17 Oct 2025",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "03 Feb 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "16 Oct 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "पिछला शेष (₹7,400 - ₹7,200 जमा)",
+          "amount": 200,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000014",
+      "studentCode": "BBCC-14",
+      "studentName": "नविन कुमार + लाडली कुमारी (Navin Kumar + Ladli Kumari)",
+      "fatherName": "दर्ज नहीं",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 1800,
+      "dueAmount": 1200,
+      "status": "DUE",
+      "remarks": "Jul 2026 तक अपडेटेड (अप्रैल 2026 से) — Jun 2026: ₹600 + Jul 2026: ₹600",
+      "paymentHistory": [
+        {
+          "date": "07 Apr 2026",
+          "amount": 900,
+          "note": "मार्च 2026 शुल्क",
+          "mode": "Office"
+        },
+        {
+          "date": "11 May 2026",
+          "amount": 900,
+          "note": "अप्रैल 2026 शुल्क",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Jun 2026",
+          "amount": 600,
+          "status": "Due"
+        },
+        {
+          "month": "Jul 2026",
+          "amount": 600,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000015",
+      "studentCode": "BBCC-15",
+      "studentName": "विक्रम + रिंकी (Vikram + Rinki)",
+      "fatherName": "दर्ज नहीं",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 10300,
+      "dueAmount": 4700,
+      "status": "DUE",
+      "remarks": "संयुक्त खाता कुल जमा: ₹8,300 (₹300 एडवांस) + रिंकी अलग खाता: ₹2,000 | Nov 2026 तक अपडेटेड",
+      "paymentHistory": [
+        {
+          "date": "04 Jul 2025",
+          "amount": 500,
+          "note": "संयुक्त खाता",
+          "mode": "Office"
+        },
+        {
+          "date": "02 Aug 2025",
+          "amount": 1000,
+          "note": "संयुक्त खाता",
+          "mode": "Office"
+        },
+        {
+          "date": "18 Sep 2025",
+          "amount": 500,
+          "note": "संयुक्त खाता",
+          "mode": "Office"
+        },
+        {
+          "date": "21 Nov 2025",
+          "amount": 300,
+          "note": "संयुक्त खाता",
+          "mode": "Office"
+        },
+        {
+          "date": "बिना तारीख",
+          "amount": 3000,
+          "note": "संयुक्त खाता",
+          "mode": "Office"
+        },
+        {
+          "date": "बिना तारीख",
+          "amount": 1000,
+          "note": "संयुक्त खाता",
+          "mode": "Office"
+        },
+        {
+          "date": "19 May 2026",
+          "amount": 1500,
+          "note": "संयुक्त खाता",
+          "mode": "Office"
+        },
+        {
+          "date": "Aug 2026",
+          "amount": 1000,
+          "note": "संयुक्त खाता",
+          "mode": "Office"
+        },
+        {
+          "date": "21 Nov 2025",
+          "amount": 2000,
+          "note": "रिंकी अलग खाता (₹1,700 Crash Course + ₹300 Monthly)",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "8 माह शेष (₹4,000 - ₹300 एडवांस)",
+          "amount": 3700,
+          "status": "Due"
+        },
+        {
+          "month": "Oct 2026",
+          "amount": 500,
+          "status": "Due"
+        },
+        {
+          "month": "Nov 2026",
+          "amount": 500,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000016",
+      "studentCode": "BBCC-16",
+      "studentName": "शिवम कुमार सिंह (Shivam Kumar Singh - OTP)",
+      "fatherName": "दिनेश कुमार महतो",
+      "className": "Class 10th (OTP Batch - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 1500,
+      "dueAmount": 0,
+      "status": "CLEAR",
+      "receiptNo": "BBCC-OTP-016",
+      "remarks": "One-Time Payment (OTP) योजना के तहत CLEAR",
+      "paymentHistory": [
+        {
+          "date": "23 Mar 2026",
+          "amount": 1500,
+          "note": "One-Time Payment (₹1,000 + ₹500)",
+          "mode": "OTP Plan"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "OTP Batch 2026 Full Fee",
+          "amount": 1500,
+          "status": "Paid"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000017",
+      "studentCode": "BBCC-17",
+      "studentName": "विकास कुमार यादव (Vikas Kumar Yadav)",
+      "fatherName": "खुशीलाल यादव",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 5200,
+      "dueAmount": 700,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — Nov 2026: ₹700",
+      "paymentHistory": [
+        {
+          "date": "20 May 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "Apr 2026",
+          "amount": 700,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "May 2026",
+          "amount": 700,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "Jun 2026",
+          "amount": 700,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "Jul 2026",
+          "amount": 700,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "07 Sep 2026",
+          "amount": 700,
+          "note": "अगस्त माह",
+          "mode": "Office"
+        },
+        {
+          "date": "22 Oct 2026",
+          "amount": 700,
+          "note": "Cash जमा",
+          "mode": "Cash"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Nov 2026",
+          "amount": 700,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000018",
+      "studentCode": "BBCC-18",
+      "studentName": "कृष्णा यादव (Krishna Yadav)",
+      "fatherName": "बैधनाथ यादव",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 1200,
+      "dueAmount": 600,
+      "status": "DUE",
+      "remarks": "Sep 2026 तक अपडेटेड — 3 माह के ₹1,800 में से ₹1,200 जमा होने के बाद शेष",
+      "paymentHistory": [
+        {
+          "date": "19 Aug 2026",
+          "amount": 1200,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Sep 2026 तक शेष (₹1,800 - ₹1,200 जमा)",
+          "amount": 600,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000019",
+      "studentCode": "BBCC-19",
+      "studentName": "प्रभाष कुमार यादव (Prabhash Kumar Yadav)",
+      "fatherName": "राधेश्याम यादव",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 1400,
+      "dueAmount": 1400,
+      "status": "DUE",
+      "remarks": "Sep 2026 तक अपडेटेड — 4 माह के ₹2,800 में से ₹1,400 जमा होने के बाद शेष",
+      "paymentHistory": [
+        {
+          "date": "21 May 2026",
+          "amount": 700,
+          "note": "फीस जमा",
+          "mode": "Online"
+        },
+        {
+          "date": "18 Jul 2026",
+          "amount": 700,
+          "note": "फीस जमा",
+          "mode": "Online"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Sep 2026 तक शेष (4 माह ₹2,800 - ₹1,400 जमा)",
+          "amount": 1400,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000020",
+      "studentCode": "BBCC-20",
+      "studentName": "जनु कुमार + रितिक कुमार (Janu Kumar + Ritik Kumar)",
+      "fatherName": "सुरेश यादव",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 3600,
+      "dueAmount": 2500,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — Sep 2026 तक ₹1,100 + Oct 2026: ₹700 + Nov 2026: ₹700",
+      "paymentHistory": [
+        {
+          "date": "02 Jun 2026",
+          "amount": 700,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "Aug 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "बिना तारीख समायोजन",
+          "amount": 300,
+          "note": "समायोजन",
+          "mode": "Office"
+        },
+        {
+          "date": "23 Oct 2026",
+          "amount": 600,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Sep 2026 तक शेष",
+          "amount": 1100,
+          "status": "Due"
+        },
+        {
+          "month": "Oct 2026",
+          "amount": 700,
+          "status": "Due"
+        },
+        {
+          "month": "Nov 2026",
+          "amount": 700,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000021",
+      "studentCode": "BBCC-21",
+      "studentName": "शिवम कुमार (Shivam Kumar - OTP)",
+      "fatherName": "संजय कुमार सिंह",
+      "className": "Class 10th (OTP Batch - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 3200,
+      "dueAmount": 2200,
+      "status": "DUE",
+      "remarks": "Oct 2026 तक अपडेटेड — Sep 2026 तक ₹1,500 + Oct 2026: ₹700",
+      "paymentHistory": [
+        {
+          "date": "22 Feb 2026",
+          "amount": 1200,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "21 Aug 2026",
+          "amount": 2000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Sep 2026 तक शेष",
+          "amount": 1500,
+          "status": "Due"
+        },
+        {
+          "month": "Oct 2026",
+          "amount": 700,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000022",
+      "studentCode": "BBCC-22",
+      "studentName": "सूरज कुमार (Suraj Kumar)",
+      "fatherName": "लक्ष्मण दास",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 2000,
+      "dueAmount": 1000,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — ₹2,000 में से ₹1,000 जमा होने के बाद शेष",
+      "paymentHistory": [
+        {
+          "date": "14 Aug 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "10 Nov 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Nov 2026 तक शेष (₹2,000 - ₹1,000 जमा)",
+          "amount": 1000,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000023",
+      "studentCode": "BBCC-23",
+      "studentName": "सावन कुमार + साजन कुमार (Sawan Kumar + Sajan Kumar)",
+      "fatherName": "संतोष राम",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 3500,
+      "dueAmount": 300,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — ₹1,300 में से ₹1,000 जमा होने के बाद शेष",
+      "paymentHistory": [
+        {
+          "date": "22 Jul 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "18 Sep 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "13 Oct 2026",
+          "amount": 500,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "19 Nov 2026",
+          "amount": 1000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Nov 2026 तक शेष (₹1,300 - ₹1,000 जमा)",
+          "amount": 300,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000024",
+      "studentCode": "BBCC-24",
+      "studentName": "अनिषा कुमारी (Anisha Kumari)",
+      "fatherName": "रमेश चौधरी",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 2400,
+      "dueAmount": 0,
+      "status": "CLEAR",
+      "receiptNo": "BBCC-CLR-024",
+      "remarks": "Nov 2026 तक सभी शुल्क जमा (CLEAR)",
+      "paymentHistory": [
+        {
+          "date": "07 Aug 2026",
+          "amount": 600,
+          "note": "फीस जमा",
+          "mode": "Office"
+        },
+        {
+          "date": "बिना तारीख (समायोजन)",
+          "amount": 1200,
+          "note": "समायोजन",
+          "mode": "Office"
+        },
+        {
+          "date": "06 Nov 2026",
+          "amount": 600,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Nov 2026 तक सभी शुल्क",
+          "amount": 2400,
+          "status": "Paid"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000025",
+      "studentCode": "BBCC-25",
+      "studentName": "काजल कुमारी (Kajal Kumari)",
+      "fatherName": "ब्रह्मदेव मुखिया",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 0,
+      "dueAmount": 2800,
+      "status": "DUE",
+      "remarks": "Nov 2026 तक अपडेटेड — कोई शुल्क जमा नहीं",
+      "paymentHistory": [],
+      "monthlyBreakdown": [
+        {
+          "month": "Jul–Sep 2026",
+          "amount": 1400,
+          "status": "Due"
+        },
+        {
+          "month": "Oct 2026",
+          "amount": 700,
+          "status": "Due"
+        },
+        {
+          "month": "Nov 2026",
+          "amount": 700,
+          "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000026",
+      "studentCode": "BBCC-26",
+      "studentName": "शिवम कुमार गुप्ता (Shivam Kumar Gupta)",
+      "fatherName": "सत्येन्द्र प्रसाद गुप्ता",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 0,
+      "dueAmount": 700,
+      "status": "DUE",
+      "remarks": "Oct 2026 तक अपडेटेड — कोई शुल्क जमा नहीं",
+      "paymentHistory": [],
+      "monthlyBreakdown": [
+        {
+          "month": "Oct 2026",
+          "amount": 700,
+          "status": "Due"
+        }
+      ]
+    }
+  ],
   "bookOrders": [],
   "withdrawals": [],
   "supportTickets": [],
@@ -118,6 +1467,12 @@
       "slot": "evening",
       "title": "🤖 भारती AI — शाम का चेक-इन 🌙",
       "body": "शाम का अध्ययन समय: पढ़ाई में कोई भी डाउट हो तो सीधे मुझसे (भारती AI) पूछें! मैं 24/7 आपकी सहायता के लिए तैयार हूँ। 🌙"
+    },
+    "2026-12-02_morning": {
+      "dispatchedAt": "2026-12-02T04:39:54.209Z",
+      "slot": "morning",
+      "title": "🤖 भारती AI — प्रभात संदेश 🌅",
+      "body": "BBCC दैनिक अध्ययन लक्ष्य: 10वीं व 12वीं बोर्ड परीक्षाओं के स्पेशल नोट्स और मॉडल पेपर्स ई-लाइब्रेरी में उपलब्ध हैं। 📖"
     }
   },
   "coupons": [],
