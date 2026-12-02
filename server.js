@@ -15310,7 +15310,7 @@ function normalizeDueFeeInput(raw, idx = 0) {
     };
 }
 
-const DUE_FEES_DATA_REVISION = 'dec_2026_v1';
+const DUE_FEES_DATA_REVISION = 'dec_2026_v2';
 
 async function ensureDueFeesSeeded() {
     const pdb = loadPortalDb();

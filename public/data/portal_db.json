@@ -1084,29 +1084,29 @@
     {
       "_id": "690000000000000000000016",
       "studentCode": "BBCC-16",
-      "studentName": "शिवम कुमार सिंह (Shivam Kumar Singh - OTP)",
+      "studentName": "शिवम कुमार सिंह (Shivam Kumar Singh)",
       "fatherName": "दिनेश कुमार महतो",
-      "className": "Class 10th (OTP Batch - 2026)",
+      "className": "Class 10th (BSEB - 2026)",
       "mobile": "",
       "mobileLast4": "",
       "paidAmount": 1500,
-      "dueAmount": 0,
-      "status": "CLEAR",
-      "receiptNo": "BBCC-OTP-016",
-      "remarks": "One-Time Payment (OTP) योजना के तहत CLEAR",
+      "dueAmount": 3000,
+      "status": "DUE",
+      "receiptNo": "",
+      "remarks": "Dec 2026 तक अपडेटेड — बकाया ₹3,000",
       "paymentHistory": [
         {
           "date": "23 Mar 2026",
           "amount": 1500,
-          "note": "One-Time Payment (₹1,000 + ₹500)",
-          "mode": "OTP Plan"
+          "note": "फीस जमा (₹1,000 + ₹500)",
+          "mode": "Office"
         }
       ],
       "monthlyBreakdown": [
         {
-          "month": "OTP Batch 2026 Full Fee",
-          "amount": 1500,
-          "status": "Paid"
+          "month": "Dec 2026 तक कुल बकाया",
+          "amount": 3000,
+          "status": "Due"
         }
       ]
     },
@@ -1305,15 +1305,15 @@
     {
       "_id": "690000000000000000000021",
       "studentCode": "BBCC-21",
-      "studentName": "शिवम कुमार (Shivam Kumar - OTP)",
+      "studentName": "शिवम कुमार (Shivam Kumar)",
       "fatherName": "संजय कुमार सिंह",
-      "className": "Class 10th (OTP Batch - 2026)",
+      "className": "Class 10th (BSEB - 2026)",
       "mobile": "",
       "mobileLast4": "",
       "paidAmount": 3200,
       "dueAmount": 2200,
       "status": "DUE",
-      "remarks": "Oct 2026 तक अपडेटेड — Sep 2026 तक ₹1,500 + Oct 2026: ₹700",
+      "remarks": "Admission: 20/04/2026 | Last Update: 20/10/2026 तक कुल बकाया ₹2,200",
       "paymentHistory": [
         {
           "date": "22 Feb 2026",
@@ -1335,7 +1335,7 @@
           "status": "Due"
         },
         {
-          "month": "Oct 2026",
+          "month": "Oct 2026 (Update: 20/10/2026)",
           "amount": 700,
           "status": "Due"
         }
@@ -1530,6 +1530,41 @@
           "month": "Oct 2026",
           "amount": 700,
           "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000027",
+      "studentCode": "BBCC-27",
+      "studentName": "बादल कुमार (Badal Kumar)",
+      "fatherName": "शिव कुमार चौधरी",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 5000,
+      "dueAmount": 0,
+      "status": "CLEAR",
+      "receiptNo": "",
+      "remarks": "Admission Date: 17/04/2026 | कुल जमा: ₹5,000 (14/08/2026 व 15/10/2026)",
+      "paymentHistory": [
+        {
+          "date": "14 Aug 2026",
+          "amount": 2000,
+          "note": "फीस जमा (Admission: 17/04/2026)",
+          "mode": "Office"
+        },
+        {
+          "date": "15 Oct 2026",
+          "amount": 3000,
+          "note": "फीस जमा",
+          "mode": "Office"
+        }
+      ],
+      "monthlyBreakdown": [
+        {
+          "month": "Admission: 17/04/2026 (कुल जमा रिकॉर्ड)",
+          "amount": 5000,
+          "status": "Paid"
         }
       ]
     }
