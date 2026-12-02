@@ -975,9 +975,9 @@
 
         function renderSummary(summary) {
             const total = summary.totalStudents ?? allStudents.length;
-            const pendingCount = summary.pendingCount ?? allStudents.filter(s => s.status !== 'CLEAR' && s.dueAmount > 0).length;
-            const clearedCount = summary.clearedCount ?? allStudents.filter(s => s.status === 'CLEAR' || s.dueAmount === 0).length;
-            const totalDue = summary.totalDueAmount ?? allStudents.reduce((acc, s) => acc + (s.status !== 'CLEAR' ? Number(s.dueAmount || 0) : 0), 0);
+            const pendingCount = summary.pendingCount ?? allStudents.filter(s => s.status !== 'CLEAR').length;
+            const clearedCount = summary.clearedCount ?? allStudents.filter(s => s.status === 'CLEAR').length;
+            const totalDue = summary.totalDueAmount ?? allStudents.reduce((acc, s) => acc + (s.status === 'DUE' ? Number(s.dueAmount || 0) : 0), 0);
 
             document.getElementById('statTotalStudents').textContent = total;
             document.getElementById('statPendingDue').textContent = formatRupees(totalDue);
@@ -1026,7 +1026,8 @@
             document.getElementById('searchClearBtn').style.display = q ? 'inline-flex' : 'none';
 
             const filtered = allStudents.filter(s => {
-                const isClear = (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
+                const isComingSoon = s.status === 'COMING_SOON';
+                const isClear = !isComingSoon && (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
                 if (activeStatusFilter === 'DUE' && isClear) return false;
                 if (activeStatusFilter === 'CLEAR' && !isClear) return false;
                 if (activeClassFilter !== 'all' && s.className !== activeClassFilter) return false;
@@ -1116,7 +1117,8 @@
             }
 
             container.innerHTML = students.map((s, idx) => {
-                const isClear = (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
+                const isComingSoon = s.status === 'COMING_SOON';
+                const isClear = !isComingSoon && (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
                 const months = Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [];
                 const history = Array.isArray(s.paymentHistory) ? s.paymentHistory : [];
                 const mobMasked = formatMaskedMobile(s.mobileLast4);
@@ -1127,6 +1129,35 @@
                     : `Jama: <b>${formatRupees(s.paidAmount)}</b>`;
 
                 const waUrl = isClear ? buildWhatsAppConfirmationUrl(s) : '';
+
+                let statusBadgeHtml = '';
+                if (isComingSoon) {
+                    statusBadgeHtml = `
+                        <div style="background:#fffbeb; color:#b45309; border:1.5px solid #fcd34d; font-size:11px; font-weight:800; padding:5px 10px; border-radius:10px; display:inline-flex; align-items:center; gap:5px;">
+                            <i class="fas fa-hourglass-half"></i> COMING SOON
+                        </div>
+                        <div style="font-size:10px; font-weight:700; color:#d97706; margin-top:4px;">DUE PENDING</div>
+                    `;
+                } else if (isClear) {
+                    statusBadgeHtml = `<div class="clear-pill"><i class="fas fa-circle-check"></i> CLEAR</div>`;
+                } else {
+                    statusBadgeHtml = `<div class="due-amount-val">${formatRupees(s.dueAmount)}</div><div class="due-label">DUE FEE</div>`;
+                }
+
+                let rightActionBtn = '';
+                if (isComingSoon) {
+                    rightActionBtn = `<button type="button" class="btn-action" style="background:#fffbeb; color:#b45309; border:1px solid #fde68a; cursor:default;" onclick="showToast('इस छात्र का बकाया अपडेट होना बाकी है (Coming Soon)')">
+                                        <i class="fas fa-clock"></i> Due Coming Soon...
+                                      </button>`;
+                } else if (isClear) {
+                    rightActionBtn = `<a href="${waUrl}" target="_blank" class="btn-action btn-whatsapp-sms">
+                                        <i class="fab fa-whatsapp"></i> Send Clear SMS
+                                      </a>`;
+                } else {
+                    rightActionBtn = `<button type="button" class="btn-action btn-pay-now" onclick="openPayConfirmModal('${escHtml(s._id)}')">
+                                        <i class="fas fa-lock"></i> Pay ${formatRupees(s.dueAmount)}
+                                      </button>`;
+                }
 
                 return `
                     <div class="student-card ${isClear ? 'is-clear' : ''}" id="card-${escHtml(s._id)}">
@@ -1146,11 +1177,7 @@
                                 </div>
                             </div>
                             <div class="amount-status-box">
-                                ${isClear
-                                    ? `<div class="clear-pill"><i class="fas fa-circle-check"></i> CLEAR</div>`
-                                    : `<div class="due-amount-val">${formatRupees(s.dueAmount)}</div>
-                                       <div class="due-label">DUE FEE</div>`
-                                }
+                                ${statusBadgeHtml}
                             </div>
                         </div>
 
@@ -1166,14 +1193,7 @@
                             <button type="button" class="btn-action btn-view-fees" onclick="openViewFeesModal('${escHtml(s._id)}')">
                                 <i class="fas fa-receipt" style="color:#dc2626;"></i> View History / Bill
                             </button>
-                            ${isClear
-                                ? `<a href="${waUrl}" target="_blank" class="btn-action btn-whatsapp-sms">
-                                        <i class="fab fa-whatsapp"></i> Send Clear SMS
-                                   </a>`
-                                : `<button type="button" class="btn-action btn-pay-now" onclick="openPayConfirmModal('${escHtml(s._id)}')">
-                                        <i class="fas fa-lock"></i> Pay ${formatRupees(s.dueAmount)}
-                                   </button>`
-                            }
+                            ${rightActionBtn}
                         </div>
                     </div>
                 `;
@@ -1185,7 +1205,8 @@
             const s = allStudents.find(x => String(x._id) === String(studentId));
             if (!s) return;
 
-            const isClear = (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
+            const isComingSoon = s.status === 'COMING_SOON';
+            const isClear = !isComingSoon && (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
             const history = Array.isArray(s.paymentHistory) ? s.paymentHistory : [];
             const months = Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [];
             const mobMasked = formatMaskedMobile(s.mobileLast4);
@@ -1197,9 +1218,11 @@
                             <div style="font-size:16px; font-weight:800; color:#0f172a;">${escHtml(s.studentName)}</div>
                             <div style="font-size:12px; color:#64748b; font-weight:600;">${escHtml(s.className)}</div>
                         </div>
-                        ${isClear
-                            ? `<span class="clear-pill"><i class="fas fa-check-circle"></i> CLEAR</span>`
-                            : `<span class="due-label" style="font-size:11px; padding:4px 10px;">DUE: ${formatRupees(s.dueAmount)}</span>`
+                        ${isComingSoon
+                            ? `<span style="background:#fffbeb; color:#b45309; border:1px solid #fcd34d; font-size:11px; font-weight:800; padding:4px 10px; border-radius:8px;">⏳ COMING SOON</span>`
+                            : (isClear
+                                ? `<span class="clear-pill"><i class="fas fa-check-circle"></i> CLEAR</span>`
+                                : `<span class="due-label" style="font-size:11px; padding:4px 10px;">DUE: ${formatRupees(s.dueAmount)}</span>`)
                         }
                     </div>
                     <div class="bill-meta-grid">
@@ -1214,9 +1237,9 @@
                         <div style="font-size:10.5px; font-weight:800; color:#065f46; text-transform:uppercase;">Total Jama (Paid)</div>
                         <div style="font-size:19px; font-weight:900; color:#059669; margin-top:2px;">${formatRupees(s.paidAmount)}</div>
                     </div>
-                    <div style="background:${isClear ? '#ecfdf5' : '#fef2f2'}; border:1px solid ${isClear ? '#a7f3d0' : '#fecaca'}; border-radius:12px; padding:10px 12px;">
-                        <div style="font-size:10.5px; font-weight:800; color:${isClear ? '#065f46' : '#991b1b'}; text-transform:uppercase;">Abhi Due (Baki)</div>
-                        <div style="font-size:19px; font-weight:900; color:${isClear ? '#059669' : '#dc2626'}; margin-top:2px;">${isClear ? '₹0 (CLEAR)' : formatRupees(s.dueAmount)}</div>
+                    <div style="background:${isComingSoon ? '#fffbeb' : (isClear ? '#ecfdf5' : '#fef2f2')}; border:1px solid ${isComingSoon ? '#fde68a' : (isClear ? '#a7f3d0' : '#fecaca')}; border-radius:12px; padding:10px 12px;">
+                        <div style="font-size:10.5px; font-weight:800; color:${isComingSoon ? '#92400e' : (isClear ? '#065f46' : '#991b1b')}; text-transform:uppercase;">Abhi Due (Baki)</div>
+                        <div style="font-size:${isComingSoon ? '15px' : '19px'}; font-weight:900; color:${isComingSoon ? '#b45309' : (isClear ? '#059669' : '#dc2626')}; margin-top:4px;">${isComingSoon ? 'Pending / Coming Soon' : (isClear ? '₹0 (CLEAR)' : formatRupees(s.dueAmount))}</div>
                     </div>
                 </div>
                 ${s.remarks ? `
@@ -1269,12 +1292,14 @@
                         </thead>
                         <tbody>
                             ${months.map(m => {
-                                const mPaid = (m.status || '').toLowerCase() === 'paid' || isClear;
+                                const mStat = (m.status || '').toLowerCase();
+                                const mPaid = mStat === 'paid' || isClear;
+                                const mPend = mStat === 'pending' || isComingSoon;
                                 return `
                                     <tr>
                                         <td>${escHtml(m.month)}</td>
-                                        <td><span class="${mPaid ? 'm-status-paid' : 'm-status-due'}">${mPaid ? 'PAID' : 'DUE'}</span></td>
-                                        <td>${formatRupees(m.amount)}</td>
+                                        <td><span class="${mPend ? '' : (mPaid ? 'm-status-paid' : 'm-status-due')}" style="${mPend ? 'color:#b45309; background:#fef3c7; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:800;' : ''}">${mPend ? 'COMING SOON' : (mPaid ? 'PAID' : 'DUE')}</span></td>
+                                        <td>${mPend ? 'Pending' : formatRupees(m.amount)}</td>
                                     </tr>
                                 `;
                             }).join('')}
@@ -1286,7 +1311,11 @@
                     <button type="button" class="btn-action" style="background:#dc2626; color:#ffffff; padding:12px; font-size:14px;" onclick="downloadBillPdf('${escHtml(s._id)}')">
                         <i class="fas fa-file-arrow-down"></i> Download Official Fee Bill (PDF)
                     </button>
-                    ${!isClear ? `
+                    ${isComingSoon ? `
+                        <a href="https://wa.me/${OFFICE_WHATSAPP_NUMBER}?text=${encodeURIComponent('Namaste Sir, ' + s.studentName + ' ka pending fee due update kar dijiye.')}" target="_blank" class="btn-action btn-whatsapp-sms" style="padding:12px; font-size:14px;">
+                            <i class="fab fa-whatsapp"></i> Due Update ke liye 9971095964 par message karein
+                        </a>
+                    ` : (!isClear ? `
                         <button type="button" class="btn-action btn-pay-now" style="padding:13px; font-size:14.5px;" onclick="closeSheet('viewFeesSheet'); openPayConfirmModal('${escHtml(s._id)}')">
                             <i class="fas fa-lock"></i> Pay Due Fee ${formatRupees(s.dueAmount)} Now
                         </button>
@@ -1294,7 +1323,7 @@
                         <a href="${buildWhatsAppConfirmationUrl(s)}" target="_blank" class="btn-action btn-whatsapp-sms" style="padding:12px; font-size:14px;">
                             <i class="fab fa-whatsapp"></i> Send Clear SMS to 9971095964
                         </a>
-                    `}
+                    `)}
                 </div>
             `;
 
@@ -1308,7 +1337,8 @@
             if (!s) return;
 
             showToast('Fee Bill PDF तैयार हो रहा है...');
-            const isClear = (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
+            const isComingSoon = s.status === 'COMING_SOON';
+            const isClear = !isComingSoon && (s.status === 'CLEAR' || Number(s.dueAmount) <= 0);
             const history = Array.isArray(s.paymentHistory) ? s.paymentHistory : [];
             const months = Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [];
             const mobMasked = formatMaskedMobile(s.mobileLast4);
@@ -1336,9 +1366,9 @@
                                 <div><b>Class / Course:</b> ${escHtml(s.className)} &nbsp;|&nbsp; <b>Mobile (Last 4):</b> ${escHtml(mobMasked)}</div>
                                 ${s.remarks ? `<div style="color:#475569; font-size:12px; margin-top:3px;"><b>Note:</b> ${escHtml(s.remarks)}</div>` : ''}
                             </div>
-                            <div style="min-width: 150px; text-align: center; padding: 12px 14px; border-radius: 8px; border: 2px solid ${isClear ? '#16a34a' : '#dc2626'}; background: ${isClear ? '#dcfce7' : '#fee2e2'}; color: ${isClear ? '#15803d' : '#b91c1c'};">
-                                <div style="font-size: 14px; font-weight: 900;">${isClear ? 'STATUS: CLEAR' : 'STATUS: DUE'}</div>
-                                <div style="font-size: 13px; font-weight: 800; margin-top: 2px;">${isClear ? 'PAID IN FULL' : formatRupees(s.dueAmount)}</div>
+                            <div style="min-width: 155px; text-align: center; padding: 12px 14px; border-radius: 8px; border: 2px solid ${isComingSoon ? '#d97706' : (isClear ? '#16a34a' : '#dc2626')}; background: ${isComingSoon ? '#fef3c7' : (isClear ? '#dcfce7' : '#fee2e2')}; color: ${isComingSoon ? '#b45309' : (isClear ? '#15803d' : '#b91c1c')};">
+                                <div style="font-size: 13.5px; font-weight: 900;">${isComingSoon ? 'STATUS: PENDING' : (isClear ? 'STATUS: CLEAR' : 'STATUS: DUE')}</div>
+                                <div style="font-size: 12px; font-weight: 800; margin-top: 2px;">${isComingSoon ? 'COMING SOON...' : (isClear ? 'PAID IN FULL' : formatRupees(s.dueAmount))}</div>
                             </div>
                         </div>
 
@@ -1382,13 +1412,15 @@
                                     </thead>
                                     <tbody>
                                         ${months.map((m, i) => {
-                                            const mPaid = (m.status || '').toLowerCase() === 'paid' || isClear;
+                                            const mStatusText = String(m.status || '').toUpperCase();
+                                            const mPaid = mStatusText === 'PAID' || isClear;
+                                            const mPend = mStatusText === 'PENDING' || isComingSoon;
                                             return `
                                                 <tr>
                                                     <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center;">${i + 1}</td>
                                                     <td style="padding: 7px 8px; border: 1px solid #cbd5e1; font-weight: 600;">${escHtml(m.month)}</td>
-                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center; font-weight: 800; color: ${mPaid ? '#059669' : '#dc2626'};">${mPaid ? 'PAID' : 'DUE'}</td>
-                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700;">${formatRupees(m.amount)}</td>
+                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center; font-weight: 800; color: ${mPend ? '#b45309' : (mPaid ? '#059669' : '#dc2626')};">${mPend ? 'PENDING' : (mPaid ? 'PAID' : 'DUE')}</td>
+                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700;">${mPend ? 'Coming Soon' : formatRupees(m.amount)}</td>
                                                 </tr>
                                             `;
                                         }).join('')}
@@ -1410,7 +1442,7 @@
                                 </div>
                                 <div style="display: flex; justify-content: space-between; font-size: 15px; border-top: 1px dashed #cbd5e1; padding-top: 6px;">
                                     <span><b>शेष बकाया (Due):</b></span>
-                                    <span style="font-weight: 900; color: ${isClear ? '#059669' : '#dc2626'};">${isClear ? '₹0 (CLEAR)' : formatRupees(s.dueAmount)}</span>
+                                    <span style="font-weight: 900; color: ${isComingSoon ? '#b45309' : (isClear ? '#059669' : '#dc2626')};">${isComingSoon ? 'Pending (Coming Soon)' : (isClear ? '₹0 (CLEAR)' : formatRupees(s.dueAmount))}</span>
                                 </div>
                                 ${s.lastPaymentId ? `<div style="font-size: 10.5px; color: #64748b; margin-top: 4px;">Txn ID: ${escHtml(s.lastPaymentId)}</div>` : ''}
                             </div>

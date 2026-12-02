@@ -15281,8 +15281,13 @@ function normalizeDueFeeInput(raw, idx = 0) {
         });
     }
 
-    const status = (raw.status === 'CLEAR' || dueAmount === 0) ? 'CLEAR' : 'DUE';
-    if (status === 'CLEAR') {
+    const rawStatus = String(raw.status || '').toUpperCase();
+    let status = 'DUE';
+    if (rawStatus === 'COMING_SOON') {
+        status = 'COMING_SOON';
+        dueAmount = 0;
+    } else if (rawStatus === 'CLEAR' || dueAmount === 0) {
+        status = 'CLEAR';
         dueAmount = 0;
         breakdown.forEach(m => { m.status = 'Paid'; });
     }
@@ -15310,7 +15315,7 @@ function normalizeDueFeeInput(raw, idx = 0) {
     };
 }
 
-const DUE_FEES_DATA_REVISION = 'dec_2026_v2';
+const DUE_FEES_DATA_REVISION = 'dec_2026_v3';
 
 async function ensureDueFeesSeeded() {
     const pdb = loadPortalDb();
@@ -15418,27 +15423,33 @@ app.get('/api/public/due-fees', async (req, res) => {
     try {
         res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
         const list = await ensureDueFeesSeeded();
-        const normalized = (list || []).map(s => ({
-            _id: String(s._id || s.id || ''),
-            studentCode: s.studentCode || '',
-            studentName: s.studentName || '',
-            fatherName: s.fatherName || '',
-            className: s.className || 'General',
-            mobileLast4: extractMobileLast4(s.mobile, s.mobileLast4),
-            dueAmount: Math.max(0, Number(s.dueAmount) || 0),
-            paidAmount: Math.max(0, Number(s.paidAmount) || 0),
-            status: (s.status === 'CLEAR' || Number(s.dueAmount) === 0) ? 'CLEAR' : 'DUE',
-            paymentHistory: Array.isArray(s.paymentHistory) ? s.paymentHistory : [],
-            monthlyBreakdown: Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [],
-            receiptNo: s.receiptNo || '',
-            lastPaymentId: s.lastPaymentId || '',
-            paidAt: s.paidAt || null,
-            remarks: s.remarks || ''
-        }));
+        const normalized = (list || []).map(s => {
+            const stUpper = String(s.status || '').toUpperCase();
+            const resolvedStatus = stUpper === 'COMING_SOON'
+                ? 'COMING_SOON'
+                : ((stUpper === 'CLEAR' || Number(s.dueAmount) === 0) ? 'CLEAR' : 'DUE');
+            return {
+                _id: String(s._id || s.id || ''),
+                studentCode: s.studentCode || '',
+                studentName: s.studentName || '',
+                fatherName: s.fatherName || '',
+                className: s.className || 'General',
+                mobileLast4: extractMobileLast4(s.mobile, s.mobileLast4),
+                dueAmount: resolvedStatus === 'COMING_SOON' ? 0 : Math.max(0, Number(s.dueAmount) || 0),
+                paidAmount: Math.max(0, Number(s.paidAmount) || 0),
+                status: resolvedStatus,
+                paymentHistory: Array.isArray(s.paymentHistory) ? s.paymentHistory : [],
+                monthlyBreakdown: Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [],
+                receiptNo: s.receiptNo || '',
+                lastPaymentId: s.lastPaymentId || '',
+                paidAt: s.paidAt || null,
+                remarks: s.remarks || ''
+            };
+        });
 
-        const pendingCount = normalized.filter(s => s.status !== 'CLEAR' && s.dueAmount > 0).length;
-        const clearedCount = normalized.filter(s => s.status === 'CLEAR' || s.dueAmount === 0).length;
-        const totalDueAmount = normalized.reduce((sum, s) => sum + (s.status !== 'CLEAR' ? s.dueAmount : 0), 0);
+        const pendingCount = normalized.filter(s => s.status !== 'CLEAR').length;
+        const clearedCount = normalized.filter(s => s.status === 'CLEAR').length;
+        const totalDueAmount = normalized.reduce((sum, s) => sum + (s.status === 'DUE' ? s.dueAmount : 0), 0);
         const classes = [...new Set(normalized.map(s => s.className).filter(Boolean))];
 
         res.json({
@@ -15476,6 +15487,9 @@ app.post('/api/public/due-fees/create-order', async (req, res) => {
         }
 
         const dueAmount = Math.max(0, Number(student.dueAmount) || 0);
+        if (student.status === 'COMING_SOON') {
+            return res.status(400).json({ success: false, message: 'Due fee update is pending (Coming Soon). Please check later or contact 9971095964.' });
+        }
         if (student.status === 'CLEAR' || dueAmount <= 0) {
             return res.status(400).json({ success: false, message: 'This student fee is already CLEAR!' });
         }

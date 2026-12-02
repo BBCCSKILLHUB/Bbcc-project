@@ -914,9 +914,9 @@
       "mobile": "",
       "mobileLast4": "",
       "paidAmount": 7200,
-      "dueAmount": 200,
-      "status": "DUE",
-      "remarks": "डायरी में 8th और 9th का पिछला हिसाब दर्ज — कुल ₹7,400 में से ₹7,200 जमा बाद शेष",
+      "dueAmount": 0,
+      "status": "COMING_SOON",
+      "remarks": "बकाया गणना प्रक्रियाधीन (Pending / Coming Soon...) — पिछला कुल जमा: ₹7,200",
       "paymentHistory": [
         {
           "date": "18 Mar 2025",
@@ -945,9 +945,9 @@
       ],
       "monthlyBreakdown": [
         {
-          "month": "पिछला शेष (₹7,400 - ₹7,200 जमा)",
-          "amount": 200,
-          "status": "Due"
+          "month": "बकाया हिसाब अपडेट प्रक्रियाधीन (Pending / Coming Soon...)",
+          "amount": 0,
+          "status": "Pending"
         }
       ]
     },
