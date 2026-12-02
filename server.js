@@ -954,6 +954,7 @@ const SettingsSchema = new mongoose.Schema({
     // Festival Theme for Homepage Background
     activeFestivalTheme: { type: String, default: 'auto' }, // 'auto', 'diwali', 'chhath', 'holi', 'tricolor', 'eid', 'celestial'
     dueFeesSeeded: { type: Boolean, default: false },
+    dueFeesRevision: { type: String, default: '' },
     // AI Personality & Master System Prompt Engine
     aiAssistantName: { type: String, default: 'Bharti — AI Chief Academic Counselor' },
     aiAssistantRole: { type: String, default: 'Chief Academic Counselor & Senior Student Advisor' },
@@ -15309,6 +15310,8 @@ function normalizeDueFeeInput(raw, idx = 0) {
     };
 }
 
+const DUE_FEES_DATA_REVISION = 'dec_2026_v1';
+
 async function ensureDueFeesSeeded() {
     const pdb = loadPortalDb();
     const jsonList = Array.isArray(pdb.dueFeesStudents) ? pdb.dueFeesStudents : [];
@@ -15318,6 +15321,7 @@ async function ensureDueFeesSeeded() {
             const count = await DueFeeStudent.countDocuments();
             const settings = await Settings.findOne();
             const alreadySeeded = Boolean(settings && settings.dueFeesSeeded);
+            const currentRev = settings ? (settings.dueFeesRevision || '') : '';
 
             if (count === 0 && !alreadySeeded && jsonList.length > 0) {
                 const docsToInsert = jsonList.map((s, idx) => {
@@ -15330,9 +15334,47 @@ async function ensureDueFeesSeeded() {
                 await DueFeeStudent.insertMany(docsToInsert, { ordered: false }).catch(() => {});
                 if (settings) {
                     settings.dueFeesSeeded = true;
+                    settings.dueFeesRevision = DUE_FEES_DATA_REVISION;
                     await settings.save();
                 } else {
-                    await Settings.create({ dueFeesSeeded: true });
+                    await Settings.create({ dueFeesSeeded: true, dueFeesRevision: DUE_FEES_DATA_REVISION });
+                }
+            } else if (jsonList.length > 0 && currentRev !== DUE_FEES_DATA_REVISION) {
+                for (let idx = 0; idx < jsonList.length; idx++) {
+                    const src = jsonList[idx];
+                    const norm = normalizeDueFeeInput(src, idx);
+                    let existing = null;
+                    if (src._id && mongoose.Types.ObjectId.isValid(src._id)) {
+                        existing = await DueFeeStudent.findById(src._id);
+                    }
+                    if (!existing && src.studentCode) {
+                        existing = await DueFeeStudent.findOne({ studentCode: src.studentCode });
+                    }
+                    if (!existing) {
+                        if (src._id && mongoose.Types.ObjectId.isValid(src._id)) {
+                            norm._id = new mongoose.Types.ObjectId(src._id);
+                        }
+                        await DueFeeStudent.create(norm).catch(() => {});
+                    } else if (!String(existing.lastPaymentId || '').startsWith('pay_')) {
+                        existing.studentName = norm.studentName;
+                        existing.fatherName = norm.fatherName;
+                        existing.className = norm.className;
+                        existing.dueAmount = norm.dueAmount;
+                        existing.paidAmount = norm.paidAmount;
+                        existing.status = norm.status;
+                        existing.paymentHistory = norm.paymentHistory;
+                        existing.monthlyBreakdown = norm.monthlyBreakdown;
+                        existing.receiptNo = norm.receiptNo;
+                        existing.remarks = norm.remarks;
+                        await existing.save();
+                    }
+                }
+                if (settings) {
+                    settings.dueFeesSeeded = true;
+                    settings.dueFeesRevision = DUE_FEES_DATA_REVISION;
+                    await settings.save();
+                } else {
+                    await Settings.create({ dueFeesSeeded: true, dueFeesRevision: DUE_FEES_DATA_REVISION });
                 }
             }
 
