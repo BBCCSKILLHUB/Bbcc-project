@@ -1051,7 +1051,6 @@
         }
 
         function buildWhatsAppConfirmationUrl(student, extra = {}) {
-            const months = (student.monthlyBreakdown || []).map(m => `${m.month} (Rs.${m.amount})`).join(', ');
             const paidAmt = extra.paidNow || student.paidAmount || 0;
             const receiptNo = extra.receiptNo || student.receiptNo || 'BBCC-CLEAR';
             const txId = extra.paymentId || student.lastPaymentId || 'ONLINE-VERIFIED';
@@ -1066,7 +1065,6 @@
                 `*Father's Name:* ${student.fatherName || '-'}\n` +
                 `*Class:* ${student.className}\n` +
                 `*Mobile (Last 4):* ${mobMasked}\n` +
-                (months ? `*Fee Details:* ${months}\n` : '') +
                 `*Amount Paid:* Rs. ${paidAmt}\n` +
                 `*Fee Status:* CLEAR ✅\n` +
                 `*Receipt No:* ${receiptNo}\n` +
@@ -1277,36 +1275,6 @@
                     </div>
                 `}
 
-                <!-- PENDING / MONTH BREAKDOWN (IF PRESENT) -->
-                ${months.length > 0 ? `
-                    <div style="font-size:12px; font-weight:800; color:#0f172a; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-                        <i class="fas fa-list-check" style="color:#1d4ed8;"></i> Month-wise Fee Details
-                    </div>
-                    <table class="month-table">
-                        <thead>
-                            <tr>
-                                <th>Month / Particular</th>
-                                <th>Status</th>
-                                <th>Amount</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${months.map(m => {
-                                const mStat = (m.status || '').toLowerCase();
-                                const mPaid = mStat === 'paid' || isClear;
-                                const mPend = mStat === 'pending' || isComingSoon;
-                                return `
-                                    <tr>
-                                        <td>${escHtml(m.month)}</td>
-                                        <td><span class="${mPend ? '' : (mPaid ? 'm-status-paid' : 'm-status-due')}" style="${mPend ? 'color:#b45309; background:#fef3c7; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:800;' : ''}">${mPend ? 'COMING SOON' : (mPaid ? 'PAID' : 'DUE')}</span></td>
-                                        <td>${mPend ? 'Pending' : formatRupees(m.amount)}</td>
-                                    </tr>
-                                `;
-                            }).join('')}
-                        </tbody>
-                    </table>
-                ` : ''}
-
                 <div style="display:grid; gap:10px; margin-top:8px;">
                     <button type="button" class="btn-action" style="background:#dc2626; color:#ffffff; padding:12px; font-size:14px;" onclick="downloadBillPdf('${escHtml(s._id)}')">
                         <i class="fas fa-file-arrow-down"></i> Download Official Fee Bill (PDF)
@@ -1397,37 +1365,6 @@
                                 </tbody>
                             </table>
                         </div>
-
-                        ${months.length > 0 ? `
-                            <div style="margin-top: 16px;">
-                                <div style="font-size: 13.5px; font-weight: 800; color: #0f172a; margin-bottom: 6px;">2. बकाया एवं शुल्क विवरण (Due / Fee Summary)</div>
-                                <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
-                                    <thead>
-                                        <tr style="background: #1d4ed8; color: #ffffff;">
-                                            <th style="padding: 8px; border: 1px solid #cbd5e1; width: 44px;">क्र.</th>
-                                            <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: left;">माह / विवरण</th>
-                                            <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: center; width: 90px;">स्थिति</th>
-                                            <th style="padding: 8px; border: 1px solid #cbd5e1; text-align: right; width: 110px;">राशि (₹)</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        ${months.map((m, i) => {
-                                            const mStatusText = String(m.status || '').toUpperCase();
-                                            const mPaid = mStatusText === 'PAID' || isClear;
-                                            const mPend = mStatusText === 'PENDING' || isComingSoon;
-                                            return `
-                                                <tr>
-                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center;">${i + 1}</td>
-                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; font-weight: 600;">${escHtml(m.month)}</td>
-                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: center; font-weight: 800; color: ${mPend ? '#b45309' : (mPaid ? '#059669' : '#dc2626')};">${mPend ? 'PENDING' : (mPaid ? 'PAID' : 'DUE')}</td>
-                                                    <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700;">${mPend ? 'Coming Soon' : formatRupees(m.amount)}</td>
-                                                </tr>
-                                            `;
-                                        }).join('')}
-                                    </tbody>
-                                </table>
-                            </div>
-                        ` : ''}
 
                         <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 18px; gap: 20px;">
                             <div style="font-size: 11.5px; color: #475569; line-height: 1.6;">
@@ -1531,11 +1468,6 @@
                     <div style="font-size:12px; color:#64748b; margin-top:3px;">
                         Mobile (Last 4): <b>${escHtml(mobMasked)}</b> • Jama: <b style="color:#059669;">${formatRupees(s.paidAmount)}</b>
                     </div>
-                    ${dueMonths.length > 0 ? `
-                        <div style="font-size:11.5px; color:#1d4ed8; margin-top:8px; font-weight:600;">
-                            <i class="far fa-calendar"></i> Paying for: ${dueMonths.map(m => `${escHtml(m.month)} (₹${m.amount})`).join(', ')}
-                        </div>
-                    ` : ''}
                 </div>
 
                 <div class="bill-total-card" style="background:linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);">

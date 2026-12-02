@@ -117,7 +117,7 @@
       "paidAmount": 12500,
       "dueAmount": 6300,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (01/12/2026) — Nov तक ₹5,300 + Dec मासिक शुल्क ₹1,000 (संयुक्त)",
+      "remarks": "Dec 2026 तक अपडेटेड (01/12/2026)",
       "paymentHistory": [
         {
           "date": "बिना तारीख (2025 सत्र)",
@@ -232,7 +232,7 @@
       "paidAmount": 9200,
       "dueAmount": 1400,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (09/12/2026) — Nov तक ₹800 + Dec मासिक शुल्क ₹600",
+      "remarks": "Dec 2026 तक अपडेटेड (09/12/2026)",
       "paymentHistory": [
         {
           "date": "06 Aug 2025",
@@ -318,7 +318,7 @@
       "paidAmount": 3000,
       "dueAmount": 5000,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (11/12/2026) — Nov तक ₹4,500 + Dec मासिक शुल्क ₹500",
+      "remarks": "Dec 2026 तक अपडेटेड (11/12/2026)",
       "paymentHistory": [
         {
           "date": "24 Nov 2025",
@@ -377,7 +377,7 @@
       "paidAmount": 8600,
       "dueAmount": 1200,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (05/12/2026) — Nov तक ₹600 + Dec मासिक शुल्क ₹600",
+      "remarks": "Dec 2026 तक अपडेटेड (05/12/2026)",
       "paymentHistory": [
         {
           "date": "17 Oct 2025",
@@ -446,7 +446,7 @@
       "paidAmount": 6700,
       "dueAmount": 1000,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (01/12/2026) — Nov तक ₹500 + Dec मासिक शुल्क ₹500",
+      "remarks": "Dec 2026 तक अपडेटेड (01/12/2026)",
       "paymentHistory": [
         {
           "date": "15 May 2025",
@@ -527,7 +527,7 @@
       "paidAmount": 1500,
       "dueAmount": 2200,
       "status": "DUE",
-      "remarks": "Mar 2026 तक अपडेटेड — 2025 सत्र ₹1,000 + Feb 2026: ₹600 + Mar 2026: ₹600",
+      "remarks": "Mar 2026 तक अपडेटेड",
       "paymentHistory": [
         {
           "date": "06 Oct 2025",
@@ -577,7 +577,7 @@
       "paidAmount": 2200,
       "dueAmount": 1200,
       "status": "DUE",
-      "remarks": "May 2026 तक अपडेटेड — Apr 2026: ₹600 + May 2026: ₹600",
+      "remarks": "May 2026 तक अपडेटेड",
       "paymentHistory": [
         {
           "date": "10 Dec 2025",
@@ -626,9 +626,9 @@
       "mobile": "",
       "mobileLast4": "",
       "paidAmount": 3500,
-      "dueAmount": 1500,
-      "status": "DUE",
-      "remarks": "Oct 2026 तक अपडेटेड — 2025 सत्र का ₹500 + Jun–Oct 2026 शेष: ₹1,000",
+      "dueAmount": 0,
+      "status": "COMING_SOON",
+      "remarks": "बकाया गणना प्रक्रियाधीन (Pending / Coming Soon...) — पिछला कुल जमा: ₹3,500",
       "paymentHistory": [
         {
           "date": "01 Mar 2026",
@@ -657,14 +657,9 @@
       ],
       "monthlyBreakdown": [
         {
-          "month": "2025 सत्र शेष",
-          "amount": 500,
-          "status": "Due"
-        },
-        {
-          "month": "Jun–Oct 2026 शेष",
-          "amount": 1000,
-          "status": "Due"
+          "month": "बकाया गणना प्रक्रियाधीन (Pending / Coming Soon...)",
+          "amount": 0,
+          "status": "Pending"
         }
       ]
     },
@@ -679,7 +674,7 @@
       "paidAmount": 7800,
       "dueAmount": 2800,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (25/12/2026) — Nov तक ₹2,100 + Dec मासिक शुल्क ₹700",
+      "remarks": "Dec 2026 तक अपडेटेड (25/12/2026)",
       "paymentHistory": [
         {
           "date": "05 Feb 2026",
@@ -749,27 +744,15 @@
       "className": "Class 10th (BSEB - 2026)",
       "mobile": "",
       "mobileLast4": "",
-      "paidAmount": 1500,
-      "dueAmount": 4800,
+      "paidAmount": 0,
+      "dueAmount": 6300,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (01/12/2026) — Nov तक ₹4,100 + Dec मासिक शुल्क ₹700",
-      "paymentHistory": [
-        {
-          "date": "13 Nov 2026",
-          "amount": 1500,
-          "note": "फीस जमा",
-          "mode": "Office"
-        }
-      ],
+      "remarks": "Dec 2026 तक अपडेटेड (01/12/2026) — कोई शुल्क जमा नहीं",
+      "paymentHistory": [],
       "monthlyBreakdown": [
         {
-          "month": "Mar–Nov 2026 शेष (कुल ₹5,600 - ₹1,500 जमा)",
-          "amount": 4100,
-          "status": "Due"
-        },
-        {
-          "month": "Dec 2026 (तिथि: 01/12/2026)",
-          "amount": 700,
+          "month": "Dec 2026 तक कुल बकाया",
+          "amount": 6300,
           "status": "Due"
         }
       ]
@@ -783,9 +766,9 @@
       "mobile": "",
       "mobileLast4": "",
       "paidAmount": 1500,
-      "dueAmount": 1500,
-      "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (01/12/2026) — Nov तक ₹1,000 + Dec मासिक शुल्क ₹500",
+      "dueAmount": 0,
+      "status": "COMING_SOON",
+      "remarks": "बकाया गणना प्रक्रियाधीन (Pending / Coming Soon...) — पिछला कुल जमा: ₹1,500",
       "paymentHistory": [
         {
           "date": "19 May 2026",
@@ -808,19 +791,9 @@
       ],
       "monthlyBreakdown": [
         {
-          "month": "पिछला शेष",
-          "amount": 500,
-          "status": "Due"
-        },
-        {
-          "month": "Nov 2026",
-          "amount": 500,
-          "status": "Due"
-        },
-        {
-          "month": "Dec 2026 (तिथि: 01/12/2026)",
-          "amount": 500,
-          "status": "Due"
+          "month": "बकाया गणना प्रक्रियाधीन (Pending / Coming Soon...)",
+          "amount": 0,
+          "status": "Pending"
         }
       ]
     },
@@ -835,7 +808,7 @@
       "paidAmount": 11400,
       "dueAmount": 1400,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (20/12/2026) — Nov तक ₹800 + Dec मासिक शुल्क ₹600",
+      "remarks": "Dec 2026 तक अपडेटेड (20/12/2026)",
       "paymentHistory": [
         {
           "date": "24 Sep 2025",
@@ -916,7 +889,7 @@
       "paidAmount": 7200,
       "dueAmount": 0,
       "status": "COMING_SOON",
-      "remarks": "बकाया गणना प्रक्रियाधीन (Pending / Coming Soon...) — पिछला कुल जमा: ₹7,200",
+      "remarks": "बकाया गणना प्रक्रियाधीन (Pending / Coming Soon...)",
       "paymentHistory": [
         {
           "date": "18 Mar 2025",
@@ -962,7 +935,7 @@
       "paidAmount": 1800,
       "dueAmount": 1200,
       "status": "DUE",
-      "remarks": "Jul 2026 तक अपडेटेड (अप्रैल 2026 से) — Jun 2026: ₹600 + Jul 2026: ₹600",
+      "remarks": "Jul 2026 तक अपडेटेड (अप्रैल 2026 से)",
       "paymentHistory": [
         {
           "date": "07 Apr 2026",
@@ -1001,7 +974,7 @@
       "paidAmount": 10300,
       "dueAmount": 5200,
       "status": "DUE",
-      "remarks": "संयुक्त खाता कुल जमा: ₹8,300 (₹300 एडवांस) + रिंकी अलग खाता: ₹2,000 | Dec 2026 (24/12/2026) — Nov ₹4,700 + Dec ₹500",
+      "remarks": "संयुक्त खाता + रिंकी अलग खाता | Dec 2026 तक अपडेटेड (24/12/2026)",
       "paymentHistory": [
         {
           "date": "04 Jul 2025",
@@ -1093,7 +1066,7 @@
       "dueAmount": 3000,
       "status": "DUE",
       "receiptNo": "",
-      "remarks": "Dec 2026 तक अपडेटेड — बकाया ₹3,000",
+      "remarks": "Dec 2026 तक अपडेटेड",
       "paymentHistory": [
         {
           "date": "23 Mar 2026",
@@ -1121,7 +1094,7 @@
       "paidAmount": 5200,
       "dueAmount": 1400,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (01/12/2026) — Nov तक ₹700 + Dec मासिक शुल्क ₹700",
+      "remarks": "Dec 2026 तक अपडेटेड (01/12/2026)",
       "paymentHistory": [
         {
           "date": "20 May 2026",
@@ -1190,7 +1163,7 @@
       "paidAmount": 1200,
       "dueAmount": 600,
       "status": "DUE",
-      "remarks": "Sep 2026 तक अपडेटेड — 3 माह के ₹1,800 में से ₹1,200 जमा होने के बाद शेष",
+      "remarks": "Sep 2026 तक अपडेटेड",
       "paymentHistory": [
         {
           "date": "19 Aug 2026",
@@ -1218,7 +1191,7 @@
       "paidAmount": 1400,
       "dueAmount": 1400,
       "status": "DUE",
-      "remarks": "Sep 2026 तक अपडेटेड — 4 माह के ₹2,800 में से ₹1,400 जमा होने के बाद शेष",
+      "remarks": "Sep 2026 तक अपडेटेड",
       "paymentHistory": [
         {
           "date": "21 May 2026",
@@ -1252,7 +1225,7 @@
       "paidAmount": 3600,
       "dueAmount": 3200,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (16/12/2026) — Nov तक ₹2,500 + Dec मासिक शुल्क ₹700",
+      "remarks": "Dec 2026 तक अपडेटेड (16/12/2026)",
       "paymentHistory": [
         {
           "date": "02 Jun 2026",
@@ -1313,7 +1286,7 @@
       "paidAmount": 3200,
       "dueAmount": 2200,
       "status": "DUE",
-      "remarks": "Admission: 20/04/2026 | Last Update: 20/10/2026 तक कुल बकाया ₹2,200",
+      "remarks": "Admission: 20/04/2026 | Last Update: 20/10/2026",
       "paymentHistory": [
         {
           "date": "22 Feb 2026",
@@ -1352,7 +1325,7 @@
       "paidAmount": 2000,
       "dueAmount": 1500,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (04/12/2026) — Nov तक ₹1,000 + Dec मासिक शुल्क ₹500",
+      "remarks": "Dec 2026 तक अपडेटेड (04/12/2026)",
       "paymentHistory": [
         {
           "date": "14 Aug 2026",
@@ -1391,7 +1364,7 @@
       "paidAmount": 3500,
       "dueAmount": 1000,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (22/12/2026) — Nov तक ₹300 + Dec मासिक शुल्क ₹700",
+      "remarks": "Dec 2026 तक अपडेटेड (22/12/2026)",
       "paymentHistory": [
         {
           "date": "22 Jul 2026",
@@ -1442,7 +1415,7 @@
       "paidAmount": 2400,
       "dueAmount": 600,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (01/12/2026) — Nov 2026 तक ₹0 (CLEAR) था + Dec मासिक शुल्क ₹600",
+      "remarks": "Dec 2026 तक अपडेटेड (01/12/2026)",
       "paymentHistory": [
         {
           "date": "07 Aug 2026",
@@ -1487,7 +1460,7 @@
       "paidAmount": 0,
       "dueAmount": 3500,
       "status": "DUE",
-      "remarks": "Dec 2026 तक अपडेटेड (16/12/2026) — Nov तक ₹2,800 + Dec मासिक शुल्क ₹700 (कोई शुल्क जमा नहीं)",
+      "remarks": "Dec 2026 तक अपडेटेड (16/12/2026)",
       "paymentHistory": [],
       "monthlyBreakdown": [
         {
@@ -1523,7 +1496,7 @@
       "paidAmount": 0,
       "dueAmount": 700,
       "status": "DUE",
-      "remarks": "Oct 2026 तक अपडेटेड — कोई शुल्क जमा नहीं",
+      "remarks": "Oct 2026 तक अपडेटेड",
       "paymentHistory": [],
       "monthlyBreakdown": [
         {
@@ -1545,7 +1518,7 @@
       "dueAmount": 2000,
       "status": "DUE",
       "receiptNo": "",
-      "remarks": "Admission Date: 17/04/2026 | कुल जमा: ₹5,000 (14/08/2026 व 15/10/2026) | बकाया: ₹2,000",
+      "remarks": "Admission: 17/04/2026 | कुल जमा: ₹5,000 | कुल बकाया: ₹2,000",
       "paymentHistory": [
         {
           "date": "14 Aug 2026",
@@ -1570,6 +1543,28 @@
           "month": "वर्तमान बकाया (Current Due)",
           "amount": 2000,
           "status": "Due"
+        }
+      ]
+    },
+    {
+      "_id": "690000000000000000000028",
+      "studentCode": "BBCC-28",
+      "studentName": "ज्योति कुमारी (Jyoti Kumari)",
+      "fatherName": "विनोद कुमार राय",
+      "className": "Class 10th (BSEB - 2026)",
+      "mobile": "",
+      "mobileLast4": "",
+      "paidAmount": 0,
+      "dueAmount": 0,
+      "status": "CLEAR",
+      "receiptNo": "BBCC-CLR-028",
+      "remarks": "Admission Date: 02/02/2026 | सभी शुल्क जमा (CLEAR)",
+      "paymentHistory": [],
+      "monthlyBreakdown": [
+        {
+          "month": "Admission Date: 02/02/2026 (CLEAR)",
+          "amount": 0,
+          "status": "Paid"
         }
       ]
     }

@@ -15315,7 +15315,7 @@ function normalizeDueFeeInput(raw, idx = 0) {
     };
 }
 
-const DUE_FEES_DATA_REVISION = 'dec_2026_v4';
+const DUE_FEES_DATA_REVISION = 'dec_2026_v5';
 
 async function ensureDueFeesSeeded() {
     const pdb = loadPortalDb();
@@ -15439,7 +15439,7 @@ app.get('/api/public/due-fees', async (req, res) => {
                 paidAmount: Math.max(0, Number(s.paidAmount) || 0),
                 status: resolvedStatus,
                 paymentHistory: Array.isArray(s.paymentHistory) ? s.paymentHistory : [],
-                monthlyBreakdown: Array.isArray(s.monthlyBreakdown) ? s.monthlyBreakdown : [],
+                monthlyBreakdown: [], // Privacy: hide per-month fee rates from public group view
                 receiptNo: s.receiptNo || '',
                 lastPaymentId: s.lastPaymentId || '',
                 paidAt: s.paidAt || null,
