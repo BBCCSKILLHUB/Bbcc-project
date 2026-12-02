@@ -1542,10 +1542,10 @@
       "mobile": "",
       "mobileLast4": "",
       "paidAmount": 5000,
-      "dueAmount": 0,
-      "status": "CLEAR",
+      "dueAmount": 2000,
+      "status": "DUE",
       "receiptNo": "",
-      "remarks": "Admission Date: 17/04/2026 | कुल जमा: ₹5,000 (14/08/2026 व 15/10/2026)",
+      "remarks": "Admission Date: 17/04/2026 | कुल जमा: ₹5,000 (14/08/2026 व 15/10/2026) | बकाया: ₹2,000",
       "paymentHistory": [
         {
           "date": "14 Aug 2026",
@@ -1562,9 +1562,14 @@
       ],
       "monthlyBreakdown": [
         {
-          "month": "Admission: 17/04/2026 (कुल जमा रिकॉर्ड)",
+          "month": "Admission: 17/04/2026 (जमा रिकॉर्ड)",
           "amount": 5000,
           "status": "Paid"
+        },
+        {
+          "month": "वर्तमान बकाया (Current Due)",
+          "amount": 2000,
+          "status": "Due"
         }
       ]
     }
