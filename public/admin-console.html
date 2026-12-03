@@ -243,7 +243,7 @@
                 <i class="fas fa-shield-halved" style="color:#a78bfa;"></i> 5. API Health & Diagnostics
             </button>
             <button class="admin-nav-btn" id="navBtn-founder-settings" onclick="switchAdminTab('founder-settings')">
-                <i class="fas fa-user-gear" style="color:#ec4899;"></i> 6. Founder & Settings
+                <i class="fas fa-user-gear" style="color:#ec4899;"></i> 6. Founder, Directors &amp; Settings
             </button>
             <button class="admin-nav-btn" id="navBtn-students" onclick="switchAdminTab('students')">
                 <i class="fas fa-user-graduate" style="color:#10b981;"></i> 7. Master Student List
@@ -954,6 +954,75 @@
                             </button>
                         </div>
                     </form>
+                </div>
+
+                <!-- Section 3: Directors / Co-Founders Management (Appears on Homepage just like Founder) -->
+                <div class="card-console" style="border:2px solid rgba(56,189,248,0.35); background:radial-gradient(circle at top right, rgba(56,189,248,0.07), transparent 70%);">
+                    <h3 style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:6px; color:#38bdf8;">
+                        <i class="fas fa-user-tie" style="margin-right:8px;"></i> BBCC Directors Showcase (Founder जैसे होमपेज पर दिखें)
+                    </h3>
+                    <p style="font-size:12.5px; color:#94a3b8; margin-bottom:16px;">
+                        Add or update Director profiles here. They appear on the public homepage directly in the Leadership / Founder showcase section.
+                    </p>
+
+                    <form id="directorShowcaseForm" onsubmit="saveAdminDirector(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; margin-bottom:20px;">
+                        <input type="hidden" id="edDirectorShowcaseId" value="">
+                        <div style="grid-column:1/-1; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:14px;">
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:700; text-transform:uppercase;">Director Photo</label>
+                            <div style="margin-top:10px; display:flex; align-items:center; gap:14px;">
+                                <div style="width:66px; height:66px; border-radius:50%; border:2px solid #38bdf8; background:rgba(0,0,0,0.45); display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0;">
+                                    <img id="previewDirShowcaseImg" src="/santosh sir.jpeg" alt="Director Preview" style="width:100%; height:100%; object-fit:cover;" onerror="this.src='/favicon.ico'">
+                                </div>
+                                <div style="flex:1;">
+                                    <input type="file" id="inpDirShowcasePhotoFile" accept="image/*" onchange="previewSelectedImage(this, 'previewDirShowcaseImg')" class="console-input" style="font-size:11.5px;">
+                                    <div style="font-size:11px; color:#64748b; margin-top:4px;">Recommended: Clear square/portrait photo</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Director Name *</label>
+                            <input type="text" id="inpDirShowcaseName" required placeholder="e.g. Er. Rajesh Kumar" class="console-input">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Designation / Role *</label>
+                            <input type="text" id="inpDirShowcaseDesig" required value="Director" placeholder="Director / Academic Director" class="console-input">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Qualification</label>
+                            <input type="text" id="inpDirShowcaseQual" placeholder="e.g. M.Sc, B.Ed" class="console-input">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Campus / City</label>
+                            <input type="text" id="inpDirShowcaseAddress" placeholder="e.g. Madhubani, Bihar" class="console-input">
+                        </div>
+                        <div style="grid-column:1/-1;">
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Highlight Badge</label>
+                            <input type="text" id="inpDirShowcaseBadge" placeholder="e.g. ⭐ 10+ Years Teaching Excellence" class="console-input">
+                        </div>
+                        <div style="grid-column:1/-1;">
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Director Vision / Message</label>
+                            <textarea id="inpDirShowcaseMessage" rows="3" class="console-input" style="resize:vertical;" placeholder="विद्यार्थियों के उज्ज्वल भविष्य और गुणवत्तापूर्ण शिक्षा के लिए समर्पित..."></textarea>
+                        </div>
+
+                        <div id="directorShowcaseAlert" style="display:none; grid-column:1/-1; padding:12px 16px; border-radius:8px; font-size:13px; font-weight:600;"></div>
+
+                        <div style="grid-column:1/-1; display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap;">
+                            <button type="button" id="btnCancelDirEdit" onclick="resetDirectorForm()" class="btn-aurora" style="display:none; background:rgba(148,163,184,0.16); color:#e2e8f0; border:1px solid rgba(148,163,184,0.3);">
+                                Cancel Edit
+                            </button>
+                            <button type="submit" id="btnSaveDirectorShowcase" class="btn-aurora btn-gold">
+                                <i class="fas fa-plus-circle"></i> Add Director to Website
+                            </button>
+                        </div>
+                    </form>
+
+                    <div style="border-top:1px solid rgba(255,255,255,0.08); padding-top:16px;">
+                        <div style="font-size:12.5px; font-weight:700; color:#cbd5e1; margin-bottom:12px;">Published Directors on Homepage:</div>
+                        <div id="adminDirectorsList" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
+                            <div style="color:#64748b; font-size:13px;">Loading directors...</div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -6657,6 +6726,7 @@ Provide authentic information and direct escalation links to leadership or cente
                         if (cfg.founderProfile.message && document.getElementById('inpFounderMessage')) document.getElementById('inpFounderMessage').value = cfg.founderProfile.message;
                     }
                 }
+                await loadAdminDirectors();
             } catch (err) {
                 console.error('loadFounderSettings error:', err);
             }
@@ -6735,6 +6805,155 @@ Provide authentic information and direct escalation links to leadership or cente
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fas fa-floppy-disk"></i> Save Platform Branding';
+            }
+        }
+
+        let adminDirectorsCache = [];
+
+        async function loadAdminDirectors() {
+            const listEl = document.getElementById('adminDirectorsList');
+            if (!listEl) return;
+            try {
+                const res = await fetch('/api/admin/directors?_t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+                adminDirectorsCache = (data.success && Array.isArray(data.data)) ? data.data : [];
+
+                if (adminDirectorsCache.length === 0) {
+                    listEl.innerHTML = '<div style="grid-column:1/-1; color:#94a3b8; font-size:13px; padding:12px; background:rgba(255,255,255,0.03); border-radius:10px; border:1px dashed rgba(255,255,255,0.12);">No extra Directors added yet. Use the form above to add a Director to the homepage.</div>';
+                    return;
+                }
+
+                listEl.innerHTML = adminDirectorsCache.map(d => `
+                    <div style="background:rgba(255,255,255,0.04); border:1px solid rgba(56,189,248,0.22); border-radius:12px; padding:14px; display:flex; gap:12px; align-items:flex-start;">
+                        <img src="${d.photo || '/santosh sir.jpeg'}" alt="${d.name}" style="width:56px; height:56px; border-radius:50%; object-fit:cover; border:2px solid #38bdf8; flex-shrink:0;" onerror="this.src='/santosh sir.jpeg'">
+                        <div style="flex:1; min-width:0;">
+                            <div style="font-size:14.5px; font-weight:800; color:#f8fafc;">${d.name}</div>
+                            <div style="font-size:12px; font-weight:700; color:#38bdf8;">${d.designation || 'Director'}</div>
+                            ${d.qualification ? `<div style="font-size:11.5px; color:#cbd5e1; margin-top:2px;">🎓 ${d.qualification}</div>` : ''}
+                            ${d.address ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">📍 ${d.address}</div>` : ''}
+                            ${d.message ? `<div style="font-size:11.5px; color:#cbd5e1; margin-top:6px; font-style:italic; line-height:1.4;">"${d.message}"</div>` : ''}
+                            <div style="display:flex; gap:8px; margin-top:10px;">
+                                <button type="button" onclick="editAdminDirector('${d._id}')" style="background:rgba(56,189,248,0.15); border:1px solid #38bdf8; color:#7dd3fc; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer;">Edit</button>
+                                <button type="button" onclick="deleteAdminDirector('${d._id}')" style="background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#fca5a5; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer;">Delete</button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                listEl.innerHTML = `<div style="color:#fca5a5; font-size:12.5px;">Error loading directors: ${err.message}</div>`;
+            }
+        }
+
+        function editAdminDirector(id) {
+            const d = adminDirectorsCache.find(x => x._id === id);
+            if (!d) return;
+            document.getElementById('edDirectorShowcaseId').value = d._id;
+            document.getElementById('inpDirShowcaseName').value = d.name || '';
+            document.getElementById('inpDirShowcaseDesig').value = d.designation || 'Director';
+            document.getElementById('inpDirShowcaseQual').value = d.qualification || '';
+            document.getElementById('inpDirShowcaseAddress').value = d.address || '';
+            document.getElementById('inpDirShowcaseBadge').value = d.badge || '';
+            document.getElementById('inpDirShowcaseMessage').value = d.message || '';
+            document.getElementById('previewDirShowcaseImg').src = d.photo || '/santosh sir.jpeg';
+            document.getElementById('btnSaveDirectorShowcase').innerHTML = '<i class="fas fa-save"></i> Update Director';
+            document.getElementById('btnCancelDirEdit').style.display = 'inline-flex';
+            document.getElementById('directorShowcaseForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function resetDirectorForm() {
+            const form = document.getElementById('directorShowcaseForm');
+            if (form) form.reset();
+            document.getElementById('edDirectorShowcaseId').value = '';
+            document.getElementById('inpDirShowcaseDesig').value = 'Director';
+            document.getElementById('previewDirShowcaseImg').src = '/santosh sir.jpeg';
+            document.getElementById('btnSaveDirectorShowcase').innerHTML = '<i class="fas fa-plus-circle"></i> Add Director to Website';
+            document.getElementById('btnCancelDirEdit').style.display = 'none';
+        }
+
+        async function saveAdminDirector(event) {
+            event.preventDefault();
+            const btn = document.getElementById('btnSaveDirectorShowcase');
+            const alertBox = document.getElementById('directorShowcaseAlert');
+            const editId = document.getElementById('edDirectorShowcaseId').value.trim();
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+
+            try {
+                const photoFile = document.getElementById('inpDirShowcasePhotoFile');
+                let photo = '';
+                if (photoFile && photoFile.files && photoFile.files[0]) {
+                    photo = await fileToBase64(photoFile.files[0]);
+                }
+
+                const payload = {
+                    name: document.getElementById('inpDirShowcaseName').value.trim(),
+                    designation: document.getElementById('inpDirShowcaseDesig').value.trim(),
+                    qualification: document.getElementById('inpDirShowcaseQual').value.trim(),
+                    address: document.getElementById('inpDirShowcaseAddress').value.trim(),
+                    badge: document.getElementById('inpDirShowcaseBadge').value.trim(),
+                    message: document.getElementById('inpDirShowcaseMessage').value.trim()
+                };
+                if (photo) payload.photo = photo;
+
+                const url = editId ? `/api/admin/directors/${encodeURIComponent(editId)}` : '/api/admin/directors';
+                const method = editId ? 'PUT' : 'POST';
+
+                const res = await fetch(url, {
+                    method,
+                    headers: {
+                        'Authorization': 'Bearer ' + getAdminToken(),
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                alertBox.style.display = 'block';
+                if (data.success) {
+                    alertBox.style.background = 'rgba(16,185,129,0.15)';
+                    alertBox.style.border = '1px solid #10b981';
+                    alertBox.style.color = '#6ee7b7';
+                    alertBox.innerHTML = `✅ ${data.message}`;
+                    resetDirectorForm();
+                    await loadAdminDirectors();
+                } else {
+                    alertBox.style.background = 'rgba(239,68,68,0.15)';
+                    alertBox.style.border = '1px solid #ef4444';
+                    alertBox.style.color = '#fca5a5';
+                    alertBox.innerHTML = `⚠️ ${data.message || 'Save failed'}`;
+                }
+                setTimeout(() => { alertBox.style.display = 'none'; }, 4000);
+            } catch (err) {
+                alertBox.style.display = 'block';
+                alertBox.style.background = 'rgba(239,68,68,0.15)';
+                alertBox.style.border = '1px solid #ef4444';
+                alertBox.style.color = '#fca5a5';
+                alertBox.innerHTML = `❌ Error: ${err.message}`;
+            } finally {
+                btn.disabled = false;
+                if (!document.getElementById('edDirectorShowcaseId').value) {
+                    btn.innerHTML = '<i class="fas fa-plus-circle"></i> Add Director to Website';
+                } else {
+                    btn.innerHTML = '<i class="fas fa-save"></i> Update Director';
+                }
+            }
+        }
+
+        async function deleteAdminDirector(id) {
+            if (!confirm('Remove this Director from homepage?')) return;
+            try {
+                const res = await fetch(`/api/admin/directors/${encodeURIComponent(id)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+                });
+                const data = await res.json();
+                if (data.success) {
+                    await loadAdminDirectors();
+                } else {
+                    alert(data.message || 'Delete failed');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
             }
         }
 

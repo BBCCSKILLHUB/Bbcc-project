@@ -13,6 +13,7 @@ const mongoose = require('mongoose');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+const https = require('https');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -397,6 +398,7 @@ app.use('/api/auth/send-signup-otp', authLimiter);
 app.use('/api/auth/verify-otp', authLimiter);
 app.use('/api/auth/verify-signup-otp', authLimiter);
 app.use('/api/auth/check-email', authLimiter);
+app.use('/api/auth/google', authLimiter);
 app.use('/api', apiLimiter);
 
 // Global Zero-Stale HTTP Cache-Busting Headers for all API routes:
@@ -951,6 +953,8 @@ const SettingsSchema = new mongoose.Schema({
         message: { type: String, default: 'शिक्षा और तकनीकी कौशल हर विद्यार्थी का अधिकार है। बाल भारती कोचिंग सेंटर एवं बीबीसीसी स्किल हब विद्यार्थियों के उज्ज्वल भविष्य के लिए सदैव समर्पित है।' },
         signature: { type: String, default: '' }
     },
+    // Co-Founders & Directors Leadership Showcase
+    directors: { type: Array, default: [] },
     // Festival Theme for Homepage Background
     activeFestivalTheme: { type: String, default: 'auto' }, // 'auto', 'diwali', 'chhath', 'holi', 'tricolor', 'eid', 'celestial'
     dueFeesSeeded: { type: Boolean, default: false },
@@ -2100,6 +2104,13 @@ async function initSystem() {
             settingsDoc.gallery = (pdb.settings && Array.isArray(pdb.settings.gallery)) ? pdb.settings.gallery : [];
             if ((!settingsDoc.banners || settingsDoc.banners.length === 0) && pdb.settings && pdb.settings.banners) {
                 settingsDoc.banners = pdb.settings.banners;
+            }
+            if (Array.isArray(settingsDoc.directors) && settingsDoc.directors.length > 0 && (!pdb.settings || !Array.isArray(pdb.settings.directors) || pdb.settings.directors.length === 0)) {
+                if (!pdb.settings) pdb.settings = {};
+                pdb.settings.directors = settingsDoc.directors;
+                await savePortalDb(pdb).catch(() => {});
+            } else if (pdb.settings && Array.isArray(pdb.settings.directors) && pdb.settings.directors.length > 0) {
+                settingsDoc.directors = pdb.settings.directors;
             }
             await settingsDoc.save();
             console.log('✅ Synchronized Settings logo, founder, gallery & banners');
@@ -3351,6 +3362,177 @@ app.get('/api/public/founder', async (req, res) => {
             signature: fp.signature || ''
         };
         res.json({ success: true, data: profile });
+    } catch(err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 4.4G BBCC Directors & Leadership Team Showcase (Public + Admin CRUD)
+app.get(['/api/public/directors', '/api/admin/directors'], async (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        let directors = null;
+        if (isMongoConnected) {
+            try {
+                const settings = await Settings.findOne();
+                if (settings && Array.isArray(settings.directors) && settings.directors.length > 0) {
+                    directors = settings.directors;
+                }
+            } catch(e) {}
+        }
+        if (!directors) {
+            const pdb = loadPortalDb();
+            directors = (pdb.settings && Array.isArray(pdb.settings.directors)) ? pdb.settings.directors : [];
+        }
+        res.json({ success: true, count: directors.length, data: directors });
+    } catch(err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.post('/api/admin/directors', verifySuperAdmin, async (req, res) => {
+    try {
+        const { name, designation, qualification, address, message, badge, photo } = req.body;
+        if (!name || !name.trim()) {
+            return res.status(400).json({ success: false, message: 'Director name is required' });
+        }
+
+        let finalPhoto = '/santosh sir.jpeg';
+        if (photo && typeof photo === 'string' && photo.trim()) {
+            if (photo.startsWith('data:image')) {
+                const imgAsset = saveAssetFile(photo, 'photos', 'jpg', 'important', `director_${name.trim()}`);
+                finalPhoto = imgAsset.fileUrl || photo;
+            } else {
+                finalPhoto = photo.trim();
+            }
+        }
+
+        const directorItem = {
+            _id: 'dir_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
+            name: name.trim(),
+            designation: (designation || 'Director').trim(),
+            qualification: (qualification || '').trim(),
+            address: (address || 'Bal Bharti Coaching Center Network').trim(),
+            badge: (badge || '🏛️ BBCC Directorate').trim(),
+            message: (message || '').trim(),
+            photo: finalPhoto,
+            createdAt: new Date().toISOString()
+        };
+
+        const pdb = loadPortalDb();
+        if (!pdb.settings) pdb.settings = {};
+        if (!Array.isArray(pdb.settings.directors)) pdb.settings.directors = [];
+        pdb.settings.directors.push(directorItem);
+        await savePortalDb(pdb);
+
+        if (isMongoConnected) {
+            try {
+                let settings = await Settings.findOne();
+                if (!settings) settings = await Settings.create({});
+                settings.directors = pdb.settings.directors;
+                settings.markModified('directors');
+                await settings.save();
+            } catch(e) {}
+        }
+
+        clearCache('public_config');
+        clearCache();
+        broadcastRealtimeEvent('config_updated');
+        res.status(201).json({
+            success: true,
+            message: 'Director profile added successfully!',
+            director: directorItem,
+            data: pdb.settings.directors
+        });
+    } catch(err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.put('/api/admin/directors/:did', verifySuperAdmin, async (req, res) => {
+    try {
+        const did = req.params.did;
+        const { name, designation, qualification, address, message, badge, photo } = req.body;
+        const pdb = loadPortalDb();
+        if (!pdb.settings) pdb.settings = {};
+        if (!Array.isArray(pdb.settings.directors)) pdb.settings.directors = [];
+
+        const idx = pdb.settings.directors.findIndex(d => (d._id ? d._id.toString() : '') === did);
+        if (idx === -1) {
+            return res.status(404).json({ success: false, message: 'Director not found' });
+        }
+
+        const existing = pdb.settings.directors[idx];
+        let updatedPhoto = existing.photo || '/santosh sir.jpeg';
+        if (photo && typeof photo === 'string' && photo.trim() && photo !== existing.photo) {
+            if (photo.startsWith('data:image')) {
+                const imgAsset = saveAssetFile(photo, 'photos', 'jpg', 'important', `director_${(name || existing.name).trim()}`);
+                updatedPhoto = imgAsset.fileUrl || photo;
+            } else {
+                updatedPhoto = photo.trim();
+            }
+        }
+
+        pdb.settings.directors[idx] = {
+            ...existing,
+            name: (name !== undefined && name.trim()) ? name.trim() : existing.name,
+            designation: designation !== undefined ? designation.trim() : existing.designation,
+            qualification: qualification !== undefined ? qualification.trim() : existing.qualification,
+            address: address !== undefined ? address.trim() : existing.address,
+            badge: badge !== undefined ? badge.trim() : existing.badge,
+            message: message !== undefined ? message.trim() : existing.message,
+            photo: updatedPhoto,
+            updatedAt: new Date().toISOString()
+        };
+        await savePortalDb(pdb);
+
+        if (isMongoConnected) {
+            try {
+                let settings = await Settings.findOne();
+                if (!settings) settings = await Settings.create({});
+                settings.directors = pdb.settings.directors;
+                settings.markModified('directors');
+                await settings.save();
+            } catch(e) {}
+        }
+
+        clearCache('public_config');
+        clearCache();
+        broadcastRealtimeEvent('config_updated');
+        res.json({
+            success: true,
+            message: 'Director profile updated successfully!',
+            director: pdb.settings.directors[idx],
+            data: pdb.settings.directors
+        });
+    } catch(err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.delete('/api/admin/directors/:did', verifySuperAdmin, async (req, res) => {
+    try {
+        const did = req.params.did;
+        const pdb = loadPortalDb();
+        if (!pdb.settings) pdb.settings = {};
+        pdb.settings.directors = (pdb.settings.directors || []).filter(d => (d._id ? d._id.toString() : '') !== did);
+        await savePortalDb(pdb);
+
+        if (isMongoConnected) {
+            try {
+                let settings = await Settings.findOne();
+                if (settings) {
+                    settings.directors = pdb.settings.directors;
+                    settings.markModified('directors');
+                    await settings.save();
+                }
+            } catch(e) {}
+        }
+
+        clearCache('public_config');
+        clearCache();
+        broadcastRealtimeEvent('config_updated');
+        res.json({ success: true, message: 'Director removed successfully', data: pdb.settings.directors });
     } catch(err) {
         res.status(500).json({ success: false, message: err.message });
     }
@@ -6474,6 +6656,343 @@ app.post('/api/auth/verify-otp', async (req, res) => {
         });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Server verification error: ' + err.message });
+    }
+});
+
+// 6.0B-2 Google / Gmail 1-Touch OAuth Config & Passwordless/OTP-Free Login + Registration
+function verifyGoogleIdToken(idToken, expectedClientId) {
+    return new Promise((resolve, reject) => {
+        const url = `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`;
+        https.get(url, (resp) => {
+            let body = '';
+            resp.on('data', chunk => body += chunk);
+            resp.on('end', () => {
+                try {
+                    const data = JSON.parse(body);
+                    if (resp.statusCode !== 200 || data.error || data.error_description) {
+                        return reject(new Error(data.error_description || data.error || 'Invalid Google token'));
+                    }
+                    if (!expectedClientId || (data.aud !== expectedClientId && data.azp !== expectedClientId)) {
+                        return reject(new Error('Google Client ID mismatch for token'));
+                    }
+                    if (!(data.email_verified === true || data.email_verified === 'true') || !data.email) {
+                        return reject(new Error('Google email is not verified'));
+                    }
+                    if (data.exp && Number(data.exp) * 1000 < Date.now()) {
+                        return reject(new Error('Google token expired. Please try again.'));
+                    }
+                    resolve(data);
+                } catch (err) {
+                    reject(new Error('Failed to parse Google verification response'));
+                }
+            });
+        }).on('error', err => reject(err));
+    });
+}
+
+app.get('/api/auth/google-config', (req, res) => {
+    const clientId = (process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_ID || '').trim();
+    res.json({
+        success: true,
+        enabled: Boolean(clientId),
+        clientId: clientId
+    });
+});
+
+app.post('/api/auth/google', async (req, res) => {
+    try {
+        const googleClientId = (process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_ID || '').trim();
+        if (!googleClientId) {
+            return res.status(503).json({
+                success: false,
+                message: 'Google Login is not configured yet (GOOGLE_CLIENT_ID missing in server environment).'
+            });
+        }
+
+        const { credential, requestedRole, registrationData } = req.body || {};
+        if (!credential || typeof credential !== 'string') {
+            return res.status(400).json({ success: false, message: 'Google credential token is required' });
+        }
+
+        const googleUser = await verifyGoogleIdToken(credential, googleClientId);
+        const cleanEmail = googleUser.email.trim().toLowerCase();
+        const googleName = (googleUser.name || cleanEmail.split('@')[0]).trim();
+        const googlePicture = googleUser.picture || '';
+
+        const pdb = loadPortalDb();
+        let currentAdminEmail = 'sky140052@gmail.com';
+        if (pdb && pdb.admins && pdb.admins[0] && pdb.admins[0].email) {
+            currentAdminEmail = pdb.admins[0].email.toLowerCase();
+        } else if (process.env.ADMIN_EMAIL) {
+            currentAdminEmail = process.env.ADMIN_EMAIL.toLowerCase();
+        }
+
+        const isSuperAdmin = (cleanEmail === currentAdminEmail || cleanEmail === 'sky140052@gmail.com');
+        const matchedCenter = (pdb.centers || []).find(c => c.email && c.email.toLowerCase() === cleanEmail);
+        const matchedTeacher = (pdb.teachers || []).find(t => t.email && t.email.toLowerCase() === cleanEmail);
+        pdb.students = pdb.students || [];
+        let matchedStudent = pdb.students.find(s => s.email && s.email.toLowerCase() === cleanEmail);
+
+        // 1. Existing Privileged Role or Existing User -> 1-Touch Instant Login (No OTP)
+        if (isSuperAdmin || matchedCenter || matchedTeacher || (matchedStudent && requestedRole !== 'coaching')) {
+            let effectiveRole = 'student';
+            let userId = matchedStudent ? matchedStudent._id : 'student';
+            let displayName = googleName;
+            let redirectUrl = '/student-dashboard';
+            let userPhone = '';
+            let extraPayload = {};
+
+            if (isSuperAdmin) {
+                effectiveRole = 'superadmin';
+                userId = 'admin_sky140052';
+                displayName = 'Santosh Sir (Super Admin)';
+                redirectUrl = '/admin-console';
+                userPhone = '+91 98765 43210';
+            } else if (matchedCenter) {
+                effectiveRole = 'director';
+                userId = matchedCenter._id;
+                displayName = matchedCenter.directorName || matchedCenter.centerName || googleName;
+                redirectUrl = '/director-dashboard';
+                userPhone = matchedCenter.contactNumber || '';
+                extraPayload = { coachingId: matchedCenter._id, centerName: matchedCenter.centerName };
+            } else if (matchedTeacher) {
+                effectiveRole = 'teacher';
+                userId = matchedTeacher._id;
+                displayName = matchedTeacher.name || googleName;
+                redirectUrl = '/teacher-portal';
+                userPhone = matchedTeacher.phone || '';
+            } else if (matchedStudent) {
+                if (googlePicture && !matchedStudent.photo) {
+                    matchedStudent.photo = googlePicture;
+                    await savePortalDb(pdb);
+                }
+                displayName = matchedStudent.name || googleName;
+                userPhone = matchedStudent.phone || '';
+                extraPayload = { coachingId: matchedStudent.coachingId || 'bbcc_visitor', centerName: matchedStudent.centerName || 'BBCC Direct Visitor' };
+            }
+
+            const token = jwt.sign(
+                { id: userId, email: cleanEmail, role: effectiveRole, name: displayName, ...extraPayload },
+                JWT_SECRET,
+                { expiresIn: '30d' }
+            );
+
+            return res.status(200).json({
+                success: true,
+                isNewUser: false,
+                authMethod: 'google_1touch',
+                token,
+                role: effectiveRole,
+                redirectUrl,
+                message: `Welcome back, ${displayName}! Signed in with Google.`,
+                user: {
+                    id: userId,
+                    name: displayName,
+                    email: cleanEmail,
+                    phone: userPhone,
+                    photo: googlePicture,
+                    role: effectiveRole,
+                    ...extraPayload
+                }
+            });
+        }
+
+        // 2. New Coaching Registration via Google (No OTP)
+        if (requestedRole === 'coaching') {
+            if (!registrationData || !registrationData.centerName || !registrationData.centerName.trim()) {
+                return res.status(200).json({
+                    success: true,
+                    needsCoachingProfile: true,
+                    verifiedGoogle: { email: cleanEmail, name: googleName, picture: googlePicture },
+                    message: 'Gmail verified without OTP! Complete institute details to activate immediately.'
+                });
+            }
+
+            pdb.centers = pdb.centers || [];
+            const directorName = (registrationData.directorName || googleName).trim();
+            const centerName = registrationData.centerName.trim();
+            const phone = (registrationData.phone || '').trim();
+            const city = (registrationData.city || '').trim();
+
+            const now = new Date();
+            const trialDays = 7;
+            const trialEndsAt = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
+            const allTenFeatures = [
+                'executive_analytics', 'storefront_profile', 'course_batch', 'student_crm',
+                'faculty_hr', 'elibrary_assets', 'marketing_leads', 'financial_ledger',
+                'support_desk', 'settings_upgrade'
+            ];
+
+            const newCenter = {
+                _id: 'ctr_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
+                centerName,
+                directorName,
+                email: cleanEmail,
+                directorPhoto: googlePicture,
+                contactNumber: phone,
+                whatsappNumber: phone,
+                address: city ? `${city}, Bihar` : 'Bihar, India',
+                city: city || 'Patna',
+                regNumber: 'BBCC-REG-' + Math.floor(100000 + Math.random() * 900000),
+                username: centerName.toLowerCase().replace(/[^a-z0-9]/g, '') + Math.floor(10 + Math.random() * 90),
+                status: 'Active',
+                isBlocked: false,
+                isTrialActive: true,
+                trialStartedAt: now.toISOString(),
+                trialEndsAt: trialEndsAt.toISOString(),
+                currentPlan: 'plan_trial_7',
+                planName: '7-Day Free Trial (All Modules Unlocked)',
+                planExpiresAt: trialEndsAt.toISOString(),
+                featuresAllowed: allTenFeatures,
+                admissionFee: 0,
+                affiliationFee: 0,
+                affiliationFeeType: 'FREE',
+                courses: [],
+                teachers: [],
+                materials: [],
+                walletBalance: 0,
+                totalEarned: 0,
+                authProvider: 'google',
+                createdAt: now
+            };
+
+            pdb.centers.push(newCenter);
+            await savePortalDb(pdb);
+            clearCache();
+
+            if (isMongoConnected) {
+                try {
+                    await Institute.findOneAndUpdate(
+                        { email: cleanEmail },
+                        {
+                            centerName: newCenter.centerName,
+                            directorName: newCenter.directorName,
+                            email: cleanEmail,
+                            contactNumber: newCenter.contactNumber,
+                            status: 'active',
+                            isBlocked: false,
+                            trialEndsAt,
+                            planExpiresAt: trialEndsAt
+                        },
+                        { upsert: true }
+                    );
+                } catch(e) {}
+            }
+
+            const token = jwt.sign(
+                {
+                    id: newCenter._id,
+                    email: cleanEmail,
+                    role: 'director',
+                    name: newCenter.directorName,
+                    coachingId: newCenter._id,
+                    centerName: newCenter.centerName
+                },
+                JWT_SECRET,
+                { expiresIn: '30d' }
+            );
+
+            sendDirectorWelcomeTrialEmail(newCenter, trialEndsAt, pdb.plans).catch(() => {});
+
+            return res.status(201).json({
+                success: true,
+                isNewUser: true,
+                authMethod: 'google_1touch',
+                token,
+                role: 'director',
+                redirectUrl: '/director-dashboard',
+                message: `Congratulations! "${centerName}" activated via Google 1-Touch with 7-Day Free Trial.`,
+                user: {
+                    id: newCenter._id,
+                    name: newCenter.directorName,
+                    email: cleanEmail,
+                    role: 'director',
+                    centerName: newCenter.centerName,
+                    photo: googlePicture
+                }
+            });
+        }
+
+        // 3. Default 1-Touch Instant Student Registration + Login (Zero OTP!)
+        const regName = (registrationData && registrationData.name) ? registrationData.name.trim() : googleName;
+        const regPhone = (registrationData && registrationData.phone) ? registrationData.phone.trim() : '';
+        const admissionType = (registrationData && registrationData.admissionType) || 'direct';
+        const reqCoachingId = (registrationData && registrationData.coachingId) || 'bbcc_visitor';
+
+        let centerName = 'BBCC Direct Visitor';
+        let targetCoachingId = 'bbcc_visitor';
+        if (admissionType === 'coaching' && reqCoachingId && reqCoachingId !== 'bbcc_visitor') {
+            const cMatch = (pdb.centers || []).find(c => c._id === reqCoachingId);
+            if (cMatch) {
+                targetCoachingId = cMatch._id;
+                centerName = cMatch.centerName;
+            }
+        }
+
+        const newStudent = {
+            _id: new mongoose.Types.ObjectId().toString(),
+            name: regName,
+            email: cleanEmail,
+            phone: regPhone,
+            photo: googlePicture,
+            role: 'student',
+            admissionType: targetCoachingId === 'bbcc_visitor' ? 'direct' : 'coaching',
+            coachingId: targetCoachingId,
+            centerName: centerName,
+            isBlocked: false,
+            authProvider: 'google',
+            enrolledAt: new Date(),
+            purchasedBooks: []
+        };
+        pdb.students.push(newStudent);
+        await savePortalDb(pdb);
+
+        if (isMongoConnected) {
+            try {
+                await Student.findOneAndUpdate(
+                    { email: cleanEmail },
+                    { name: newStudent.name, email: cleanEmail, phone: newStudent.phone, status: 'active', isBlocked: false },
+                    { upsert: true }
+                );
+            } catch(e) {}
+        }
+
+        const token = jwt.sign(
+            {
+                id: newStudent._id,
+                email: cleanEmail,
+                role: 'student',
+                name: newStudent.name,
+                coachingId: newStudent.coachingId,
+                centerName: newStudent.centerName
+            },
+            JWT_SECRET,
+            { expiresIn: '30d' }
+        );
+
+        console.log(`✅ [Google 1-Touch Student Created]: ${newStudent.name} (${cleanEmail})`);
+
+        return res.status(201).json({
+            success: true,
+            isNewUser: true,
+            authMethod: 'google_1touch',
+            token,
+            role: 'student',
+            redirectUrl: '/student-dashboard',
+            message: 'Google 1-Touch Registration successful! Welcome to BBCC Skill Hub.',
+            user: {
+                id: newStudent._id,
+                name: newStudent.name,
+                email: cleanEmail,
+                phone: newStudent.phone,
+                photo: googlePicture,
+                role: 'student',
+                centerName: newStudent.centerName
+            }
+        });
+    } catch (err) {
+        console.error('Google OAuth error:', err.message);
+        return res.status(401).json({ success: false, message: 'Google verification failed: ' + err.message });
     }
 });
 

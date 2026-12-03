@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=1280">
     <title>BBCC Skill Hub — Premier Digital Coaching & E-Library Aggregator</title>
     <link rel="icon" type="image/png" href="/data/branding/logo.png">
     
@@ -43,6 +43,7 @@
             color: var(--text-main);
             overflow-x: hidden;
             line-height: 1.6;
+            min-width: 1200px;
         }
 
         h1, h2, h3, h4, .brand-font {
@@ -1460,27 +1461,35 @@
         </div>
     </section>
 
-    <!-- 6. FOUNDER'S MESSAGE (SANTOSH SIR) -->
+    <!-- 6. FOUNDER'S MESSAGE & DIRECTORS SHOWCASE -->
     <section class="founder-section" id="founder">
         <div class="founder-card">
             <div class="founder-photo-box">
-                <img src="/santosh sir.jpeg" alt="Santosh Kumar - Founder" class="founder-img" onerror="this.src='/data/photos/santosh_sir.jpeg'">
-                <h3 class="founder-name">Santosh Kumar</h3>
-                <div class="founder-desig">Founder &amp; Managing Director</div>
-                <div class="founder-qual">M.Tech, Ph.D. in Computer Science &amp; Educational Leadership</div>
+                <img src="/santosh sir.jpeg" id="founderPhotoImg" alt="Santosh Kumar - Founder" class="founder-img" onerror="this.src='/data/photos/santosh_sir.jpeg'">
+                <h3 class="founder-name" id="founderNameText">Santosh Kumar</h3>
+                <div class="founder-desig" id="founderDesigText">Founder &amp; Managing Director</div>
+                <div class="founder-qual" id="founderQualText">M.Tech, Ph.D. in Computer Science &amp; Educational Leadership</div>
             </div>
             <div>
                 <div style="color: #38bdf8; font-weight: 800; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px;">FOUNDER'S VISION</div>
                 <h2 style="font-size: 32px; font-weight: 900; margin-bottom: 16px;">"Empowering Bihar's Youth Through Quality Digital Education &amp; Standardized Coaching"</h2>
-                <p class="founder-quote">
+                <p class="founder-quote" id="founderQuoteText">
                     हमारा संकल्प है कि प्रत्येक गांव और शहर के छात्र तक सर्वोत्तम शिक्षा, डिजिटल कंप्यूटर कौशल और प्रामाणिक नोट्स न्यूनतम शुल्क में पहुंचे। BBCC Skill Hub के माध्यम से हम कोचिंग संस्थानों को डिजिटल पहचान और विद्यार्थियों को सुरक्षित भविष्य प्रदान कर रहे हैं।
                 </p>
                 <div class="founder-badge-row">
-                    <span class="f-badge">📍 Chakdah Chowk, Madhubani (HQ)</span>
+                    <span class="f-badge" id="founderAddressBadge">📍 Chakdah Chowk, Madhubani (HQ)</span>
                     <span class="f-badge">🏛️ Bal Bharti Coaching Center Network</span>
                     <span class="f-badge">⭐ 15+ Years Academic Excellence</span>
                 </div>
             </div>
+        </div>
+
+        <div id="directorsShowcaseWrap" style="max-width: 1100px; margin: 34px auto 0; display: none;">
+            <div style="text-align: center; margin-bottom: 22px;">
+                <div style="color: #38bdf8; font-weight: 800; font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase;">LEADERSHIP &amp; DIRECTORS</div>
+                <h2 style="font-size: 28px; font-weight: 900; color: #ffffff; margin-top: 4px;">Our Directors &amp; Academic Leadership</h2>
+            </div>
+            <div id="publicDirectorsGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 24px;"></div>
         </div>
     </section>
 
@@ -2267,6 +2276,70 @@
             window.open(waUrl, '_blank', 'noopener');
         }
 
+        function escapeHtmlText(str) {
+            return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+        }
+
+        async function loadFounderAndDirectors() {
+            try {
+                const [fRes, dRes] = await Promise.all([
+                    fetch('/api/public/founder?_t=' + Date.now(), { cache: 'no-store' }).catch(() => null),
+                    fetch('/api/public/directors?_t=' + Date.now(), { cache: 'no-store' }).catch(() => null)
+                ]);
+
+                if (fRes && fRes.ok) {
+                    const fJson = await fRes.json();
+                    if (fJson.success && fJson.data) {
+                        const fp = fJson.data;
+                        const photoEl = document.getElementById('founderPhotoImg');
+                        const nameEl = document.getElementById('founderNameText');
+                        const desigEl = document.getElementById('founderDesigText');
+                        const qualEl = document.getElementById('founderQualText');
+                        const quoteEl = document.getElementById('founderQuoteText');
+                        const addrEl = document.getElementById('founderAddressBadge');
+                        if (photoEl && fp.photo) photoEl.src = fp.photo;
+                        if (nameEl && fp.name) nameEl.textContent = fp.name;
+                        if (desigEl && fp.designation) desigEl.textContent = fp.designation;
+                        if (qualEl && fp.qualification) qualEl.textContent = fp.qualification;
+                        if (quoteEl && fp.message) quoteEl.textContent = fp.message;
+                        if (addrEl && fp.address) addrEl.textContent = '📍 ' + fp.address;
+                    }
+                }
+
+                if (dRes && dRes.ok) {
+                    const dJson = await dRes.json();
+                    const directors = (dJson.success && Array.isArray(dJson.data)) ? dJson.data : [];
+                    const wrap = document.getElementById('directorsShowcaseWrap');
+                    const grid = document.getElementById('publicDirectorsGrid');
+                    if (wrap && grid && directors.length > 0) {
+                        wrap.style.display = 'block';
+                        grid.innerHTML = directors.map(d => `
+                            <div class="founder-card" style="padding: 28px; grid-template-columns: 180px 1fr; gap: 24px; margin: 0;">
+                                <div class="founder-photo-box">
+                                    <img src="${escapeHtmlText(d.photo || '/santosh sir.jpeg')}" alt="${escapeHtmlText(d.name)}" class="founder-img" style="width: 150px; height: 150px; margin-bottom: 12px;" onerror="this.src='/santosh sir.jpeg'">
+                                    <h3 class="founder-name" style="font-size: 20px;">${escapeHtmlText(d.name)}</h3>
+                                    <div class="founder-desig">${escapeHtmlText(d.designation || 'Director')}</div>
+                                    ${d.qualification ? `<div class="founder-qual">${escapeHtmlText(d.qualification)}</div>` : ''}
+                                </div>
+                                <div>
+                                    <div style="color: #38bdf8; font-weight: 800; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px;">DIRECTOR'S MESSAGE</div>
+                                    <p class="founder-quote" style="font-size: 15px; margin-bottom: 18px;">
+                                        ${escapeHtmlText(d.message || 'विद्यार्थियों को गुणवत्तापूर्ण शिक्षा एवं कौशल विकास के माध्यम से उज्ज्वल भविष्य प्रदान करने हेतु समर्पित।')}
+                                    </p>
+                                    <div class="founder-badge-row" style="gap: 10px;">
+                                        ${d.address ? `<span class="f-badge">📍 ${escapeHtmlText(d.address)}</span>` : ''}
+                                        ${d.badge ? `<span class="f-badge">${escapeHtmlText(d.badge)}</span>` : ''}
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('');
+                    }
+                }
+            } catch (err) {
+                console.warn('Founder/Directors load error:', err);
+            }
+        }
+
         // Initialize on Load
         document.addEventListener('DOMContentLoaded', () => {
             loadLiveCms();
@@ -2274,6 +2347,7 @@
             loadCenters();
             loadBooks();
             loadGallery();
+            loadFounderAndDirectors();
         });
     </script>
 
