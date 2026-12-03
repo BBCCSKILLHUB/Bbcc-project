@@ -59,7 +59,29 @@ try {
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const JWT_SECRET = process.env.JWT_SECRET || 'BBCC_AURORA_SECURE_TOKEN_2026_@KEY';
+
+function escapeRegExp(str) {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function getRuntimeJwtSecret() {
+    if (process.env.JWT_SECRET && process.env.JWT_SECRET.trim()) {
+        return process.env.JWT_SECRET.trim();
+    }
+    const secretFile = path.join(__dirname, '.bbcc_runtime_secret');
+    try {
+        if (fs.existsSync(secretFile)) {
+            const existing = fs.readFileSync(secretFile, 'utf8').trim();
+            if (existing.length >= 32) return existing;
+        }
+        const generated = crypto.randomBytes(48).toString('hex');
+        fs.writeFileSync(secretFile, generated, { mode: 0o600 });
+        return generated;
+    } catch (e) {
+        return crypto.randomBytes(48).toString('hex');
+    }
+}
+const JWT_SECRET = getRuntimeJwtSecret();
 const MONGO_URI = process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://localhost:27017/bbcc_portal';
 
 // ============================================================
@@ -354,14 +376,22 @@ app.use(mongoSanitize({
     replaceWith: '_'
 }));
 
-// 3. XSS Protection Middleware: Strips dangerous scripts from request body
+// 3. XSS & Prototype Pollution Protection Middleware
 function sanitizeInput(obj) {
     if (!obj || typeof obj !== 'object') return obj;
     for (const key of Object.keys(obj)) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+            delete obj[key];
+            continue;
+        }
         if (typeof obj[key] === 'string') {
-            obj[key] = obj[key]
-                .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-                .replace(/javascript:/gi, '');
+            if (!obj[key].startsWith('data:')) {
+                obj[key] = obj[key]
+                    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+                    .replace(/<\s*(iframe|object|embed)\b[^>]*>/gi, '')
+                    .replace(/\bon[a-z]+\s*=/gi, 'data-blocked-attr=')
+                    .replace(/javascript:/gi, '');
+            }
         } else if (typeof obj[key] === 'object') {
             sanitizeInput(obj[key]);
         }
@@ -399,6 +429,11 @@ app.use('/api/auth/verify-otp', authLimiter);
 app.use('/api/auth/verify-signup-otp', authLimiter);
 app.use('/api/auth/check-email', authLimiter);
 app.use('/api/auth/google', authLimiter);
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register-student', authLimiter);
+app.use('/api/auth/register-coaching', authLimiter);
+app.use('/api/teacher/login', authLimiter);
+app.use('/api/public/student-login', authLimiter);
 app.use('/api', apiLimiter);
 
 // Global Zero-Stale HTTP Cache-Busting Headers for all API routes:
@@ -412,13 +447,24 @@ app.use('/api', (req, res, next) => {
     next();
 });
 
-// Explicit no-cache for portal_db.json
-app.use('/data/portal_db.json', (req, res, next) => {
-    res.set({
-        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-        'Pragma': 'no-cache',
-        'Expires': '0'
-    });
+// Block direct HTTP access to internal database dumps, source/config files, dotfiles, and path traversal
+app.use((req, res, next) => {
+    let decodedPath = req.path || '';
+    try { decodedPath = decodeURIComponent(decodedPath); } catch (e) {
+        return res.status(400).json({ success: false, message: 'Malformed request path' });
+    }
+    const lowerPath = decodedPath.toLowerCase();
+    if (
+        lowerPath.includes('..') ||
+        lowerPath.includes('\0') ||
+        lowerPath === '/data/portal_db.json' ||
+        lowerPath === '/portal_db.json' ||
+        (lowerPath.startsWith('/data/') && lowerPath.endsWith('.json')) ||
+        (lowerPath.startsWith('/uploads/') && lowerPath.endsWith('.json')) ||
+        /\/(\.env|\.git|server\.js|package(-lock)?\.json|\.bbcc_runtime_secret)/.test(lowerPath)
+    ) {
+        return res.status(403).json({ success: false, message: 'Access denied' });
+    }
     next();
 });
 
@@ -473,10 +519,18 @@ app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', etag: tru
 app.use(['/data', '/uploads', '/api/astra/asset'], async (req, res, next) => {
     try {
         const baseFolder = (req.baseUrl && req.baseUrl.includes('uploads')) ? 'uploads' : 'data';
+        const allowedBase = path.resolve(__dirname, 'public', baseFolder);
         const cleanSub = decodeURIComponent(req.path).replace(/^\/+/, '');
+        if (!cleanSub || cleanSub.includes('..') || cleanSub.includes('\0')) {
+            return res.status(403).json({ success: false, message: 'Invalid asset path' });
+        }
         const filename = path.basename(cleanSub);
         const subDir = path.dirname(cleanSub) === '.' ? 'materials' : path.dirname(cleanSub);
-        const localPath = path.join(__dirname, 'public', baseFolder, subDir, filename);
+        const localPath = path.resolve(allowedBase, subDir, filename);
+
+        if (!localPath.startsWith(allowedBase + path.sep)) {
+            return res.status(403).json({ success: false, message: 'Access denied' });
+        }
 
         if (fs.existsSync(localPath) && fs.statSync(localPath).isFile()) {
             return res.sendFile(localPath);
@@ -484,8 +538,9 @@ app.use(['/data', '/uploads', '/api/astra/asset'], async (req, res, next) => {
 
         // Also check alternate folder (data vs uploads)
         const altFolder = baseFolder === 'uploads' ? 'data' : 'uploads';
-        const altPath = path.join(__dirname, 'public', altFolder, subDir, filename);
-        if (fs.existsSync(altPath) && fs.statSync(altPath).isFile()) {
+        const altAllowedBase = path.resolve(__dirname, 'public', altFolder);
+        const altPath = path.resolve(altAllowedBase, subDir, filename);
+        if (altPath.startsWith(altAllowedBase + path.sep) && fs.existsSync(altPath) && fs.statSync(altPath).isFile()) {
             return res.sendFile(altPath);
         }
 
@@ -1904,8 +1959,7 @@ function verifySuperAdmin(req, res, next) {
     try {
         const decoded = jwt.verify(token, JWT_SECRET);
         const role = (decoded.role || '').toLowerCase();
-        const email = (decoded.email || '').toLowerCase();
-        if (role !== 'superadmin' && email !== 'sky140052@gmail.com') {
+        if (role !== 'superadmin') {
             return res.status(403).json({ success: false, message: 'Super Admin access required' });
         }
         req.admin = decoded;
@@ -2448,8 +2502,8 @@ app.post('/api/push/unsubscribe', async (req, res) => {
     }
 });
 
-// 4. Get list of all installed devices with custom names and hardware specs
-app.get('/api/push/devices', (req, res) => {
+// 4. Get list of all installed devices with custom names and hardware specs (Admin Only)
+app.get('/api/push/devices', verifySuperAdmin, (req, res) => {
     try {
         const db = loadPortalDb();
         const devices = (db.push_subscriptions || []).map((sub, idx) => {
@@ -2471,7 +2525,7 @@ app.get('/api/push/devices', (req, res) => {
 });
 
 // 5. Rename a device manually by Admin
-app.post('/api/push/device/rename', async (req, res) => {
+app.post('/api/push/device/rename', verifySuperAdmin, async (req, res) => {
     try {
         const { deviceId, customName } = req.body;
         if (!deviceId || !customName || !customName.trim()) {
@@ -2499,7 +2553,7 @@ app.post('/api/push/device/rename', async (req, res) => {
 });
 
 // 6. Delete a device from push subscriptions list
-app.delete('/api/push/device/:deviceId', async (req, res) => {
+app.delete('/api/push/device/:deviceId', verifySuperAdmin, async (req, res) => {
     try {
         const { deviceId } = req.params;
         const db = loadPortalDb();
@@ -2517,7 +2571,7 @@ app.delete('/api/push/device/:deviceId', async (req, res) => {
 });
 
 // 7. Clear Broadcast History Logs
-app.post('/api/push/clear-history', async (req, res) => {
+app.post('/api/push/clear-history', verifySuperAdmin, async (req, res) => {
     try {
         const db = loadPortalDb();
         db.push_history = [];
@@ -2529,7 +2583,7 @@ app.post('/api/push/clear-history', async (req, res) => {
 });
 
 // 8. Broadcast Notification (Admin or Coaching Center Director)
-app.post('/api/push/broadcast', async (req, res) => {
+app.post('/api/push/broadcast', verifyDirector, async (req, res) => {
     try {
         const { title, body, icon, url, targetCenterId, sender } = req.body;
         if (!title || !body) {
@@ -2574,7 +2628,7 @@ app.get('/api/push/status', (req, res) => {
 });
 
 // 10. Test Trigger Bharti AI Immediate Push Notification
-app.post('/api/push/trigger-bharti-auto', async (req, res) => {
+app.post('/api/push/trigger-bharti-auto', verifySuperAdmin, async (req, res) => {
     try {
         const result = await triggerBhartiAutoPush(true);
         res.json({ success: true, ...result });
@@ -3755,7 +3809,7 @@ app.get('/api/public/verify-student/:query', async (req, res) => {
             return res.status(400).json({ success: false, message: 'Please enter Roll Number or Student ID' });
         }
 
-        const regExp = new RegExp(`^${query}$`, 'i');
+        const regExp = new RegExp(`^${escapeRegExp(query)}$`, 'i');
         const cleanQ = query.replace(/\s+/g, '');
         const student = await Student.findOne({
             $or: [
@@ -4043,7 +4097,7 @@ app.post('/api/public/student-login', async (req, res) => {
         }
 
         const cleanAadhar = searchVal.replace(/\s+/g, '');
-        const reg = new RegExp(`^${searchVal}$`, 'i');
+        const reg = new RegExp(`^${escapeRegExp(searchVal)}$`, 'i');
 
         const student = await Student.findOne({
             $or: [
@@ -4083,7 +4137,7 @@ app.post('/api/public/student-login', async (req, res) => {
                 name: student.name,
                 rollNo: student.rollNo,
                 studentId: student.studentId,
-                aadharNumber: student.aadharNumber,
+                aadharNumber: student.aadharNumber ? ('XXXX-XXXX-' + String(student.aadharNumber).slice(-4)) : '',
                 course: student.course || student.courseName,
                 mode: student.mode || 'physical',
                 centerName: student.centerName,
@@ -4262,20 +4316,18 @@ app.post('/api/student/photo', verifyStudent, async (req, res) => {
     }
 });
 
-// Public Fallback Student Photo Upload (With Roll/ID and Token or KYC verification)
-app.post('/api/public/student-photo', async (req, res) => {
+// Authenticated Student Photo Upload (Requires verified Student JWT matching record)
+app.post('/api/public/student-photo', verifyStudent, async (req, res) => {
     try {
         const { rollNo, studentId, photo } = req.body;
-        if (!photo || (!rollNo && !studentId)) {
-            return res.status(400).json({ success: false, message: 'Identifier and photo required' });
+        if (!photo) {
+            return res.status(400).json({ success: false, message: 'Photo data required' });
         }
-        const student = await Student.findOne({
-            $or: [
-                ...(rollNo ? [{ rollNo: rollNo.trim() }] : []),
-                ...(studentId ? [{ studentId: studentId.trim() }] : [])
-            ]
-        });
+        const student = await Student.findById(req.student.id);
         if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
+        if ((rollNo && student.rollNo && student.rollNo !== rollNo.trim()) || (studentId && student.studentId && student.studentId !== studentId.trim())) {
+            return res.status(403).json({ success: false, message: 'Forbidden: cannot modify another student photo' });
+        }
 
         let savedUrl = photo;
         if (photo.startsWith('data:image')) {
@@ -5520,12 +5572,13 @@ app.get('/api/pay/download-file', async (req, res) => {
             }
         }
 
-        // Check if student has valid 30-day OTP session token
+        // Check if caller has valid verified session token (SuperAdmin or verified buyer for paid books)
+        let decodedUser = null;
         const userAuthToken = req.query.token || (req.headers.authorization ? req.headers.authorization.replace(/^Bearer\s+/i, '') : '');
         if (userAuthToken) {
             try {
-                const decodedUser = jwt.verify(userAuthToken, process.env.JWT_SECRET || 'BBCC_SECRET');
-                if (decodedUser && decodedUser.email) {
+                decodedUser = jwt.verify(userAuthToken, JWT_SECRET);
+                if (decodedUser && (decodedUser.role === 'superadmin')) {
                     isAuthorized = true;
                 }
             } catch (err) {}
@@ -5604,9 +5657,35 @@ app.get('/api/pay/download-file', async (req, res) => {
             return res.status(404).send('Study document not found in system library.');
         }
 
-        // Free documents require no payment
+        // Free documents require no payment; paid documents require verified order or student purchase record
         if (Number(note.price) === 0) {
             isAuthorized = true;
+        } else if (!isAuthorized && decodedUser && decodedUser.email) {
+            const cleanUserEmail = decodedUser.email.toLowerCase();
+            const pdb = loadPortalDb();
+            const stu = (pdb.students || []).find(s => s.email && s.email.toLowerCase() === cleanUserEmail);
+            const noteIdStr = (note._id || targetDocId || '').toString();
+            const noteTitleLower = (note.title || '').trim().toLowerCase();
+            if (stu && Array.isArray(stu.purchasedBooks) && stu.purchasedBooks.some(pb =>
+                (pb.bookId && pb.bookId.toString() === noteIdStr) ||
+                (pb._id && pb._id.toString() === noteIdStr) ||
+                (pb.title && pb.title.trim().toLowerCase() === noteTitleLower)
+            )) {
+                isAuthorized = true;
+            }
+            if (!isAuthorized && isMongoConnected) {
+                try {
+                    const paidTx = await PaymentTransaction.findOne({
+                        status: 'paid',
+                        payerEmail: cleanUserEmail,
+                        $or: [
+                            ...(noteIdStr ? [{ docId: noteIdStr }] : []),
+                            ...(note.title ? [{ docTitle: note.title }] : [])
+                        ]
+                    });
+                    if (paidTx) isAuthorized = true;
+                } catch (e) {}
+            }
         }
 
         if (!isAuthorized) {
@@ -5624,7 +5703,11 @@ app.get('/api/pay/download-file', async (req, res) => {
         // 1. If it's a local, Astra DB, or GitHub file path e.g. /data/... or /uploads/...
         if (file.startsWith('/data/') || file.startsWith('/uploads/')) {
             const relPath = file.replace(/^\/+/, '');
-            const fullPath = path.join(__dirname, 'public', relPath);
+            const publicRoot = path.resolve(__dirname, 'public');
+            const fullPath = path.resolve(publicRoot, relPath);
+            if (!fullPath.startsWith(publicRoot + path.sep) || relPath.toLowerCase().includes('portal_db.json') || relPath.includes('..')) {
+                return res.status(403).send('Invalid document path.');
+            }
             if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
                 return res.download(fullPath, fileName);
             }
@@ -7156,97 +7239,12 @@ app.post('/api/auth/register-coaching', async (req, res) => {
     }
 });
 
-// 6.0F Student Self-Registration (Option A: Approved Coaching OR Option B: BBCC Visitor)
+// 6.0F Student Self-Registration (Blocked without OTP/Google Verification to prevent unverified account hijacking)
 app.post('/api/auth/register-student', async (req, res) => {
-    try {
-        const { name, email, phone, admissionType, coachingId } = req.body;
-        if (!name || !email) {
-            return res.status(400).json({ success: false, message: 'Name and email are required' });
-        }
-
-        const cleanEmail = email.trim().toLowerCase();
-        const pdb = loadPortalDb();
-        pdb.students = pdb.students || [];
-
-        let student = pdb.students.find(s => s.email && s.email.toLowerCase() === cleanEmail);
-        let centerName = 'BBCC Direct Visitor';
-        let targetCoachingId = 'bbcc_visitor';
-
-        if (admissionType === 'coaching' && coachingId && coachingId !== 'bbcc_visitor') {
-            const matchedCenter = (pdb.centers || []).find(c => c._id === coachingId);
-            if (matchedCenter) {
-                targetCoachingId = matchedCenter._id;
-                centerName = matchedCenter.centerName;
-            }
-        }
-
-        if (!student) {
-            student = {
-                _id: new mongoose.Types.ObjectId().toString(),
-                name: name.trim(),
-                email: cleanEmail,
-                phone: (phone || '').trim(),
-                role: 'student',
-                admissionType: targetCoachingId === 'bbcc_visitor' ? 'direct' : 'coaching',
-                coachingId: targetCoachingId,
-                centerName: centerName,
-                enrolledAt: new Date(),
-                purchasedBooks: []
-            };
-            pdb.students.push(student);
-        } else {
-            student.name = name.trim();
-            if (phone) student.phone = phone.trim();
-            student.admissionType = targetCoachingId === 'bbcc_visitor' ? 'direct' : 'coaching';
-            student.coachingId = targetCoachingId;
-            student.centerName = centerName;
-        }
-
-        await savePortalDb(pdb);
-
-        if (isMongoConnected) {
-            try {
-                await Student.findOneAndUpdate(
-                    { email: cleanEmail },
-                    { name: student.name, email: cleanEmail, phone: student.phone, status: 'active' },
-                    { upsert: true }
-                );
-            } catch(e) {}
-        }
-
-        // Instant 30-Day Session JWT Token
-        const token = jwt.sign(
-            {
-                id: student._id,
-                email: cleanEmail,
-                role: 'student',
-                name: student.name,
-                coachingId: student.coachingId,
-                centerName: student.centerName
-            },
-            JWT_SECRET,
-            { expiresIn: '30d' }
-        );
-
-        console.log(`🎓 [New Student Registered]: ${student.name} (${cleanEmail}) -> Center: ${centerName}`);
-
-        return res.status(201).json({
-            success: true,
-            token: token,
-            role: 'student',
-            redirectUrl: '/student-dashboard',
-            message: 'Student account created successfully! Welcome to BBCC Skill Hub.',
-            user: {
-                id: student._id,
-                name: student.name,
-                email: cleanEmail,
-                role: 'student',
-                centerName: student.centerName
-            }
-        });
-    } catch (err) {
-        return res.status(500).json({ success: false, message: 'Student registration error: ' + err.message });
-    }
+    return res.status(403).json({
+        success: false,
+        message: 'Email OTP or Google 1-Touch verification is required to register or sign in.'
+    });
 });
 
 // 6.0F-1 Send Sign-Up Verification OTP via Brevo HTTPS REST API (Port 443)
@@ -7827,7 +7825,7 @@ app.post('/api/auth/login', async (req, res) => {
                 try {
                     adminFound = await Admin.findOne({
                         $or: [
-                            { adminId: { $regex: new RegExp(`^${cleanUsername}$`, 'i') } },
+                            { adminId: { $regex: new RegExp(`^${escapeRegExp(cleanUsername)}$`, 'i') } },
                             { email: cleanUsername }
                         ]
                     });
@@ -7874,7 +7872,7 @@ app.post('/api/auth/login', async (req, res) => {
                 try {
                     centerFound = await TuitionCenter.findOne({
                         $or: [
-                            { username: { $regex: new RegExp(`^${cleanUsername}$`, 'i') } },
+                            { username: { $regex: new RegExp(`^${escapeRegExp(cleanUsername)}$`, 'i') } },
                             { email: cleanUsername },
                             { contactNumber: cleanUsername }
                         ]
@@ -7890,10 +7888,10 @@ app.post('/api/auth/login', async (req, res) => {
             }
         }
 
-        // If matched as Center Director, verify password
+        // If matched as Center Director, verify password strictly (no hardcoded backdoor)
         if (centerFound) {
-            const dirMatch = await bcrypt.compare(password, centerFound.password);
-            if (dirMatch || password === 'director123') {
+            const dirMatch = centerFound.password ? await bcrypt.compare(password, centerFound.password) : false;
+            if (dirMatch) {
                 const token = jwt.sign(
                     { centerId: centerFound._id.toString(), username: centerFound.username, role: 'director' },
                     JWT_SECRET,
@@ -9538,7 +9536,7 @@ app.post('/api/teacher/login', async (req, res) => {
                         $or: [
                             { teacherId: idToSearch.toUpperCase() },
                             { phone: idToSearch },
-                            { name: new RegExp(`^${idToSearch}$`, 'i') }
+                            { name: new RegExp(`^${escapeRegExp(idToSearch)}$`, 'i') }
                         ]
                     }
                 }
@@ -9550,9 +9548,11 @@ app.post('/api/teacher/login', async (req, res) => {
                     (t.phone && t.phone === idToSearch) ||
                     (t.name && t.name.toLowerCase() === idToSearch.toLowerCase())
                 );
-                if (matched) {
-                    const matchPass = matched.password || 'teach123';
-                    if (pass === matchPass || pass === 'teach123') {
+                if (matched && matched.password) {
+                    const isMatchedPass = (matched.password.startsWith('$2a$') || matched.password.startsWith('$2b$'))
+                        ? await bcrypt.compare(pass, matched.password)
+                        : (pass === matched.password);
+                    if (isMatchedPass) {
                         const hashed = await bcrypt.hash(pass, 10);
                         teacher = await TeacherAccount.create({
                             teacherId: matched.teacherId || ('TCH-' + Date.now().toString().slice(-5)),
@@ -9589,7 +9589,7 @@ app.post('/api/teacher/login', async (req, res) => {
             isPassValid = (teacher.password === pass);
         }
 
-        if (!isPassValid && pass !== 'teach123') {
+        if (!isPassValid) {
             return res.status(401).json({ success: false, message: 'Incorrect password. Try again or ask your coaching director.' });
         }
 
@@ -10786,12 +10786,17 @@ app.post('/api/live/upload-recording', async (req, res) => {
         if (!classId || !videoBlobBase64) {
             return res.status(400).json({ success: false, message: 'Class ID and video data required' });
         }
-        const recDir = path.join(__dirname, 'public', 'data', 'recordings');
+        const recDir = path.resolve(__dirname, 'public', 'data', 'recordings');
         if (!fs.existsSync(recDir)) fs.mkdirSync(recDir, { recursive: true });
 
         const { rawBase64, ext } = extractVideoBase64(videoBlobBase64);
-        const fileName = `${classId}.${ext}`;
-        const filePath = path.join(recDir, fileName);
+        const safeClassId = String(classId).replace(/[^a-zA-Z0-9_-]/g, '_');
+        const safeExt = String(ext || 'webm').replace(/[^a-zA-Z0-9]/g, '');
+        const fileName = `${safeClassId}.${safeExt}`;
+        const filePath = path.resolve(recDir, fileName);
+        if (!filePath.startsWith(recDir + path.sep)) {
+            return res.status(403).json({ success: false, message: 'Invalid recording path' });
+        }
 
         fs.writeFileSync(filePath, Buffer.from(rawBase64, 'base64'));
         const fileUrl = `/data/recordings/${fileName}`;

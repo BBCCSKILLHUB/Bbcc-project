@@ -1205,6 +1205,262 @@
             .footer-container { grid-template-columns: 1fr; }
             .modal-grid-details { grid-template-columns: 1fr; }
         }
+
+        /* PROMOTIONAL 5-BANNER HEADER SLIDER (PTCC + BBCC POSTER STYLE) */
+        .promo-slider-section {
+            background: linear-gradient(180deg, #020617 0%, #0b1437 100%);
+            padding: 18px 24px 20px;
+            border-bottom: 2px solid rgba(250, 204, 21, 0.35);
+        }
+
+        .promo-slider-frame {
+            max-width: 1200px;
+            margin: 0 auto;
+            position: relative;
+            border-radius: 16px;
+            overflow: hidden;
+            border: 2px solid rgba(250, 204, 21, 0.65);
+            box-shadow: 0 18px 45px rgba(0, 0, 0, 0.6);
+            background: #020c3b;
+        }
+
+        .promo-slides-track {
+            display: flex;
+            transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: transform;
+        }
+
+        .promo-slide {
+            min-width: 100%;
+            position: relative;
+            padding: 24px 56px 20px;
+            background:
+                radial-gradient(circle at 12% 48%, rgba(56, 189, 248, 0.42) 0%, transparent 42%),
+                radial-gradient(circle at 88% 25%, rgba(37, 99, 235, 0.45) 0%, transparent 45%),
+                linear-gradient(135deg, #020a2e 0%, #06287d 50%, #020c3b 100%);
+            color: #ffffff;
+            text-align: center;
+            overflow: hidden;
+        }
+
+        .promo-slide.variant-2 {
+            background:
+                radial-gradient(circle at 85% 45%, rgba(14, 165, 233, 0.38) 0%, transparent 45%),
+                linear-gradient(135deg, #04103a 0%, #0c359e 50%, #031144 100%);
+        }
+
+        .promo-slide.variant-3 {
+            background:
+                radial-gradient(circle at 20% 25%, rgba(250, 204, 21, 0.22) 0%, transparent 40%),
+                linear-gradient(135deg, #030b33 0%, #102a7a 50%, #02092b 100%);
+        }
+
+        .promo-slide::before,
+        .promo-slide::after {
+            content: '';
+            position: absolute;
+            width: 34px;
+            height: 34px;
+            border: 3px solid #facc15;
+            pointer-events: none;
+        }
+
+        .promo-slide::before {
+            top: 12px;
+            left: 12px;
+            border-right: none;
+            border-bottom: none;
+        }
+
+        .promo-slide::after {
+            top: 12px;
+            right: 12px;
+            border-left: none;
+            border-bottom: none;
+        }
+
+        .promo-brand-heading {
+            font-family: 'Outfit', sans-serif;
+            font-size: 52px;
+            font-weight: 900;
+            letter-spacing: 3px;
+            line-height: 1;
+            color: #ffffff;
+            text-shadow: 0 4px 18px rgba(0, 0, 0, 0.65);
+            margin-bottom: 8px;
+        }
+
+        .promo-red-ribbon {
+            display: inline-block;
+            background: linear-gradient(90deg, #7f1d1d 0%, #dc2626 50%, #7f1d1d 100%);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 14px;
+            letter-spacing: 1px;
+            padding: 5px 30px;
+            border-top: 1.5px solid #facc15;
+            border-bottom: 1.5px solid #facc15;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .promo-board-pill {
+            display: inline-block;
+            background: rgba(2, 12, 59, 0.85);
+            border: 1.5px solid #facc15;
+            color: #f8fafc;
+            font-size: 13.5px;
+            font-weight: 800;
+            padding: 3px 18px;
+            border-radius: 999px;
+            margin-left: 8px;
+        }
+
+        .promo-sub-kicker {
+            font-size: 24px;
+            font-weight: 900;
+            font-style: italic;
+            letter-spacing: 2px;
+            color: #ffffff;
+            text-shadow: 0 3px 10px rgba(0, 0, 0, 0.7);
+            margin: 4px 0 6px;
+            text-transform: uppercase;
+        }
+
+        .promo-main-banner-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            flex-wrap: wrap;
+            margin: 4px auto 14px;
+            max-width: 960px;
+        }
+
+        .promo-left-num {
+            font-size: 56px;
+            font-weight: 900;
+            color: #fde047;
+            line-height: 1;
+            text-shadow: 0 4px 16px rgba(0, 0, 0, 0.8);
+        }
+
+        .promo-red-title-plate {
+            flex: 1;
+            min-width: 340px;
+            background: linear-gradient(90deg, #991b1b 0%, #b91c1c 50%, #7f1d1d 100%);
+            border: 2px solid #facc15;
+            transform: skewX(-8deg);
+            padding: 8px 28px;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+        }
+
+        .promo-red-title-plate > span {
+            display: block;
+            transform: skewX(8deg);
+            font-size: 42px;
+            font-weight: 900;
+            color: #fde047;
+            text-shadow: 0 3px 12px rgba(0, 0, 0, 0.85);
+            line-height: 1.15;
+        }
+
+        .promo-cards-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            max-width: 1020px;
+            margin: 0 auto 14px;
+        }
+
+        .promo-info-box {
+            background: linear-gradient(180deg, rgba(15, 42, 114, 0.92), rgba(7, 22, 70, 0.96));
+            border: 1.5px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 68px;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+        }
+
+        .promo-info-box.red-box {
+            background: linear-gradient(180deg, #b91c1c, #7f1d1d);
+            border-color: #facc15;
+        }
+
+        .promo-info-box.gold-box {
+            background: linear-gradient(135deg, #eab308, #fde047, #ca8a04);
+            border-color: #ffffff;
+            color: #7f1d1d;
+        }
+
+        .promo-footer-strip {
+            max-width: 1020px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 8px 16px;
+            background: rgba(2, 10, 42, 0.88);
+            border: 1px solid rgba(250, 204, 21, 0.65);
+            border-radius: 8px;
+            font-size: 13.5px;
+        }
+
+        .promo-arrow-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 5;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 1.5px solid #facc15;
+            background: rgba(2, 12, 59, 0.85);
+            color: #facc15;
+            font-size: 22px;
+            font-weight: 900;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .promo-arrow-btn:hover {
+            background: #facc15;
+            color: #020c3b;
+        }
+
+        .promo-arrow-prev { left: 10px; }
+        .promo-arrow-next { right: 10px; }
+
+        .promo-dots {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .promo-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.28);
+            border: 1px solid rgba(250, 204, 21, 0.5);
+            cursor: pointer;
+            transition: all 0.25s;
+        }
+
+        .promo-dot.active {
+            width: 28px;
+            background: #facc15;
+        }
     </style>
 </head>
 <body>
@@ -1263,6 +1519,204 @@
             </div>
         </div>
     </header>
+
+    <!-- 2B. 5-BANNER PROMOTIONAL SLIDER RIGHT BELOW HEADER (PTCC + BBCC STYLE) -->
+    <section class="promo-slider-section" id="promoBannerSlider" onmouseenter="pausePromoSlider()" onmouseleave="resumePromoSlider()">
+        <div class="promo-slider-frame">
+            <button type="button" class="promo-arrow-btn promo-arrow-prev" onclick="movePromoSlide(-1)" aria-label="Previous Banner">‹</button>
+            <button type="button" class="promo-arrow-btn promo-arrow-next" onclick="movePromoSlide(1)" aria-label="Next Banner">›</button>
+
+            <div class="promo-slides-track" id="promoSlidesTrack">
+                <!-- BANNER 1: Exact PTCC+BBCC 10th Mahasangram Crash Course -->
+                <div class="promo-slide">
+                    <div class="promo-brand-heading">PTCC + BBCC</div>
+                    <div>
+                        <span class="promo-red-ribbon">CHAKDAH CHOWK, DNY COLLEGE ROAD</span>
+                        <span class="promo-board-pill">CBSE &amp; BSEB (Class I to Xth)</span>
+                    </div>
+                    <div class="promo-sub-kicker">CRASH COURSE</div>
+                    <div class="promo-main-banner-bar">
+                        <div class="promo-left-num">10<sup>th</sup></div>
+                        <div class="promo-red-title-plate"><span>महासंग्राम बैच</span></div>
+                    </div>
+                    <div class="promo-cards-row">
+                        <div class="promo-info-box">
+                            <div style="font-size: 14px; font-weight: 800; color: #e2e8f0;">मात्र <span style="font-size: 24px; color: #fde047;">70</span></div>
+                            <div style="font-size: 13px; font-weight: 700; color: #ffffff;">दिनों में मैट्रिक पास करें</div>
+                        </div>
+                        <div class="promo-info-box red-box">
+                            <div style="font-size: 15px; font-weight: 800; color: #fde047;">नामांकन</div>
+                            <div style="font-size: 20px; font-weight: 900; color: #ffffff;">प्रारंभ है</div>
+                        </div>
+                        <div class="promo-info-box">
+                            <div style="font-size: 13px; font-weight: 700; color: #cbd5e1;">दिनांक:</div>
+                            <div style="font-size: 17px; font-weight: 900; color: #fde047;">23 नवंबर 2026</div>
+                        </div>
+                        <div class="promo-info-box gold-box">
+                            <div style="font-size: 12px; font-weight: 800; color: #0f172a;">मात्र</div>
+                            <div style="font-size: 27px; font-weight: 900; color: #991b1b; line-height: 1.1;">₹2099/- <span style="font-size: 13px; color: #0f172a;">में</span></div>
+                        </div>
+                    </div>
+                    <div class="promo-footer-strip">
+                        <div style="font-weight: 800; color: #fde047;">Director: <span style="color: #ffffff;">Jagannath Sir (M.Sc. &amp; B.Ed.)</span></div>
+                        <div style="color: #f8fafc; font-weight: 600;">"मेहनत की आग में जो हर दिन तपते हैं, सफलता के शिखर पर वही बच्चे चढ़ते हैं।"</div>
+                    </div>
+                </div>
+
+                <!-- BANNER 2: 12th Board & Science Foundation -->
+                <div class="promo-slide variant-2">
+                    <div class="promo-brand-heading">PTCC + BBCC SKILL HUB</div>
+                    <div>
+                        <span class="promo-red-ribbon">CHAKDAH CHOWK, MADHUBANI (HQ)</span>
+                        <span class="promo-board-pill">BSEB &amp; CBSE (Class XI &amp; XII)</span>
+                    </div>
+                    <div class="promo-sub-kicker">SCIENCE &amp; BOARD TARGET</div>
+                    <div class="promo-main-banner-bar">
+                        <div class="promo-left-num">12<sup>th</sup></div>
+                        <div class="promo-red-title-plate"><span>संकल्प टॉपर बैच</span></div>
+                    </div>
+                    <div class="promo-cards-row">
+                        <div class="promo-info-box">
+                            <div style="font-size: 16px; font-weight: 900; color: #fde047;">PHY • CHEM • MATH</div>
+                            <div style="font-size: 12.5px; font-weight: 700; color: #ffffff;">जीव विज्ञान व हिंदी/इंग्लिश</div>
+                        </div>
+                        <div class="promo-info-box red-box">
+                            <div style="font-size: 15px; font-weight: 800; color: #fde047;">फ्री डेमो</div>
+                            <div style="font-size: 19px; font-weight: 900; color: #ffffff;">क्लास उपलब्ध</div>
+                        </div>
+                        <div class="promo-info-box">
+                            <div style="font-size: 13px; font-weight: 700; color: #cbd5e1;">साप्ताहिक परीक्षा:</div>
+                            <div style="font-size: 17px; font-weight: 900; color: #fde047;">OMR &amp; टेस्ट सीरीज</div>
+                        </div>
+                        <div class="promo-info-box gold-box" onclick="document.getElementById('homeWhatsAppInquiryBox').scrollIntoView({behavior:'smooth'})" style="cursor:pointer;">
+                            <div style="font-size: 12px; font-weight: 800; color: #0f172a;">अभी पूछताछ करें</div>
+                            <div style="font-size: 20px; font-weight: 900; color: #991b1b;">9971095964</div>
+                        </div>
+                    </div>
+                    <div class="promo-footer-strip">
+                        <div style="font-weight: 800; color: #fde047;">Founder: <span style="color: #ffffff;">Santosh Kumar (B.Ed, Ethical Hacking)</span></div>
+                        <div style="color: #f8fafc; font-weight: 600;">"सही मार्गदर्शन और नियमित अभ्यास से ही बोर्ड परीक्षा में 450+ अंक संभव हैं।"</div>
+                    </div>
+                </div>
+
+                <!-- BANNER 3: Computer & Digital Skills ADCA / DCA -->
+                <div class="promo-slide variant-3">
+                    <div class="promo-brand-heading">BBCC COMPUTER &amp; SKILL HUB</div>
+                    <div>
+                        <span class="promo-red-ribbon">ISO 9001:2015 CERTIFIED CENTER</span>
+                        <span class="promo-board-pill">ADCA • DCA • TALLY • CODING</span>
+                    </div>
+                    <div class="promo-sub-kicker">JOB ORIENTED DIPLOMA</div>
+                    <div class="promo-main-banner-bar">
+                        <div class="promo-left-num" style="font-size:44px;">IT</div>
+                        <div class="promo-red-title-plate"><span>कंप्यूटर महा-अभियान</span></div>
+                    </div>
+                    <div class="promo-cards-row">
+                        <div class="promo-info-box">
+                            <div style="font-size: 16px; font-weight: 900; color: #fde047;">100% प्रैक्टिकल</div>
+                            <div style="font-size: 12.5px; font-weight: 700; color: #ffffff;">मॉडर्न कंप्यूटर लैब</div>
+                        </div>
+                        <div class="promo-info-box red-box">
+                            <div style="font-size: 15px; font-weight: 800; color: #fde047;">नया बैच</div>
+                            <div style="font-size: 19px; font-weight: 900; color: #ffffff;">रजिस्ट्रेशन चालू</div>
+                        </div>
+                        <div class="promo-info-box">
+                            <div style="font-size: 13px; font-weight: 700; color: #cbd5e1;">सर्टिफिकेट:</div>
+                            <div style="font-size: 16px; font-weight: 900; color: #fde047;">ऑनलाइन वेरिफाइड</div>
+                        </div>
+                        <div class="promo-info-box gold-box" onclick="window.location.href='/login?mode=signup&role=student'" style="cursor:pointer;">
+                            <div style="font-size: 12px; font-weight: 800; color: #0f172a;">ऑनलाइन एडमिशन</div>
+                            <div style="font-size: 19px; font-weight: 900; color: #991b1b;">JOIN NOW ➔</div>
+                        </div>
+                    </div>
+                    <div class="promo-footer-strip">
+                        <div style="font-weight: 800; color: #fde047;">Campus: <span style="color: #ffffff;">Chakdah Chowk, DNY College Road</span></div>
+                        <div style="color: #f8fafc; font-weight: 600;">"डिजिटल युग में कंप्यूटर और तकनीकी दक्षता हर विद्यार्थी की सबसे बड़ी ताकत है।"</div>
+                    </div>
+                </div>
+
+                <!-- BANNER 4: E-Library & Board Guess Notes -->
+                <div class="promo-slide">
+                    <div class="promo-brand-heading">BBCC DIGITAL E-LIBRARY</div>
+                    <div>
+                        <span class="promo-red-ribbon">BSEB &amp; CBSE TOPPERS STUDY HUB</span>
+                        <span class="promo-board-pill">Class 8th to 12th Hand-Written Notes</span>
+                    </div>
+                    <div class="promo-sub-kicker">INSTANT PDF STORE</div>
+                    <div class="promo-main-banner-bar">
+                        <div class="promo-left-num" style="font-size:44px;">PDF</div>
+                        <div class="promo-red-title-plate"><span>टॉपर नोट्स खजाना</span></div>
+                    </div>
+                    <div class="promo-cards-row">
+                        <div class="promo-info-box">
+                            <div style="font-size: 16px; font-weight: 900; color: #fde047;">मॉडल पेपर 2026</div>
+                            <div style="font-size: 12.5px; font-weight: 700; color: #ffffff;">अध्यायवार प्रश्न बैंक</div>
+                        </div>
+                        <div class="promo-info-box red-box">
+                            <div style="font-size: 15px; font-weight: 800; color: #fde047;">गेस नोट्स</div>
+                            <div style="font-size: 19px; font-weight: 900; color: #ffffff;">तुरंत उपलब्ध</div>
+                        </div>
+                        <div class="promo-info-box">
+                            <div style="font-size: 13px; font-weight: 700; color: #cbd5e1;">माध्यम:</div>
+                            <div style="font-size: 16px; font-weight: 900; color: #fde047;">हिंदी &amp; English</div>
+                        </div>
+                        <div class="promo-info-box gold-box" onclick="document.getElementById('elibrary').scrollIntoView({behavior:'smooth'})" style="cursor:pointer;">
+                            <div style="font-size: 12px; font-weight: 800; color: #0f172a;">E-Library देखें</div>
+                            <div style="font-size: 19px; font-weight: 900; color: #991b1b;">EXPLORE 📚</div>
+                        </div>
+                    </div>
+                    <div class="promo-footer-strip">
+                        <div style="font-weight: 800; color: #fde047;">Network: <span style="color: #ffffff;">BBCC Verified Academic Directorate</span></div>
+                        <div style="color: #f8fafc; font-weight: 600;">"बेहतरीन नोट्स और स्मार्ट रिवीजन से कठिन विषय भी आसान बन जाते हैं।"</div>
+                    </div>
+                </div>
+
+                <!-- BANNER 5: Smart Portal, 1-Touch Google Login & Due Fees -->
+                <div class="promo-slide variant-2">
+                    <div class="promo-brand-heading">PTCC + BBCC SMART PORTAL</div>
+                    <div>
+                        <span class="promo-red-ribbon">100% DIGITAL STUDENT &amp; FEE DESK</span>
+                        <span class="promo-board-pill">1-Touch Google Login • Online Fee Check</span>
+                    </div>
+                    <div class="promo-sub-kicker">ALL IN ONE PLATFORM</div>
+                    <div class="promo-main-banner-bar">
+                        <div class="promo-left-num" style="font-size:40px;">24×7</div>
+                        <div class="promo-red-title-plate"><span>स्मार्ट छात्र पोर्टल</span></div>
+                    </div>
+                    <div class="promo-cards-row">
+                        <div class="promo-info-box">
+                            <div style="font-size: 16px; font-weight: 900; color: #fde047;">बिना OTP लॉगिन</div>
+                            <div style="font-size: 12.5px; font-weight: 700; color: #ffffff;">1-टच Google साइन-इन</div>
+                        </div>
+                        <div class="promo-info-box red-box" onclick="window.location.href='/due-fees'" style="cursor:pointer;">
+                            <div style="font-size: 15px; font-weight: 800; color: #fde047;">बकाया फीस</div>
+                            <div style="font-size: 18px; font-weight: 900; color: #ffffff;">ऑनलाइन चेक करें</div>
+                        </div>
+                        <div class="promo-info-box">
+                            <div style="font-size: 13px; font-weight: 700; color: #cbd5e1;">सहायता हेल्पलाइन:</div>
+                            <div style="font-size: 17px; font-weight: 900; color: #fde047;">9971095964</div>
+                        </div>
+                        <div class="promo-info-box gold-box" onclick="window.location.href='/login'" style="cursor:pointer;">
+                            <div style="font-size: 12px; font-weight: 800; color: #0f172a;">Google Login</div>
+                            <div style="font-size: 19px; font-weight: 900; color: #991b1b;">PORTAL ACCESS ➔</div>
+                        </div>
+                    </div>
+                    <div class="promo-footer-strip">
+                        <div style="font-weight: 800; color: #fde047;">Head Office: <span style="color: #ffffff;">Chakdah Chowk, Madhubani, Bihar</span></div>
+                        <div style="color: #f8fafc; font-weight: 600;">"पारदर्शी व्यवस्था, डिजिटल सुविधा और गुणवत्तापूर्ण शिक्षा — यही हमारी पहचान है।"</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="promo-dots" id="promoDotsContainer">
+            <span class="promo-dot active" onclick="goToPromoSlide(0)"></span>
+            <span class="promo-dot" onclick="goToPromoSlide(1)"></span>
+            <span class="promo-dot" onclick="goToPromoSlide(2)"></span>
+            <span class="promo-dot" onclick="goToPromoSlide(3)"></span>
+            <span class="promo-dot" onclick="goToPromoSlide(4)"></span>
+        </div>
+    </section>
 
     <!-- 3. HERO SECTION (COLLEGE VIDYA STYLE) -->
     <section class="hero-section">
@@ -2340,8 +2794,48 @@
             }
         }
 
+        let promoSlideIdx = 0;
+        const promoSlideCount = 5;
+        let promoSliderTimer = null;
+
+        function updatePromoSliderUI() {
+            const track = document.getElementById('promoSlidesTrack');
+            if (track) {
+                track.style.transform = `translateX(-${promoSlideIdx * 100}%)`;
+            }
+            const dots = document.querySelectorAll('#promoDotsContainer .promo-dot');
+            dots.forEach((dot, idx) => {
+                dot.classList.toggle('active', idx === promoSlideIdx);
+            });
+        }
+
+        function movePromoSlide(delta) {
+            promoSlideIdx = (promoSlideIdx + delta + promoSlideCount) % promoSlideCount;
+            updatePromoSliderUI();
+        }
+
+        function goToPromoSlide(index) {
+            promoSlideIdx = ((index % promoSlideCount) + promoSlideCount) % promoSlideCount;
+            updatePromoSliderUI();
+        }
+
+        function pausePromoSlider() {
+            if (promoSliderTimer) {
+                clearInterval(promoSliderTimer);
+                promoSliderTimer = null;
+            }
+        }
+
+        function resumePromoSlider() {
+            pausePromoSlider();
+            promoSliderTimer = setInterval(() => {
+                movePromoSlide(1);
+            }, 4500);
+        }
+
         // Initialize on Load
         document.addEventListener('DOMContentLoaded', () => {
+            resumePromoSlider();
             loadLiveCms();
             loadRunningOffers();
             loadCenters();
