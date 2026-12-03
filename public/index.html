@@ -1275,6 +1275,68 @@
             Compare trusted coaching institutes, get direct verified admission, and buy toppers' hand-written syllabus notes with instant Razorpay download.
         </p>
 
+        <!-- INLINE QUICK INQUIRY & FAQ FORM (DIRECT WHATSAPP) -->
+        <div id="homeWhatsAppInquiryBox" style="max-width: 720px; margin: 0 auto 28px; background: #ffffff; color: #0f172a; border-radius: 18px; padding: 20px 22px; box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35); text-align: left; border: 1px solid rgba(255,255,255,0.2);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <img src="/data/branding/logo.png" alt="BBCC" style="width: 38px; height: 38px; border-radius: 10px; object-fit: contain; border: 1px solid #e2e8f0; padding: 2px;" onerror="this.style.display='none'">
+                    <div>
+                        <div style="font-size: 16px; font-weight: 800; color: #0f172a; line-height: 1.25;">पूछताछ व FAQ सहायता फॉर्म (Quick Inquiry)</div>
+                        <div style="font-size: 12px; color: #475569; margin-top: 2px;">अपना नाम व सवाल लिखें या नीचे से FAQ चुनें — सीधा WhatsApp पर भेजें</div>
+                    </div>
+                </div>
+                <span style="background: #dcfce7; color: #166534; font-size: 11.5px; font-weight: 800; padding: 5px 11px; border-radius: 999px; border: 1px solid #bbf7d0;">💬 WhatsApp: 9971095964</span>
+            </div>
+
+            <form id="homeInquiryForm" onsubmit="submitHomeWhatsApp(event)">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px;">
+                    <div>
+                        <label for="homeVisitorName" style="display: block; font-size: 12px; font-weight: 800; color: #334155; margin-bottom: 5px;">आपका नाम (Visitor Name) <span style="color: #dc2626;">*</span></label>
+                        <input type="text" id="homeVisitorName" required placeholder="जैसे: राहुल कुमार" style="width: 100%; padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 14px; font-family: inherit; outline: none; box-sizing: border-box; color: #0f172a; background: #ffffff;">
+                    </div>
+                    <div>
+                        <label for="homeVisitorMobile" style="display: block; font-size: 12px; font-weight: 800; color: #334155; margin-bottom: 5px;">मोबाइल नंबर (वैकल्पिक / Optional)</label>
+                        <input type="tel" id="homeVisitorMobile" maxlength="10" pattern="[0-9]{10}" placeholder="10 अंकों का मोबाइल नंबर" style="width: 100%; padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 14px; font-family: inherit; outline: none; box-sizing: border-box; color: #0f172a; background: #ffffff;">
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 14px;">
+                    <div style="font-size: 12px; font-weight: 800; color: #1e3a8a; margin-bottom: 8px;">📌 पहले से मौजूद सवाल (FAQ — किसी पर भी टैप करके चुनें):</div>
+                    <div id="homeFaqList" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px;">
+                        <button type="button" class="home-faq-btn" onclick="selectHomeFaq(this, 'नया एडमिशन (Class 8th–12th) और बैच टाइमिंग की जानकारी चाहिए।')" style="text-align: left; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; cursor: pointer; font-family: inherit; transition: all 0.15s;">
+                            <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">📚 नया एडमिशन व बैच टाइमिंग क्या है?</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Class 8th–12th व कंप्यूटर बैच डिटेल</div>
+                        </button>
+                        <button type="button" class="home-faq-btn" onclick="selectHomeFaq(this, 'मंथली फीस स्ट्रक्चर, एडमिशन चार्ज और स्कॉलरशिप ऑफर की जानकारी चाहिए।')" style="text-align: left; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; cursor: pointer; font-family: inherit; transition: all 0.15s;">
+                            <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">💰 मंथली फीस और एडमिशन ऑफर क्या है?</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">फीस, डिस्काउंट व स्कॉलरशिप जानकारी</div>
+                        </button>
+                        <button type="button" class="home-faq-btn" onclick="selectHomeFaq(this, 'मेरी बकाया फीस (Due Fees) और पिछला पेमेंट स्टेटस जानना/जमा करना है।')" style="text-align: left; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; cursor: pointer; font-family: inherit; transition: all 0.15s;">
+                            <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">🧾 बकाया फीस (Due Fees) कैसे चेक/जमा करें?</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">रसीद, बकाया अपडेट व भुगतान सहायता</div>
+                        </button>
+                        <button type="button" class="home-faq-btn" onclick="selectHomeFaq(this, 'बोर्ड परीक्षा के PDF नोट्स (E-Library) और मॉडल पेपर कैसे मिलेंगे?')" style="text-align: left; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; cursor: pointer; font-family: inherit; transition: all 0.15s;">
+                            <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">📖 PDF नोट्स व मॉडल पेपर कैसे डाउनलोड करें?</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">मैट्रिक/इंटर गेस पेपर व स्टडी मटेरियल</div>
+                        </button>
+                        <button type="button" class="home-faq-btn" onclick="selectHomeFaq(this, 'नजदीकी BBCC सेंटर का पता और फ्री डेमो क्लास कब मिलेगी?')" style="text-align: left; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; cursor: pointer; font-family: inherit; transition: all 0.15s; grid-column: 1 / -1;">
+                            <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">🎓 नजदीकी BBCC सेंटर का पता और फ्री डेमो क्लास कब मिलेगी?</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">ब्रांच लोकेशन, डायरेक्टर संपर्क और फ्री डेमो शेड्यूल</div>
+                        </button>
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 14px;">
+                    <label for="homeQuestionInput" style="display: block; font-size: 12px; font-weight: 800; color: #334155; margin-bottom: 5px;">अपना सवाल यहाँ लिखें (Your Question) <span style="color: #dc2626;">*</span></label>
+                    <textarea id="homeQuestionInput" rows="2" required placeholder="अपना सवाल यहाँ लिखें या ऊपर दिए गए FAQ में से चुनें..." style="width: 100%; padding: 10px 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 13.5px; font-family: inherit; outline: none; resize: vertical; box-sizing: border-box; color: #0f172a; background: #ffffff;"></textarea>
+                </div>
+
+                <button type="submit" style="width: 100%; padding: 12px 16px; border: none; border-radius: 11px; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; font-size: 14.5px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 8px 20px rgba(22, 163, 74, 0.25);">
+                    <span>💬 WhatsApp पर सवाल भेजें (9971095964)</span>
+                </button>
+            </form>
+        </div>
+
         <!-- LIVE SEARCH BAR -->
         <div class="search-container">
             <span class="search-icon">🔍</span>
@@ -1534,75 +1596,6 @@
                     </a>
                 </div>
             </div>
-        </div>
-    </div>
-
-    <!-- HOMEPAGE WELCOME INQUIRY & FAQ POPUP MODAL -->
-    <div class="center-modal-overlay" id="welcomeInquiryModal" style="display: none; align-items: center; justify-content: center; z-index: 100001; background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(8px); padding: 14px;" onclick="if(event.target === this) closeWelcomePopup()">
-        <div style="background: #ffffff; border-radius: 22px; width: 100%; max-width: 500px; max-height: 92vh; overflow-y: auto; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.45); animation: modalPop 0.3s cubic-bezier(0.16, 1, 0.3, 1); position: relative;">
-            <div style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); padding: 20px 22px; color: white; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 2;">
-                <div style="display: flex; align-items: center; gap: 12px;">
-                    <img src="/data/branding/logo.png" alt="BBCC" style="width: 42px; height: 42px; border-radius: 11px; background: white; padding: 3px; object-fit: contain;" onerror="this.style.display='none'">
-                    <div>
-                        <div style="font-size: 16px; font-weight: 800; line-height: 1.25;">स्वागत है! BBCC हेल्प डेस्क</div>
-                        <div style="font-size: 11.5px; color: #cbd5e1; margin-top: 2px;">अपना नाम व सवाल लिखें या FAQ चुनें — सीधा WhatsApp पर भेजें</div>
-                    </div>
-                </div>
-                <button type="button" onclick="closeWelcomePopup()" aria-label="Close popup" style="background: rgba(255,255,255,0.14); border: none; color: white; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; font-weight: 800; font-size: 15px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">✕</button>
-            </div>
-
-            <form id="welcomeInquiryForm" onsubmit="submitWelcomeWhatsApp(event)" style="padding: 20px 22px 22px;">
-                <div style="margin-bottom: 14px;">
-                    <label for="welcomeVisitorName" style="display: block; font-size: 12px; font-weight: 800; color: #334155; margin-bottom: 6px;">आपका नाम (Visitor Name) <span style="color: #dc2626;">*</span></label>
-                    <input type="text" id="welcomeVisitorName" required placeholder="जैसे: राहुल कुमार" style="width: 100%; padding: 11px 13px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 14px; font-family: inherit; outline: none; box-sizing: border-box;">
-                </div>
-
-                <div style="margin-bottom: 14px;">
-                    <label for="welcomeVisitorMobile" style="display: block; font-size: 12px; font-weight: 800; color: #334155; margin-bottom: 6px;">मोबाइल नंबर (वैकल्पिक / Optional)</label>
-                    <input type="tel" id="welcomeVisitorMobile" maxlength="10" pattern="[0-9]{10}" placeholder="10 अंकों का मोबाइल नंबर" style="width: 100%; padding: 11px 13px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 14px; font-family: inherit; outline: none; box-sizing: border-box;">
-                </div>
-
-                <div style="margin-bottom: 14px;">
-                    <div style="font-size: 12px; font-weight: 800; color: #1e3a8a; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
-                        <span>📌 पहले से मौजूद सवाल (FAQ — टैप करके चुनें)</span>
-                    </div>
-                    <div id="welcomeFaqList" style="display: flex; flex-direction: column; gap: 7px;">
-                        <button type="button" class="welcome-faq-btn" onclick="selectWelcomeFaq(this, 'नया एडमिशन (Class 8th–12th) और बैच टाइमिंग की जानकारी चाहिए।')" style="text-align: left; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; cursor: pointer; font-family: inherit; transition: all 0.15s;">
-                            <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">📚 नया एडमिशन व बैच टाइमिंग क्या है?</div>
-                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Class 8th, 9th, 10th, 11th, 12th और कंप्यूटर बैच की जानकारी</div>
-                        </button>
-                        <button type="button" class="welcome-faq-btn" onclick="selectWelcomeFaq(this, 'मंथली फीस स्ट्रक्चर, एडमिशन चार्ज और स्कॉलरशिप ऑफर की जानकारी चाहिए।')" style="text-align: left; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; cursor: pointer; font-family: inherit; transition: all 0.15s;">
-                            <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">💰 मंथली फीस और एडमिशन ऑफर क्या है?</div>
-                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">फीस डिटेल, डिस्काउंट और टेस्ट स्कॉलरशिप की जानकारी</div>
-                        </button>
-                        <button type="button" class="welcome-faq-btn" onclick="selectWelcomeFaq(this, 'मेरी बकाया फीस (Due Fees) और पिछला पेमेंट स्टेटस जानना/जमा करना है।')" style="text-align: left; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; cursor: pointer; font-family: inherit; transition: all 0.15s;">
-                            <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">🧾 बकाया फीस (Due Fees) कैसे चेक/जमा करें?</div>
-                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">रसीद, बकाया अपडेट और ऑनलाइन फीस भुगतान सहायता</div>
-                        </button>
-                        <button type="button" class="welcome-faq-btn" onclick="selectWelcomeFaq(this, 'बोर्ड परीक्षा के PDF नोट्स (E-Library) और मॉडल पेपर कैसे मिलेंगे?')" style="text-align: left; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; cursor: pointer; font-family: inherit; transition: all 0.15s;">
-                            <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">📖 PDF नोट्स और मॉडल पेपर कैसे डाउनलोड करें?</div>
-                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">BSEB मैट्रिक / इंटर गेस पेपर और स्टडी मटेरियल</div>
-                        </button>
-                        <button type="button" class="welcome-faq-btn" onclick="selectWelcomeFaq(this, 'नजदीकी BBCC सेंटर का पता और फ्री डेमो क्लास कब मिलेगी?')" style="text-align: left; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; cursor: pointer; font-family: inherit; transition: all 0.15s;">
-                            <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">🎓 नजदीकी सेंटर और फ्री डेमो क्लास कहाँ मिलेगी?</div>
-                            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">ब्रांच लोकेशन, डायरेक्टर संपर्क और डेमो शेड्यूल</div>
-                        </button>
-                    </div>
-                </div>
-
-                <div style="margin-bottom: 16px;">
-                    <label for="welcomeQuestionInput" style="display: block; font-size: 12px; font-weight: 800; color: #334155; margin-bottom: 6px;">अपना सवाल यहाँ लिखें (Your Question) <span style="color: #dc2626;">*</span></label>
-                    <textarea id="welcomeQuestionInput" rows="3" required placeholder="अपना सवाल यहाँ लिखें या ऊपर दिए गए FAQ में से चुनें..." style="width: 100%; padding: 11px 13px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 13.5px; font-family: inherit; outline: none; resize: vertical; box-sizing: border-box;"></textarea>
-                </div>
-
-                <button type="submit" style="width: 100%; padding: 13px 16px; border: none; border-radius: 12px; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 8px 20px rgba(22, 163, 74, 0.28);">
-                    <span>💬 WhatsApp पर सवाल भेजें (9971095964)</span>
-                </button>
-
-                <button type="button" onclick="closeWelcomePopup()" style="width: 100%; margin-top: 9px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #ffffff; color: #64748b; font-size: 13px; font-weight: 700; cursor: pointer;">
-                    बंद करें / वेबसाइट देखें (Skip)
-                </button>
-            </form>
         </div>
     </div>
 
@@ -2213,24 +2206,10 @@
             }
         }
 
-        let selectedWelcomeFaqTitle = '';
+        let selectedHomeFaqTitle = '';
 
-        function openWelcomePopup() {
-            const modal = document.getElementById('welcomeInquiryModal');
-            if (!modal) return;
-            modal.style.display = 'flex';
-            document.body.style.overflow = 'hidden';
-        }
-
-        function closeWelcomePopup() {
-            const modal = document.getElementById('welcomeInquiryModal');
-            if (!modal) return;
-            modal.style.display = 'none';
-            document.body.style.overflow = '';
-        }
-
-        function selectWelcomeFaq(btn, faqText) {
-            document.querySelectorAll('#welcomeFaqList .welcome-faq-btn').forEach(el => {
+        function selectHomeFaq(btn, faqText) {
+            document.querySelectorAll('#homeFaqList .home-faq-btn').forEach(el => {
                 el.style.borderColor = '#e2e8f0';
                 el.style.background = '#f8fafc';
             });
@@ -2238,20 +2217,20 @@
                 btn.style.borderColor = '#16a34a';
                 btn.style.background = '#ecfdf5';
                 const titleEl = btn.querySelector('div');
-                selectedWelcomeFaqTitle = titleEl ? titleEl.textContent.trim() : '';
+                selectedHomeFaqTitle = titleEl ? titleEl.textContent.trim() : '';
             }
-            const input = document.getElementById('welcomeQuestionInput');
+            const input = document.getElementById('homeQuestionInput');
             if (input) {
                 input.value = faqText;
                 input.focus();
             }
         }
 
-        function submitWelcomeWhatsApp(event) {
+        function submitHomeWhatsApp(event) {
             event.preventDefault();
-            const nameInput = document.getElementById('welcomeVisitorName');
-            const mobileInput = document.getElementById('welcomeVisitorMobile');
-            const questionInput = document.getElementById('welcomeQuestionInput');
+            const nameInput = document.getElementById('homeVisitorName');
+            const mobileInput = document.getElementById('homeVisitorMobile');
+            const questionInput = document.getElementById('homeQuestionInput');
 
             const visitorName = (nameInput ? nameInput.value : '').trim();
             const visitorMobile = (mobileInput ? mobileInput.value : '').trim();
@@ -2277,26 +2256,16 @@
             if (visitorMobile) {
                 lines.push('📞 *मोबाइल:* ' + visitorMobile);
             }
-            if (selectedWelcomeFaqTitle) {
-                lines.push('🏷️ *चुना गया विषय (FAQ):* ' + selectedWelcomeFaqTitle);
+            if (selectedHomeFaqTitle) {
+                lines.push('🏷️ *चुना गया विषय (FAQ):* ' + selectedHomeFaqTitle);
             }
             lines.push('❓ *सवाल:* ' + questionText);
             lines.push('');
             lines.push('कृपया जल्द जानकारी दें। धन्यवाद!');
 
             const waUrl = 'https://wa.me/919971095964?text=' + encodeURIComponent(lines.join('\n'));
-            closeWelcomePopup();
             window.open(waUrl, '_blank', 'noopener');
         }
-
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                const modal = document.getElementById('welcomeInquiryModal');
-                if (modal && modal.style.display === 'flex') {
-                    closeWelcomePopup();
-                }
-            }
-        });
 
         // Initialize on Load
         document.addEventListener('DOMContentLoaded', () => {
@@ -2305,7 +2274,6 @@
             loadCenters();
             loadBooks();
             loadGallery();
-            setTimeout(openWelcomePopup, 600);
         });
     </script>
 
