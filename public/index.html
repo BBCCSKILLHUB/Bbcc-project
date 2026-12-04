@@ -1461,6 +1461,303 @@
             width: 28px;
             background: #facc15;
         }
+
+        /* AR CAMERA SCANNER BUTTON & FULLSCREEN OVERLAY */
+        .ar-fab-btn {
+            position: fixed;
+            left: 20px;
+            bottom: 22px;
+            z-index: 99990;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 18px;
+            border-radius: 999px;
+            border: 2px solid #facc15;
+            background: linear-gradient(135deg, #020c3b 0%, #1d4ed8 100%);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 14px;
+            cursor: pointer;
+            box-shadow: 0 12px 28px rgba(2, 12, 59, 0.5), 0 0 0 0 rgba(56, 189, 248, 0.55);
+            animation: arFabPulse 2.4s infinite;
+        }
+
+        @keyframes arFabPulse {
+            0%, 100% { box-shadow: 0 12px 28px rgba(2, 12, 59, 0.5), 0 0 0 0 rgba(56, 189, 248, 0.55); }
+            50% { box-shadow: 0 12px 28px rgba(2, 12, 59, 0.5), 0 0 0 10px rgba(56, 189, 248, 0); }
+        }
+
+        .ar-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 100050;
+            background: #000000;
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+        .ar-video-feed {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+        }
+
+        .ar-top-hud {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding: 14px 18px;
+            background: linear-gradient(180deg, rgba(2, 6, 23, 0.9) 0%, rgba(2, 6, 23, 0) 100%);
+        }
+
+        .ar-status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 14px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1.5px solid #38bdf8;
+            color: #f8fafc;
+            font-size: 13px;
+            font-weight: 700;
+            backdrop-filter: blur(8px);
+        }
+
+        .ar-status-pill.detected {
+            border-color: #22c55e;
+            background: rgba(20, 83, 45, 0.88);
+            color: #dcfce7;
+        }
+
+        .ar-hud-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .ar-ctrl-btn {
+            padding: 8px 13px;
+            border-radius: 999px;
+            border: 1.5px solid rgba(255, 255, 255, 0.25);
+            background: rgba(15, 23, 42, 0.85);
+            color: #ffffff;
+            font-size: 12.5px;
+            font-weight: 700;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
+        }
+
+        .ar-ctrl-btn.active {
+            border-color: #facc15;
+            background: rgba(234, 179, 8, 0.25);
+            color: #fde047;
+        }
+
+        .ar-close-btn {
+            padding: 8px 15px;
+            border-radius: 999px;
+            border: none;
+            background: #dc2626;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .ar-scan-reticle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: min(86vw, 760px);
+            height: min(46vh, 360px);
+            z-index: 4;
+            border: 2px dashed rgba(56, 189, 248, 0.65);
+            border-radius: 18px;
+            pointer-events: none;
+            box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.28);
+            transition: opacity 0.35s ease;
+        }
+
+        .ar-scan-line {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #38bdf8, #facc15, #38bdf8, transparent);
+            box-shadow: 0 0 14px #38bdf8;
+            animation: arScanSweep 2.2s ease-in-out infinite;
+        }
+
+        @keyframes arScanSweep {
+            0% { top: 4%; }
+            50% { top: 94%; }
+            100% { top: 4%; }
+        }
+
+        .ar-motion-stage {
+            position: relative;
+            z-index: 6;
+            flex: 1;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 12px 24px 24px;
+            pointer-events: none;
+        }
+
+        .ar-motion-stage.playing {
+            display: flex;
+            animation: arStageFadeIn 0.35s ease-out;
+        }
+
+        @keyframes arStageFadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .ar-holo-card {
+            width: 100%;
+            max-width: 1060px;
+            background: linear-gradient(135deg, rgba(2, 12, 59, 0.78), rgba(6, 40, 125, 0.72), rgba(2, 10, 46, 0.84));
+            border: 2px solid #facc15;
+            border-radius: 22px;
+            padding: 24px 28px;
+            color: #ffffff;
+            box-shadow: 0 0 45px rgba(56, 189, 248, 0.45), inset 0 0 28px rgba(250, 204, 21, 0.15);
+            backdrop-filter: blur(6px);
+            display: grid;
+            grid-template-columns: 1.35fr 0.95fr;
+            gap: 24px;
+            align-items: center;
+            pointer-events: auto;
+        }
+
+        .ar-type-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 38px;
+            font-weight: 900;
+            color: #fde047;
+            letter-spacing: 1.5px;
+            text-shadow: 0 3px 16px rgba(0, 0, 0, 0.9);
+            min-height: 46px;
+        }
+
+        .ar-type-ribbon {
+            display: inline-block;
+            background: linear-gradient(90deg, #991b1b, #dc2626, #991b1b);
+            border: 1.5px solid #facc15;
+            padding: 5px 18px;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: 800;
+            margin: 8px 0;
+            min-height: 30px;
+        }
+
+        .ar-type-batch {
+            font-size: 26px;
+            font-weight: 900;
+            color: #38bdf8;
+            text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+            min-height: 36px;
+            margin-bottom: 10px;
+        }
+
+        .ar-chip-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .ar-anim-chip {
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.4s ease;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1.5px solid rgba(56, 189, 248, 0.55);
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-size: 13.5px;
+            font-weight: 800;
+            color: #f8fafc;
+        }
+
+        .ar-anim-chip.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .ar-anim-chip.gold {
+            background: linear-gradient(135deg, #eab308, #fde047);
+            color: #7f1d1d;
+            border-color: #ffffff;
+        }
+
+        .ar-type-quote {
+            font-size: 14px;
+            font-style: italic;
+            color: #e2e8f0;
+            border-left: 3px solid #facc15;
+            padding-left: 10px;
+            min-height: 42px;
+            line-height: 1.5;
+        }
+
+        .ar-leader-stage {
+            background: rgba(2, 6, 23, 0.78);
+            border: 1.5px solid rgba(56, 189, 248, 0.65);
+            border-radius: 18px;
+            padding: 20px 16px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .ar-leader-ring {
+            width: 146px;
+            height: 146px;
+            margin: 0 auto 12px;
+            border-radius: 50%;
+            padding: 5px;
+            background: conic-gradient(#facc15, #38bdf8, #ef4444, #facc15);
+            animation: arRingGlow 4s linear infinite;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        @keyframes arRingGlow {
+            from { filter: hue-rotate(0deg); }
+            to { filter: hue-rotate(360deg); }
+        }
+
+        .ar-leader-photo {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 3px solid #020c3b;
+            animation: arKenBurns 6s ease-in-out infinite alternate;
+        }
+
+        @keyframes arKenBurns {
+            from { transform: scale(1); }
+            to { transform: scale(1.09); }
+        }
     </style>
 </head>
 <body>
@@ -1502,6 +1799,9 @@
             </ul>
 
             <div class="nav-cta-group" id="headerAuthArea">
+                <button type="button" onclick="openArCameraScanner()" class="btn-nav-reg" style="background: linear-gradient(135deg, #0284c7, #1d4ed8); color: #ffffff; border: 1.5px solid #38bdf8; cursor: pointer;">
+                    📷 AR Scan
+                </button>
                 <a href="/login?mode=signup&role=student" class="btn-nav-reg btn-reg-student">
                     🎓 Student Registration
                 </a>
@@ -2057,6 +2357,74 @@
                     <a href="/login?mode=signup&role=student" class="btn-buy-book" style="background: #2563eb; display: inline-flex; width: auto; padding: 12px 32px; font-size: 15px;">
                         Take Direct Admission in this Institute
                     </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- FLOATING CAMERA SCANNER ICON -->
+    <button type="button" class="ar-fab-btn" onclick="openArCameraScanner()" title="Coachng Banner AR Camera Scanner">
+        <span style="font-size: 20px;">📷</span>
+        <span>Scan Banner</span>
+    </button>
+
+    <!-- FULL-SCREEN LIVE AR BANNER CAMERA SCANNER -->
+    <div id="arCameraOverlay" class="ar-overlay">
+        <video id="arCameraVideo" class="ar-video-feed" autoplay playsinline muted></video>
+        <canvas id="arAnalysisCanvas" width="48" height="27" style="display: none;"></canvas>
+
+        <div class="ar-top-hud">
+            <div class="ar-status-pill" id="arStatusPill">
+                <span id="arStatusText">🔍 बैनर स्कैन हो रहा है... कोचिंग बैनर के सामने कैमरा ले जाएं</span>
+                <span id="arConfidenceTag" style="font-size: 11px; opacity: 0.85; background: rgba(255,255,255,0.12); padding: 2px 8px; border-radius: 999px;">Match: 0%</span>
+            </div>
+            <div class="ar-hud-actions">
+                <button type="button" class="ar-ctrl-btn" id="arBtnDemoToggle" onclick="toggleArDemoPreview()">🎬 AR Demo</button>
+                <button type="button" class="ar-ctrl-btn" id="arBtnAudioToggle" onclick="toggleArVoice()">🔇 Audio Off</button>
+                <button type="button" class="ar-ctrl-btn" onclick="flipArCamera()">🔄 Flip</button>
+                <button type="button" class="ar-close-btn" onclick="closeArCameraScanner()">✕ बंद करें</button>
+            </div>
+        </div>
+
+        <div class="ar-scan-reticle" id="arScanGuide">
+            <div class="ar-scan-line"></div>
+            <div style="position: absolute; bottom: -32px; left: 0; right: 0; text-align: center; color: #facc15; font-size: 13px; font-weight: 800; text-shadow: 0 2px 6px #000;">
+                कैमरा को PTCC + BBCC बैनर के सामने रखें — अपने आप एनिमेशन वीडियो चलेगा
+            </div>
+        </div>
+
+        <!-- LIVE ANIMATED VIDEO-STYLE OVERLAY (AUTO-STARTS ON BANNER, AUTO-STOPS WHEN CAMERA MOVES AWAY) -->
+        <div class="ar-motion-stage" id="arMotionStage">
+            <div class="ar-holo-card">
+                <div>
+                    <div style="font-size: 11.5px; font-weight: 800; color: #38bdf8; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 4px;">
+                        ⚡ LIVE AR BANNER ANIMATION
+                    </div>
+                    <div class="ar-type-title" id="arTypeTitle"></div>
+                    <div class="ar-type-ribbon" id="arTypeRibbon"></div>
+                    <div class="ar-type-batch" id="arTypeBatch"></div>
+
+                    <div class="ar-chip-grid">
+                        <div class="ar-anim-chip" id="arChip1">✅ मात्र 70 दिनों में मैट्रिक पास करें</div>
+                        <div class="ar-anim-chip" id="arChip2" style="background: rgba(153, 27, 27, 0.88); border-color: #facc15;">🔥 नामांकन प्रारंभ है</div>
+                        <div class="ar-anim-chip" id="arChip3">📅 दिनांक: 23 नवंबर 2026</div>
+                        <div class="ar-anim-chip gold" id="arChip4">💰 मात्र ₹2099/- में</div>
+                    </div>
+
+                    <div class="ar-type-quote" id="arTypeQuote"></div>
+                </div>
+
+                <div class="ar-leader-stage">
+                    <div style="display: inline-block; background: #dc2626; color: #ffffff; font-size: 10.5px; font-weight: 800; padding: 3px 10px; border-radius: 999px; margin-bottom: 10px; letter-spacing: 0.8px;">
+                        ● LIVE FOUNDER &amp; DIRECTOR REEL
+                    </div>
+                    <div class="ar-leader-ring">
+                        <img id="arLeaderImg" src="/santosh sir.jpeg" alt="Founder / Director" class="ar-leader-photo" onerror="this.src='/santosh sir.jpeg'">
+                    </div>
+                    <div id="arLeaderName" style="font-size: 21px; font-weight: 900; color: #fde047;">Santosh Kumar</div>
+                    <div id="arLeaderRole" style="font-size: 13px; font-weight: 800; color: #38bdf8; margin-top: 2px;">Founder &amp; Managing Director</div>
+                    <div id="arLeaderQual" style="font-size: 11.5px; color: #cbd5e1; margin-top: 3px;">B.Ed, Ethical Hacking</div>
+                    <div id="arLeaderMsg" style="font-size: 12px; color: #e2e8f0; margin-top: 8px; line-height: 1.45; font-style: italic;"></div>
                 </div>
             </div>
         </div>
@@ -2831,6 +3199,398 @@
             promoSliderTimer = setInterval(() => {
                 movePromoSlide(1);
             }, 4500);
+        }
+
+        // AR CAMERA LIVE BANNER SCANNER & ANIMATED VIDEO OVERLAY
+        let arStream = null;
+        let arFacingMode = 'environment';
+        let arScanTimer = null;
+        let arIsPlaying = false;
+        let arDemoForced = false;
+        let arVoiceEnabled = false;
+        let arHitCount = 0;
+        let arMissCount = 0;
+        let arTypeTimers = [];
+        let arLeaderReelTimer = null;
+        let arLeaderReelIndex = 0;
+        let arRefData = null;
+
+        let arCachedLeaders = [
+            {
+                name: 'Santosh Kumar',
+                designation: 'Founder & Managing Director',
+                qualification: 'B.Ed, Ethical Hacking',
+                message: 'शिक्षा और तकनीकी कौशल हर विद्यार्थी का अधिकार है।',
+                photo: '/santosh sir.jpeg'
+            },
+            {
+                name: 'Jagannath Sir',
+                designation: 'Director (PTCC + BBCC)',
+                qualification: 'M.Sc. & B.Ed.',
+                message: 'मेहनत की आग में जो हर दिन तपते हैं, सफलता के शिखर पर वही बच्चे चढ़ते हैं।',
+                photo: '/santosh sir.jpeg'
+            }
+        ];
+
+        async function refreshArLeadersFromApi() {
+            try {
+                const [fRes, dRes] = await Promise.all([
+                    fetch('/api/public/founder?_t=' + Date.now()).catch(() => null),
+                    fetch('/api/public/directors?_t=' + Date.now()).catch(() => null)
+                ]);
+                const leaders = [];
+                if (fRes && fRes.ok) {
+                    const fj = await fRes.json();
+                    if (fj.success && fj.data && fj.data.name) {
+                        leaders.push({
+                            name: fj.data.name,
+                            designation: fj.data.designation || 'Founder & Managing Director',
+                            qualification: fj.data.qualification || '',
+                            message: fj.data.message || '',
+                            photo: fj.data.photo || '/santosh sir.jpeg'
+                        });
+                    }
+                }
+                if (dRes && dRes.ok) {
+                    const dj = await dRes.json();
+                    if (dj.success && Array.isArray(dj.data)) {
+                        dj.data.forEach(d => {
+                            leaders.push({
+                                name: d.name,
+                                designation: d.designation || 'Director',
+                                qualification: d.qualification || '',
+                                message: d.message || '',
+                                photo: d.photo || '/santosh sir.jpeg'
+                            });
+                        });
+                    }
+                }
+                if (leaders.length === 1) {
+                    leaders.push({
+                        name: 'Jagannath Sir',
+                        designation: 'Director (PTCC + BBCC)',
+                        qualification: 'M.Sc. & B.Ed.',
+                        message: 'मेहनत की आग में जो हर दिन तपते हैं, सफलता के शिखर पर वही बच्चे चढ़ते हैं।',
+                        photo: '/santosh sir.jpeg'
+                    });
+                }
+                if (leaders.length > 0) arCachedLeaders = leaders;
+            } catch (e) {}
+        }
+
+        function loadArReferenceBannerSignature() {
+            if (arRefData) return;
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                try {
+                    const c = document.createElement('canvas');
+                    c.width = 48;
+                    c.height = 27;
+                    const ctx = c.getContext('2d');
+                    ctx.drawImage(img, 0, 0, 48, 27);
+                    const px = ctx.getImageData(0, 0, 48, 27).data;
+                    const lum = new Float32Array(48 * 27);
+                    let sum = 0;
+                    for (let i = 0; i < lum.length; i++) {
+                        const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+                        lum[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+                        sum += lum[i];
+                    }
+                    const mean = sum / lum.length;
+                    let normSq = 0;
+                    for (let i = 0; i < lum.length; i++) {
+                        lum[i] -= mean;
+                        normSq += lum[i] * lum[i];
+                    }
+                    arRefData = { lum, norm: Math.sqrt(normSq) || 1 };
+                } catch (e) {}
+            };
+            img.src = '/data/banners/ar_target_banner.jpg';
+        }
+
+        async function startArCameraStream() {
+            if (arStream) {
+                arStream.getTracks().forEach(t => t.stop());
+                arStream = null;
+            }
+            const video = document.getElementById('arCameraVideo');
+            const statusText = document.getElementById('arStatusText');
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                if (statusText) statusText.textContent = '⚠️ कैमरा सपोर्ट नहीं मिला (HTTPS ब्राउज़र उपयोग करें) — AR Demo बटन आज़माएं';
+                return;
+            }
+            try {
+                arStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: arFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+                    audio: false
+                });
+                if (video) {
+                    video.srcObject = arStream;
+                    await video.play().catch(() => {});
+                }
+            } catch (err) {
+                if (statusText) statusText.textContent = '⚠️ कैमरा अनुमति दें या AR Demo बटन पर टैप करें';
+            }
+        }
+
+        async function openArCameraScanner() {
+            const overlay = document.getElementById('arCameraOverlay');
+            if (!overlay) return;
+            overlay.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+            arDemoForced = false;
+            arHitCount = 0;
+            arMissCount = 0;
+            const demoBtn = document.getElementById('arBtnDemoToggle');
+            if (demoBtn) demoBtn.classList.remove('active');
+
+            loadArReferenceBannerSignature();
+            refreshArLeadersFromApi();
+            await startArCameraStream();
+
+            if (arScanTimer) clearInterval(arScanTimer);
+            arScanTimer = setInterval(analyzeArCameraFrame, 180);
+        }
+
+        function closeArCameraScanner() {
+            if (arScanTimer) {
+                clearInterval(arScanTimer);
+                arScanTimer = null;
+            }
+            stopArAnimation();
+            if (arStream) {
+                arStream.getTracks().forEach(t => t.stop());
+                arStream = null;
+            }
+            const video = document.getElementById('arCameraVideo');
+            if (video) video.srcObject = null;
+            const overlay = document.getElementById('arCameraOverlay');
+            if (overlay) overlay.style.display = 'none';
+            document.body.style.overflow = '';
+            arDemoForced = false;
+        }
+
+        async function flipArCamera() {
+            arFacingMode = (arFacingMode === 'environment') ? 'user' : 'environment';
+            await startArCameraStream();
+        }
+
+        function toggleArVoice() {
+            arVoiceEnabled = !arVoiceEnabled;
+            const btn = document.getElementById('arBtnAudioToggle');
+            if (btn) {
+                btn.textContent = arVoiceEnabled ? '🔊 Audio On' : '🔇 Audio Off';
+                btn.classList.toggle('active', arVoiceEnabled);
+            }
+            if (!arVoiceEnabled && window.speechSynthesis) {
+                window.speechSynthesis.cancel();
+            } else if (arVoiceEnabled && arIsPlaying) {
+                speakArBannerMessage();
+            }
+        }
+
+        function toggleArDemoPreview() {
+            arDemoForced = !arDemoForced;
+            const btn = document.getElementById('arBtnDemoToggle');
+            if (btn) btn.classList.toggle('active', arDemoForced);
+            if (arDemoForced) {
+                startArAnimation();
+            } else {
+                stopArAnimation();
+            }
+        }
+
+        function speakArBannerMessage() {
+            if (!arVoiceEnabled || !('speechSynthesis' in window)) return;
+            try {
+                window.speechSynthesis.cancel();
+                const utter = new SpeechSynthesisUtterance(
+                    'पीटीसीसी प्लस बीबीसीसी स्किल हब में आपका स्वागत है। दसवीं महासंग्राम क्रैश कोर्स बैच में नामांकन प्रारंभ है।'
+                );
+                utter.lang = 'hi-IN';
+                utter.rate = 0.98;
+                window.speechSynthesis.speak(utter);
+            } catch (e) {}
+        }
+
+        function typeTextProgressive(elId, fullText, delayMs, stepMs) {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            el.textContent = '';
+            const tStart = setTimeout(() => {
+                let idx = 0;
+                const iv = setInterval(() => {
+                    if (!arIsPlaying) {
+                        clearInterval(iv);
+                        return;
+                    }
+                    idx++;
+                    el.textContent = fullText.slice(0, idx);
+                    if (idx >= fullText.length) clearInterval(iv);
+                }, stepMs);
+                arTypeTimers.push({ type: 'interval', id: iv });
+            }, delayMs);
+            arTypeTimers.push({ type: 'timeout', id: tStart });
+        }
+
+        function showCurrentArLeader() {
+            if (!arCachedLeaders || arCachedLeaders.length === 0) return;
+            const leader = arCachedLeaders[arLeaderReelIndex % arCachedLeaders.length];
+            const img = document.getElementById('arLeaderImg');
+            const nameEl = document.getElementById('arLeaderName');
+            const roleEl = document.getElementById('arLeaderRole');
+            const qualEl = document.getElementById('arLeaderQual');
+            const msgEl = document.getElementById('arLeaderMsg');
+            if (img) img.src = leader.photo || '/santosh sir.jpeg';
+            if (nameEl) nameEl.textContent = leader.name || 'BBCC Leadership';
+            if (roleEl) roleEl.textContent = leader.designation || 'Director';
+            if (qualEl) qualEl.textContent = leader.qualification || '';
+            if (msgEl) msgEl.textContent = leader.message ? `"${leader.message}"` : '';
+            arLeaderReelIndex++;
+        }
+
+        function startArAnimation() {
+            if (arIsPlaying) return;
+            arIsPlaying = true;
+
+            const stage = document.getElementById('arMotionStage');
+            const guide = document.getElementById('arScanGuide');
+            const pill = document.getElementById('arStatusPill');
+            const statusText = document.getElementById('arStatusText');
+
+            if (stage) stage.classList.add('playing');
+            if (guide) guide.style.opacity = '0';
+            if (pill) pill.classList.add('detected');
+            if (statusText) statusText.textContent = '✅ बैनर डिटेक्ट हुआ! लाइव AR वीडियो चल रहा है';
+
+            typeTextProgressive('arTypeTitle', 'PTCC + BBCC SKILL HUB', 50, 35);
+            typeTextProgressive('arTypeRibbon', '📍 CHAKDAH CHOWK, DNY COLLEGE ROAD', 550, 22);
+            typeTextProgressive('arTypeBatch', '10th महासंग्राम बैच • CRASH COURSE', 1050, 28);
+            typeTextProgressive('arTypeQuote', '“मेहनत की आग में जो हर दिन तपते हैं, सफलता के शिखर पर वही बच्चे चढ़ते हैं।”', 2100, 22);
+
+            ['arChip1', 'arChip2', 'arChip3', 'arChip4'].forEach((cid, i) => {
+                const cEl = document.getElementById(cid);
+                if (cEl) cEl.classList.remove('show');
+                const t = setTimeout(() => {
+                    if (arIsPlaying && cEl) cEl.classList.add('show');
+                }, 1300 + i * 260);
+                arTypeTimers.push({ type: 'timeout', id: t });
+            });
+
+            arLeaderReelIndex = 0;
+            showCurrentArLeader();
+            if (arLeaderReelTimer) clearInterval(arLeaderReelTimer);
+            arLeaderReelTimer = setInterval(showCurrentArLeader, 3200);
+
+            speakArBannerMessage();
+        }
+
+        function stopArAnimation() {
+            if (!arIsPlaying) return;
+            arIsPlaying = false;
+
+            arTypeTimers.forEach(item => {
+                if (item.type === 'interval') clearInterval(item.id);
+                else clearTimeout(item.id);
+            });
+            arTypeTimers = [];
+
+            if (arLeaderReelTimer) {
+                clearInterval(arLeaderReelTimer);
+                arLeaderReelTimer = null;
+            }
+            if (window.speechSynthesis) {
+                try { window.speechSynthesis.cancel(); } catch (e) {}
+            }
+
+            const stage = document.getElementById('arMotionStage');
+            const guide = document.getElementById('arScanGuide');
+            const pill = document.getElementById('arStatusPill');
+            const statusText = document.getElementById('arStatusText');
+
+            if (stage) stage.classList.remove('playing');
+            if (guide) guide.style.opacity = '1';
+            if (pill) pill.classList.remove('detected');
+            if (statusText) statusText.textContent = '🔍 बैनर स्कैन हो रहा है... कोचिंग बैनर के सामने कैमरा ले जाएं';
+            ['arChip1', 'arChip2', 'arChip3', 'arChip4'].forEach(cid => {
+                const cEl = document.getElementById(cid);
+                if (cEl) cEl.classList.remove('show');
+            });
+        }
+
+        function analyzeArCameraFrame() {
+            if (arDemoForced) return;
+            const video = document.getElementById('arCameraVideo');
+            const canvas = document.getElementById('arAnalysisCanvas');
+            const confTag = document.getElementById('arConfidenceTag');
+            if (!video || !canvas || video.readyState < 2 || !video.videoWidth) return;
+
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            const sx = vw * 0.1;
+            const sy = vh * 0.18;
+            const sw = vw * 0.8;
+            const sh = vh * 0.64;
+
+            ctx.drawImage(video, sx, sy, sw, sh, 0, 0, 48, 27);
+            const px = ctx.getImageData(0, 0, 48, 27).data;
+
+            const total = 48 * 27;
+            let blueCount = 0;
+            let accentCount = 0;
+            const lum = new Float32Array(total);
+            let lumSum = 0;
+
+            for (let i = 0; i < total; i++) {
+                const r = px[i * 4];
+                const g = px[i * 4 + 1];
+                const b = px[i * 4 + 2];
+                lum[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+                lumSum += lum[i];
+
+                // Royal blue background signature
+                if (b > 75 && b > r + 25 && b >= g) blueCount++;
+                // Red ribbon or Gold accent signature
+                if ((r > 130 && r > g + 35 && r > b + 40) || (r > 165 && g > 130 && b < 110)) accentCount++;
+            }
+
+            let lumCos = 0;
+            if (arRefData) {
+                const mean = lumSum / total;
+                let dot = 0;
+                let normSq = 0;
+                for (let i = 0; i < total; i++) {
+                    const v = lum[i] - mean;
+                    dot += v * arRefData.lum[i];
+                    normSq += v * v;
+                }
+                const norm = Math.sqrt(normSq) || 1;
+                lumCos = Math.max(0, dot / (norm * arRefData.norm));
+            }
+
+            const blueRatio = blueCount / total;
+            const accentRatio = accentCount / total;
+            const colorScore = Math.min(1, blueRatio / 0.26) * 0.55 + Math.min(1, accentRatio / 0.06) * 0.45;
+            const combinedScore = arRefData ? (lumCos * 0.52 + colorScore * 0.48) : colorScore;
+            const pct = Math.round(combinedScore * 100);
+            if (confTag) confTag.textContent = 'Match: ' + pct + '%';
+
+            const isMatched = (blueRatio >= 0.14 && accentRatio >= 0.025 && combinedScore >= 0.55);
+            if (isMatched) {
+                arHitCount++;
+                arMissCount = 0;
+                if (arHitCount >= 2 && !arIsPlaying) {
+                    startArAnimation();
+                }
+            } else {
+                arMissCount++;
+                arHitCount = 0;
+                if (arMissCount >= 4 && arIsPlaying) {
+                    stopArAnimation();
+                }
+            }
         }
 
         // Initialize on Load
