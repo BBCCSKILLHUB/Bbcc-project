@@ -778,12 +778,14 @@
 
         .book-thumb-box {
             height: 220px;
-            border-radius: 8px;
+            border-radius: 10px;
             overflow: hidden;
-            background: #f1f5f9;
+            background: radial-gradient(circle at center, #1e3a8a 0%, #0f172a 100%);
+            border: 1.5px solid #cbd5e1;
             margin-bottom: 14px;
             position: relative;
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
         }
@@ -793,6 +795,26 @@
             height: 100%;
             object-fit: cover;
             transition: transform 0.3s;
+        }
+
+        .book-thumb-img.is-logo-cover {
+            width: 112px;
+            height: 112px;
+            object-fit: contain;
+            background: #ffffff;
+            padding: 8px;
+            border-radius: 18px;
+            border: 2px solid #facc15;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+        }
+
+        .book-logo-caption {
+            margin-top: 8px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            color: #fde047;
+            text-transform: uppercase;
         }
 
         .book-card:hover .book-thumb-img {
@@ -1617,130 +1639,144 @@
 
         .ar-tracked-box {
             position: absolute;
-            border-radius: 12px;
+            border-radius: 6px;
             overflow: hidden;
             pointer-events: auto;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: 8px 10px;
+            padding: 6px 8px;
             color: #ffffff;
-            backdrop-filter: blur(4px);
-            transition: left 0.18s ease-out, top 0.18s ease-out, width 0.18s ease-out, height 0.18s ease-out;
-            animation: arBoxEnter 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+            backdrop-filter: blur(10px) saturate(1.15);
+            -webkit-backdrop-filter: blur(10px) saturate(1.15);
+            transition: left 0.16s ease-out, top 0.16s ease-out, width 0.16s ease-out, height 0.16s ease-out, transform 0.18s ease-out;
+            animation: arBoxEnter 0.28s ease-out;
             box-sizing: border-box;
+            transform-style: preserve-3d;
+        }
+
+        /* Subtle realistic LED screen pixel scanline + outer rim glow */
+        .ar-tracked-box::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(255, 255, 255, 0.035) 0px,
+                rgba(255, 255, 255, 0.035) 1px,
+                transparent 1px,
+                transparent 3px
+            );
+            pointer-events: none;
+            z-index: 9;
         }
 
         @keyframes arBoxEnter {
-            from { opacity: 0; transform: scale(0.92); }
-            to { opacity: 1; transform: scale(1); }
+            from { opacity: 0; }
+            to { opacity: 1; }
         }
 
-        /* 5 DISTINCT ANIMATION THEMES FOR THE 5 BANNERS */
+        /* EXACT BANNER-MATCHED FLEX COLORS SO STATIC INK BLANKS CLEANLY INTO LED SCREEN */
         .ar-theme-1 {
-            background: linear-gradient(135deg, rgba(15, 23, 82, 0.82), rgba(76, 29, 149, 0.82));
-            border: 2px solid #38bdf8;
-            box-shadow: 0 0 28px rgba(56, 189, 248, 0.6), inset 0 0 20px rgba(250, 204, 21, 0.18);
+            background: linear-gradient(180deg, rgba(84, 77, 145, 0.96) 0%, rgba(114, 62, 126, 0.96) 72%, rgba(54, 43, 102, 0.97) 100%);
+            border: 1.5px solid rgba(250, 204, 21, 0.85);
+            box-shadow: 0 0 24px rgba(56, 189, 248, 0.45);
         }
 
         .ar-theme-2 {
-            background: linear-gradient(180deg, rgba(17, 24, 39, 0.88), rgba(88, 28, 135, 0.86));
-            border: 2px solid #facc15;
-            box-shadow: 0 0 22px rgba(250, 204, 21, 0.55);
+            background: linear-gradient(180deg, rgba(78, 66, 132, 0.97) 0%, rgba(118, 52, 114, 0.97) 58%, rgba(72, 60, 118, 0.97) 100%);
+            border: 1.5px solid rgba(250, 204, 21, 0.8);
+            box-shadow: 0 0 18px rgba(250, 204, 21, 0.4);
         }
 
         .ar-theme-3 {
-            background: linear-gradient(160deg, rgba(127, 29, 29, 0.84), rgba(88, 28, 135, 0.86));
-            border: 2px solid #fde047;
-            box-shadow: 0 0 28px rgba(251, 191, 36, 0.65);
+            background: linear-gradient(180deg, rgba(118, 36, 48, 0.96) 0%, rgba(102, 58, 128, 0.96) 22%, rgba(152, 58, 124, 0.96) 66%, rgba(84, 54, 108, 0.97) 100%);
+            border: 1.5px solid rgba(253, 224, 71, 0.85);
+            box-shadow: 0 0 24px rgba(251, 191, 36, 0.5);
         }
 
         .ar-theme-4 {
-            background: linear-gradient(145deg, rgba(49, 16, 86, 0.86), rgba(15, 23, 68, 0.88));
-            border: 2px solid #f472b6;
-            box-shadow: 0 0 30px rgba(244, 114, 182, 0.55), inset 0 0 18px rgba(56, 189, 248, 0.18);
+            background: linear-gradient(180deg, rgba(82, 76, 146, 0.96) 0%, rgba(128, 62, 134, 0.96) 45%, rgba(154, 72, 134, 0.96) 80%, rgba(78, 68, 126, 0.97) 100%);
+            border: 1.5px solid rgba(244, 114, 182, 0.85);
+            box-shadow: 0 0 26px rgba(244, 114, 182, 0.45);
         }
 
         .ar-theme-5 {
-            background: linear-gradient(135deg, rgba(2, 12, 59, 0.88), rgba(3, 53, 142, 0.84));
-            border: 2px solid #facc15;
-            box-shadow: 0 0 30px rgba(56, 189, 248, 0.6);
+            background: linear-gradient(180deg, rgba(2, 18, 72, 0.96) 0%, rgba(7, 46, 138, 0.96) 55%, rgba(2, 12, 56, 0.97) 100%);
+            border: 1.5px solid rgba(250, 204, 21, 0.88);
+            box-shadow: 0 0 26px rgba(56, 189, 248, 0.5);
         }
 
-        .ar-box-hdr {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 6px;
-            font-size: clamp(9px, 1.3vw, 12px);
+        .ar-led-title {
+            font-family: 'Outfit', sans-serif;
             font-weight: 900;
-            letter-spacing: 0.6px;
-            color: #fde047;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.22);
-            padding-bottom: 4px;
-            flex-shrink: 0;
-        }
-
-        .ar-box-body {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            gap: 5px;
-            overflow: hidden;
-            padding: 4px 0;
-        }
-
-        .ar-word-stream {
-            font-weight: 800;
-            font-size: clamp(10px, 1.5vw, 15px);
-            line-height: 1.3;
             color: #ffffff;
-            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+            letter-spacing: 1px;
+            line-height: 1;
+            text-align: center;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75), 0 0 12px rgba(255, 255, 255, 0.4);
         }
 
-        .ar-word-pill {
-            display: inline-block;
-            background: rgba(255, 255, 255, 0.14);
-            border: 1px solid rgba(250, 204, 21, 0.5);
+        .ar-led-ribbon-yellow {
+            background: linear-gradient(90deg, #b91c1c, #dc2626, #991b1b);
+            border: 1px solid #fde047;
+            color: #fde047;
+            font-weight: 900;
+            text-align: center;
+            border-radius: 5px;
+            padding: 2px 6px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+        }
+
+        .ar-led-burst {
+            background: radial-gradient(circle, #dc2626 0%, #991b1b 75%);
+            border: 2px dashed #fde047;
+            border-radius: 999px;
+            text-align: center;
+            color: #ffffff;
+            padding: 4px 8px;
+            box-shadow: 0 0 16px rgba(250, 204, 21, 0.55);
+            animation: arBurstPulse 1.6s ease-in-out infinite alternate;
+        }
+
+        @keyframes arBurstPulse {
+            from { transform: scale(0.97); box-shadow: 0 0 10px rgba(250, 204, 21, 0.45); }
+            to { transform: scale(1.03); box-shadow: 0 0 22px rgba(253, 224, 71, 0.85); }
+        }
+
+        .ar-led-welcome-arch {
+            background: linear-gradient(90deg, #166534, #dc2626, #166534);
+            border-bottom: 1.5px solid #fde047;
+            color: #fde047;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 900;
+            font-style: italic;
+            text-align: center;
             border-radius: 6px;
             padding: 2px 6px;
-            margin: 2px 2px 0 0;
-            font-size: clamp(8.5px, 1.15vw, 11.5px);
-            font-weight: 800;
-            animation: arWordPop 0.4s ease both;
+            text-shadow: 0 2px 6px #000;
+            animation: arBurstPulse 1.8s ease-in-out infinite alternate;
         }
 
-        @keyframes arWordPop {
-            from { opacity: 0; transform: translateY(6px) scale(0.9); }
-            to { opacity: 1; transform: translateY(0) scale(1); }
-        }
-
-        .ar-checklist-item {
-            font-size: clamp(8.5px, 1.15vw, 12px);
+        .ar-led-feat-line {
             font-weight: 700;
-            color: #f8fafc;
-            background: rgba(15, 23, 42, 0.65);
-            border-left: 3px solid #38bdf8;
-            padding: 3px 6px;
-            border-radius: 4px;
+            color: #ffffff;
+            line-height: 1.25;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
             animation: arWordPop 0.35s ease both;
         }
 
-        .ar-mini-leader-bar {
+        .ar-led-video-badge {
             display: flex;
             align-items: center;
-            gap: 8px;
-            background: rgba(2, 6, 23, 0.8);
-            border: 1px solid rgba(56, 189, 248, 0.55);
-            border-radius: 10px;
-            padding: 5px 8px;
-            flex-shrink: 0;
+            gap: 6px;
+            background: rgba(2, 6, 23, 0.78);
+            border: 1px solid rgba(250, 204, 21, 0.7);
+            border-radius: 8px;
+            padding: 3px 6px;
         }
 
-        .ar-mini-leader-ring {
-            width: clamp(32px, 5vw, 52px);
-            height: clamp(32px, 5vw, 52px);
+        .ar-led-video-ring {
             border-radius: 50%;
             padding: 2px;
             background: conic-gradient(#facc15, #38bdf8, #ef4444, #facc15);
@@ -1748,13 +1784,18 @@
             flex-shrink: 0;
         }
 
-        .ar-mini-leader-ring img {
+        .ar-led-video-ring img {
             width: 100%;
             height: 100%;
             border-radius: 50%;
             object-fit: cover;
             display: block;
             animation: arKenBurns 4s ease-in-out infinite alternate;
+        }
+
+        @keyframes arWordPop {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
         }
 
         .ar-leader-ring {
@@ -2628,26 +2669,32 @@
             }
 
             container.innerHTML = books.map(b => {
-                const thumb = b.thumbnail || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=600&q=80';
-                const price = Number(b.price) || 49;
-                const mrp = Number(b.pdfMrp || b.originalPrice) || 299;
-                const discount = Math.max(10, Math.round(((mrp - price) / mrp) * 100));
+                const rawThumb = (b.thumbnail || b.coverImage || '').trim();
+                const hasCustomThumb = Boolean(rawThumb && !rawThumb.includes('unsplash') && !rawThumb.includes('logo.png') && !rawThumb.includes('bbcc_special_offer_banner.svg'));
+                const thumbSrc = hasCustomThumb ? rawThumb : '/data/branding/logo.png';
+                const price = (b.price !== undefined && b.price !== null && b.price !== '') ? Math.max(0, Number(b.price)) : 49;
+                const mrp = Math.max(price, Number(b.pdfMrp || b.originalPrice) || (price === 0 ? 199 : 299));
+                const discount = price === 0 ? 100 : (mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0);
+                const safeTitle = escapeHtmlText(b.title || 'BBCC Study Notes');
+                const safeSubject = escapeHtmlText(b.subject || 'General');
+                const safeClass = escapeHtmlText(b.classLevel || 'Study Note');
 
                 return `
                     <div class="book-card">
                         <div class="book-thumb-box">
-                            <span class="book-tag">${b.classLevel || 'Study Note'}</span>
-                            <img src="${thumb}" alt="${b.title}" class="book-thumb-img" onerror="this.src='https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=600&q=80'">
+                            <span class="book-tag">${safeClass}</span>
+                            <img src="${escapeHtmlText(thumbSrc)}" alt="${safeTitle}" class="book-thumb-img ${hasCustomThumb ? '' : 'is-logo-cover'}" onerror="this.onerror=null; this.src='/logo.png'; this.classList.add('is-logo-cover');">
+                            ${hasCustomThumb ? '' : '<div class="book-logo-caption">BBCC E-LIBRARY</div>'}
                         </div>
-                        <span class="book-subject-pill">${b.subject || 'General'}</span>
-                        <h4 class="book-title" title="${b.title}">${b.title}</h4>
+                        <span class="book-subject-pill">${safeSubject}</span>
+                        <h4 class="book-title" title="${safeTitle}">${safeTitle}</h4>
                         <div class="price-row">
-                            <span class="sale-price">₹${price}</span>
+                            <span class="sale-price">${price === 0 ? 'FREE' : '₹' + price}</span>
                             <span class="mrp-cut">₹${mrp}</span>
-                            <span class="discount-badge">${discount}% off</span>
+                            ${discount > 0 ? `<span class="discount-badge">${discount}% off</span>` : ''}
                         </div>
-                        <button type="button" class="btn-buy-book" onclick="handleBuyBook('${b._id}', '${b.title.replace(/'/g, "\\'")}', ${price})">
-                            ⚡ Buy Now
+                        <button type="button" class="btn-buy-book" onclick="handleBuyBookById('${escapeHtmlText(b._id)}')">
+                            ${price === 0 ? '🎁 Free Download' : '⚡ Buy Now'}
                         </button>
                     </div>
                 `;
@@ -2721,10 +2768,11 @@
 
         // 6. Direct Express Buy Now Modal & Payment Flow
         function openBuyModal(bookId, bookTitle, price) {
+            const safePrice = (price !== undefined && price !== null && price !== '') ? Math.max(0, Number(price)) : 49;
             document.getElementById('buyModalDocId').value = bookId;
-            document.getElementById('buyModalPriceValue').value = price;
+            document.getElementById('buyModalPriceValue').value = safePrice;
             document.getElementById('buyModalBookTitle').textContent = bookTitle;
-            document.getElementById('buyModalPrice').textContent = '₹' + price;
+            document.getElementById('buyModalPrice').textContent = safePrice === 0 ? 'FREE' : ('₹' + safePrice);
 
             const nameInput = document.getElementById('buyModalPayerName');
             const phoneInput = document.getElementById('buyModalPayerPhone');
@@ -2733,7 +2781,7 @@
             const statusText = document.getElementById('buyModalUserStatusText');
             const btnText = document.getElementById('buyBtnText');
 
-            btnText.textContent = `Pay ₹${price} & Download PDF`;
+            btnText.textContent = safePrice === 0 ? 'Download Free PDF Now' : `Pay ₹${safePrice} & Download PDF`;
 
             if (window.currentUser) {
                 nameInput.value = window.currentUser.name || '';
@@ -2759,6 +2807,13 @@
             openBuyModal(bookId, bookTitle, price);
         }
 
+        function handleBuyBookById(bookId) {
+            const b = allBooks.find(x => String(x._id) === String(bookId));
+            if (!b) return;
+            const p = (b.price !== undefined && b.price !== null && b.price !== '') ? Math.max(0, Number(b.price)) : 49;
+            openBuyModal(b._id, b.title || 'BBCC Study Notes', p);
+        }
+
         async function executeDirectPurchase(event) {
             event.preventDefault();
             const btn = document.getElementById('btnExecuteBuy');
@@ -2767,7 +2822,8 @@
             btnText.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Initializing Payment Gateway...';
 
             const docId = document.getElementById('buyModalDocId').value;
-            const price = parseFloat(document.getElementById('buyModalPriceValue').value) || 49;
+            const rawPriceVal = document.getElementById('buyModalPriceValue').value;
+            const price = (rawPriceVal !== undefined && rawPriceVal !== '') ? Math.max(0, parseFloat(rawPriceVal)) : 49;
             const payerName = document.getElementById('buyModalPayerName').value.trim();
             const payerPhone = document.getElementById('buyModalPayerPhone').value.trim();
             const payerEmail = document.getElementById('buyModalPayerEmail').value.trim();
@@ -2804,6 +2860,8 @@
 
                 // If document is 100% free / 0 price
                 if (data.free) {
+                    btn.disabled = false;
+                    btnText.textContent = price === 0 ? 'Download Free PDF Now' : `Pay ₹${price} & Download PDF`;
                     closeBuyModal();
                     alert('🎉 Note unlocked for direct free download!');
                     const dl = document.createElement('a');
@@ -3591,6 +3649,145 @@
             };
         }
 
+        function buildBannerLedMarkup(bannerId, rect) {
+            const w = rect.width;
+            const h = rect.height;
+            const titlePx = Math.max(12, Math.min(40, Math.round(w * 0.11)));
+            const subPx = Math.max(8, Math.min(15, Math.round(h * 0.048)));
+            const bodyPx = Math.max(8, Math.min(13, Math.round(h * 0.042)));
+            const ringPx = Math.max(28, Math.min(58, Math.round(Math.min(w, h) * 0.24)));
+
+            if (bannerId === 1) {
+                // TOP WIDE HORIZONTAL BANNER LAYOUT
+                return `
+                    <div class="ar-led-title" data-role="typeTitle" style="font-size:${Math.max(18, Math.min(44, Math.round(h * 0.24)))}px;"></div>
+                    <div style="display:grid; grid-template-columns:0.85fr 1.9fr; gap:8px; align-items:center; flex:1; min-height:0;">
+                        <div class="ar-led-burst" style="padding:4px 6px;">
+                            <div data-role="burstLine1" style="font-size:${Math.max(9, Math.round(h * 0.08))}px; font-weight:800; color:#fde047;"></div>
+                            <div data-role="burstLine2" style="font-size:${Math.max(11, Math.round(h * 0.13))}px; font-weight:900;"></div>
+                        </div>
+                        <div style="text-align:center;">
+                            <div data-role="typeSub" style="font-size:${Math.max(9, Math.round(h * 0.075))}px; font-weight:800; color:#f8fafc;"></div>
+                            <div class="ar-led-ribbon-yellow" data-role="typeBatch" style="font-size:${Math.max(11, Math.round(h * 0.12))}px; margin:3px 0;"></div>
+                            <div data-role="chipsHost" style="font-size:${Math.max(8.5, Math.round(h * 0.07))}px; font-weight:800; color:#fde047;"></div>
+                        </div>
+                    </div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(15,23,68,0.85); border-top:1px solid rgba(250,204,21,0.5); padding:3px 6px; border-radius:4px;">
+                        <div data-role="quote" style="font-size:${Math.max(8, Math.round(h * 0.062))}px; color:#e2e8f0; flex:1;"></div>
+                        <div class="ar-led-video-badge">
+                            <div class="ar-led-video-ring" style="width:${Math.max(26, Math.round(h * 0.21))}px; height:${Math.max(26, Math.round(h * 0.21))}px;">
+                                <img data-role="leaderPhoto" src="/santosh sir.jpeg" alt="Leader" onerror="this.src='/santosh sir.jpeg'">
+                            </div>
+                            <div style="text-align:left; line-height:1.15;">
+                                <div data-role="leaderName" style="font-size:${Math.max(8.5, Math.round(h * 0.07))}px; font-weight:900; color:#fde047;"></div>
+                                <div data-role="leaderDesig" style="font-size:${Math.max(7.5, Math.round(h * 0.055))}px; color:#7dd3fc;"></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            if (bannerId === 2) {
+                // LEFT SLIM VERTICAL PILLAR STRIP LAYOUT
+                return `
+                    <div style="text-align:center;">
+                        <div class="ar-led-title" data-role="typeTitle" style="font-size:${Math.max(10, Math.min(18, Math.round(w * 0.2)))}px;"></div>
+                        <div data-role="typeSub" style="font-size:${Math.max(7.5, Math.round(w * 0.13))}px; color:#f8fafc; font-weight:800; margin-top:2px;"></div>
+                    </div>
+                    <div class="ar-led-ribbon-yellow" data-role="typeBatch" style="font-size:${Math.max(8, Math.round(w * 0.14))}px;"></div>
+                    <div class="ar-led-burst" style="padding:4px 2px;">
+                        <div data-role="burstLine1" style="font-size:${Math.max(7.5, Math.round(w * 0.12))}px; color:#fde047; font-weight:800;"></div>
+                        <div data-role="burstLine2" style="font-size:${Math.max(9.5, Math.round(w * 0.17))}px; font-weight:900;"></div>
+                    </div>
+                    <div data-role="chipsHost" style="display:flex; flex-direction:column; gap:2px; font-size:${Math.max(7.5, Math.round(w * 0.12))}px; text-align:center;"></div>
+                    <div style="text-align:center; background:rgba(2,6,23,0.8); border-radius:6px; padding:3px;">
+                        <div class="ar-led-video-ring" style="width:${Math.max(24, Math.round(w * 0.48))}px; height:${Math.max(24, Math.round(w * 0.48))}px; margin:0 auto 2px;">
+                            <img data-role="leaderPhoto" src="/santosh sir.jpeg" alt="Leader" onerror="this.src='/santosh sir.jpeg'">
+                        </div>
+                        <div data-role="leaderName" style="font-size:${Math.max(7.5, Math.round(w * 0.13))}px; font-weight:900; color:#fde047;"></div>
+                    </div>
+                `;
+            }
+
+            if (bannerId === 3) {
+                // MIDDLE WELCOME DOORWAY BANNER LAYOUT
+                return `
+                    <div class="ar-led-welcome-arch" style="font-size:${Math.max(11, Math.round(w * 0.11))}px;">Welcome</div>
+                    <div style="text-align:center;">
+                        <div class="ar-led-title" data-role="typeTitle" style="font-size:${Math.max(13, Math.round(w * 0.14))}px;"></div>
+                        <div data-role="typeSub" style="font-size:${subPx}px; color:#f8fafc; font-weight:800; margin-top:2px;"></div>
+                        <div class="ar-led-ribbon-yellow" data-role="typeBatch" style="font-size:${subPx}px; margin-top:3px;"></div>
+                    </div>
+                    <div class="ar-led-burst" style="margin:2px 0;">
+                        <div data-role="burstLine1" style="font-size:${Math.max(8, bodyPx - 1)}px; color:#fde047; font-weight:800;"></div>
+                        <div data-role="burstLine2" style="font-size:${Math.max(11, bodyPx + 3)}px; font-weight:900;"></div>
+                    </div>
+                    <div data-role="chipsHost" style="display:flex; flex-direction:column; gap:2px; font-size:${Math.max(8, bodyPx - 1)}px;"></div>
+                    <div class="ar-led-video-badge">
+                        <div class="ar-led-video-ring" style="width:${ringPx}px; height:${ringPx}px;">
+                            <img data-role="leaderPhoto" src="/santosh sir.jpeg" alt="Leader" onerror="this.src='/santosh sir.jpeg'">
+                        </div>
+                        <div style="min-width:0; flex:1; text-align:left;">
+                            <div data-role="leaderName" style="font-size:${Math.max(9, bodyPx)}px; font-weight:900; color:#fde047;"></div>
+                            <div data-role="leaderDesig" style="font-size:${Math.max(7.5, bodyPx - 2)}px; color:#7dd3fc;"></div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            if (bannerId === 4) {
+                // RIGHT LARGE VERTICAL FEATURE BANNER LAYOUT
+                return `
+                    <div style="text-align:center;">
+                        <div class="ar-led-title" data-role="typeTitle" style="font-size:${Math.max(18, Math.min(38, Math.round(w * 0.14)))}px;"></div>
+                        <div data-role="typeSub" style="font-size:${subPx}px; color:#f8fafc; font-weight:800; margin-top:2px;"></div>
+                        <div class="ar-led-ribbon-yellow" data-role="typeBatch" style="font-size:${Math.max(10, subPx + 1)}px; margin-top:4px;"></div>
+                    </div>
+                    <div class="ar-led-burst" style="margin:3px auto; width:88%;">
+                        <div data-role="burstLine1" style="font-size:${Math.max(9, bodyPx)}px; color:#fde047; font-weight:800;"></div>
+                        <div data-role="burstLine2" style="font-size:${Math.max(13, bodyPx + 4)}px; font-weight:900;"></div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1.35fr 0.85fr; gap:6px; align-items:center; flex:1; min-height:0;">
+                        <div>
+                            <div style="font-size:${Math.max(9, bodyPx)}px; font-weight:900; color:#fde047; margin-bottom:2px;">हमारी विशेषताएँ :-</div>
+                            <div data-role="chipsHost" style="display:flex; flex-direction:column; gap:2px; font-size:${Math.max(8, bodyPx - 1)}px;"></div>
+                        </div>
+                        <div style="text-align:center; background:rgba(2,6,23,0.72); border:1px solid #fde047; border-radius:8px; padding:5px;">
+                            <div class="ar-led-video-ring" style="width:${Math.max(36, Math.round(ringPx * 1.15))}px; height:${Math.max(36, Math.round(ringPx * 1.15))}px; margin:0 auto 4px;">
+                                <img data-role="leaderPhoto" src="/santosh sir.jpeg" alt="Leader" onerror="this.src='/santosh sir.jpeg'">
+                            </div>
+                            <div data-role="leaderName" style="font-size:${Math.max(8.5, bodyPx - 1)}px; font-weight:900; color:#fde047;"></div>
+                            <div data-role="leaderDesig" style="font-size:${Math.max(7.5, bodyPx - 2.5)}px; color:#7dd3fc;"></div>
+                        </div>
+                    </div>
+                    <div data-role="quote" style="text-align:center; font-size:${Math.max(8, bodyPx - 1.5)}px; background:rgba(15,23,68,0.86); padding:3px 5px; border-radius:4px; color:#f8fafc; font-weight:700;"></div>
+                `;
+            }
+
+            // BANNER 5: ROYAL BLUE CRASH COURSE POSTER LAYOUT
+            return `
+                <div style="text-align:center;">
+                    <div class="ar-led-title" data-role="typeTitle" style="font-size:${titlePx}px;"></div>
+                    <div data-role="typeSub" style="font-size:${subPx}px; color:#fde047; font-weight:800; margin-top:2px;"></div>
+                    <div class="ar-led-ribbon-yellow" data-role="typeBatch" style="font-size:${subPx}px; margin-top:4px;"></div>
+                </div>
+                <div class="ar-led-burst" style="margin:3px 0;">
+                    <div data-role="burstLine1" style="font-size:${Math.max(8.5, bodyPx - 1)}px; color:#fde047; font-weight:800;"></div>
+                    <div data-role="burstLine2" style="font-size:${Math.max(12, bodyPx + 3)}px; font-weight:900;"></div>
+                </div>
+                <div data-role="chipsHost" style="display:grid; grid-template-columns:1fr 1fr; gap:3px; font-size:${Math.max(8, bodyPx - 1)}px; text-align:center;"></div>
+                <div class="ar-led-video-badge">
+                    <div class="ar-led-video-ring" style="width:${ringPx}px; height:${ringPx}px;">
+                        <img data-role="leaderPhoto" src="/santosh sir.jpeg" alt="Leader" onerror="this.src='/santosh sir.jpeg'">
+                    </div>
+                    <div style="min-width:0; flex:1; text-align:left;">
+                        <div data-role="leaderName" style="font-size:${Math.max(9, bodyPx)}px; font-weight:900; color:#fde047;"></div>
+                        <div data-role="leaderDesig" style="font-size:${Math.max(7.5, bodyPx - 2)}px; color:#7dd3fc;"></div>
+                    </div>
+                </div>
+            `;
+        }
+
         function createOrUpdateArBox(bannerId, rect) {
             const spec = AR_BANNER_SPECS[bannerId];
             const stage = document.getElementById('arMotionStage');
@@ -3601,29 +3798,7 @@
                 const el = document.createElement('div');
                 el.className = 'ar-tracked-box ' + spec.themeClass;
                 el.dataset.bannerId = String(bannerId);
-
-                const isNarrow = rect.width < 160;
-                el.innerHTML = `
-                    <div class="ar-box-hdr">
-                        <span>${spec.badge}</span>
-                        <span style="font-size: 9px; color: #7dd3fc;">● AR LIVE</span>
-                    </div>
-                    <div class="ar-box-body">
-                        <div class="ar-word-stream" data-role="typeTitle"></div>
-                        <div style="font-size: clamp(8.5px, 1.1vw, 11.5px); color: #fde047; font-weight: 700;" data-role="typeSub"></div>
-                        <div data-role="chipsHost"></div>
-                        ${!isNarrow ? `<div style="font-size: clamp(8.5px, 1vw, 11px); font-style: italic; color: #cbd5e1;" data-role="quote"></div>` : ''}
-                    </div>
-                    <div class="ar-mini-leader-bar">
-                        <div class="ar-mini-leader-ring">
-                            <img data-role="leaderPhoto" src="/santosh sir.jpeg" alt="Leader" onerror="this.src='/santosh sir.jpeg'">
-                        </div>
-                        <div style="min-width: 0; flex: 1;">
-                            <div data-role="leaderName" style="font-size: clamp(9.5px, 1.25vw, 13px); font-weight: 900; color: #fde047; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
-                            <div data-role="leaderDesig" style="font-size: clamp(8px, 1vw, 11px); font-weight: 700; color: #7dd3fc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
-                        </div>
-                    </div>
-                `;
+                el.innerHTML = buildBannerLedMarkup(bannerId, rect);
                 stage.appendChild(el);
 
                 state = {
@@ -3633,6 +3808,8 @@
                     top: rect.top,
                     width: rect.width,
                     height: rect.height,
+                    rotZ: rect.rotZ || 0,
+                    rotY: rect.rotY || 0,
                     misses: 0,
                     timers: [],
                     ivTimers: [],
@@ -3640,79 +3817,79 @@
                 };
                 arActiveBoxes[bannerId] = state;
 
-                // Start UNIQUE per-banner animation immediately inside this box!
+                // Start UNIQUE per-banner LED animation immediately inside this exact banner!
                 startUniqueBoxAnimation(state, spec);
             } else {
-                // Smooth EMA tracking of exact captured area
+                // Smooth EMA tracking of position + camera perspective tilt
                 state.misses = 0;
-                state.left = state.left * 0.52 + rect.left * 0.48;
-                state.top = state.top * 0.52 + rect.top * 0.48;
-                state.width = state.width * 0.52 + rect.width * 0.48;
-                state.height = state.height * 0.52 + rect.height * 0.48;
+                state.left = state.left * 0.50 + rect.left * 0.50;
+                state.top = state.top * 0.50 + rect.top * 0.50;
+                state.width = state.width * 0.50 + rect.width * 0.50;
+                state.height = state.height * 0.50 + rect.height * 0.50;
+                state.rotZ = state.rotZ * 0.65 + (rect.rotZ || 0) * 0.35;
+                state.rotY = state.rotY * 0.65 + (rect.rotY || 0) * 0.35;
             }
 
             state.el.style.left = Math.round(state.left) + 'px';
             state.el.style.top = Math.round(state.top) + 'px';
             state.el.style.width = Math.round(state.width) + 'px';
             state.el.style.height = Math.round(state.height) + 'px';
+            state.el.style.transform = `perspective(820px) rotateY(${state.rotY.toFixed(1)}deg) rotateZ(${state.rotZ.toFixed(1)}deg)`;
         }
 
         function startUniqueBoxAnimation(state, spec) {
             const el = state.el;
             const titleEl = el.querySelector('[data-role="typeTitle"]');
             const subEl = el.querySelector('[data-role="typeSub"]');
+            const batchEl = el.querySelector('[data-role="typeBatch"]');
+            const b1El = el.querySelector('[data-role="burstLine1"]');
+            const b2El = el.querySelector('[data-role="burstLine2"]');
             const chipsHost = el.querySelector('[data-role="chipsHost"]');
             const quoteEl = el.querySelector('[data-role="quote"]');
 
-            // Typewriter Headline unique to this banner
-            if (titleEl) {
-                let i = 0;
-                const ivTitle = setInterval(() => {
-                    if (!arActiveBoxes[state.id]) { clearInterval(ivTitle); return; }
-                    i++;
-                    titleEl.textContent = spec.headline.slice(0, i);
-                    if (i >= spec.headline.length) clearInterval(ivTitle);
-                }, 28);
-                state.ivTimers.push(ivTitle);
-            }
+            const typeInto = (target, text, delay, speed) => {
+                if (!target || !text) return;
+                const t = setTimeout(() => {
+                    if (!arActiveBoxes[state.id]) return;
+                    let idx = 0;
+                    const iv = setInterval(() => {
+                        if (!arActiveBoxes[state.id]) { clearInterval(iv); return; }
+                        idx++;
+                        target.textContent = text.slice(0, idx);
+                        if (idx >= text.length) clearInterval(iv);
+                    }, speed);
+                    state.ivTimers.push(iv);
+                }, delay);
+                state.timers.push(t);
+            };
 
-            const tSub = setTimeout(() => {
-                if (!arActiveBoxes[state.id] || !subEl) return;
-                let j = 0;
-                const ivSub = setInterval(() => {
-                    if (!arActiveBoxes[state.id]) { clearInterval(ivSub); return; }
-                    j++;
-                    subEl.textContent = spec.subline.slice(0, j);
-                    if (j >= spec.subline.length) clearInterval(ivSub);
-                }, 20);
-                state.ivTimers.push(ivSub);
-            }, 380);
-            state.timers.push(tSub);
+            typeInto(titleEl, 'PTCC+BBCC', 30, 42);
+            typeInto(subEl, 'चकदह चौक • CBSE & BSEB (1 to Xth)', 360, 20);
+            typeInto(batchEl, '10 क्रैश कोर्स महासंग्राम बैच', 760, 24);
+            typeInto(b1El, 'क्रैश कोर्स • नामांकन प्रारंभ (23.11.2026)', 480, 18);
+            typeInto(b2El, state.id === 5 ? '₹2099/-' : '2100/-', 950, 45);
+            typeInto(quoteEl, spec.quote, 1400, 16);
 
-            // Staggered Chips / Features according to each banner's unique style
             if (chipsHost) {
                 spec.chips.forEach((txt, idx) => {
                     const tChip = setTimeout(() => {
                         if (!arActiveBoxes[state.id]) return;
-                        const item = document.createElement('span');
-                        item.className = (spec.mode === 'feature_checklist') ? 'ar-checklist-item' : 'ar-word-pill';
-                        if (spec.mode === 'feature_checklist') item.style.display = 'block';
-                        item.textContent = txt;
-                        chipsHost.appendChild(item);
-                    }, 700 + idx * 240);
+                        const div = document.createElement('div');
+                        div.className = 'ar-led-feat-line';
+                        if (state.id === 5) {
+                            div.style.background = 'rgba(15,23,42,0.75)';
+                            div.style.border = '1px solid #fde047';
+                            div.style.borderRadius = '4px';
+                            div.style.padding = '2px 4px';
+                        }
+                        div.textContent = txt;
+                        chipsHost.appendChild(div);
+                    }, 950 + idx * 230);
                     state.timers.push(tChip);
                 });
             }
 
-            if (quoteEl) {
-                const tQuote = setTimeout(() => {
-                    if (!arActiveBoxes[state.id]) return;
-                    quoteEl.textContent = spec.quote;
-                }, 1450);
-                state.timers.push(tQuote);
-            }
-
-            // Founder + Director Animated Photo Reel inside THIS banner box
+            // Animated Founder + Director LED Motion Reel inside THIS banner
             const renderLeader = () => {
                 if (!arActiveBoxes[state.id] || arCachedLeaders.length === 0) return;
                 const leader = arCachedLeaders[state.leaderIdx % arCachedLeaders.length];
@@ -3725,7 +3902,7 @@
                 state.leaderIdx++;
             };
             renderLeader();
-            const ivLeader = setInterval(renderLeader, 2800);
+            const ivLeader = setInterval(renderLeader, 2600);
             state.ivTimers.push(ivLeader);
 
             if (arVoiceEnabled && 'speechSynthesis' in window && Object.keys(arActiveBoxes).length === 1) {
@@ -3827,7 +4004,32 @@
                     const bw = maxX - minX + 1;
                     const bh = maxY - minY + 1;
                     if (bw >= 5 && bh >= 8 && area >= 36) {
-                        rawBoxes.push({ x1: minX, y1: minY, x2: maxX + 1, y2: maxY + 1, area });
+                        // Measure 2D tilt & 3D perspective angle directly from left vs right & top vs bottom edges
+                        let lMinY = H, lMaxY = 0, rMinY = H, rMaxY = 0;
+                        let tMinX = W, tMaxX = 0, bMinX = W, bMaxX = 0;
+                        const xSplitL = minX + Math.max(1, Math.floor(bw * 0.28));
+                        const xSplitR = maxX - Math.max(1, Math.floor(bw * 0.28));
+                        const ySplitT = minY + Math.max(1, Math.floor(bh * 0.28));
+                        const ySplitB = maxY - Math.max(1, Math.floor(bh * 0.28));
+                        for (let py = minY; py <= maxY; py++) {
+                            for (let px = minX; px <= maxX; px++) {
+                                if (!closed[py * W + px]) continue;
+                                if (px <= xSplitL) { if (py < lMinY) lMinY = py; if (py > lMaxY) lMaxY = py; }
+                                if (px >= xSplitR) { if (py < rMinY) rMinY = py; if (py > rMaxY) rMaxY = py; }
+                                if (py <= ySplitT) { if (px < tMinX) tMinX = px; if (px > tMaxX) tMaxX = px; }
+                                if (py >= ySplitB) { if (px < bMinX) bMinX = px; if (px > bMaxX) bMaxX = px; }
+                            }
+                        }
+                        const hL = Math.max(1, lMaxY - lMinY + 1);
+                        const hR = Math.max(1, rMaxY - rMinY + 1);
+                        const topMidY = (lMinY + rMinY) * 0.5;
+                        const slopeAngle = Math.atan2(rMinY - lMinY, Math.max(2, bw * 0.7)) * (180 / Math.PI);
+                        const perspY = ((hL - hR) / (hL + hR)) * 42;
+                        rawBoxes.push({
+                            x1: minX, y1: minY, x2: maxX + 1, y2: maxY + 1, area,
+                            rotZ: Math.max(-16, Math.min(16, slopeAngle)),
+                            rotY: Math.max(-24, Math.min(24, perspY))
+                        });
                     }
                 }
             }
@@ -3900,6 +4102,8 @@
                         box.x1 / W, box.y1 / H, box.x2 / W, box.y2 / H,
                         video.videoWidth, video.videoHeight, 'cover'
                     );
+                    rect.rotZ = box.rotZ || 0;
+                    rect.rotY = box.rotY || 0;
                     createOrUpdateArBox(bestId, rect);
                 }
             });

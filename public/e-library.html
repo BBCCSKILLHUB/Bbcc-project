@@ -876,6 +876,8 @@
 
                 const fileType = (b.fileType || 'pdf').toLowerCase();
                 const safeTitle = (b.title || 'Untitled Document').replace(/'/g, "&#39;");
+                const rawThumb = (b.thumbnail || b.coverImage || '').trim();
+                const hasCustomThumb = Boolean(rawThumb && !rawThumb.includes('unsplash') && !rawThumb.includes('logo.png') && !rawThumb.includes('bbcc_special_offer_banner.svg'));
                 const centerName = (b.targetCenterName && b.targetCenterId !== 'all') ? b.targetCenterName : null;
                 const pickupCenter = centerName || 'BBCC Central Directorate';
                 const isEnrolledFree = Boolean(b.isEnrolledFree);
@@ -883,9 +885,10 @@
                 return `
                     <div class="vault-book-card">
                         <div class="book-stage" onclick="openCheckout('${b._id}', 'pdf')">
-                            ${b.thumbnail ? `
-                                <img src="${b.thumbnail}" alt="${safeTitle}" class="book-stage-custom-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+                            ${hasCustomThumb ? `
+                                <img src="${rawThumb}" alt="${safeTitle}" class="book-stage-custom-img" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
                                 <div class="book-spine-3d" style="display:none;">
+                                    <img src="/data/branding/logo.png" alt="BBCC Logo" onerror="this.onerror=null; this.src='/logo.png';" style="width:52px; height:52px; object-fit:contain; border-radius:10px; background:#fff; padding:4px; border:1.5px solid #fbbf24;">
                                     <div class="book-title-embossed">${safeTitle}</div>
                                     <div style="font-size:10px; color:#fbbf24; font-weight:700; text-transform:uppercase;">
                                         ${b.subject || 'General'}
@@ -893,12 +896,10 @@
                                 </div>
                             ` : `
                                 <div class="book-spine-3d">
-                                    <div style="width:36px; height:36px; border-radius:50%; background:rgba(251,191,36,0.15); border:1px solid rgba(251,191,36,0.4); display:flex; align-items:center; justify-content:center; color:var(--aurora-gold); font-size:16px;">
-                                        <i class="fas ${fileType === 'pdf' ? 'fa-book-bookmark' : 'fa-file-lines'}"></i>
-                                    </div>
+                                    <img src="/data/branding/logo.png" alt="BBCC Logo" onerror="this.onerror=null; this.src='/logo.png';" style="width:56px; height:56px; object-fit:contain; border-radius:12px; background:#fff; padding:4px; border:2px solid #fbbf24; box-shadow:0 4px 12px rgba(251,191,36,0.35);">
                                     <div class="book-title-embossed">${safeTitle}</div>
                                     <div style="font-size:10px; color:#fbbf24; font-weight:700; text-transform:uppercase;">
-                                        ${b.subject || 'General'}
+                                        BBCC • ${b.subject || 'General'}
                                     </div>
                                 </div>
                             `}
@@ -1070,13 +1071,14 @@
                     description: currentCheckoutBook.title,
                     order_id: data.orderId,
                     handler: async function(response) {
-                        const verifyRes = await fetch('/api/pay/verify-document-order', {
+                        const verifyRes = await fetch('/api/pay/verify-document-payment', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
                                 razorpay_order_id: response.razorpay_order_id,
                                 razorpay_payment_id: response.razorpay_payment_id,
                                 razorpay_signature: response.razorpay_signature,
+                                docId: currentCheckoutBook._id,
                                 docOrderId: data.docOrderId
                             })
                         });

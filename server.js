@@ -3676,7 +3676,9 @@ app.get('/api/public/books', async (req, res) => {
                 classLevel: n.classLevel || 'All Classes',
                 description: n.description || '',
                 fileType: n.fileType || 'pdf',
-                thumbnail: n.thumbnail || '',
+                thumbnail: (n.thumbnail && !String(n.thumbnail).includes('unsplash'))
+                    ? n.thumbnail
+                    : ((n.coverImage && !String(n.coverImage).includes('unsplash')) ? n.coverImage : '/data/branding/logo.png'),
                 price: effectivePdfPrice,
                 originalPrice: origPrice,
                 pdfMrp: pdfMrp,
@@ -3690,7 +3692,7 @@ app.get('/api/public/books', async (req, res) => {
                 targetCenterId: cid,
                 targetCenterName: centerTitle,
                 isRawData: Boolean(n.isRawData),
-                hasFile: !!(n.pdf || n.file || n.link),
+                hasFile: !!(n.pdf || n.file || n.fileUrl || n.downloadUrl || n.link),
                 downloadCount: n.downloadCount || 0,
                 createdAt: n.createdAt || new Date()
             };
@@ -5177,7 +5179,7 @@ app.post(['/api/pay/create-document-order', '/api/library/create-order'], async 
                 success: true,
                 free: true,
                 isPhysicalOrder: false,
-                file: note.file || note.pdf || freeDownloadUrl,
+                file: note.file || note.pdf || note.fileUrl || note.downloadUrl || freeDownloadUrl,
                 downloadUrl: freeDownloadUrl,
                 fileName: note.fileName || (note.title.replace(/[^a-zA-Z0-9]/g, '_') + '.' + (note.fileType || 'pdf')),
                 fileType: note.fileType || 'pdf',
@@ -5304,7 +5306,7 @@ app.post('/api/public/verify-student-access', async (req, res) => {
 });
 
 // 5.2 Verify Document Payment & Deliver File Payload Directly for Download (80/20 Revenue Split)
-app.post(['/api/pay/verify-document-payment', '/api/library/verify-payment'], async (req, res) => {
+app.post(['/api/pay/verify-document-payment', '/api/pay/verify-document-order', '/api/library/verify-payment'], async (req, res) => {
     try {
         const { razorpay_order_id, razorpay_payment_id, razorpay_signature, docId } = req.body;
         if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
@@ -5692,7 +5694,7 @@ app.get('/api/pay/download-file', async (req, res) => {
             return res.status(403).send('Unauthorized: Payment confirmation required to download this document.');
         }
 
-        let file = note.file || note.pdf || note.link || '';
+        let file = note.file || note.pdf || note.fileUrl || note.downloadUrl || note.link || '';
         const fileExt = (note.fileType || 'pdf').toLowerCase();
         let fileName = note.fileName || `${(note.title || 'study_document').replace(/[^a-zA-Z0-9_-]/g, '_')}.${fileExt}`;
 
@@ -7701,7 +7703,7 @@ app.get('/api/user/my-library', async (req, res) => {
             const subject = (noteMeta && noteMeta.subject) ? noteMeta.subject : 'General Curriculum';
             const classLevel = (noteMeta && noteMeta.classLevel) ? noteMeta.classLevel : 'All Classes';
             const fileType = (noteMeta && noteMeta.fileType) ? noteMeta.fileType.toLowerCase() : 'pdf';
-            const thumbnail = (noteMeta && noteMeta.thumbnail) ? noteMeta.thumbnail : '';
+            const thumbnail = (noteMeta && (noteMeta.thumbnail || noteMeta.coverImage)) ? (noteMeta.thumbnail || noteMeta.coverImage) : '/data/branding/logo.png';
             const downloadUrl = `/api/pay/download-file?docId=${encodeURIComponent(docId)}&token=${encodeURIComponent(token)}`;
 
             libraryItems.push({
@@ -12693,8 +12695,10 @@ app.post('/api/admin/library/upload', verifySuperAdmin, async (req, res) => {
             mrp: pMrp,
             price: pPrice,
             pdfMrp: pMrp,
-            coverImage: coverUrl || '/bbcc_special_offer_banner.svg',
-            thumbnail: coverUrl || '/bbcc_special_offer_banner.svg',
+            coverImage: coverUrl || '/data/branding/logo.png',
+            thumbnail: coverUrl || '/data/branding/logo.png',
+            file: pdfUrl || '',
+            pdf: pdfUrl || '',
             fileUrl: pdfUrl || '',
             downloadUrl: pdfUrl || '',
             description: description || '',
@@ -12719,9 +12723,14 @@ app.post('/api/admin/library/upload', verifySuperAdmin, async (req, res) => {
                     _id: bookId,
                     title: bookDoc.title,
                     category: bookDoc.category,
+                    subject: bookDoc.subject,
+                    description: bookDoc.description,
                     mrp: bookDoc.mrp,
                     price: bookDoc.price,
                     coverImage: bookDoc.coverImage,
+                    thumbnail: bookDoc.thumbnail,
+                    file: bookDoc.file,
+                    pdf: bookDoc.pdf,
                     fileUrl: bookDoc.fileUrl,
                     downloadUrl: bookDoc.downloadUrl,
                     createdAt: bookDoc.createdAt
