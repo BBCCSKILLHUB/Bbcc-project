@@ -1014,6 +1014,8 @@ const SettingsSchema = new mongoose.Schema({
     activeFestivalTheme: { type: String, default: 'auto' }, // 'auto', 'diwali', 'chhath', 'holi', 'tricolor', 'eid', 'celestial'
     dueFeesSeeded: { type: Boolean, default: false },
     dueFeesRevision: { type: String, default: '' },
+    libraryClearedRev: { type: String, default: '' },
+    globalBookDiscountPercent: { type: Number, default: 0 },
     // AI Personality & Master System Prompt Engine
     aiAssistantName: { type: String, default: 'Bharti — AI Chief Academic Counselor' },
     aiAssistantRole: { type: String, default: 'Chief Academic Counselor & Senior Student Advisor' },
@@ -1024,7 +1026,9 @@ const SettingsSchema = new mongoose.Schema({
     // Discount Vouchers & Coupons for Study Materials
     vouchers: [{
         code: { type: String, required: true },
+        discountType: { type: String, default: 'percent' },
         discountPercent: { type: Number, default: 20 },
+        discountAmount: { type: Number, default: 0 },
         maxDiscount: { type: Number, default: 500 },
         description: { type: String, default: '' },
         active: { type: Boolean, default: true },
@@ -2146,10 +2150,33 @@ async function initSystem() {
             smDoc.notes = pdb.studyMaterials.notes;
             await smDoc.save().catch(() => {});
         }
+
+        // One-time requested E-Library full wipe across MongoDB, Astra DB, and portal_db.json (rev dec_04_clear_v1)
+        let settingsDoc = await Settings.findOne();
+        if (!settingsDoc) settingsDoc = await Settings.create({});
+        const alreadyCleared = (settingsDoc.libraryClearedRev === 'dec_04_clear_v1') || (pdb.settings && pdb.settings.libraryClearedRev === 'dec_04_clear_v1');
+        if (!alreadyCleared) {
+            pdb.studyMaterials.notes = [];
+            smDoc.notes = [];
+            await smDoc.save().catch(() => {});
+            if (astraDb && isAstraConnected) {
+                try {
+                    const astraCol = astraDb.collection('bbcc_study_materials');
+                    await astraCol.deleteMany({});
+                    console.log('🧹 Cleared all existing E-Library PDFs from Astra DB (dec_04_clear_v1).');
+                } catch(e) {}
+            }
+            if (!pdb.settings) pdb.settings = {};
+            pdb.settings.libraryClearedRev = 'dec_04_clear_v1';
+            settingsDoc.libraryClearedRev = 'dec_04_clear_v1';
+        }
+        if (settingsDoc.globalBookDiscountPercent && (!pdb.settings || pdb.settings.globalBookDiscountPercent === undefined)) {
+            if (!pdb.settings) pdb.settings = {};
+            pdb.settings.globalBookDiscountPercent = settingsDoc.globalBookDiscountPercent;
+        }
         await savePortalDb(pdb).catch(() => {});
 
         // 4. Ensure Settings has valid restored logo, gallery, founder & promotional banners
-        let settingsDoc = await Settings.findOne();
         if (settingsDoc) {
             settingsDoc.boardLogo = '/data/branding/logo.png';
             if (pdb.settings && pdb.settings.founderProfile) {
@@ -3648,13 +3675,28 @@ app.get('/api/public/books', async (req, res) => {
         const defaultPhone = "+91 98765 43210";
         const defaultDirector = "Santosh Kumar (Founder & MD)";
 
+        const pdbForDisc = loadPortalDb();
+        let globalDiscountPct = Math.min(100, Math.max(0, Number(pdbForDisc.settings && pdbForDisc.settings.globalBookDiscountPercent) || 0));
+        if (!globalDiscountPct && isMongoConnected) {
+            try {
+                const sDoc = await Settings.findOne({}, { globalBookDiscountPercent: 1 }).lean();
+                if (sDoc && sDoc.globalBookDiscountPercent) {
+                    globalDiscountPct = Math.min(100, Math.max(0, Number(sDoc.globalBookDiscountPercent) || 0));
+                }
+            } catch(e) {}
+        }
+
         const buildBookItem = (n, centerRef = null) => {
             const cid = (n.targetCenterId || (centerRef ? centerRef._id.toString() : 'all')).toString();
             const isTargetCenter = cid && cid !== 'all';
             const isEnrolledFree = enrolledCenterId && isTargetCenter && (enrolledCenterId === cid);
             const cInfo = (isTargetCenter && centersMap[cid]) ? centersMap[cid] : centerRef;
 
-            const effectivePdfPrice = isEnrolledFree ? 0 : (Number(n.price) || 0);
+            const basePdfPrice = Math.max(0, Number(n.price) || 0);
+            const discountedByGlobal = globalDiscountPct > 0
+                ? Math.max(0, Math.round(basePdfPrice - (basePdfPrice * globalDiscountPct) / 100))
+                : basePdfPrice;
+            const effectivePdfPrice = isEnrolledFree ? 0 : discountedByGlobal;
             const origPrice = Number(n.originalPrice || n.price) || 0;
             const pdfMrp = Number(n.pdfMrp || n.mrp) || (origPrice > 0 ? Math.round(origPrice * 2.5 + 49) : 199);
             const physicalPrice = Number(n.physicalPrice) || (origPrice > 0 ? Math.max(99, Math.round(origPrice * 1.8 + 50)) : 149);
@@ -5062,6 +5104,18 @@ app.post(['/api/pay/create-document-order', '/api/library/create-order'], async 
             price = Number(note.physicalPrice) || (origPrice > 0 ? Math.max(99, Math.round(origPrice * 1.8 + 50)) : 149);
         }
 
+        const pdbDiscCheck = loadPortalDb();
+        let globalDiscPct = Math.min(100, Math.max(0, Number(pdbDiscCheck.settings && pdbDiscCheck.settings.globalBookDiscountPercent) || 0));
+        if (!globalDiscPct && isMongoConnected) {
+            try {
+                const sDoc = await Settings.findOne({}, { globalBookDiscountPercent: 1 }).lean();
+                if (sDoc && sDoc.globalBookDiscountPercent) globalDiscPct = Math.min(100, Math.max(0, Number(sDoc.globalBookDiscountPercent) || 0));
+            } catch(e) {}
+        }
+        if (globalDiscPct > 0 && !isPhysicalOrder) {
+            price = Math.max(0, Math.round(price - (price * globalDiscPct) / 100));
+        }
+
         // Apply Scholarship Voucher / Discount Coupon System (Per Admin Policy - Supports % and Flat ₹ Discounts)
         let appliedVoucher = null;
         let discountPercent = 0;
@@ -5069,7 +5123,13 @@ app.post(['/api/pay/create-document-order', '/api/library/create-order'], async 
         const vCode = (voucherCode || '').trim().toUpperCase();
         if (vCode) {
             const pdb = loadPortalDb();
-            const vouchers = (pdb.settings && Array.isArray(pdb.settings.vouchers)) ? pdb.settings.vouchers : (pdb.vouchers || []);
+            let vouchers = (pdb.settings && Array.isArray(pdb.settings.vouchers)) ? pdb.settings.vouchers : (pdb.vouchers || []);
+            if (vouchers.length === 0 && isMongoConnected) {
+                try {
+                    const sDoc = await Settings.findOne({}, { vouchers: 1 }).lean();
+                    if (sDoc && Array.isArray(sDoc.vouchers)) vouchers = sDoc.vouchers;
+                } catch(e) {}
+            }
             const found = vouchers.find(v => v.code === vCode && v.active !== false);
             if (found) {
                 appliedVoucher = found;
@@ -6820,6 +6880,13 @@ app.post('/api/auth/google', async (req, res) => {
 
         // 1. Existing Privileged Role or Existing User -> 1-Touch Instant Login (No OTP)
         if (isSuperAdmin || matchedCenter || matchedTeacher || (matchedStudent && requestedRole !== 'coaching')) {
+            if (matchedCenter && (matchedCenter.status || '').toLowerCase() === 'pending') {
+                return res.status(200).json({
+                    success: false,
+                    isPendingApproval: true,
+                    message: 'आपका कोचिंग रजिस्ट्रेशन आवेदन अभी Super Admin की स्वीकृति (Pending Approval) में है। स्वीकृति के बाद लॉगिन हो सकेगा।'
+                });
+            }
             let effectiveRole = 'student';
             let userId = matchedStudent ? matchedStudent._id : 'student';
             let displayName = googleName;
@@ -6882,14 +6949,22 @@ app.post('/api/auth/google', async (req, res) => {
             });
         }
 
-        // 2. New Coaching Registration via Google (No OTP)
+        // 2. New User via 1-Touch Google -> Do NOT auto-create Student; Lock Email & Ask Student vs Coaching Director Choice
+        if (!registrationData) {
+            return res.status(200).json({
+                success: true,
+                needsRegistrationChoice: true,
+                verifiedGoogle: { email: cleanEmail, name: googleName, picture: googlePicture },
+                message: 'Gmail verified! Please select Student or Coaching Director and enter your details.'
+            });
+        }
+
+        // 3. New Coaching Registration via Google (No OTP -> Saved as Pending for Super Admin Approval)
         if (requestedRole === 'coaching') {
-            if (!registrationData || !registrationData.centerName || !registrationData.centerName.trim()) {
-                return res.status(200).json({
-                    success: true,
-                    needsCoachingProfile: true,
-                    verifiedGoogle: { email: cleanEmail, name: googleName, picture: googlePicture },
-                    message: 'Gmail verified without OTP! Complete institute details to activate immediately.'
+            if (!registrationData.centerName || !registrationData.centerName.trim() || !registrationData.phone || !registrationData.phone.trim()) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Please provide Director Name, Coaching Center Name, Contact Mobile, and City / Town.'
                 });
             }
 
@@ -6898,15 +6973,7 @@ app.post('/api/auth/google', async (req, res) => {
             const centerName = registrationData.centerName.trim();
             const phone = (registrationData.phone || '').trim();
             const city = (registrationData.city || '').trim();
-
             const now = new Date();
-            const trialDays = 7;
-            const trialEndsAt = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
-            const allTenFeatures = [
-                'executive_analytics', 'storefront_profile', 'course_batch', 'student_crm',
-                'faculty_hr', 'elibrary_assets', 'marketing_leads', 'financial_ledger',
-                'support_desk', 'settings_upgrade'
-            ];
 
             const newCenter = {
                 _id: 'ctr_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
@@ -6920,15 +6987,8 @@ app.post('/api/auth/google', async (req, res) => {
                 city: city || 'Patna',
                 regNumber: 'BBCC-REG-' + Math.floor(100000 + Math.random() * 900000),
                 username: centerName.toLowerCase().replace(/[^a-z0-9]/g, '') + Math.floor(10 + Math.random() * 90),
-                status: 'Active',
+                status: 'Pending',
                 isBlocked: false,
-                isTrialActive: true,
-                trialStartedAt: now.toISOString(),
-                trialEndsAt: trialEndsAt.toISOString(),
-                currentPlan: 'plan_trial_7',
-                planName: '7-Day Free Trial (All Modules Unlocked)',
-                planExpiresAt: trialEndsAt.toISOString(),
-                featuresAllowed: allTenFeatures,
                 admissionFee: 0,
                 affiliationFee: 0,
                 affiliationFeeType: 'FREE',
@@ -6954,51 +7014,36 @@ app.post('/api/auth/google', async (req, res) => {
                             directorName: newCenter.directorName,
                             email: cleanEmail,
                             contactNumber: newCenter.contactNumber,
-                            status: 'active',
-                            isBlocked: false,
-                            trialEndsAt,
-                            planExpiresAt: trialEndsAt
+                            status: 'pending',
+                            isBlocked: false
                         },
                         { upsert: true }
                     );
                 } catch(e) {}
             }
 
-            const token = jwt.sign(
-                {
-                    id: newCenter._id,
-                    email: cleanEmail,
-                    role: 'director',
-                    name: newCenter.directorName,
-                    coachingId: newCenter._id,
-                    centerName: newCenter.centerName
-                },
-                JWT_SECRET,
-                { expiresIn: '30d' }
-            );
-
-            sendDirectorWelcomeTrialEmail(newCenter, trialEndsAt, pdb.plans).catch(() => {});
+            console.log(`🏫 [Google Coaching Application Submitted for Approval]: ${centerName} (${cleanEmail}) -> Status: Pending`);
 
             return res.status(201).json({
                 success: true,
                 isNewUser: true,
+                pendingApproval: true,
                 authMethod: 'google_1touch',
-                token,
-                role: 'director',
-                redirectUrl: '/director-dashboard',
-                message: `Congratulations! "${centerName}" activated via Google 1-Touch with 7-Day Free Trial.`,
-                user: {
+                role: 'coaching',
+                redirectUrl: '/',
+                message: `धन्यवाद! "${centerName}" का कोचिंग आवेदन Super Admin Approval के लिए सबमिट हो गया है। स्वीकृति के बाद आपका पोर्टल सक्रिय होगा।`,
+                center: {
                     id: newCenter._id,
-                    name: newCenter.directorName,
-                    email: cleanEmail,
-                    role: 'director',
-                    centerName: newCenter.centerName,
-                    photo: googlePicture
+                    name: newCenter.centerName,
+                    status: newCenter.status
                 }
             });
         }
 
-        // 3. Default 1-Touch Instant Student Registration + Login (Zero OTP!)
+        // 4. New Student Registration via Google (No OTP — Full Name, Mobile Number, Admission Choice)
+        if (!registrationData.phone || !registrationData.phone.trim()) {
+            return res.status(400).json({ success: false, message: 'Please enter your Mobile Number to complete registration.' });
+        }
         const regName = (registrationData && registrationData.name) ? registrationData.name.trim() : googleName;
         const regPhone = (registrationData && registrationData.phone) ? registrationData.phone.trim() : '';
         const admissionType = (registrationData && registrationData.admissionType) || 'direct';
@@ -7168,19 +7213,39 @@ app.post('/api/auth/check-email', async (req, res) => {
 });
 
 // 6.0D Public Approved Coaching Centers Dropdown (For Student Registration)
-app.get('/api/public/approved-centers', (req, res) => {
+app.get('/api/public/approved-centers', async (req, res) => {
     try {
         const pdb = loadPortalDb();
-        const activeCenters = (pdb.centers || [])
-            .filter(c => (c.status || '').toLowerCase() === 'active')
-            .map(c => ({
-                id: c._id,
-                name: c.centerName,
-                director: c.directorName,
-                address: c.address || '',
-                regNumber: c.regNumber || ''
-            }));
-        return res.json({ success: true, centers: activeCenters });
+        const map = new Map();
+        (pdb.centers || [])
+            .filter(c => ['active', 'approved'].includes((c.status || '').toLowerCase()) && !c.isBlocked)
+            .forEach(c => {
+                map.set(c._id.toString(), {
+                    id: c._id,
+                    name: c.centerName,
+                    director: c.directorName,
+                    address: c.address || '',
+                    regNumber: c.regNumber || ''
+                });
+            });
+        if (isMongoConnected) {
+            try {
+                const dbCenters = await TuitionCenter.find({ isBlocked: { $ne: true } }, { centerName: 1, directorName: 1, address: 1, regNumber: 1, status: 1 }).lean();
+                dbCenters.filter(c => ['active', 'approved'].includes((c.status || '').toLowerCase())).forEach(c => {
+                    const idStr = c._id.toString();
+                    if (!map.has(idStr)) {
+                        map.set(idStr, {
+                            id: idStr,
+                            name: c.centerName,
+                            director: c.directorName,
+                            address: c.address || '',
+                            regNumber: c.regNumber || ''
+                        });
+                    }
+                });
+            } catch(e) {}
+        }
+        return res.json({ success: true, centers: Array.from(map.values()) });
     } catch(err) {
         return res.status(500).json({ success: false, message: err.message });
     }
@@ -12785,6 +12850,194 @@ app.get('/api/admin/library/list', verifySuperAdmin, async (req, res) => {
     }
 });
 
+// Edit Uploaded E-Library Book (Title, Category, Price, Cover, PDF)
+app.put('/api/admin/library/:id', verifySuperAdmin, async (req, res) => {
+    try {
+        const id = req.params.id;
+        const { title, category, mrp, price, description, coverImage, pdfFile } = req.body;
+        const pdb = loadPortalDb();
+        if (!pdb.studyMaterials || typeof pdb.studyMaterials !== 'object' || Array.isArray(pdb.studyMaterials)) {
+            pdb.studyMaterials = { notes: [], books: [] };
+        }
+        if (!Array.isArray(pdb.studyMaterials.notes)) pdb.studyMaterials.notes = [];
+
+        let idx = pdb.studyMaterials.notes.findIndex(b => (b._id && b._id.toString() === id) || b.id === id);
+        let existing = idx !== -1 ? pdb.studyMaterials.notes[idx] : null;
+
+        if (!existing && astraDb && isAstraConnected) {
+            try {
+                const astraCol = astraDb.collection('bbcc_study_materials');
+                existing = await astraCol.findOne({ _id: id });
+            } catch(e) {}
+        }
+
+        if (!existing) {
+            return res.status(404).json({ success: false, message: 'Book not found in E-Library' });
+        }
+
+        const updatedPrice = price !== undefined ? Math.max(0, Number(price) || 0) : Math.max(0, Number(existing.price) || 0);
+        const updatedMrp = mrp !== undefined ? Math.max(updatedPrice, Number(mrp) || 0) : Math.max(updatedPrice, Number(existing.mrp || existing.pdfMrp) || 0);
+
+        let pdfUrl = existing.fileUrl || existing.downloadUrl || existing.file || existing.pdf || '';
+        if (pdfFile && typeof pdfFile === 'string' && pdfFile.trim()) {
+            const savedPdf = saveAssetFile(pdfFile, 'materials', 'pdf', 'normal', title || existing.title);
+            pdfUrl = savedPdf.fileUrl;
+        }
+
+        let coverUrl = existing.coverImage || existing.thumbnail || '/data/branding/logo.png';
+        if (coverImage && typeof coverImage === 'string' && coverImage.trim()) {
+            const savedCover = saveAssetFile(coverImage, 'materials', 'jpg', 'normal', (title || existing.title) + '_cover');
+            coverUrl = savedCover.fileUrl;
+        }
+
+        const updatedDoc = {
+            ...existing,
+            _id: id,
+            title: (title && title.trim()) ? title.trim() : existing.title,
+            category: category || existing.category || existing.subject || 'General',
+            subject: category || existing.subject || existing.category || 'General',
+            mrp: updatedMrp,
+            pdfMrp: updatedMrp,
+            price: updatedPrice,
+            description: description !== undefined ? description.trim() : (existing.description || ''),
+            coverImage: coverUrl,
+            thumbnail: coverUrl,
+            file: pdfUrl,
+            pdf: pdfUrl,
+            fileUrl: pdfUrl,
+            downloadUrl: pdfUrl,
+            updatedAt: new Date().toISOString()
+        };
+
+        if (idx !== -1) pdb.studyMaterials.notes[idx] = updatedDoc;
+        else pdb.studyMaterials.notes.push(updatedDoc);
+        await savePortalDb(pdb);
+
+        if (isMongoConnected) {
+            try {
+                const sm = await StudyMaterial.findOne();
+                if (sm && Array.isArray(sm.notes)) {
+                    const mIdx = sm.notes.findIndex(n => n._id && n._id.toString() === id);
+                    if (mIdx !== -1) {
+                        Object.assign(sm.notes[mIdx], updatedDoc);
+                        await sm.save();
+                    }
+                }
+            } catch(e) {}
+        }
+
+        if (astraDb && isAstraConnected) {
+            try {
+                const astraCol = astraDb.collection('bbcc_study_materials');
+                await astraCol.updateOne(
+                    { _id: id },
+                    {
+                        $set: {
+                            title: updatedDoc.title,
+                            category: updatedDoc.category,
+                            subject: updatedDoc.subject,
+                            mrp: updatedDoc.mrp,
+                            price: updatedDoc.price,
+                            description: updatedDoc.description,
+                            coverImage: updatedDoc.coverImage,
+                            thumbnail: updatedDoc.thumbnail,
+                            file: updatedDoc.file,
+                            pdf: updatedDoc.pdf,
+                            fileUrl: updatedDoc.fileUrl,
+                            downloadUrl: updatedDoc.downloadUrl,
+                            updatedAt: updatedDoc.updatedAt
+                        }
+                    },
+                    { upsert: true }
+                );
+            } catch(e) {}
+        }
+
+        clearCache();
+        broadcastRealtimeEvent('books_updated', { action: 'book_updated', bookId: id });
+        res.json({ success: true, message: `Book "${updatedDoc.title}" updated successfully!`, book: updatedDoc });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Clear ALL E-Library Books & PDFs completely
+app.delete('/api/admin/library/clear-all', verifySuperAdmin, async (req, res) => {
+    try {
+        const pdb = loadPortalDb();
+        if (!pdb.studyMaterials) pdb.studyMaterials = { notes: [], videos: [] };
+        pdb.studyMaterials.notes = [];
+        if (!pdb.settings) pdb.settings = {};
+        pdb.settings.libraryClearedRev = 'dec_04_clear_v1';
+        await savePortalDb(pdb);
+
+        if (isMongoConnected) {
+            try {
+                await StudyMaterial.updateMany({}, { $set: { notes: [] } });
+            } catch(e) {}
+        }
+
+        if (astraDb && isAstraConnected) {
+            try {
+                const astraCol = astraDb.collection('bbcc_study_materials');
+                await astraCol.deleteMany({});
+            } catch(e) {}
+        }
+
+        clearCache();
+        broadcastRealtimeEvent('books_updated', { action: 'cleared_all' });
+        res.json({ success: true, message: 'All E-Library books & PDFs have been permanently cleared!' });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Global % Discount Setting for Everyone on E-Library Books
+app.get('/api/admin/library/discount', verifySuperAdmin, async (req, res) => {
+    try {
+        const pdb = loadPortalDb();
+        let pct = Number(pdb.settings && pdb.settings.globalBookDiscountPercent) || 0;
+        if (!pct && isMongoConnected) {
+            try {
+                const sDoc = await Settings.findOne({}, { globalBookDiscountPercent: 1 }).lean();
+                if (sDoc && sDoc.globalBookDiscountPercent) pct = Number(sDoc.globalBookDiscountPercent) || 0;
+            } catch(e) {}
+        }
+        res.json({ success: true, globalBookDiscountPercent: pct });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.post('/api/admin/library/discount', verifySuperAdmin, async (req, res) => {
+    try {
+        const pct = Math.min(100, Math.max(0, Number(req.body.discountPercent) || 0));
+        const pdb = loadPortalDb();
+        if (!pdb.settings) pdb.settings = {};
+        pdb.settings.globalBookDiscountPercent = pct;
+        await savePortalDb(pdb);
+
+        if (isMongoConnected) {
+            try {
+                let sDoc = await Settings.findOne();
+                if (!sDoc) sDoc = await Settings.create({});
+                sDoc.globalBookDiscountPercent = pct;
+                await sDoc.save();
+            } catch(e) {}
+        }
+
+        clearCache();
+        broadcastRealtimeEvent('books_updated');
+        res.json({
+            success: true,
+            globalBookDiscountPercent: pct,
+            message: pct > 0 ? `🎉 ${pct}% Global Discount activated for everyone on E-Library!` : 'Global auto-discount reset to 0%.'
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
 app.delete('/api/admin/library/:id', verifySuperAdmin, async (req, res) => {
     try {
         const id = req.params.id;
@@ -12817,16 +13070,12 @@ app.delete('/api/admin/library/:id', verifySuperAdmin, async (req, res) => {
             } catch (e) {}
         }
 
-        // Remove from Astra DB
+        // Remove from Astra DB reliably
         if (astraDb && isAstraConnected) {
             try {
                 const astraCol = astraDb.collection('bbcc_study_materials');
-                await astraCol.deleteMany({
-                    $or: [
-                        { _id: id },
-                        { _id: id.toString() }
-                    ]
-                });
+                await astraCol.deleteOne({ _id: id });
+                await astraCol.deleteOne({ _id: id.toString() });
                 if (!pdb.studyMaterials || !pdb.studyMaterials.notes || pdb.studyMaterials.notes.length === 0) {
                     await astraCol.deleteMany({});
                 }
@@ -15075,7 +15324,13 @@ app.post('/api/admin/settings/admission-fees', verifySuperAdmin, async (req, res
 app.get('/api/admin/vouchers', verifySuperAdmin, async (req, res) => {
     try {
         const pdb = loadPortalDb();
-        const vouchers = (pdb.settings && Array.isArray(pdb.settings.vouchers)) ? pdb.settings.vouchers : (pdb.vouchers || []);
+        let vouchers = (pdb.settings && Array.isArray(pdb.settings.vouchers)) ? pdb.settings.vouchers : (pdb.vouchers || []);
+        if (vouchers.length === 0 && isMongoConnected) {
+            try {
+                const sDoc = await Settings.findOne({}, { vouchers: 1 }).lean();
+                if (sDoc && Array.isArray(sDoc.vouchers)) vouchers = sDoc.vouchers;
+            } catch(e) {}
+        }
         res.json({ success: true, data: vouchers });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
@@ -15111,6 +15366,15 @@ app.post('/api/admin/vouchers', verifySuperAdmin, async (req, res) => {
         };
         pdb.settings.vouchers.push(newVoucher);
         await savePortalDb(pdb);
+
+        if (isMongoConnected) {
+            try {
+                let sDoc = await Settings.findOne();
+                if (!sDoc) sDoc = await Settings.create({});
+                sDoc.vouchers = pdb.settings.vouchers;
+                await sDoc.save();
+            } catch(e) {}
+        }
         clearCache();
 
         const badgeMsg = type === 'flat' ? `₹${discAmt} FLAT OFF` : `${discPct}% OFF`;
@@ -15128,6 +15392,15 @@ app.delete('/api/admin/vouchers/:code', verifySuperAdmin, async (req, res) => {
             pdb.settings.vouchers = pdb.settings.vouchers.filter(v => v.code !== targetCode);
             await savePortalDb(pdb);
         }
+        if (isMongoConnected) {
+            try {
+                let sDoc = await Settings.findOne();
+                if (sDoc && Array.isArray(sDoc.vouchers)) {
+                    sDoc.vouchers = sDoc.vouchers.filter(v => v.code !== targetCode);
+                    await sDoc.save();
+                }
+            } catch(e) {}
+        }
         clearCache();
         res.json({ success: true, message: `Voucher "${targetCode}" deleted successfully.` });
     } catch (err) {
@@ -15144,7 +15417,13 @@ app.post('/api/vouchers/validate', async (req, res) => {
         }
         const cleanCode = code.trim().toUpperCase();
         const pdb = loadPortalDb();
-        const vouchers = (pdb.settings && Array.isArray(pdb.settings.vouchers)) ? pdb.settings.vouchers : (pdb.vouchers || []);
+        let vouchers = (pdb.settings && Array.isArray(pdb.settings.vouchers)) ? pdb.settings.vouchers : (pdb.vouchers || []);
+        if (vouchers.length === 0 && isMongoConnected) {
+            try {
+                const sDoc = await Settings.findOne({}, { vouchers: 1 }).lean();
+                if (sDoc && Array.isArray(sDoc.vouchers)) vouchers = sDoc.vouchers;
+            } catch(e) {}
+        }
         const found = vouchers.find(v => v.code === cleanCode && v.active !== false);
         if (!found) {
             return res.status(404).json({ success: false, message: `Invalid or expired voucher code: "${cleanCode}"` });

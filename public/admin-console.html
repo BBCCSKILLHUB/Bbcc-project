@@ -507,10 +507,11 @@
                     </div>
                 </div>
 
-                <!-- Add New PDF Book Form -->
+                <!-- Add / Edit PDF Book Form -->
                 <div class="card-console">
-                    <h3 style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:16px;"><i class="fas fa-cloud-arrow-up" style="color:#10b981; margin-right:8px;"></i> Upload New Book / Study Material</h3>
+                    <h3 id="elibFormHeading" style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:16px;"><i class="fas fa-cloud-arrow-up" style="color:#10b981; margin-right:8px;"></i> Upload New Book / Study Material</h3>
                     <form id="elibraryUploadForm" onsubmit="submitUploadBook(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:16px;">
+                        <input type="hidden" id="elibEditId" value="">
                         <div style="grid-column:1/-1;">
                             <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Book Title *</label>
                             <input type="text" id="elibTitle" required placeholder="e.g. Class 10th NCERT Complete Science Notes" class="console-input">
@@ -534,23 +535,26 @@
                             <input type="number" id="elibMrp" value="299" min="0" required placeholder="299" class="console-input">
                         </div>
                         <div>
-                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Discounted Price (Sale Price ₹) *</label>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Discounted Price (Sale Price ₹ — 0 for Free) *</label>
                             <input type="number" id="elibPrice" value="99" min="0" required placeholder="99" class="console-input" style="color:#10b981; font-weight:700;">
                         </div>
                         <div>
-                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Cover Image (Upload JPG/PNG)</label>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Cover Image (Optional — Default: BBCC Logo)</label>
                             <input type="file" id="elibCoverFile" accept="image/*" class="console-input">
                         </div>
                         <div>
-                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">PDF Document File (Upload PDF) *</label>
-                            <input type="file" id="elibPdfFile" accept="application/pdf" required class="console-input">
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">PDF Document File <span id="elibPdfReqMark">*</span></label>
+                            <input type="file" id="elibPdfFile" accept="application/pdf" class="console-input">
                         </div>
                         <div style="grid-column:1/-1;">
-                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Description & Highlights</label>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Description &amp; Highlights</label>
                             <input type="text" id="elibDesc" placeholder="e.g. Chapter-wise handwritten notes, diagrams & practice question bank" class="console-input">
                         </div>
                         <div id="elibUploadStatus" style="display:none; grid-column:1/-1; padding:12px 16px; border-radius:8px; font-size:13px; font-weight:600;"></div>
-                        <div style="grid-column:1/-1; display:flex; justify-content:flex-end;">
+                        <div style="grid-column:1/-1; display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap;">
+                            <button type="button" id="btnCancelElibEdit" onclick="cancelEditLibraryBook()" class="btn-aurora" style="display:none; background:rgba(148,163,184,0.16); border:1px solid rgba(148,163,184,0.3); color:#e2e8f0;">
+                                Cancel Edit
+                            </button>
                             <button type="submit" id="btnUploadBook" class="btn-aurora btn-gold">
                                 <i class="fas fa-upload"></i> Upload &amp; Push to Astra DB
                             </button>
@@ -558,13 +562,76 @@
                     </form>
                 </div>
 
+                <!-- Global % Discount & Coupon Code Manager (For Everyone on E-Library) -->
+                <div class="card-console" style="border:1.5px solid rgba(168,85,247,0.35); background:radial-gradient(circle at top right, rgba(168,85,247,0.08), transparent 70%);">
+                    <h3 style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:6px; color:#c084fc;">
+                        <i class="fas fa-tags" style="margin-right:8px;"></i> E-Library % Discount &amp; Coupon Manager (सभी के लिए छूट)
+                    </h3>
+                    <p style="font-size:12.5px; color:#94a3b8; margin-bottom:16px;">
+                        सभी छात्रों को एक साथ % छूट दें (Global Discount) या नीचे नया Coupon Code बनाकर % डिस्काउंट सेट करें।
+                    </p>
+
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:18px;">
+                        <!-- Box 1: Automatic Global % Discount -->
+                        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:16px;">
+                            <div style="font-size:13px; font-weight:800; color:#fbbf24; margin-bottom:8px;">1. Auto Global Discount (% Off for Everyone)</div>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                                <button type="button" onclick="setQuickGlobalDiscount(0)" class="btn-aurora" style="padding:5px 10px; font-size:11.5px; background:rgba(255,255,255,0.08); color:#e2e8f0;">0% (No Off)</button>
+                                <button type="button" onclick="setQuickGlobalDiscount(10)" class="btn-aurora" style="padding:5px 10px; font-size:11.5px; background:rgba(16,185,129,0.18); color:#34d399; border:1px solid #10b981;">10%</button>
+                                <button type="button" onclick="setQuickGlobalDiscount(20)" class="btn-aurora" style="padding:5px 10px; font-size:11.5px; background:rgba(16,185,129,0.18); color:#34d399; border:1px solid #10b981;">20%</button>
+                                <button type="button" onclick="setQuickGlobalDiscount(30)" class="btn-aurora" style="padding:5px 10px; font-size:11.5px; background:rgba(16,185,129,0.18); color:#34d399; border:1px solid #10b981;">30%</button>
+                                <button type="button" onclick="setQuickGlobalDiscount(50)" class="btn-aurora" style="padding:5px 10px; font-size:11.5px; background:rgba(245,158,11,0.2); color:#fbbf24; border:1px solid #f59e0b;">50%</button>
+                                <button type="button" onclick="setQuickGlobalDiscount(75)" class="btn-aurora" style="padding:5px 10px; font-size:11.5px; background:rgba(245,158,11,0.2); color:#fbbf24; border:1px solid #f59e0b;">75%</button>
+                                <button type="button" onclick="setQuickGlobalDiscount(100)" class="btn-aurora" style="padding:5px 10px; font-size:11.5px; background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid #ef4444;">100% Free</button>
+                            </div>
+                            <div style="display:flex; gap:10px; align-items:center;">
+                                <input type="number" id="elibGlobalDiscountInput" min="0" max="100" value="0" placeholder="Custom %" class="console-input" style="max-width:120px;">
+                                <button type="button" onclick="saveElibGlobalDiscount()" class="btn-aurora btn-gold" style="padding:8px 14px; font-size:12.5px;">
+                                    <i class="fas fa-check"></i> Apply % Discount
+                                </button>
+                            </div>
+                            <div id="elibGlobalDiscStatus" style="margin-top:8px; font-size:12px; color:#34d399; font-weight:700;">Active Global Discount: 0%</div>
+                        </div>
+
+                        <!-- Box 2: Coupon Code Generator -->
+                        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:16px;">
+                            <div style="font-size:13px; font-weight:800; color:#38bdf8; margin-bottom:8px;">2. Create Coupon Code (कूपन कोड बनाएं)</div>
+                            <form onsubmit="createElibCoupon(event)" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+                                <input type="text" id="elibCouponCodeInput" required placeholder="Code e.g. BBCC50" class="console-input" style="flex:1; min-width:130px; text-transform:uppercase;">
+                                <select id="elibCouponPctSelect" class="console-input" style="width:120px; background:#0b1120;" onchange="if(this.value==='custom'){document.getElementById('elibCouponCustomPct').style.display='inline-block';}else{document.getElementById('elibCouponCustomPct').style.display='none'; document.getElementById('elibCouponCustomPct').value=this.value;}">
+                                    <option value="10">10% OFF</option>
+                                    <option value="20">20% OFF</option>
+                                    <option value="25">25% OFF</option>
+                                    <option value="30">30% OFF</option>
+                                    <option value="50" selected>50% OFF</option>
+                                    <option value="75">75% OFF</option>
+                                    <option value="100">100% FREE</option>
+                                    <option value="custom">Custom %</option>
+                                </select>
+                                <input type="number" id="elibCouponCustomPct" min="1" max="100" value="50" placeholder="%" class="console-input" style="display:none; width:80px;">
+                                <button type="submit" class="btn-aurora" style="background:rgba(56,189,248,0.2); border:1px solid #38bdf8; color:#7dd3fc; padding:8px 14px; font-size:12.5px;">
+                                    <i class="fas fa-plus"></i> Add Coupon
+                                </button>
+                            </form>
+                            <div id="elibCouponsMiniList" style="display:flex; flex-direction:column; gap:6px; max-height:140px; overflow-y:auto;">
+                                <div style="font-size:12px; color:#64748b;">Loading coupons...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Existing Books Inventory Table -->
                 <div class="card-console">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
                         <h3 style="font-family:'Cinzel',serif; font-size:17px; margin:0;">Active E-Library Inventory</h3>
-                        <button type="button" onclick="loadElibraryMaster()" class="btn-aurora" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); color:#fff; font-size:12px; padding:6px 14px;">
-                            <i class="fas fa-rotate"></i> Refresh
-                        </button>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" onclick="clearAllLibraryBooks()" class="btn-aurora" style="background:rgba(239,68,68,0.16); border:1px solid #ef4444; color:#fca5a5; font-size:12px; padding:6px 14px;">
+                                <i class="fas fa-trash-can"></i> Clear All Library
+                            </button>
+                            <button type="button" onclick="loadElibraryMaster()" class="btn-aurora" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); color:#fff; font-size:12px; padding:6px 14px;">
+                                <i class="fas fa-rotate"></i> Refresh
+                            </button>
+                        </div>
                     </div>
                     <div style="overflow-x:auto;">
                         <table class="console-table">
@@ -6064,7 +6131,10 @@ Provide authentic information and direct escalation links to leadership or cente
         }
 
         // --- MODULE 3: E-LIBRARY MASTER MANAGER ---
+        let adminElibBooksCache = [];
+
         async function loadElibraryMaster() {
+            loadElibDiscountAndCoupons();
             try {
                 const token = getAdminToken();
                 const res = await fetch('/api/admin/library/list?_t=' + Date.now(), {
@@ -6075,20 +6145,21 @@ Provide authentic information and direct escalation links to leadership or cente
                 if (!tbody) return;
 
                 if (data.success && Array.isArray(data.books)) {
+                    adminElibBooksCache = data.books;
                     if (data.books.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:28px; color:#94a3b8;">No study materials or books found. Upload your first PDF above.</td></tr>';
+                        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:28px; color:#94a3b8;">No study materials or books found. E-Library is empty — upload your first PDF above.</td></tr>';
                         return;
                     }
                     tbody.innerHTML = data.books.map(b => {
-                        const cover = b.coverImage || b.thumbnail || '/bbcc_special_offer_banner.svg';
+                        const cover = b.coverImage || b.thumbnail || '/data/branding/logo.png';
                         const mrp = Number(b.mrp || b.pdfMrp || 0);
                         const price = Number(b.price || 0);
                         const uploadDate = b.createdAt ? new Date(b.createdAt).toLocaleDateString() : 'Active';
-                        const fileLink = b.fileUrl || b.downloadUrl || '#';
+                        const fileLink = b.fileUrl || b.downloadUrl || b.file || b.pdf || '#';
                         return `
                             <tr>
                                 <td>
-                                    <img src="${cover}" alt="${b.title}" style="width:40px; height:52px; object-fit:cover; border-radius:6px; border:1px solid rgba(255,255,255,0.15);" onerror="this.src='/bbcc_special_offer_banner.svg'">
+                                    <img src="${cover}" alt="${b.title}" style="width:40px; height:52px; object-fit:contain; background:#0f172a; padding:2px; border-radius:6px; border:1px solid rgba(255,255,255,0.15);" onerror="this.src='/data/branding/logo.png'">
                                 </td>
                                 <td>
                                     <b>${b.title}</b>
@@ -6097,15 +6168,18 @@ Provide authentic information and direct escalation links to leadership or cente
                                 <td><span style="background:rgba(56,189,248,0.12); color:#38bdf8; padding:3px 8px; border-radius:6px; font-size:11.5px; font-weight:700;">${b.category || b.subject || 'General'}</span></td>
                                 <td>
                                     <span style="color:#ef4444; text-decoration:line-through; font-size:11.5px; margin-right:6px;">₹${mrp}</span>
-                                    <span style="color:#10b981; font-weight:800; font-size:13.5px;">₹${price}</span>
+                                    <span style="color:#10b981; font-weight:800; font-size:13.5px;">${price === 0 ? 'FREE' : '₹' + price}</span>
                                 </td>
                                 <td>
                                     <span style="color:#38bdf8; font-size:11px; font-weight:700; background:rgba(56,189,248,0.1); padding:2px 8px; border-radius:6px;"><i class="fas fa-cloud"></i> Astra DB</span>
                                 </td>
                                 <td style="color:#94a3b8; font-size:12px;">${uploadDate}</td>
                                 <td>
-                                    <div style="display:flex; gap:6px;">
+                                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
                                         ${fileLink !== '#' ? `<a href="${fileLink}" target="_blank" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; background:rgba(56,189,248,0.15); border:1px solid #38bdf8; color:#38bdf8;"><i class="fas fa-eye"></i> View</a>` : ''}
+                                        <button type="button" onclick="editLibraryBook('${b._id}')" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; background:rgba(245,158,11,0.18); border:1px solid #fbbf24; color:#fbbf24;">
+                                            <i class="fas fa-pen"></i> Edit
+                                        </button>
                                         <button type="button" onclick="deleteLibraryBook('${b._id}')" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#fca5a5;">
                                             <i class="fas fa-trash"></i>
                                         </button>
@@ -6118,6 +6192,168 @@ Provide authentic information and direct escalation links to leadership or cente
             } catch (err) {
                 console.error('loadElibraryMaster error:', err);
             }
+        }
+
+        function editLibraryBook(bookId) {
+            const b = adminElibBooksCache.find(x => String(x._id) === String(bookId));
+            if (!b) return;
+            document.getElementById('elibEditId').value = b._id;
+            document.getElementById('elibTitle').value = b.title || '';
+            const catSel = document.getElementById('elibCategory');
+            if (catSel) catSel.value = b.category || b.subject || 'Class 10th';
+            document.getElementById('elibMrp').value = Number(b.mrp || b.pdfMrp || 299);
+            document.getElementById('elibPrice').value = (b.price !== undefined && b.price !== null) ? Number(b.price) : 0;
+            document.getElementById('elibDesc').value = b.description || '';
+            document.getElementById('elibFormHeading').innerHTML = '<i class="fas fa-pen-to-square" style="color:#fbbf24; margin-right:8px;"></i> Edit Book / Study Material';
+            document.getElementById('elibPdfReqMark').textContent = '(Optional — leave empty to keep existing PDF)';
+            document.getElementById('btnUploadBook').innerHTML = '<i class="fas fa-save"></i> Update Book / PDF';
+            document.getElementById('btnCancelElibEdit').style.display = 'inline-flex';
+            document.getElementById('elibraryUploadForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function cancelEditLibraryBook() {
+            document.getElementById('elibraryUploadForm').reset();
+            document.getElementById('elibEditId').value = '';
+            document.getElementById('elibFormHeading').innerHTML = '<i class="fas fa-cloud-arrow-up" style="color:#10b981; margin-right:8px;"></i> Upload New Book / Study Material';
+            document.getElementById('elibPdfReqMark').textContent = '*';
+            document.getElementById('btnUploadBook').innerHTML = '<i class="fas fa-upload"></i> Upload &amp; Push to Astra DB';
+            document.getElementById('btnCancelElibEdit').style.display = 'none';
+        }
+
+        async function clearAllLibraryBooks() {
+            if (!confirm('क्या आप वाकई E-Library की सभी पुरानी किताबें और PDF हमेशा के लिए हटाना चाहते हैं?')) return;
+            try {
+                const res = await fetch('/api/admin/library/clear-all', {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert('✅ ' + data.message);
+                    loadElibraryMaster();
+                    loadAdminStats();
+                } else {
+                    alert(data.message || 'Clear failed');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
+
+        function setQuickGlobalDiscount(pct) {
+            const inp = document.getElementById('elibGlobalDiscountInput');
+            if (inp) inp.value = pct;
+            saveElibGlobalDiscount();
+        }
+
+        async function saveElibGlobalDiscount() {
+            const inp = document.getElementById('elibGlobalDiscountInput');
+            const statusEl = document.getElementById('elibGlobalDiscStatus');
+            const pct = Math.min(100, Math.max(0, Number(inp ? inp.value : 0) || 0));
+            try {
+                const res = await fetch('/api/admin/library/discount', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + getAdminToken(),
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ discountPercent: pct })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    if (statusEl) statusEl.textContent = `Active Global Discount: ${data.globalBookDiscountPercent}% OFF`;
+                    alert(data.message);
+                } else {
+                    alert(data.message || 'Failed to save discount');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
+
+        async function loadElibDiscountAndCoupons() {
+            try {
+                const token = getAdminToken();
+                const [dRes, vRes] = await Promise.all([
+                    fetch('/api/admin/library/discount', { headers: { 'Authorization': 'Bearer ' + token } }),
+                    fetch('/api/admin/vouchers', { headers: { 'Authorization': 'Bearer ' + token } })
+                ]);
+                if (dRes.ok) {
+                    const dj = await dRes.json();
+                    const pct = Number(dj.globalBookDiscountPercent) || 0;
+                    const inp = document.getElementById('elibGlobalDiscountInput');
+                    const statusEl = document.getElementById('elibGlobalDiscStatus');
+                    if (inp) inp.value = pct;
+                    if (statusEl) statusEl.textContent = `Active Global Discount: ${pct}% OFF`;
+                }
+                if (vRes.ok) {
+                    const vj = await vRes.json();
+                    const list = document.getElementById('elibCouponsMiniList');
+                    const vouchers = (vj.success && Array.isArray(vj.data)) ? vj.data : [];
+                    if (list) {
+                        if (vouchers.length === 0) {
+                            list.innerHTML = '<div style="font-size:12px; color:#94a3b8;">कोई कूपन नहीं है — ऊपर नया कूपन कोड बनाएं।</div>';
+                        } else {
+                            list.innerHTML = vouchers.map(v => {
+                                const label = (v.discountType === 'flat' && v.discountAmount) ? `₹${v.discountAmount} OFF` : `${v.discountPercent || 0}% OFF`;
+                                return `
+                                    <div style="display:flex; align-items:center; justify-content:space-between; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.25); padding:6px 10px; border-radius:8px; font-size:12px;">
+                                        <div><b style="color:#fbbf24;">${v.code}</b> <span style="color:#34d399; margin-left:6px; font-weight:700;">(${label})</span></div>
+                                        <button type="button" onclick="deleteElibCoupon('${v.code}')" style="background:rgba(239,68,68,0.2); border:1px solid #ef4444; color:#fca5a5; padding:2px 8px; border-radius:6px; font-size:11px; cursor:pointer;">Delete</button>
+                                    </div>
+                                `;
+                            }).join('');
+                        }
+                    }
+                }
+            } catch (e) {}
+        }
+
+        async function createElibCoupon(event) {
+            event.preventDefault();
+            const code = (document.getElementById('elibCouponCodeInput')?.value || '').trim().toUpperCase();
+            const sel = document.getElementById('elibCouponPctSelect')?.value || '50';
+            const customVal = document.getElementById('elibCouponCustomPct')?.value || '50';
+            const pct = sel === 'custom' ? Math.min(100, Math.max(1, Number(customVal) || 10)) : Number(sel);
+            if (!code) return;
+            try {
+                const res = await fetch('/api/admin/vouchers', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + getAdminToken(),
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        code,
+                        discountType: 'percent',
+                        discountPercent: pct,
+                        maxDiscount: 5000,
+                        description: `${pct}% E-Library Discount for Everyone`
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    document.getElementById('elibCouponCodeInput').value = '';
+                    alert(`✅ Coupon "${code}" (${pct}% OFF) created!`);
+                    loadElibDiscountAndCoupons();
+                } else {
+                    alert(data.message || 'Could not create coupon');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
+
+        async function deleteElibCoupon(code) {
+            if (!confirm(`Delete coupon "${code}"?`)) return;
+            try {
+                const res = await fetch(`/api/admin/vouchers/${encodeURIComponent(code)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+                });
+                const data = await res.json();
+                if (data.success) loadElibDiscountAndCoupons();
+            } catch (e) {}
         }
 
         function fileToBase64(file) {
@@ -6133,18 +6369,26 @@ Provide authentic information and direct escalation links to leadership or cente
             event.preventDefault();
             const btn = document.getElementById('btnUploadBook');
             const alertBox = document.getElementById('elibUploadStatus');
+            const editId = (document.getElementById('elibEditId')?.value || '').trim();
+            const pdfInput = document.getElementById('elibPdfFile');
+            const coverInput = document.getElementById('elibCoverFile');
+
+            if (!editId && (!pdfInput.files || !pdfInput.files[0])) {
+                alert('कृपया PDF फ़ाइल चुनें।');
+                return;
+            }
+
             btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing & Syncing to Astra DB...';
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + (editId ? 'Updating Book...' : 'Processing & Syncing to Astra DB...');
 
             try {
                 const title = document.getElementById('elibTitle').value.trim();
                 const category = document.getElementById('elibCategory').value;
-                const mrp = Number(document.getElementById('elibMrp').value) || 299;
-                const price = Number(document.getElementById('elibPrice').value) || 99;
+                const mrpRaw = document.getElementById('elibMrp').value;
+                const priceRaw = document.getElementById('elibPrice').value;
+                const mrp = mrpRaw !== '' ? Math.max(0, Number(mrpRaw)) : 299;
+                const price = priceRaw !== '' ? Math.max(0, Number(priceRaw)) : 0;
                 const description = document.getElementById('elibDesc').value.trim();
-
-                const pdfInput = document.getElementById('elibPdfFile');
-                const coverInput = document.getElementById('elibCoverFile');
 
                 let pdfFile = '';
                 if (pdfInput.files && pdfInput.files[0]) {
@@ -6157,8 +6401,11 @@ Provide authentic information and direct escalation links to leadership or cente
                 }
 
                 const token = getAdminToken();
-                const res = await fetch('/api/admin/library/upload', {
-                    method: 'POST',
+                const url = editId ? `/api/admin/library/${encodeURIComponent(editId)}` : '/api/admin/library/upload';
+                const method = editId ? 'PUT' : 'POST';
+
+                const res = await fetch(url, {
+                    method,
                     headers: {
                         'Authorization': 'Bearer ' + token,
                         'Content-Type': 'application/json'
@@ -6181,7 +6428,7 @@ Provide authentic information and direct escalation links to leadership or cente
                     alertBox.style.border = '1px solid #10b981';
                     alertBox.style.color = '#6ee7b7';
                     alertBox.innerHTML = `✅ ${data.message}`;
-                    document.getElementById('elibraryUploadForm').reset();
+                    cancelEditLibraryBook();
                     setTimeout(() => { alertBox.style.display = 'none'; }, 4000);
                     loadElibraryMaster();
                     loadAdminStats();
@@ -6190,7 +6437,7 @@ Provide authentic information and direct escalation links to leadership or cente
                     alertBox.style.background = 'rgba(239,68,68,0.15)';
                     alertBox.style.border = '1px solid #ef4444';
                     alertBox.style.color = '#fca5a5';
-                    alertBox.innerHTML = `⚠️ ${data.message || 'Upload failed'}`;
+                    alertBox.innerHTML = `⚠️ ${data.message || 'Save failed'}`;
                 }
             } catch (err) {
                 alertBox.style.display = 'block';
@@ -6200,7 +6447,11 @@ Provide authentic information and direct escalation links to leadership or cente
                 alertBox.innerHTML = `❌ Error: ${err.message}`;
             } finally {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-upload"></i> Upload & Push to Astra DB';
+                if (document.getElementById('elibEditId').value) {
+                    btn.innerHTML = '<i class="fas fa-save"></i> Update Book / PDF';
+                } else {
+                    btn.innerHTML = '<i class="fas fa-upload"></i> Upload & Push to Astra DB';
+                }
             }
         }
 

@@ -457,7 +457,7 @@
                 const phoneVal = (document.getElementById('regStuPhone')?.value || '').trim();
                 const admissionType = document.getElementById('regStuAdmissionType')?.value || 'direct';
                 const coachingId = document.getElementById('regStuCoachingSelect')?.value || 'bbcc_visitor';
-                if (nameVal || phoneVal) {
+                if (nameVal && phoneVal) {
                     registrationData = { name: nameVal, phone: phoneVal, admissionType, coachingId };
                 }
             } else if (inRegisterStage && reqRole === 'coaching') {
@@ -465,7 +465,7 @@
                 const directorName = (document.getElementById('regDirName')?.value || '').trim();
                 const phone = (document.getElementById('regDirPhone')?.value || '').trim();
                 const city = (document.getElementById('regDirCity')?.value || '').trim();
-                if (centerName) {
+                if (centerName && phone) {
                     registrationData = { directorName, centerName, phone, city };
                 }
             }
@@ -483,21 +483,46 @@
                 });
                 const data = await res.json();
 
-                if (res.ok && data.needsCoachingProfile && data.verifiedGoogle) {
+                if (res.ok && (data.needsRegistrationChoice || data.needsCoachingProfile) && data.verifiedGoogle) {
                     pendingGoogleCredential = response.credential;
                     pendingGoogleUser = data.verifiedGoogle;
                     currentEmail = data.verifiedGoogle.email;
+
+                    // Transition to Role Choice & Registration Form with LOCKED verified Gmail
+                    document.getElementById('stageEmail').style.display = 'none';
+                    document.getElementById('stageOtp').style.display = 'none';
+                    document.getElementById('stageRegister').style.display = 'block';
+
+                    document.getElementById('boxTitle').textContent = 'Complete Registration (No OTP)';
+                    document.getElementById('boxSubTitle').textContent = 'Select Student or Coaching Partner & enter Mobile Number';
+
+                    const emailPill = document.querySelector('.email-display-pill');
+                    if (emailPill) {
+                        emailPill.style.display = 'flex';
+                        emailPill.innerHTML = '<span>🔒 Verified Gmail (Locked): <b id="regEmailSpan">' + currentEmail + '</b></span><button type="button" class="text-link" onclick="handleBackToEmail()">Change</button>';
+                    }
+                    const regWrap = document.getElementById('googleRegisterWrap');
+                    if (regWrap) regWrap.style.display = 'none';
                     const badge = document.getElementById('googleVerifiedBadge');
                     if (badge) {
                         badge.style.display = 'block';
-                        badge.textContent = '✅ Gmail Verified (No OTP): ' + data.verifiedGoogle.email;
+                        badge.textContent = '🔒 Gmail Locked (No OTP Needed): ' + data.verifiedGoogle.email;
                     }
+                    if (document.getElementById('regStuEmailGroup')) document.getElementById('regStuEmailGroup').style.display = 'none';
                     if (document.getElementById('regDirEmailGroup')) document.getElementById('regDirEmailGroup').style.display = 'none';
-                    const dirNameInput = document.getElementById('regDirName');
-                    if (dirNameInput && !dirNameInput.value.trim()) dirNameInput.value = data.verifiedGoogle.name || '';
-                    const submitDirBtn = document.getElementById('btnSubmitCoaching');
-                    if (submitDirBtn) submitDirBtn.textContent = '⚡ Activate Coaching Instantly (No OTP)';
-                    showAlert('Gmail verified without OTP! Fill institute details and submit.', 'success');
+
+                    const stuNameInp = document.getElementById('regStuName');
+                    if (stuNameInp && !stuNameInp.value.trim()) stuNameInp.value = data.verifiedGoogle.name || '';
+                    const dirNameInp = document.getElementById('regDirName');
+                    if (dirNameInp && !dirNameInp.value.trim()) dirNameInp.value = data.verifiedGoogle.name || '';
+
+                    const stuSubmitBtn = document.getElementById('btnSubmitStudent');
+                    if (stuSubmitBtn) stuSubmitBtn.textContent = '✅ Register & Login Instantly (No OTP)';
+                    const dirSubmitBtn = document.getElementById('btnSubmitCoaching');
+                    if (dirSubmitBtn) dirSubmitBtn.textContent = '🏛️ Submit Coaching for Approval (No OTP)';
+
+                    loadApprovedCenters();
+                    showAlert('Gmail verified & locked! Select Student or Coaching Director below and complete your details.', 'success');
                     return;
                 }
 
@@ -827,9 +852,45 @@
             } catch(e) {}
         }
 
-        // Register Student Step 1: Send OTP to Verify Email First
+        // Register Student Step 1: Support Direct Google (No OTP) OR Send OTP
         async function handleRegisterStudent(e) {
             e.preventDefault();
+            const name = document.getElementById('regStuName').value.trim();
+            const phone = document.getElementById('regStuPhone').value.trim();
+            const admissionType = document.getElementById('regStuAdmissionType').value;
+            const coachingId = document.getElementById('regStuCoachingSelect').value;
+            const btn = document.getElementById('btnSubmitStudent');
+
+            if (pendingGoogleCredential) {
+                clearAlert();
+                btn.disabled = true;
+                btn.textContent = 'Creating Student Account...';
+                try {
+                    const res = await fetch('/api/auth/google', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            credential: pendingGoogleCredential,
+                            requestedRole: 'student',
+                            registrationData: { name, phone, admissionType, coachingId }
+                        })
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.success && data.token) {
+                        completeAuthSession(data, data.user ? data.user.email : currentEmail);
+                        return;
+                    } else {
+                        showAlert(data.message || 'Student registration failed.', 'error');
+                    }
+                } catch (err) {
+                    showAlert('Registration error: ' + err.message, 'error');
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = '✅ Register & Login Instantly (No OTP)';
+                }
+                return;
+            }
+
             if (!currentEmail) {
                 const emInput = document.getElementById('regStuEmail');
                 if (emInput && emInput.value) currentEmail = emInput.value.trim().toLowerCase();
@@ -838,12 +899,6 @@
                 showAlert('Please enter a valid email address to receive OTP.', 'error');
                 return;
             }
-
-            const name = document.getElementById('regStuName').value.trim();
-            const phone = document.getElementById('regStuPhone').value.trim();
-            const admissionType = document.getElementById('regStuAdmissionType').value;
-            const coachingId = document.getElementById('regStuCoachingSelect').value;
-            const btn = document.getElementById('btnSubmitStudent');
 
             clearAlert();
             btn.disabled = true;
@@ -914,7 +969,15 @@
                         })
                     });
                     const data = await res.json();
-                    if (res.ok && data.success && data.token) {
+                    if (res.ok && data.success && data.pendingApproval) {
+                        showAlert(data.message || 'Coaching registration submitted for Super Admin approval!', 'success');
+                        document.getElementById('formRegCoaching').reset();
+                        setTimeout(() => {
+                            alert('🎉 Coaching Application Submitted!\nYour coaching institute has been registered and sent to Super Admin (Santosh Sir) for approval.');
+                            window.location.href = '/';
+                        }, 1000);
+                        return;
+                    } else if (res.ok && data.success && data.token) {
                         completeAuthSession(data, data.user ? data.user.email : currentEmail);
                         return;
                     } else {
@@ -987,6 +1050,12 @@
             clearAlert();
             isSignupFlow = false;
             pendingRegistration = null;
+            pendingGoogleCredential = '';
+            pendingGoogleUser = null;
+            const regWrap = document.getElementById('googleRegisterWrap');
+            if (regWrap) regWrap.style.display = 'block';
+            const badge = document.getElementById('googleVerifiedBadge');
+            if (badge) badge.style.display = 'none';
             document.getElementById('stageOtp').style.display = 'none';
             document.getElementById('stageRegister').style.display = 'none';
             document.getElementById('stageEmail').style.display = 'block';

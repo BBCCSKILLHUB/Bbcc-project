@@ -2503,7 +2503,7 @@
                         <input type="text" id="buyModalPayerName" required placeholder="Enter student name" style="width: 100%; padding: 10px 14px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 14px; box-sizing: border-box; outline: none;">
                     </div>
 
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                         <div>
                             <label style="display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px;">WhatsApp / Mobile *</label>
                             <input type="tel" id="buyModalPayerPhone" required placeholder="10-digit mobile" style="width: 100%; padding: 10px 14px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 14px; box-sizing: border-box; outline: none;">
@@ -2512,6 +2512,15 @@
                             <label style="display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px;">Email (For receipt)</label>
                             <input type="email" id="buyModalPayerEmail" placeholder="student@gmail.com" style="width: 100%; padding: 10px 14px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 14px; box-sizing: border-box; outline: none;">
                         </div>
+                    </div>
+
+                    <div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 10px 12px; margin-bottom: 16px;">
+                        <label style="display: block; font-size: 11.5px; font-weight: 800; color: #1e3a8a; margin-bottom: 6px;">🎟️ Coupon Code (% Discount)</label>
+                        <div style="display: flex; gap: 8px;">
+                            <input type="text" id="buyModalVoucherInput" placeholder="Enter coupon (e.g. BBCC50)" style="flex: 1; padding: 8px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 13px; text-transform: uppercase; outline: none;">
+                            <button type="button" onclick="applyBuyModalCoupon()" style="padding: 8px 14px; border: none; border-radius: 8px; background: #0f172a; color: #fde047; font-size: 12.5px; font-weight: 800; cursor: pointer;">Apply</button>
+                        </div>
+                        <div id="buyModalVoucherStatus" style="font-size: 11.5px; margin-top: 5px; font-weight: 700;"></div>
                     </div>
 
                     <button type="submit" id="btnExecuteBuy" style="width: 100%; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: #ffffff; border: none; padding: 13px; border-radius: 12px; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 15px rgba(37, 99, 235, 0.35);">
@@ -2767,8 +2776,67 @@
         };
 
         // 6. Direct Express Buy Now Modal & Payment Flow
+        let buyModalBasePrice = 49;
+        let activeBuyModalVoucherCode = null;
+
+        async function applyBuyModalCoupon() {
+            const inp = document.getElementById('buyModalVoucherInput');
+            const statusEl = document.getElementById('buyModalVoucherStatus');
+            const code = (inp ? inp.value : '').trim().toUpperCase();
+            if (!code) {
+                activeBuyModalVoucherCode = null;
+                document.getElementById('buyModalPriceValue').value = buyModalBasePrice;
+                document.getElementById('buyModalPrice').textContent = buyModalBasePrice === 0 ? 'FREE' : ('₹' + buyModalBasePrice);
+                document.getElementById('buyBtnText').textContent = buyModalBasePrice === 0 ? 'Download Free PDF Now' : `Pay ₹${buyModalBasePrice} & Download PDF`;
+                if (statusEl) statusEl.textContent = '';
+                return;
+            }
+            try {
+                const res = await fetch('/api/vouchers/validate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.valid) {
+                    activeBuyModalVoucherCode = null;
+                    if (statusEl) {
+                        statusEl.style.color = '#dc2626';
+                        statusEl.textContent = data.message || 'Invalid coupon code';
+                    }
+                    return;
+                }
+                activeBuyModalVoucherCode = data.code;
+                let finalP = buyModalBasePrice;
+                if (data.discountType === 'flat' && data.discountAmount > 0) {
+                    finalP = Math.max(0, buyModalBasePrice - Number(data.discountAmount));
+                } else if (data.discountPercent > 0) {
+                    let disc = Math.round((buyModalBasePrice * Number(data.discountPercent)) / 100);
+                    if (data.maxDiscount && disc > Number(data.maxDiscount)) disc = Number(data.maxDiscount);
+                    finalP = Math.max(0, buyModalBasePrice - disc);
+                }
+                document.getElementById('buyModalPriceValue').value = finalP;
+                document.getElementById('buyModalPrice').textContent = finalP === 0 ? 'FREE' : ('₹' + finalP);
+                document.getElementById('buyBtnText').textContent = finalP === 0 ? 'Download Free PDF Now' : `Pay ₹${finalP} & Download PDF`;
+                if (statusEl) {
+                    statusEl.style.color = '#16a34a';
+                    statusEl.textContent = data.message || `Coupon ${data.code} applied!`;
+                }
+            } catch (e) {
+                if (statusEl) {
+                    statusEl.style.color = '#dc2626';
+                    statusEl.textContent = 'Coupon check failed';
+                }
+            }
+        }
+
         function openBuyModal(bookId, bookTitle, price) {
             const safePrice = (price !== undefined && price !== null && price !== '') ? Math.max(0, Number(price)) : 49;
+            buyModalBasePrice = safePrice;
+            activeBuyModalVoucherCode = null;
+            if (document.getElementById('buyModalVoucherInput')) document.getElementById('buyModalVoucherInput').value = '';
+            if (document.getElementById('buyModalVoucherStatus')) document.getElementById('buyModalVoucherStatus').textContent = '';
+
             document.getElementById('buyModalDocId').value = bookId;
             document.getElementById('buyModalPriceValue').value = safePrice;
             document.getElementById('buyModalBookTitle').textContent = bookTitle;
@@ -2846,7 +2914,8 @@
                         payerEmail,
                         studentName: payerName,
                         mobile: payerPhone,
-                        price
+                        price,
+                        voucherCode: activeBuyModalVoucherCode
                     })
                 });
                 const data = await res.json();
