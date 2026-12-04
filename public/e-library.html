@@ -1063,9 +1063,13 @@
                 }
 
                 // Razorpay Payment
+                if (typeof Razorpay === 'undefined') {
+                    alert('Payment gateway script is loading or blocked. Please refresh and try again.');
+                    return;
+                }
                 const options = {
                     key: data.keyId,
-                    amount: data.amount,
+                    amount: data.amountInPaise || Math.round((Number(data.amount) || 0) * 100),
                     currency: 'INR',
                     name: 'BBCC SKILL HUB',
                     description: currentCheckoutBook.title,

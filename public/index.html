@@ -2461,7 +2461,7 @@
     </div>
 
     <!-- EXPRESS E-LIBRARY BUY MODAL -->
-    <div class="center-modal-overlay" id="buyNotesModal" style="display: none; align-items: center; justify-content: center; z-index: 100000; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(8px);">
+    <div class="center-modal-overlay" id="buyNotesModal" style="display: none; position: fixed; inset: 0; padding: 16px; overflow-y: auto; align-items: center; justify-content: center; z-index: 100000; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(8px);">
         <div style="background: #ffffff; border-radius: 20px; width: 92%; max-width: 480px; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35); animation: modalPop 0.3s cubic-bezier(0.16, 1, 0.3, 1);">
             <div style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); padding: 18px 22px; color: #ffffff; display: flex; justify-content: space-between; align-items: center;">
                 <div style="display: flex; align-items: center; gap: 12px;">
@@ -2772,7 +2772,7 @@
             const modal = document.getElementById('centerProfileModal');
             if (event.target === modal) modal.style.display = 'none';
             const buyModal = document.getElementById('buyNotesModal');
-            if (event.target === buyModal) buyModal.style.display = 'none';
+            if (event.target === buyModal) closeBuyModal();
         };
 
         // 6. Direct Express Buy Now Modal & Payment Flow
@@ -2865,10 +2865,12 @@
             }
 
             document.getElementById('buyNotesModal').style.display = 'flex';
+            document.body.style.overflow = 'hidden';
         }
 
         function closeBuyModal() {
             document.getElementById('buyNotesModal').style.display = 'none';
+            document.body.style.overflow = '';
         }
 
         function handleBuyBook(bookId, bookTitle, price) {
@@ -2942,6 +2944,12 @@
                 }
 
                 // Razorpay Live Payment Trigger
+                if (typeof Razorpay === 'undefined') {
+                    btn.disabled = false;
+                    btnText.textContent = price === 0 ? 'Download Free PDF Now' : `Pay ₹${price} & Download PDF`;
+                    alert('Payment gateway script is still loading or blocked. Please refresh and try again.');
+                    return;
+                }
                 const options = {
                     key: data.keyId || 'rzp_test_fallback',
                     amount: data.amountInPaise || Math.round(price * 100),
