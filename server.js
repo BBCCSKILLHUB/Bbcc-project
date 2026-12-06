@@ -843,6 +843,11 @@ const StudentSchema = new mongoose.Schema({
     centerName: { type: String, default: 'BBCC SKILL HUB Partner' },
     totalPaid: { type: Number, default: 0 },
     feeStatus: { type: String, default: 'active' },
+    admissionType: { type: String, default: 'direct' },
+    coachingId: { type: String, default: 'bbcc_visitor' },
+    authProvider: { type: String, default: '' },
+    enrolledAt: { type: Date, default: Date.now },
+    purchasedBooks: { type: Array, default: [] },
     isBlocked: { type: Boolean, default: false },
     unlockedSeries: { type: [String], default: [] }
 }, { timestamps: true });
@@ -1571,6 +1576,201 @@ const TeacherAccount = wrapModelWithPortalDbFallback(mongoose.model('TeacherAcco
 const LiveClassSession = wrapModelWithPortalDbFallback(mongoose.model('LiveClassSession', LiveClassSessionSchema), 'liveSessions');
 
 // ============================================================
+// DURABLE MULTI-STORE STUDENT PERSISTENCE (JSON + MongoDB + Astra DB)
+// ============================================================
+function ensureStudentIdentifiers(stu) {
+    const out = { ...stu };
+    if (!out._id) out._id = new mongoose.Types.ObjectId().toString();
+    else out._id = String(out._id);
+    const rnd = crypto.randomBytes(2).toString('hex').toUpperCase();
+    if (!out.studentId) out.studentId = 'STU-' + Date.now().toString(36).toUpperCase() + '-' + rnd;
+    if (!out.rollNo) out.rollNo = 'BBCC-STU-' + Math.floor(100000 + Math.random() * 900000);
+    if (!out.enrolledAt) out.enrolledAt = out.createdAt || out.issueDate || new Date().toISOString();
+    return out;
+}
+
+async function persistStudentEverywhere(rawStu) {
+    const stu = ensureStudentIdentifiers(rawStu);
+    const cleanEmail = (stu.email || '').trim().toLowerCase();
+    if (cleanEmail) stu.email = cleanEmail;
+
+    // 1. Save in portal_db.json
+    const pdb = loadPortalDb();
+    pdb.students = pdb.students || [];
+    const idx = pdb.students.findIndex(s =>
+        (s._id && String(s._id) === stu._id) ||
+        (cleanEmail && s.email && s.email.toLowerCase() === cleanEmail) ||
+        (stu.rollNo && s.rollNo && String(s.rollNo) === String(stu.rollNo))
+    );
+    if (idx !== -1) {
+        pdb.students[idx] = { ...pdb.students[idx], ...stu };
+    } else {
+        pdb.students.push(stu);
+    }
+    await savePortalDb(pdb);
+
+    // 2. Save in MongoDB Student collection (with required studentId & rollNo always set)
+    if (isMongoConnected) {
+        try {
+            const orConds = [];
+            if (cleanEmail) orConds.push({ email: cleanEmail });
+            if (mongoose.Types.ObjectId.isValid(stu._id)) orConds.push({ _id: stu._id });
+            if (stu.rollNo) orConds.push({ rollNo: stu.rollNo });
+
+            let mDoc = orConds.length ? await Student.findOne({ $or: orConds }) : null;
+            if (!mDoc) {
+                const payload = {
+                    studentId: stu.studentId,
+                    rollNo: stu.rollNo,
+                    name: stu.name || 'BBCC Student',
+                    email: cleanEmail,
+                    phone: stu.phone || stu.mobile || '',
+                    mobile: stu.mobile || stu.phone || '',
+                    photo: stu.photo || '',
+                    admissionType: stu.admissionType || 'direct',
+                    coachingId: stu.coachingId || 'bbcc_visitor',
+                    centerName: stu.centerName || 'BBCC Direct Visitor',
+                    authProvider: stu.authProvider || '',
+                    enrolledAt: stu.enrolledAt ? new Date(stu.enrolledAt) : new Date(),
+                    isBlocked: !!stu.isBlocked,
+                    status: stu.isBlocked ? 'blocked' : (stu.status || 'Active'),
+                    unlockedSeries: Array.isArray(stu.unlockedSeries) ? stu.unlockedSeries : []
+                };
+                if (mongoose.Types.ObjectId.isValid(stu._id)) payload._id = stu._id;
+                await Student.create(payload);
+            } else {
+                mDoc.name = stu.name || mDoc.name;
+                if (cleanEmail) mDoc.email = cleanEmail;
+                if (stu.phone || stu.mobile) {
+                    mDoc.phone = stu.phone || stu.mobile;
+                    mDoc.mobile = stu.mobile || stu.phone;
+                }
+                if (stu.photo) mDoc.photo = stu.photo;
+                if (stu.admissionType) mDoc.admissionType = stu.admissionType;
+                if (stu.coachingId) mDoc.coachingId = stu.coachingId;
+                if (stu.centerName) mDoc.centerName = stu.centerName;
+                if (stu.rollNo) mDoc.rollNo = stu.rollNo;
+                mDoc.isBlocked = !!stu.isBlocked;
+                mDoc.status = stu.isBlocked ? 'blocked' : (mDoc.status || 'Active');
+                if (Array.isArray(stu.unlockedSeries)) mDoc.unlockedSeries = stu.unlockedSeries;
+                await mDoc.save();
+            }
+        } catch (mErr) {
+            console.warn('[Mongo persistStudentEverywhere notice]:', mErr.message);
+        }
+    }
+
+    // 3. Save in DataStax Astra DB (bbcc_students collection - survives Render restarts cleanly)
+    if (astraDb && isAstraConnected) {
+        try {
+            const astraCol = astraDb.collection('bbcc_students');
+            await astraCol.updateOne(
+                { _id: String(stu._id) },
+                { $set: stu },
+                { upsert: true }
+            );
+        } catch (aErr) {
+            console.warn('[Astra persistStudentEverywhere notice]:', aErr.message);
+        }
+    }
+
+    return stu;
+}
+
+async function findStudentAcrossStores({ email = '', id = '', rollNo = '', phone = '' }) {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanId = String(id || '').trim();
+    const cleanRoll = String(rollNo || '').trim().toUpperCase();
+    const cleanPhone = String(phone || '').trim();
+    const pdb = loadPortalDb();
+    pdb.students = pdb.students || [];
+
+    const matchFn = (s) =>
+        (cleanEmail && s.email && s.email.toLowerCase() === cleanEmail) ||
+        (cleanId && s._id && String(s._id) === cleanId) ||
+        (cleanRoll && s.rollNo && String(s.rollNo).toUpperCase() === cleanRoll) ||
+        (cleanPhone && (s.phone === cleanPhone || s.mobile === cleanPhone));
+
+    let found = pdb.students.find(matchFn);
+
+    if (!found && isMongoConnected) {
+        try {
+            const orConds = [];
+            if (cleanEmail) orConds.push({ email: cleanEmail });
+            if (cleanId && mongoose.Types.ObjectId.isValid(cleanId)) orConds.push({ _id: cleanId });
+            if (cleanRoll) orConds.push({ rollNo: cleanRoll });
+            if (cleanPhone) orConds.push({ phone: cleanPhone }, { mobile: cleanPhone });
+            if (orConds.length) found = await Student.findOne({ $or: orConds }).lean();
+        } catch (e) {}
+    }
+
+    if (!found && astraDb && isAstraConnected) {
+        try {
+            const astraCol = astraDb.collection('bbcc_students');
+            if (cleanId) found = await astraCol.findOne({ _id: cleanId });
+            if (!found && cleanEmail) found = await astraCol.findOne({ email: cleanEmail });
+            if (!found) {
+                const allAstra = await astraCol.find({}).toArray();
+                found = (allAstra || []).find(matchFn);
+            }
+        } catch (e) {}
+    }
+
+    if (found) {
+        found = ensureStudentIdentifiers(found);
+        const alreadyIdx = pdb.students.findIndex(s => s._id && String(s._id) === found._id);
+        if (alreadyIdx === -1) {
+            pdb.students.push(found);
+            await savePortalDb(pdb).catch(() => {});
+        }
+    }
+    return found || null;
+}
+
+async function loadAllStudentsEverywhere() {
+    const pdb = loadPortalDb();
+    const jsonStudents = Array.isArray(pdb.students) ? pdb.students : [];
+    let mongoStudents = [];
+    let astraStudents = [];
+
+    if (isMongoConnected) {
+        try { mongoStudents = await Student.find().lean(); } catch (e) {}
+    }
+    if (astraDb && isAstraConnected) {
+        try { astraStudents = await astraDb.collection('bbcc_students').find({}).toArray(); } catch (e) {}
+    }
+
+    const studentMap = new Map();
+    const getMapKey = (s) => ((s.email || '').trim().toLowerCase()) || String(s._id || s.rollNo || Math.random());
+
+    [...jsonStudents, ...(mongoStudents || []), ...(astraStudents || [])].forEach(s => {
+        if (!s || typeof s !== 'object') return;
+        const k = getMapKey(s);
+        if (!studentMap.has(k)) {
+            studentMap.set(k, s);
+        } else {
+            // Merge missing fields (e.g. phone, unlockedSeries, rollNo) without losing existing data
+            const prev = studentMap.get(k);
+            studentMap.set(k, {
+                ...s,
+                ...prev,
+                rollNo: prev.rollNo || s.rollNo || '',
+                phone: prev.phone || prev.mobile || s.phone || s.mobile || '',
+                unlockedSeries: Array.from(new Set([...(Array.isArray(prev.unlockedSeries) ? prev.unlockedSeries : []), ...(Array.isArray(s.unlockedSeries) ? s.unlockedSeries : [])]))
+            });
+        }
+    });
+
+    const mergedList = Array.from(studentMap.values());
+    // Keep pdb.students hydrated in memory/disk
+    if (mergedList.length > jsonStudents.length) {
+        pdb.students = mergedList.map(ensureStudentIdentifiers);
+        await savePortalDb(pdb).catch(() => {});
+    }
+    return mergedList;
+}
+
+// ============================================================
 // 2. HELPER UTILITIES & AUTH MIDDLEWARES
 // ============================================================
 
@@ -2200,6 +2400,14 @@ async function initSystem() {
             }
             await settingsDoc.save();
             console.log('✅ Synchronized Settings logo, founder, gallery & banners');
+        }
+
+        // 5. Hydrate registered students from MongoDB & DataStax Astra DB into portal_db.json on boot
+        try {
+            const hydratedStudents = await loadAllStudentsEverywhere();
+            console.log(`✅ Synchronized ${hydratedStudents.length} registered student(s) across JSON + MongoDB + Astra DB`);
+        } catch (stInitErr) {
+            console.warn('Student boot sync notice:', stInitErr.message);
         }
     } catch (e) {
         console.error('System init notice:', e.message);
@@ -6711,12 +6919,11 @@ app.post('/api/auth/verify-otp', async (req, res) => {
         // Single-use code consumed
         delete otpStore[email];
 
-        // Ensure user/student profile is persisted for long-term customer experience
+        // Ensure user/student profile is persisted across JSON + MongoDB + Astra DB
         const pdb = loadPortalDb();
-        pdb.students = pdb.students || [];
-        let student = pdb.students.find(s => (s.email && s.email.toLowerCase() === email));
+        let student = await findStudentAcrossStores({ email });
         if (!student) {
-            student = {
+            student = await persistStudentEverywhere({
                 _id: new mongoose.Types.ObjectId().toString(),
                 name: name || email.split('@')[0],
                 email: email,
@@ -6724,27 +6931,12 @@ app.post('/api/auth/verify-otp', async (req, res) => {
                 role: role,
                 enrolledAt: new Date(),
                 purchasedBooks: []
-            };
-            pdb.students.push(student);
-            await savePortalDb(pdb);
+            });
         } else {
-            if (name && !student.name) student.name = name;
-            if (phone && !student.phone) student.phone = phone;
-            await savePortalDb(pdb);
-        }
-
-        if (isMongoConnected) {
-            try {
-                let mStudent = await Student.findOne({ email });
-                if (!mStudent) {
-                    await Student.create({
-                        name: student.name,
-                        email: email,
-                        phone: student.phone,
-                        status: 'active'
-                    });
-                }
-            } catch(e) {}
+            let changed = false;
+            if (name && !student.name) { student.name = name; changed = true; }
+            if (phone && !student.phone) { student.phone = phone; changed = true; }
+            if (changed) student = await persistStudentEverywhere(student);
         }
 
         // Check if Super Admin Email dynamically from database or env
@@ -6880,8 +7072,7 @@ app.post('/api/auth/google', async (req, res) => {
         const isSuperAdmin = (cleanEmail === currentAdminEmail || cleanEmail === 'sky140052@gmail.com');
         const matchedCenter = (pdb.centers || []).find(c => c.email && c.email.toLowerCase() === cleanEmail);
         const matchedTeacher = (pdb.teachers || []).find(t => t.email && t.email.toLowerCase() === cleanEmail);
-        pdb.students = pdb.students || [];
-        let matchedStudent = pdb.students.find(s => s.email && s.email.toLowerCase() === cleanEmail);
+        let matchedStudent = await findStudentAcrossStores({ email: cleanEmail });
 
         // 1. Existing Privileged Role or Existing User -> 1-Touch Instant Login (No OTP)
         if (isSuperAdmin || matchedCenter || matchedTeacher || (matchedStudent && requestedRole !== 'coaching')) {
@@ -7057,14 +7248,17 @@ app.post('/api/auth/google', async (req, res) => {
         let centerName = 'BBCC Direct Visitor';
         let targetCoachingId = 'bbcc_visitor';
         if (admissionType === 'coaching' && reqCoachingId && reqCoachingId !== 'bbcc_visitor') {
-            const cMatch = (pdb.centers || []).find(c => c._id === reqCoachingId);
+            let cMatch = (pdb.centers || []).find(c => c._id === reqCoachingId);
+            if (!cMatch && isMongoConnected && mongoose.Types.ObjectId.isValid(reqCoachingId)) {
+                try { cMatch = await TuitionCenter.findById(reqCoachingId).lean(); } catch (e) {}
+            }
             if (cMatch) {
-                targetCoachingId = cMatch._id;
+                targetCoachingId = String(cMatch._id);
                 centerName = cMatch.centerName;
             }
         }
 
-        const newStudent = {
+        const newStudent = await persistStudentEverywhere({
             _id: new mongoose.Types.ObjectId().toString(),
             name: regName,
             email: cleanEmail,
@@ -7078,19 +7272,7 @@ app.post('/api/auth/google', async (req, res) => {
             authProvider: 'google',
             enrolledAt: new Date(),
             purchasedBooks: []
-        };
-        pdb.students.push(newStudent);
-        await savePortalDb(pdb);
-
-        if (isMongoConnected) {
-            try {
-                await Student.findOneAndUpdate(
-                    { email: cleanEmail },
-                    { name: newStudent.name, email: cleanEmail, phone: newStudent.phone, status: 'active', isBlocked: false },
-                    { upsert: true }
-                );
-            } catch(e) {}
-        }
+        });
 
         const token = jwt.sign(
             {
@@ -7181,8 +7363,8 @@ app.post('/api/auth/check-email', async (req, res) => {
             });
         }
 
-        // 4. Check Student
-        const student = (pdb.students || []).find(s => s.email && s.email.toLowerCase() === email);
+        // 4. Check Student across JSON + MongoDB + Astra DB
+        const student = await findStudentAcrossStores({ email });
         if (student) {
             return res.json({ 
                 success: true, 
@@ -7192,13 +7374,9 @@ app.post('/api/auth/check-email', async (req, res) => {
             });
         }
 
-        // Check MongoDB if connected
+        // Check Coaching Institute in MongoDB if connected
         if (isMongoConnected) {
             try {
-                const mStudent = await Student.findOne({ email });
-                if (mStudent) {
-                    return res.json({ success: true, exists: true, role: 'student', name: mStudent.name });
-                }
                 const mCenter = await Institute.findOne({ email });
                 if (mCenter) {
                     return res.json({ success: true, exists: true, role: 'director', name: mCenter.directorName, status: mCenter.status });
@@ -7430,8 +7608,7 @@ app.post('/api/auth/verify-signup-otp', async (req, res) => {
 
         // CASE A: STUDENT REGISTRATION
         if (registrationType === 'student') {
-            pdb.students = pdb.students || [];
-            let student = pdb.students.find(s => s.email && s.email.toLowerCase() === cleanEmail);
+            let student = await findStudentAcrossStores({ email: cleanEmail });
 
             const studentName = (data && data.name) ? data.name.trim() : 'Student';
             const studentPhone = (data && data.phone) ? data.phone.trim() : '';
@@ -7442,9 +7619,12 @@ app.post('/api/auth/verify-signup-otp', async (req, res) => {
             let targetCoachingId = 'bbcc_visitor';
 
             if (admissionType === 'coaching' && coachingId && coachingId !== 'bbcc_visitor') {
-                const matchedCenter = (pdb.centers || []).find(c => c._id === coachingId);
+                let matchedCenter = (pdb.centers || []).find(c => c._id === coachingId);
+                if (!matchedCenter && isMongoConnected && mongoose.Types.ObjectId.isValid(coachingId)) {
+                    try { matchedCenter = await TuitionCenter.findById(coachingId).lean(); } catch (e) {}
+                }
                 if (matchedCenter) {
-                    targetCoachingId = matchedCenter._id;
+                    targetCoachingId = String(matchedCenter._id);
                     centerName = matchedCenter.centerName;
                 }
             }
@@ -7463,7 +7643,6 @@ app.post('/api/auth/verify-signup-otp', async (req, res) => {
                     enrolledAt: new Date(),
                     purchasedBooks: []
                 };
-                pdb.students.push(student);
             } else {
                 student.name = studentName;
                 if (studentPhone) student.phone = studentPhone;
@@ -7472,17 +7651,7 @@ app.post('/api/auth/verify-signup-otp', async (req, res) => {
                 student.centerName = centerName;
             }
 
-            await savePortalDb(pdb);
-
-            if (isMongoConnected) {
-                try {
-                    await Student.findOneAndUpdate(
-                        { email: cleanEmail },
-                        { name: student.name, email: cleanEmail, phone: student.phone, status: 'active', isBlocked: false },
-                        { upsert: true }
-                    );
-                } catch(e) {}
-            }
+            student = await persistStudentEverywhere(student);
 
             const token = jwt.sign(
                 {
@@ -7677,11 +7846,9 @@ app.get('/api/user/my-library', async (req, res) => {
         const userPhone = (decoded.phone || '').trim();
         const pdb = loadPortalDb();
 
-        // Find or build student record
-        const student = (pdb.students || []).find(s => 
-            (s.email && s.email.toLowerCase() === userEmail) || 
-            (userPhone && s.phone && s.phone === userPhone)
-        ) || { email: userEmail, name: decoded.name || userEmail.split('@')[0], purchasedBooks: [] };
+        // Find or build student record (across JSON + MongoDB + Astra DB)
+        const student = (await findStudentAcrossStores({ email: userEmail, phone: userPhone, id: decoded.id || '' }))
+            || { email: userEmail, name: decoded.name || (userEmail ? userEmail.split('@')[0] : 'Student'), purchasedBooks: [] };
 
         // 1. Gather all purchased/unlocked docs from MongoDB PaymentTransaction
         let paidTxs = [];
@@ -7848,19 +8015,11 @@ app.post('/api/user/update-profile', async (req, res) => {
         const { name, phone } = req.body;
         const email = decoded.email.toLowerCase();
 
-        const pdb = loadPortalDb();
-        pdb.students = pdb.students || [];
-        let s = pdb.students.find(st => st.email && st.email.toLowerCase() === email);
+        let s = await findStudentAcrossStores({ email });
         if (s) {
             if (name) s.name = name.trim();
             if (phone) s.phone = phone.trim();
-            await savePortalDb(pdb);
-        }
-
-        if (isMongoConnected) {
-            try {
-                await Student.findOneAndUpdate({ email }, { name, phone });
-            } catch(e) {}
+            s = await persistStudentEverywhere(s);
         }
 
         return res.json({ 
@@ -15598,27 +15757,12 @@ app.put('/api/admin/book-orders/:orderId/status', verifySuperAdmin, async (req, 
     }
 });
 
-// 8.13 Master Student List for Super Admin (Merging Portal DB + MongoDB)
+// 8.13 Master Student List for Super Admin (Merging Portal DB + MongoDB + Astra DB)
 app.get('/api/admin/students', verifySuperAdmin, async (req, res) => {
     try {
-        const pdb = loadPortalDb();
-        const jsonStudents = pdb.students || [];
-        let mongoStudents = [];
-        if (isMongoConnected) {
-            try { mongoStudents = await Student.find().lean(); } catch(e) {}
-        }
-
-        // Deduplicate by email (fallback to _id/rollNo)
-        const studentMap = new Map();
-        const getMapKey = (s) => ((s.email || '').trim().toLowerCase()) || String(s._id || s.rollNo || Math.random());
-        jsonStudents.forEach(s => studentMap.set(getMapKey(s), s));
-        mongoStudents.forEach(s => {
-            const em = getMapKey(s);
-            if (!studentMap.has(em)) studentMap.set(em, s);
-        });
-
+        const mergedStudents = await loadAllStudentsEverywhere();
         const accessMap = await getSeriesAccessMap();
-        const allStudentsList = Array.from(studentMap.values()).map(s => {
+        const allStudentsList = mergedStudents.map(s => {
             const isCoaching = (s.admissionType === 'coaching' || (s.coachingId && s.coachingId !== 'bbcc_visitor'));
             const unlockedSet = new Set(Array.isArray(s.unlockedSeries) ? s.unlockedSeries.map(String) : []);
             getStudentIdentityKeys(s).forEach(k => {
@@ -15630,7 +15774,7 @@ app.get('/api/admin/students', verifySuperAdmin, async (req, res) => {
                 _id: s._id ? s._id.toString() : 'stu_' + Math.random().toString(36).substring(2, 8),
                 rollNo: s.rollNo || '',
                 name: s.name || 'Enrolled Student',
-                email: s.email,
+                email: s.email || '',
                 phone: s.phone || s.mobile || '',
                 admissionType: isCoaching ? 'coaching' : 'direct',
                 centerName: s.centerName || (isCoaching ? 'Affiliated Institute' : 'BBCC Direct Visitor'),
@@ -15731,6 +15875,13 @@ app.put('/api/admin/students/:id', verifySuperAdmin, async (req, res) => {
             (cleanOldEmail && s.email && s.email.toLowerCase() === cleanOldEmail) ||
             (cleanEmail && s.email && s.email.toLowerCase() === cleanEmail)
         );
+        if (!jsonStu) {
+            const remoteFound = await findStudentAcrossStores({ id: targetId, email: cleanOldEmail || cleanEmail, rollNo: cleanRoll });
+            if (remoteFound) {
+                jsonStu = pdb.students.find(s => (s._id && String(s._id) === String(remoteFound._id))) || remoteFound;
+                if (!pdb.students.includes(jsonStu)) pdb.students.push(jsonStu);
+            }
+        }
 
         const prevKeys = jsonStu ? getStudentIdentityKeys(jsonStu) : [];
         if (!jsonStu) {
@@ -15796,6 +15947,16 @@ app.put('/api/admin/students/:id', verifySuperAdmin, async (req, res) => {
             } catch (e) {}
         }
 
+        if (astraDb && isAstraConnected) {
+            try {
+                await astraDb.collection('bbcc_students').updateOne(
+                    { _id: String(jsonStu._id) },
+                    { $set: ensureStudentIdentifiers(jsonStu) },
+                    { upsert: true }
+                );
+            } catch (e) {}
+        }
+
         clearCache();
         broadcastRealtimeEvent('students_updated', { action: 'student_edited', studentId: jsonStu._id });
         broadcastRealtimeEvent('books_updated', { action: 'series_access_updated' });
@@ -15832,6 +15993,15 @@ app.put('/api/admin/student/status', verifySuperAdmin, async (req, res) => {
             } catch(e) {}
         }
 
+        if (astraDb && isAstraConnected) {
+            try {
+                await astraDb.collection('bbcc_students').updateOne(
+                    { _id: String(studentId) },
+                    { $set: { isBlocked: !!isBlocked } }
+                );
+            } catch(e) {}
+        }
+
         res.json({ success: true, message: `Student status updated to ${isBlocked ? 'Blocked' : 'Active'}` });
     } catch(err) {
         res.status(500).json({ success: false, message: err.message });
@@ -15847,14 +16017,24 @@ app.delete('/api/admin/student/:id', verifySuperAdmin, async (req, res) => {
 
         const idx = pdb.students.findIndex(s => s._id === id || s.email === id);
         let removedName = 'Student';
+        let removedEmail = '';
         if (idx !== -1) {
             removedName = pdb.students[idx].name || removedName;
+            removedEmail = (pdb.students[idx].email || '').toLowerCase();
             pdb.students.splice(idx, 1);
             await savePortalDb(pdb);
         }
 
         if (isMongoConnected) {
-            try { await Student.deleteOne({ $or: [{ _id: id }, { email: id }] }); } catch(e) {}
+            try { await Student.deleteOne({ $or: [{ _id: id }, { email: id }, ...(removedEmail ? [{ email: removedEmail }] : [])] }); } catch(e) {}
+        }
+
+        if (astraDb && isAstraConnected) {
+            try {
+                const aCol = astraDb.collection('bbcc_students');
+                await aCol.deleteOne({ _id: String(id) });
+                if (removedEmail) await aCol.deleteMany({ email: removedEmail });
+            } catch(e) {}
         }
 
         res.json({ success: true, message: `Student "${removedName}" deleted successfully` });
