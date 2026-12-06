@@ -15608,11 +15608,12 @@ app.get('/api/admin/students', verifySuperAdmin, async (req, res) => {
             try { mongoStudents = await Student.find().lean(); } catch(e) {}
         }
 
-        // Deduplicate by email
+        // Deduplicate by email (fallback to _id/rollNo)
         const studentMap = new Map();
-        jsonStudents.forEach(s => studentMap.set((s.email || '').toLowerCase(), s));
+        const getMapKey = (s) => ((s.email || '').trim().toLowerCase()) || String(s._id || s.rollNo || Math.random());
+        jsonStudents.forEach(s => studentMap.set(getMapKey(s), s));
         mongoStudents.forEach(s => {
-            const em = (s.email || '').toLowerCase();
+            const em = getMapKey(s);
             if (!studentMap.has(em)) studentMap.set(em, s);
         });
 
@@ -15675,6 +15676,134 @@ app.put('/api/admin/students/:studentId/series-access', verifySuperAdmin, async 
             message: grant !== false
                 ? '✅ Student ke liye Study Series access ENABLE kar diya gaya hai!'
                 : '🔒 Student ka Study Series access revoke kar diya gaya hai.'
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 8.13AB Admin Full Edit for Master Student Record (Roll/ID, Name, Email, Contact, Type, Center, Status, Series Access, Registered On)
+app.put('/api/admin/students/:id', verifySuperAdmin, async (req, res) => {
+    try {
+        const targetId = String(req.params.id || '').trim();
+        const {
+            oldEmail,
+            rollNo,
+            name,
+            email,
+            phone,
+            admissionType,
+            centerName,
+            coachingId,
+            isBlocked,
+            unlockedSeries,
+            enrolledAt
+        } = req.body;
+
+        const cleanName = (name || '').trim();
+        const cleanEmail = (email || '').trim().toLowerCase();
+        const cleanOldEmail = (oldEmail || '').trim().toLowerCase();
+        const cleanRoll = (rollNo || '').trim();
+        const cleanPhone = (phone || '').trim();
+        const isCoaching = admissionType === 'coaching';
+        const finalAdmissionType = isCoaching ? 'coaching' : 'direct';
+        const finalCenterName = (centerName || '').trim() || (isCoaching ? 'Affiliated Institute' : 'BBCC Direct Visitor');
+        const finalCoachingId = (coachingId || '').trim() || (isCoaching ? 'affiliated' : 'bbcc_visitor');
+        const finalBlocked = Boolean(isBlocked);
+        const finalUnlockedSeries = Array.isArray(unlockedSeries)
+            ? Array.from(new Set(unlockedSeries.map(x => String(x).trim()).filter(Boolean)))
+            : undefined;
+        let finalEnrolledAt = null;
+        if (enrolledAt) {
+            const parsed = new Date(enrolledAt);
+            if (!isNaN(parsed.getTime())) finalEnrolledAt = parsed.toISOString();
+        }
+
+        const pdb = loadPortalDb();
+        pdb.students = pdb.students || [];
+        pdb.settings = pdb.settings || {};
+        if (!pdb.settings.seriesAccessMap || typeof pdb.settings.seriesAccessMap !== 'object') {
+            pdb.settings.seriesAccessMap = {};
+        }
+
+        let jsonStu = pdb.students.find(s =>
+            (s._id && String(s._id) === targetId) ||
+            (cleanOldEmail && s.email && s.email.toLowerCase() === cleanOldEmail) ||
+            (cleanEmail && s.email && s.email.toLowerCase() === cleanEmail)
+        );
+
+        const prevKeys = jsonStu ? getStudentIdentityKeys(jsonStu) : [];
+        if (!jsonStu) {
+            jsonStu = {
+                _id: targetId.startsWith('stu_') || !targetId ? ('stu_' + Date.now().toString(36)) : targetId,
+                createdAt: finalEnrolledAt || new Date().toISOString()
+            };
+            pdb.students.push(jsonStu);
+        }
+
+        if (cleanRoll !== '') jsonStu.rollNo = cleanRoll;
+        if (cleanName) jsonStu.name = cleanName;
+        if (cleanEmail) jsonStu.email = cleanEmail;
+        jsonStu.phone = cleanPhone;
+        jsonStu.mobile = cleanPhone;
+        jsonStu.admissionType = finalAdmissionType;
+        jsonStu.centerName = finalCenterName;
+        jsonStu.coachingId = finalCoachingId;
+        jsonStu.isBlocked = finalBlocked;
+        if (finalEnrolledAt) {
+            jsonStu.enrolledAt = finalEnrolledAt;
+            jsonStu.createdAt = finalEnrolledAt;
+        }
+        if (finalUnlockedSeries !== undefined) {
+            jsonStu.unlockedSeries = finalUnlockedSeries;
+            // Clear stale keys if email changed, then set across updated identity keys
+            prevKeys.forEach(k => { delete pdb.settings.seriesAccessMap[k]; });
+            const newKeys = getStudentIdentityKeys(jsonStu);
+            newKeys.forEach(k => { pdb.settings.seriesAccessMap[k] = [...finalUnlockedSeries]; });
+        }
+
+        await savePortalDb(pdb);
+
+        if (isMongoConnected) {
+            try {
+                let sDoc = await Settings.findOne();
+                if (!sDoc) sDoc = await Settings.create({});
+                sDoc.seriesAccessMap = pdb.settings.seriesAccessMap;
+                sDoc.markModified('seriesAccessMap');
+                await sDoc.save();
+            } catch (e) {}
+
+            try {
+                const orConds = [];
+                if (mongoose.Types.ObjectId.isValid(targetId)) orConds.push({ _id: targetId });
+                if (cleanOldEmail) orConds.push({ email: cleanOldEmail });
+                if (cleanEmail) orConds.push({ email: cleanEmail });
+                if (orConds.length > 0) {
+                    const updateSet = {
+                        name: jsonStu.name,
+                        email: jsonStu.email,
+                        phone: cleanPhone,
+                        mobile: cleanPhone,
+                        centerName: finalCenterName,
+                        isBlocked: finalBlocked,
+                        status: finalBlocked ? 'blocked' : 'Certified & Verified'
+                    };
+                    if (cleanRoll !== '') updateSet.rollNo = cleanRoll;
+                    if (finalUnlockedSeries !== undefined) updateSet.unlockedSeries = finalUnlockedSeries;
+                    if (finalEnrolledAt) updateSet.issueDate = new Date(finalEnrolledAt);
+                    await Student.updateMany({ $or: orConds }, { $set: updateSet });
+                }
+            } catch (e) {}
+        }
+
+        clearCache();
+        broadcastRealtimeEvent('students_updated', { action: 'student_edited', studentId: jsonStu._id });
+        broadcastRealtimeEvent('books_updated', { action: 'series_access_updated' });
+
+        res.json({
+            success: true,
+            message: `✅ Student "${jsonStu.name || cleanEmail}" updated successfully!`,
+            student: jsonStu
         });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });

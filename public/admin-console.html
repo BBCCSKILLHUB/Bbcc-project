@@ -1784,6 +1784,81 @@
                         <div id="stuSeriesModalList" style="display:flex; flex-direction:column; gap:10px;"></div>
                     </div>
                 </div>
+
+                <!-- Modal: Full Edit Master Student Record -->
+                <div id="adminEditStudentModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.8); z-index:100000; align-items:center; justify-content:center; padding:16px; backdrop-filter:blur(6px);">
+                    <div style="background:#0f172a; border:1.5px solid rgba(251,191,36,0.45); border-radius:16px; max-width:620px; width:100%; max-height:90vh; overflow-y:auto; padding:22px; box-shadow:0 24px 60px rgba(0,0,0,0.65);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                            <div>
+                                <h3 style="margin:0; font-size:17px; color:#fbbf24;"><i class="fas fa-user-pen"></i> Edit Student Master Data</h3>
+                                <div style="font-size:12px; color:#94a3b8; margin-top:2px;">Roll / ID, Name, Email, Contact, Type, Center, Status, Series Access &amp; Registration Date</div>
+                            </div>
+                            <button type="button" onclick="closeEditStudentModal()" style="background:rgba(255,255,255,0.1); border:none; color:#fff; width:32px; height:32px; border-radius:50%; cursor:pointer;">✕</button>
+                        </div>
+
+                        <form id="adminEditStudentForm" onsubmit="submitEditStudentMaster(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px;">
+                            <input type="hidden" id="editStuTargetId" value="">
+                            <input type="hidden" id="editStuOldEmail" value="">
+
+                            <div>
+                                <label style="font-size:11.5px; color:#fbbf24; font-weight:700;">Roll / ID *</label>
+                                <input type="text" id="editStuRollNo" placeholder="e.g. BBCC-2026-001" class="console-input" style="font-family:monospace;">
+                            </div>
+                            <div>
+                                <label style="font-size:11.5px; color:#cbd5e1; font-weight:700;">Student Name *</label>
+                                <input type="text" id="editStuName" required placeholder="Full Name" class="console-input">
+                            </div>
+                            <div>
+                                <label style="font-size:11.5px; color:#cbd5e1; font-weight:700;">Email *</label>
+                                <input type="email" id="editStuEmail" required placeholder="student@gmail.com" class="console-input">
+                            </div>
+                            <div>
+                                <label style="font-size:11.5px; color:#cbd5e1; font-weight:700;">Contact / Mobile</label>
+                                <input type="text" id="editStuPhone" placeholder="10-digit mobile number" class="console-input">
+                            </div>
+                            <div>
+                                <label style="font-size:11.5px; color:#cbd5e1; font-weight:700;">Admission Type</label>
+                                <select id="editStuAdmissionType" class="console-input" style="background:#0b1120;">
+                                    <option value="coaching">Coaching Enrolled</option>
+                                    <option value="direct">BBCC Direct Visitor</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style="font-size:11.5px; color:#cbd5e1; font-weight:700;">Status</label>
+                                <select id="editStuStatus" class="console-input" style="background:#0b1120;">
+                                    <option value="active">🟢 Active</option>
+                                    <option value="blocked">🔴 Blocked</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style="font-size:11.5px; color:#cbd5e1; font-weight:700;">Select Center / Institute</label>
+                                <select id="editStuCenterSelect" onchange="onEditStuCenterSelectChange()" class="console-input" style="background:#0b1120;">
+                                    <option value="">-- Custom / Keep Name Below --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style="font-size:11.5px; color:#cbd5e1; font-weight:700;">Center / Institute Name</label>
+                                <input type="text" id="editStuCenterName" placeholder="e.g. BBCC Direct Visitor or Center Name" class="console-input">
+                                <input type="hidden" id="editStuCoachingId" value="">
+                            </div>
+                            <div>
+                                <label style="font-size:11.5px; color:#cbd5e1; font-weight:700;">Registered On (Date)</label>
+                                <input type="date" id="editStuEnrolledAt" class="console-input">
+                            </div>
+                            <div style="grid-column:1/-1; background:rgba(255,255,255,0.03); border:1px solid rgba(56,189,248,0.25); border-radius:10px; padding:12px;">
+                                <label style="font-size:12px; color:#38bdf8; font-weight:800; display:block; margin-bottom:8px;"><i class="fas fa-key"></i> Study Series Access (Tick to Enable / Untick to Revoke)</label>
+                                <div id="editStuSeriesCheckboxes" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+                            </div>
+
+                            <div style="grid-column:1/-1; display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
+                                <button type="button" onclick="closeEditStudentModal()" class="btn-aurora" style="background:rgba(148,163,184,0.16); border:1px solid rgba(148,163,184,0.3); color:#e2e8f0; padding:8px 16px;">Cancel</button>
+                                <button type="submit" id="btnSaveEditStudent" class="btn-aurora btn-gold" style="padding:8px 20px;">
+                                    <i class="fas fa-save"></i> Save Student Changes
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
             </div>
 
             <!-- ============================================================ -->
@@ -7741,7 +7816,6 @@ Provide authentic information and direct escalation links to leadership or cente
             }
         }
 
-
         // ============================================================
         // DUAL-DATABASE & CLOUD STORAGE METRICS ENGINE (SUPER ADMIN)
         // ============================================================
@@ -11349,19 +11423,25 @@ Provide authentic information and direct escalation links to leadership or cente
         let cachedAllStudents = [];
 
         let activeSeriesManageStudent = null;
+        let adminEditStuCentersCache = [];
 
         async function loadStudents() {
             try {
                 const tbody = document.getElementById('studentsTbody');
                 if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:#94a3b8;"><i class="fas fa-spinner fa-spin"></i> Fetching student records...</td></tr>';
 
-                const [res, serRes] = await Promise.all([
+                const [res, serRes, ctrRes] = await Promise.all([
                     fetch('/api/admin/students?_t=' + Date.now(), { headers: { 'Authorization': `Bearer ${getAdminToken()}` } }),
-                    fetch('/api/admin/library/series?_t=' + Date.now(), { headers: { 'Authorization': `Bearer ${getAdminToken()}` } }).catch(() => null)
+                    fetch('/api/admin/library/series?_t=' + Date.now(), { headers: { 'Authorization': `Bearer ${getAdminToken()}` } }).catch(() => null),
+                    fetch('/api/public/centers?_t=' + Date.now()).catch(() => null)
                 ]);
                 if (serRes && serRes.ok) {
                     const sData = await serRes.json();
                     if (sData.success && Array.isArray(sData.series)) adminStudySeriesCache = sData.series;
+                }
+                if (ctrRes && ctrRes.ok) {
+                    const cData = await ctrRes.json();
+                    if (cData.success && Array.isArray(cData.data)) adminEditStuCentersCache = cData.data;
                 }
                 const data = await res.json();
                 if (data.success && Array.isArray(data.data)) {
@@ -11461,6 +11541,9 @@ Provide authentic information and direct escalation links to leadership or cente
                         <td style="font-size:12px; color:#94a3b8;">${dateStr}</td>
                         <td>
                             <div style="display:flex; gap:6px;">
+                                <button type="button" onclick="openEditStudentModal('${escAdminHtml(s._id)}')" class="btn-aurora" style="padding:4px 8px; font-size:11px; background:rgba(56,189,248,0.18); border-color:#38bdf8; color:#7dd3fc;">
+                                    <i class="fas fa-pen"></i> Edit
+                                </button>
                                 <button type="button" onclick="toggleBlockStudent('${escAdminHtml(s._id)}', '${escAdminHtml(s.email)}', ${!isBlocked})" class="btn-aurora" style="padding:4px 8px; font-size:11px; ${isBlocked ? 'background:rgba(16,185,129,0.2); border-color:#10b981; color:#6ee7b7;' : 'background:rgba(239,68,68,0.15); border-color:#ef4444; color:#fca5a5;'}">
                                     <i class="fas ${isBlocked ? 'fa-unlock' : 'fa-ban'}"></i> ${isBlocked ? 'Unblock' : 'Block'}
                                 </button>
@@ -11557,6 +11640,126 @@ Provide authentic information and direct escalation links to leadership or cente
                 }
             } catch (err) {
                 alert('Error: ' + err.message);
+            }
+        }
+
+        function openEditStudentModal(studentId) {
+            const stu = cachedAllStudents.find(x => String(x._id) === String(studentId));
+            if (!stu) return;
+
+            document.getElementById('editStuTargetId').value = stu._id || '';
+            document.getElementById('editStuOldEmail').value = stu.email || '';
+            document.getElementById('editStuRollNo').value = stu.rollNo || stu._id || '';
+            document.getElementById('editStuName').value = stu.name || '';
+            document.getElementById('editStuEmail').value = stu.email || '';
+            document.getElementById('editStuPhone').value = stu.phone || '';
+            document.getElementById('editStuAdmissionType').value = (stu.admissionType === 'coaching') ? 'coaching' : 'direct';
+            document.getElementById('editStuStatus').value = stu.isBlocked ? 'blocked' : 'active';
+            document.getElementById('editStuCenterName').value = stu.centerName || '';
+            document.getElementById('editStuCoachingId').value = stu.coachingId || '';
+
+            const cSel = document.getElementById('editStuCenterSelect');
+            if (cSel) {
+                const opts = ['<option value="">-- Custom / Select Registered Coaching --</option>', '<option value="bbcc_visitor">BBCC Direct Visitor</option>'];
+                (adminEditStuCentersCache || []).forEach(c => {
+                    opts.push(`<option value="${escAdminHtml(c._id)}">${escAdminHtml(c.centerName)}</option>`);
+                });
+                cSel.innerHTML = opts.join('');
+                if (stu.coachingId && Array.from(cSel.options).some(o => o.value === String(stu.coachingId))) {
+                    cSel.value = String(stu.coachingId);
+                }
+            }
+
+            const dateEl = document.getElementById('editStuEnrolledAt');
+            if (dateEl) {
+                const d = stu.enrolledAt ? new Date(stu.enrolledAt) : new Date();
+                dateEl.value = !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : '';
+            }
+
+            const serBox = document.getElementById('editStuSeriesCheckboxes');
+            if (serBox) {
+                const unlocked = new Set(Array.isArray(stu.unlockedSeries) ? stu.unlockedSeries.map(String) : []);
+                let html = `
+                    <label style="display:inline-flex; align-items:center; gap:6px; background:rgba(251,191,36,0.14); border:1px solid rgba(251,191,36,0.4); color:#fbbf24; padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:800; cursor:pointer;">
+                        <input type="checkbox" class="edit-stu-series-chk" value="ALL" ${unlocked.has('ALL') ? 'checked' : ''}> 🌟 All Study Series
+                    </label>
+                `;
+                (adminStudySeriesCache || []).forEach(ser => {
+                    html += `
+                        <label style="display:inline-flex; align-items:center; gap:6px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); color:#e2e8f0; padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:700; cursor:pointer;">
+                            <input type="checkbox" class="edit-stu-series-chk" value="${escAdminHtml(ser._id)}" ${unlocked.has(String(ser._id)) ? 'checked' : ''}> 📚 ${escAdminHtml(ser.name)}
+                        </label>
+                    `;
+                });
+                serBox.innerHTML = html;
+            }
+
+            document.getElementById('adminEditStudentModal').style.display = 'flex';
+        }
+
+        function onEditStuCenterSelectChange() {
+            const cSel = document.getElementById('editStuCenterSelect');
+            if (!cSel || !cSel.value) return;
+            const val = cSel.value;
+            document.getElementById('editStuCoachingId').value = val;
+            if (val === 'bbcc_visitor') {
+                document.getElementById('editStuCenterName').value = 'BBCC Direct Visitor';
+                document.getElementById('editStuAdmissionType').value = 'direct';
+            } else {
+                const found = (adminEditStuCentersCache || []).find(c => String(c._id) === String(val));
+                if (found) {
+                    document.getElementById('editStuCenterName').value = found.centerName;
+                    document.getElementById('editStuAdmissionType').value = 'coaching';
+                }
+            }
+        }
+
+        function closeEditStudentModal() {
+            document.getElementById('adminEditStudentModal').style.display = 'none';
+        }
+
+        async function submitEditStudentMaster(event) {
+            event.preventDefault();
+            const btn = document.getElementById('btnSaveEditStudent');
+            const targetId = document.getElementById('editStuTargetId').value;
+            const oldEmail = document.getElementById('editStuOldEmail').value;
+            const rollNo = document.getElementById('editStuRollNo').value.trim();
+            const name = document.getElementById('editStuName').value.trim();
+            const email = document.getElementById('editStuEmail').value.trim();
+            const phone = document.getElementById('editStuPhone').value.trim();
+            const admissionType = document.getElementById('editStuAdmissionType').value;
+            const isBlocked = document.getElementById('editStuStatus').value === 'blocked';
+            const centerName = document.getElementById('editStuCenterName').value.trim();
+            const coachingId = document.getElementById('editStuCoachingId').value.trim();
+            const enrolledAt = document.getElementById('editStuEnrolledAt').value;
+            const unlockedSeries = Array.from(document.querySelectorAll('.edit-stu-series-chk:checked')).map(el => el.value);
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+            try {
+                const res = await fetch(`/api/admin/students/${encodeURIComponent(targetId)}`, {
+                    method: 'PUT',
+                    headers: { 'Authorization': `Bearer ${getAdminToken()}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        oldEmail, rollNo, name, email, phone,
+                        admissionType, centerName, coachingId,
+                        isBlocked, unlockedSeries, enrolledAt
+                    })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    closeEditStudentModal();
+                    if (typeof showAdminToast === 'function') showAdminToast(data.message, 'success');
+                    else alert(data.message);
+                    loadStudents();
+                } else {
+                    alert(data.message || 'Update failed');
+                }
+            } catch (e) {
+                alert('Error: ' + e.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-save"></i> Save Student Changes';
             }
         }
 
