@@ -507,6 +507,105 @@
                     </div>
                 </div>
 
+                <!-- E-LIBRARY STUDY SERIES (SERIES NAME -> DAY 1, DAY 2 + DATE + NOTES PDF) -->
+                <div class="card-console" style="margin-bottom:20px; border:1.5px solid rgba(56,189,248,0.4); background:radial-gradient(circle at top left, rgba(56,189,248,0.08), transparent 65%);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                        <div>
+                            <h3 style="font-family:'Cinzel',serif; font-size:17px; margin:0; color:#38bdf8;">
+                                <i class="fas fa-layer-group" style="margin-right:8px;"></i> E-Library Daily Study Series (Day-Wise Notes PDF)
+                            </h3>
+                            <p style="font-size:12px; color:#94a3b8; margin:4px 0 0 0;">
+                                यह सेक्शन वेबसाइट पर E-Library के ठीक ऊपर दिखेगा। पहले Series का नाम बनाएं, फिर उसमें Day 1, Day 2, Date और Notes PDF अपलोड करें।
+                            </p>
+                        </div>
+                        <button type="button" onclick="loadAdminStudySeries()" class="btn-aurora" style="background:rgba(56,189,248,0.14); border:1px solid #38bdf8; color:#7dd3fc; font-size:12px; padding:6px 12px;">
+                            <i class="fas fa-rotate"></i> Refresh Series
+                        </button>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:16px; margin-bottom:18px;">
+                        <!-- Create / Edit Series Form -->
+                        <form id="adminSeriesForm" onsubmit="submitSeriesForm(event)" style="background:rgba(15,23,42,0.6); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:10px;">
+                            <input type="hidden" id="seriesEditId" value="">
+                            <div id="seriesFormTitle" style="font-size:13.5px; font-weight:800; color:#fbbf24;">1. Create New Series (सीरीज़ का नाम डालें)</div>
+                            <div>
+                                <label style="font-size:11.5px; color:#cbd5e1; font-weight:600;">Series Name *</label>
+                                <input type="text" id="seriesNameInput" required placeholder="e.g. 10th Crash Course Series / Target Batch Notes" class="console-input">
+                            </div>
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                                <div>
+                                    <label style="font-size:11.5px; color:#cbd5e1; font-weight:600;">Class / Category</label>
+                                    <select id="seriesCategoryInput" class="console-input" style="background:#0b1120;">
+                                        <option value="All Classes">All Classes</option>
+                                        <option value="Class 10th">Class 10th</option>
+                                        <option value="Class 12th">Class 12th</option>
+                                        <option value="Class 9th">Class 9th</option>
+                                        <option value="Class 11th">Class 11th</option>
+                                        <option value="Competitive Exams">Competitive Exams</option>
+                                        <option value="Computer Skills">Computer Skills</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label style="font-size:11.5px; color:#cbd5e1; font-weight:600;">Short Info (Optional)</label>
+                                    <input type="text" id="seriesDescInput" placeholder="e.g. Daily Live Batch Notes" class="console-input">
+                                </div>
+                            </div>
+                            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+                                <button type="button" id="btnCancelSeriesEdit" onclick="cancelEditAdminSeries()" class="btn-aurora" style="display:none; background:rgba(148,163,184,0.16); border:1px solid rgba(148,163,184,0.3); color:#e2e8f0; padding:7px 12px; font-size:12px;">Cancel</button>
+                                <button type="submit" id="btnSaveSeries" class="btn-aurora btn-gold" style="padding:8px 16px; font-size:12.5px;">
+                                    <i class="fas fa-plus"></i> Create Series
+                                </button>
+                            </div>
+                        </form>
+
+                        <!-- Add / Edit Day Notes Form -->
+                        <form id="adminSeriesDayForm" onsubmit="submitSeriesDayForm(event)" style="background:rgba(15,23,42,0.6); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:10px;">
+                            <input type="hidden" id="seriesDayEditSeriesId" value="">
+                            <input type="hidden" id="seriesDayEditId" value="">
+                            <div id="seriesDayFormTitle" style="font-size:13.5px; font-weight:800; color:#34d399;">2. Add Day, Date &amp; Notes PDF (Day 1, Day 2 जोड़ें)</div>
+                            <div>
+                                <label style="font-size:11.5px; color:#cbd5e1; font-weight:600;">Select Series *</label>
+                                <select id="seriesSelectForDay" required onchange="onSeriesSelectChange()" class="console-input" style="background:#0b1120;">
+                                    <option value="">-- पहले ऊपर सीरीज़ बनाएं --</option>
+                                </select>
+                            </div>
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                                <div>
+                                    <label style="font-size:11.5px; color:#cbd5e1; font-weight:600;">Day Name * (e.g. Day 1)</label>
+                                    <input type="text" id="seriesDayLabelInput" required placeholder="Day 1" class="console-input">
+                                </div>
+                                <div>
+                                    <label style="font-size:11.5px; color:#cbd5e1; font-weight:600;">Date *</label>
+                                    <input type="date" id="seriesDayDateInput" required class="console-input">
+                                </div>
+                            </div>
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                                <div>
+                                    <label style="font-size:11.5px; color:#cbd5e1; font-weight:600;">Notes Title / Topic</label>
+                                    <input type="text" id="seriesDayTitleInput" placeholder="e.g. Chapter 1 Complete Notes" class="console-input">
+                                </div>
+                                <div>
+                                    <label style="font-size:11.5px; color:#cbd5e1; font-weight:600;">Notes PDF File <span id="seriesDayPdfReqMark">*</span></label>
+                                    <input type="file" id="seriesDayPdfInput" accept="application/pdf" class="console-input">
+                                </div>
+                            </div>
+                            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+                                <button type="button" id="btnCancelSeriesDayEdit" onclick="cancelEditAdminSeriesDay()" class="btn-aurora" style="display:none; background:rgba(148,163,184,0.16); border:1px solid rgba(148,163,184,0.3); color:#e2e8f0; padding:7px 12px; font-size:12px;">Cancel</button>
+                                <button type="submit" id="btnSaveSeriesDay" class="btn-aurora" style="background:rgba(16,185,129,0.22); border:1px solid #10b981; color:#6ee7b7; padding:8px 16px; font-size:12.5px;">
+                                    <i class="fas fa-file-arrow-up"></i> Add Day Notes PDF
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div id="seriesStatusMsg" style="display:none; padding:10px 14px; border-radius:8px; font-size:12.5px; font-weight:700; margin-bottom:14px;"></div>
+
+                    <!-- Active Series List -->
+                    <div id="adminSeriesListContainer" style="display:flex; flex-direction:column; gap:12px;">
+                        <div style="font-size:12.5px; color:#94a3b8; text-align:center; padding:14px;">Loading study series...</div>
+                    </div>
+                </div>
+
                 <!-- Add / Edit PDF Book Form -->
                 <div class="card-console">
                     <h3 id="elibFormHeading" style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:16px;"><i class="fas fa-cloud-arrow-up" style="color:#10b981; margin-right:8px;"></i> Upload New Book / Study Material</h3>
@@ -6132,8 +6231,337 @@ Provide authentic information and direct escalation links to leadership or cente
 
         // --- MODULE 3: E-LIBRARY MASTER MANAGER ---
         let adminElibBooksCache = [];
+        let adminStudySeriesCache = [];
+
+        function escAdminHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        function setSeriesStatus(msg, isOk = true) {
+            const box = document.getElementById('seriesStatusMsg');
+            if (!box) return;
+            box.style.display = 'block';
+            box.style.background = isOk ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)';
+            box.style.border = isOk ? '1px solid #10b981' : '1px solid #ef4444';
+            box.style.color = isOk ? '#6ee7b7' : '#fca5a5';
+            box.textContent = msg;
+            setTimeout(() => { box.style.display = 'none'; }, 4500);
+        }
+
+        function getTodayIsoDate() {
+            const now = new Date();
+            const offset = now.getTimezoneOffset() * 60000;
+            return new Date(now.getTime() - offset).toISOString().slice(0, 10);
+        }
+
+        function onSeriesSelectChange() {
+            const sid = document.getElementById('seriesSelectForDay')?.value || '';
+            const dayEditId = (document.getElementById('seriesDayEditId')?.value || '').trim();
+            if (dayEditId) return;
+            const s = adminStudySeriesCache.find(x => String(x._id) === String(sid));
+            const nextNum = s && Array.isArray(s.days) ? s.days.length + 1 : 1;
+            const lblInp = document.getElementById('seriesDayLabelInput');
+            const dateInp = document.getElementById('seriesDayDateInput');
+            if (lblInp) lblInp.value = `Day ${nextNum}`;
+            if (dateInp && !dateInp.value) dateInp.value = getTodayIsoDate();
+        }
+
+        async function loadAdminStudySeries() {
+            const container = document.getElementById('adminSeriesListContainer');
+            const selectEl = document.getElementById('seriesSelectForDay');
+            const dateInp = document.getElementById('seriesDayDateInput');
+            if (dateInp && !dateInp.value) dateInp.value = getTodayIsoDate();
+            try {
+                const res = await fetch('/api/admin/library/series?_t=' + Date.now(), {
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+                });
+                const data = await res.json();
+                adminStudySeriesCache = (data.success && Array.isArray(data.series)) ? data.series : [];
+
+                if (selectEl) {
+                    const prevVal = selectEl.value;
+                    if (adminStudySeriesCache.length === 0) {
+                        selectEl.innerHTML = '<option value="">-- पहले बाईं तरफ Series बनाएं --</option>';
+                    } else {
+                        selectEl.innerHTML = adminStudySeriesCache.map(s =>
+                            `<option value="${escAdminHtml(s._id)}">${escAdminHtml(s.name)} (${(s.days || []).length} Days)</option>`
+                        ).join('');
+                        if (prevVal && adminStudySeriesCache.some(s => String(s._id) === String(prevVal))) {
+                            selectEl.value = prevVal;
+                        }
+                        onSeriesSelectChange();
+                    }
+                }
+
+                if (!container) return;
+                if (adminStudySeriesCache.length === 0) {
+                    container.innerHTML = '<div style="text-align:center; padding:18px; color:#94a3b8; font-size:12.5px; border:1px dashed rgba(148,163,184,0.25); border-radius:10px;">अभी कोई Study Series नहीं बनाई गई है। ऊपर <b>Create New Series</b> से सीरीज़ बनाएं।</div>';
+                    return;
+                }
+
+                container.innerHTML = adminStudySeriesCache.map(s => {
+                    const days = Array.isArray(s.days) ? s.days : [];
+                    const daysRows = days.length === 0
+                        ? '<tr><td colspan="5" style="text-align:center; color:#94a3b8; font-size:12px; padding:12px;">इस सीरीज़ में अभी कोई Day PDF नहीं जोड़ा गया है।</td></tr>'
+                        : days.map(d => {
+                            const safeUrl = /^(\/data\/|\/uploads\/|https?:\/\/)/i.test(d.fileUrl || '') ? d.fileUrl : '#';
+                            return `
+                                <tr>
+                                    <td><span style="background:rgba(56,189,248,0.18); color:#7dd3fc; padding:3px 9px; border-radius:6px; font-weight:800; font-size:11.5px;">${escAdminHtml(d.dayLabel)}</span></td>
+                                    <td style="font-size:12px; color:#cbd5e1;">${escAdminHtml(d.date || '-')}</td>
+                                    <td style="font-size:12.5px; font-weight:600; color:#f8fafc;">${escAdminHtml(d.title || 'Notes PDF')}</td>
+                                    <td>
+                                        ${safeUrl !== '#' ? `<a href="${escAdminHtml(safeUrl)}" target="_blank" class="btn-aurora" style="padding:3px 9px; font-size:11px; background:rgba(16,185,129,0.18); border:1px solid #10b981; color:#6ee7b7;"><i class="fas fa-file-pdf"></i> Open PDF</a>` : '<span style="color:#64748b; font-size:11px;">No PDF</span>'}
+                                    </td>
+                                    <td>
+                                        <div style="display:flex; gap:6px;">
+                                            <button type="button" onclick="editAdminSeriesDay('${escAdminHtml(s._id)}','${escAdminHtml(d._id)}')" class="btn-aurora" style="padding:3px 8px; font-size:11px; background:rgba(245,158,11,0.18); border:1px solid #fbbf24; color:#fbbf24;"><i class="fas fa-pen"></i></button>
+                                            <button type="button" onclick="deleteAdminSeriesDay('${escAdminHtml(s._id)}','${escAdminHtml(d._id)}')" class="btn-aurora" style="padding:3px 8px; font-size:11px; background:rgba(239,68,68,0.16); border:1px solid #ef4444; color:#fca5a5;"><i class="fas fa-trash"></i></button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('');
+
+                    return `
+                        <div style="background:rgba(15,23,42,0.85); border:1px solid rgba(56,189,248,0.25); border-radius:12px; padding:14px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                                <div>
+                                    <span style="font-size:15px; font-weight:800; color:#f8fafc;">📚 ${escAdminHtml(s.name)}</span>
+                                    <span style="margin-left:8px; background:rgba(251,191,36,0.16); color:#fbbf24; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:700;">${escAdminHtml(s.category || 'All Classes')}</span>
+                                    ${s.description ? `<div style="font-size:11.5px; color:#94a3b8; margin-top:2px;">${escAdminHtml(s.description)}</div>` : ''}
+                                </div>
+                                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                    <button type="button" onclick="quickSelectSeriesForDay('${escAdminHtml(s._id)}')" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#6ee7b7;">
+                                        <i class="fas fa-plus"></i> Add Day PDF
+                                    </button>
+                                    <button type="button" onclick="editAdminSeries('${escAdminHtml(s._id)}')" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; background:rgba(245,158,11,0.18); border:1px solid #fbbf24; color:#fbbf24;">
+                                        <i class="fas fa-pen"></i> Edit Series
+                                    </button>
+                                    <button type="button" onclick="deleteAdminSeries('${escAdminHtml(s._id)}')" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; background:rgba(239,68,68,0.16); border:1px solid #ef4444; color:#fca5a5;">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div style="overflow-x:auto;">
+                                <table class="console-table" style="margin:0;">
+                                    <thead>
+                                        <tr>
+                                            <th>Day</th>
+                                            <th>Date</th>
+                                            <th>Notes Topic</th>
+                                            <th>PDF File</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>${daysRows}</tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (err) {
+                console.error('loadAdminStudySeries error:', err);
+            }
+        }
+
+        async function submitSeriesForm(event) {
+            event.preventDefault();
+            const btn = document.getElementById('btnSaveSeries');
+            const editId = (document.getElementById('seriesEditId')?.value || '').trim();
+            const name = document.getElementById('seriesNameInput').value.trim();
+            const category = document.getElementById('seriesCategoryInput').value;
+            const description = document.getElementById('seriesDescInput').value.trim();
+            if (!name) return;
+
+            btn.disabled = true;
+            try {
+                const url = editId ? `/api/admin/library/series/${encodeURIComponent(editId)}` : '/api/admin/library/series';
+                const method = editId ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, category, description })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    setSeriesStatus('✅ ' + data.message, true);
+                    cancelEditAdminSeries();
+                    await loadAdminStudySeries();
+                    if (!editId && data.series && data.series._id) {
+                        quickSelectSeriesForDay(data.series._id);
+                    }
+                } else {
+                    setSeriesStatus('⚠️ ' + (data.message || 'Save failed'), false);
+                }
+            } catch (err) {
+                setSeriesStatus('❌ ' + err.message, false);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function editAdminSeries(seriesId) {
+            const s = adminStudySeriesCache.find(x => String(x._id) === String(seriesId));
+            if (!s) return;
+            document.getElementById('seriesEditId').value = s._id;
+            document.getElementById('seriesNameInput').value = s.name || '';
+            document.getElementById('seriesCategoryInput').value = s.category || 'All Classes';
+            document.getElementById('seriesDescInput').value = s.description || '';
+            document.getElementById('seriesFormTitle').textContent = '1. Edit Series Name (सीरीज़ बदलें)';
+            document.getElementById('btnSaveSeries').innerHTML = '<i class="fas fa-save"></i> Update Series';
+            document.getElementById('btnCancelSeriesEdit').style.display = 'inline-flex';
+            document.getElementById('adminSeriesForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function cancelEditAdminSeries() {
+            document.getElementById('adminSeriesForm').reset();
+            document.getElementById('seriesEditId').value = '';
+            document.getElementById('seriesFormTitle').textContent = '1. Create New Series (सीरीज़ का नाम डालें)';
+            document.getElementById('btnSaveSeries').innerHTML = '<i class="fas fa-plus"></i> Create Series';
+            document.getElementById('btnCancelSeriesEdit').style.display = 'none';
+        }
+
+        async function deleteAdminSeries(seriesId) {
+            const s = adminStudySeriesCache.find(x => String(x._id) === String(seriesId));
+            if (!confirm(`क्या आप वाकई "${s ? s.name : 'Series'}" और इसके सभी Day PDFs डिलीट करना चाहते हैं?`)) return;
+            try {
+                const res = await fetch(`/api/admin/library/series/${encodeURIComponent(seriesId)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+                });
+                const data = await res.json();
+                if (data.success) {
+                    setSeriesStatus('🗑️ ' + data.message, true);
+                    loadAdminStudySeries();
+                } else {
+                    alert(data.message || 'Delete failed');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
+
+        function quickSelectSeriesForDay(seriesId) {
+            const sel = document.getElementById('seriesSelectForDay');
+            if (sel) {
+                sel.value = seriesId;
+                onSeriesSelectChange();
+            }
+            document.getElementById('adminSeriesDayForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        async function submitSeriesDayForm(event) {
+            event.preventDefault();
+            const btn = document.getElementById('btnSaveSeriesDay');
+            const editSeriesId = (document.getElementById('seriesDayEditSeriesId')?.value || '').trim();
+            const editDayId = (document.getElementById('seriesDayEditId')?.value || '').trim();
+            const targetSeriesId = editSeriesId || (document.getElementById('seriesSelectForDay')?.value || '').trim();
+            if (!targetSeriesId) {
+                alert('कृपया पहले एक Series बनाएं या चुनें।');
+                return;
+            }
+            const dayLabel = document.getElementById('seriesDayLabelInput').value.trim();
+            const date = document.getElementById('seriesDayDateInput').value;
+            const title = document.getElementById('seriesDayTitleInput').value.trim();
+            const pdfInput = document.getElementById('seriesDayPdfInput');
+
+            if (!editDayId && (!pdfInput.files || !pdfInput.files[0])) {
+                alert('कृपया Day Notes की PDF फ़ाइल चुनें।');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving Day Notes...';
+
+            try {
+                let pdfFile = '';
+                let fileName = '';
+                if (pdfInput.files && pdfInput.files[0]) {
+                    fileName = pdfInput.files[0].name || '';
+                    pdfFile = await fileToBase64(pdfInput.files[0]);
+                }
+
+                const url = editDayId
+                    ? `/api/admin/library/series/${encodeURIComponent(targetSeriesId)}/days/${encodeURIComponent(editDayId)}`
+                    : `/api/admin/library/series/${encodeURIComponent(targetSeriesId)}/days`;
+                const method = editDayId ? 'PUT' : 'POST';
+
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ dayLabel, date, title, pdfFile, fileName })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    setSeriesStatus('✅ ' + data.message, true);
+                    cancelEditAdminSeriesDay();
+                    await loadAdminStudySeries();
+                } else {
+                    setSeriesStatus('⚠️ ' + (data.message || 'Save failed'), false);
+                }
+            } catch (err) {
+                setSeriesStatus('❌ ' + err.message, false);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = document.getElementById('seriesDayEditId')?.value
+                    ? '<i class="fas fa-save"></i> Update Day Notes'
+                    : '<i class="fas fa-file-arrow-up"></i> Add Day Notes PDF';
+            }
+        }
+
+        function editAdminSeriesDay(seriesId, dayId) {
+            const s = adminStudySeriesCache.find(x => String(x._id) === String(seriesId));
+            const d = s && Array.isArray(s.days) ? s.days.find(y => String(y._id) === String(dayId)) : null;
+            if (!d) return;
+            document.getElementById('seriesDayEditSeriesId').value = s._id;
+            document.getElementById('seriesDayEditId').value = d._id;
+            document.getElementById('seriesSelectForDay').value = s._id;
+            document.getElementById('seriesSelectForDay').disabled = true;
+            document.getElementById('seriesDayLabelInput').value = d.dayLabel || '';
+            document.getElementById('seriesDayDateInput').value = d.date || getTodayIsoDate();
+            document.getElementById('seriesDayTitleInput').value = d.title || '';
+            document.getElementById('seriesDayFormTitle').textContent = '2. Edit Day Notes (PDF खाली छोड़ने पर पुराना PDF रहेगा)';
+            document.getElementById('seriesDayPdfReqMark').textContent = '(Optional)';
+            document.getElementById('btnSaveSeriesDay').innerHTML = '<i class="fas fa-save"></i> Update Day Notes';
+            document.getElementById('btnCancelSeriesDayEdit').style.display = 'inline-flex';
+            document.getElementById('adminSeriesDayForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function cancelEditAdminSeriesDay() {
+            document.getElementById('adminSeriesDayForm').reset();
+            document.getElementById('seriesDayEditSeriesId').value = '';
+            document.getElementById('seriesDayEditId').value = '';
+            const sel = document.getElementById('seriesSelectForDay');
+            if (sel) sel.disabled = false;
+            document.getElementById('seriesDayFormTitle').textContent = '2. Add Day, Date & Notes PDF (Day 1, Day 2 जोड़ें)';
+            document.getElementById('seriesDayPdfReqMark').textContent = '*';
+            document.getElementById('btnSaveSeriesDay').innerHTML = '<i class="fas fa-file-arrow-up"></i> Add Day Notes PDF';
+            document.getElementById('btnCancelSeriesDayEdit').style.display = 'none';
+            onSeriesSelectChange();
+        }
+
+        async function deleteAdminSeriesDay(seriesId, dayId) {
+            if (!confirm('क्या आप इस Day की Notes PDF को हटाना चाहते हैं?')) return;
+            try {
+                const res = await fetch(`/api/admin/library/series/${encodeURIComponent(seriesId)}/days/${encodeURIComponent(dayId)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+                });
+                const data = await res.json();
+                if (data.success) {
+                    setSeriesStatus('🗑️ ' + data.message, true);
+                    loadAdminStudySeries();
+                } else {
+                    alert(data.message || 'Delete failed');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
 
         async function loadElibraryMaster() {
+            loadAdminStudySeries();
             loadElibDiscountAndCoupons();
             try {
                 const token = getAdminToken();

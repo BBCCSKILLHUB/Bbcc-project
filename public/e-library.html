@@ -648,6 +648,19 @@
             </p>
         </div>
 
+        <!-- Daily Study Series Section (Above E-Library Books) -->
+        <div id="vaultStudySeriesSection" style="display:none; margin-bottom: 26px; background: linear-gradient(135deg, rgba(15,23,42,0.92) 0%, rgba(30,41,59,0.88) 100%); border: 1.5px solid rgba(56,189,248,0.45); border-radius: 18px; padding: 20px; box-shadow: 0 12px 30px rgba(0,0,0,0.35);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+                <div>
+                    <div style="color:#38bdf8; font-weight:800; font-size:11.5px; text-transform:uppercase; letter-spacing:0.8px;">🎯 DAILY STUDY SERIES • DAY-WISE NOTES PDF</div>
+                    <h3 style="margin:4px 0 0 0; font-size:20px; color:#fbbf24; font-family:'Cinzel',serif;">Daily Study Series (Day 1, Day 2 Notes)</h3>
+                </div>
+                <div id="vaultSeriesTabs" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+            </div>
+            <div id="vaultSeriesActiveHeader" style="margin-bottom:14px;"></div>
+            <div id="vaultSeriesDaysGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(245px, 1fr)); gap:14px;"></div>
+        </div>
+
         <!-- Filter & Search Dock -->
         <div class="filter-controls-dock">
             <!-- Search Input -->
@@ -723,12 +736,108 @@
 
     <script>
         let allBooks = [];
+        let allVaultSeries = [];
+        let activeVaultSeriesId = '';
         let currentFilterTag = 'all';
         let activeVoucher = null;
         let currentCheckoutBook = null;
         let currentOrderType = 'pdf';
 
+        function escVaultHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+        }
+
+        function formatVaultSeriesDate(dateStr) {
+            if (!dateStr) return '';
+            const d = new Date(dateStr + (dateStr.length === 10 ? 'T00:00:00' : ''));
+            if (isNaN(d.getTime())) return dateStr;
+            return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+
+        async function loadVaultSeries() {
+            try {
+                const res = await fetch('/api/public/series?_t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+                allVaultSeries = (data.success && Array.isArray(data.series)) ? data.series : [];
+                renderVaultSeries();
+            } catch (e) {}
+        }
+
+        function selectVaultSeries(seriesId) {
+            activeVaultSeriesId = seriesId;
+            renderVaultSeries();
+        }
+
+        function renderVaultSeries() {
+            const box = document.getElementById('vaultStudySeriesSection');
+            const tabsEl = document.getElementById('vaultSeriesTabs');
+            const headerEl = document.getElementById('vaultSeriesActiveHeader');
+            const gridEl = document.getElementById('vaultSeriesDaysGrid');
+            if (!box || !tabsEl || !headerEl || !gridEl) return;
+
+            if (!allVaultSeries || allVaultSeries.length === 0) {
+                box.style.display = 'none';
+                return;
+            }
+            box.style.display = 'block';
+
+            if (!activeVaultSeriesId || !allVaultSeries.some(s => String(s._id) === String(activeVaultSeriesId))) {
+                activeVaultSeriesId = String(allVaultSeries[0]._id);
+            }
+
+            tabsEl.innerHTML = allVaultSeries.map(s => {
+                const isActive = String(s._id) === String(activeVaultSeriesId);
+                return `<button type="button" onclick="selectVaultSeries('${escVaultHtml(s._id)}')" style="padding:7px 14px; border-radius:999px; font-size:12px; font-weight:800; cursor:pointer; border:1.5px solid ${isActive ? '#fbbf24' : 'rgba(148,163,184,0.35)'}; background:${isActive ? 'rgba(251,191,36,0.2)' : 'rgba(15,23,42,0.75)'}; color:${isActive ? '#fbbf24' : '#cbd5e1'};">${escVaultHtml(s.name)}</button>`;
+            }).join('');
+
+            const activeSeries = allVaultSeries.find(s => String(s._id) === String(activeVaultSeriesId)) || allVaultSeries[0];
+            const days = Array.isArray(activeSeries.days) ? activeSeries.days : [];
+
+            headerEl.innerHTML = `
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(56,189,248,0.25); border-radius:12px; padding:10px 14px;">
+                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <span style="font-size:15px; font-weight:800; color:#f8fafc;">📘 ${escVaultHtml(activeSeries.name)}</span>
+                        <span style="background:rgba(56,189,248,0.18); color:#7dd3fc; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:700;">${escVaultHtml(activeSeries.category || 'All Classes')}</span>
+                        ${activeSeries.description ? `<span style="font-size:12px; color:#94a3b8;">${escVaultHtml(activeSeries.description)}</span>` : ''}
+                    </div>
+                    <span style="font-size:11.5px; font-weight:800; color:#fbbf24;">${days.length} Day(s) Notes</span>
+                </div>
+            `;
+
+            if (days.length === 0) {
+                gridEl.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:16px; color:#94a3b8; font-size:12.5px;">इस सीरीज़ में जल्द ही Day 1 नोट्स अपलोड किए जाएंगे।</div>`;
+                return;
+            }
+
+            gridEl.innerHTML = days.map(d => {
+                const safeUrl = /^(\/data\/|\/uploads\/|https?:\/\/)/i.test(d.fileUrl || '') ? d.fileUrl : '';
+                const dateTxt = formatVaultSeriesDate(d.date);
+                return `
+                    <div style="background:rgba(15,23,42,0.88); border:1px solid rgba(255,255,255,0.12); border-radius:14px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+                        <div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
+                                <span style="background:rgba(56,189,248,0.2); border:1px solid #38bdf8; color:#7dd3fc; padding:3px 10px; border-radius:8px; font-size:11.5px; font-weight:800;">${escVaultHtml(d.dayLabel || 'Day 1')}</span>
+                                ${dateTxt ? `<span style="font-size:11px; font-weight:700; color:#cbd5e1; background:rgba(255,255,255,0.06); padding:3px 8px; border-radius:6px;">📅 ${escVaultHtml(dateTxt)}</span>` : ''}
+                            </div>
+                            <div style="font-size:13.5px; font-weight:700; color:#f8fafc; line-height:1.35;">${escVaultHtml(d.title || (d.dayLabel + ' Notes PDF'))}</div>
+                        </div>
+                        ${safeUrl ? `
+                            <div style="display:flex; gap:8px;">
+                                <a href="${escVaultHtml(safeUrl)}" target="_blank" rel="noopener" style="flex:1; text-align:center; text-decoration:none; background:rgba(56,189,248,0.16); border:1px solid #38bdf8; color:#7dd3fc; padding:7px 10px; border-radius:9px; font-size:12px; font-weight:700;">
+                                    <i class="fas fa-file-pdf"></i> Open PDF
+                                </a>
+                                <a href="${escVaultHtml(safeUrl)}" download="${escVaultHtml(d.fileName || 'notes.pdf')}" style="text-decoration:none; background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#6ee7b7; padding:7px 12px; border-radius:9px; font-size:12px; font-weight:700;">
+                                    <i class="fas fa-download"></i>
+                                </a>
+                            </div>
+                        ` : `<div style="font-size:11.5px; color:#64748b;">PDF जल्द उपलब्ध होगा</div>`}
+                    </div>
+                `;
+            }).join('');
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
+            loadVaultSeries();
             loadBooks();
         });
 

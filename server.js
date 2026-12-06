@@ -1010,6 +1010,8 @@ const SettingsSchema = new mongoose.Schema({
     },
     // Co-Founders & Directors Leadership Showcase
     directors: { type: Array, default: [] },
+    // Daily E-Library Study Series (Series Name -> Day 1, Day 2 + Date + PDF Notes)
+    studySeries: { type: Array, default: [] },
     // Festival Theme for Homepage Background
     activeFestivalTheme: { type: String, default: 'auto' }, // 'auto', 'diwali', 'chhath', 'holi', 'tricolor', 'eid', 'celestial'
     dueFeesSeeded: { type: Boolean, default: false },
@@ -13098,6 +13100,295 @@ app.delete('/api/admin/library/:id', verifySuperAdmin, async (req, res) => {
         clearCache();
         broadcastRealtimeEvent('books_updated', { action: 'book_deleted', bookId: id });
         res.json({ success: true, message: `Book "${bookTitle}" permanently deleted from E-Library, Database, and Astra DB` });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// ============================================================================
+// DAILY E-LIBRARY STUDY SERIES (Series Name -> Day 1, Day 2 + Date + Notes PDF)
+// ============================================================================
+function sanitizeSeriesPdfUrl(u) {
+    if (!u || typeof u !== 'string') return '';
+    const trimmed = u.trim();
+    if (/^(\/data\/|\/uploads\/|https?:\/\/)/i.test(trimmed)) return trimmed;
+    return '';
+}
+
+async function loadAllStudySeries() {
+    const pdb = loadPortalDb();
+    let list = Array.isArray(pdb.studySeries) ? pdb.studySeries : null;
+
+    if ((!list || list.length === 0) && isMongoConnected) {
+        try {
+            const sDoc = await Settings.findOne({}, { studySeries: 1 }).lean();
+            if (sDoc && Array.isArray(sDoc.studySeries) && sDoc.studySeries.length > 0) {
+                list = sDoc.studySeries;
+            }
+        } catch (e) {}
+    }
+
+    if ((!list || list.length === 0) && astraDb && isAstraConnected) {
+        try {
+            const astraCol = astraDb.collection('bbcc_study_series');
+            const astraDocs = await astraCol.find({}).toArray();
+            if (Array.isArray(astraDocs) && astraDocs.length > 0) {
+                list = astraDocs.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+            }
+        } catch (e) {}
+    }
+
+    const normalized = Array.isArray(list) ? list : [];
+    if (!Array.isArray(pdb.studySeries) || (pdb.studySeries.length === 0 && normalized.length > 0)) {
+        pdb.studySeries = normalized;
+        await savePortalDb(pdb).catch(() => {});
+    }
+    return normalized;
+}
+
+async function saveAllStudySeries(seriesList) {
+    const cleanList = Array.isArray(seriesList) ? seriesList : [];
+    const pdb = loadPortalDb();
+    pdb.studySeries = cleanList;
+    await savePortalDb(pdb);
+
+    if (isMongoConnected) {
+        try {
+            let sDoc = await Settings.findOne();
+            if (!sDoc) sDoc = await Settings.create({});
+            sDoc.studySeries = cleanList;
+            sDoc.markModified('studySeries');
+            await sDoc.save();
+        } catch (e) {
+            console.warn('[Mongo studySeries save notice]:', e.message);
+        }
+    }
+
+    if (astraDb && isAstraConnected) {
+        try {
+            const astraCol = astraDb.collection('bbcc_study_series');
+            const keepIds = new Set(cleanList.map(s => String(s._id)));
+            const existingDocs = await astraCol.find({}).toArray();
+            for (const doc of (existingDocs || [])) {
+                if (!keepIds.has(String(doc._id))) {
+                    await astraCol.deleteOne({ _id: doc._id }).catch(() => {});
+                }
+            }
+            for (const s of cleanList) {
+                await astraCol.updateOne(
+                    { _id: String(s._id) },
+                    { $set: s },
+                    { upsert: true }
+                );
+            }
+        } catch (e) {
+            console.warn('[Astra studySeries save notice]:', e.message);
+        }
+    }
+
+    clearCache();
+    broadcastRealtimeEvent('books_updated', { action: 'series_updated' });
+}
+
+// Public Study Series endpoint (displayed above E-Library)
+app.get('/api/public/series', async (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        const seriesList = await loadAllStudySeries();
+        const safeSeries = seriesList.map(s => ({
+            _id: s._id,
+            name: s.name || 'Study Series',
+            category: s.category || 'All Classes',
+            description: s.description || '',
+            createdAt: s.createdAt,
+            days: (Array.isArray(s.days) ? s.days : []).map(d => ({
+                _id: d._id,
+                dayLabel: d.dayLabel || 'Day 1',
+                date: d.date || '',
+                title: d.title || '',
+                fileUrl: sanitizeSeriesPdfUrl(d.fileUrl || d.pdf || d.file || ''),
+                fileName: d.fileName || `${(d.dayLabel || 'notes').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`,
+                createdAt: d.createdAt
+            }))
+        }));
+        res.json({ success: true, series: safeSeries });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Admin: Get all Study Series
+app.get('/api/admin/library/series', verifySuperAdmin, async (req, res) => {
+    try {
+        const series = await loadAllStudySeries();
+        res.json({ success: true, series });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Admin: Create new Series
+app.post('/api/admin/library/series', verifySuperAdmin, async (req, res) => {
+    try {
+        const name = (req.body.name || '').trim();
+        const category = (req.body.category || 'All Classes').trim();
+        const description = (req.body.description || '').trim();
+        if (!name) return res.status(400).json({ success: false, message: 'Series Name is required' });
+
+        const list = await loadAllStudySeries();
+        const newSeries = {
+            _id: 'series_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+            name,
+            category,
+            description,
+            days: [],
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        };
+        list.unshift(newSeries);
+        await saveAllStudySeries(list);
+        res.json({ success: true, message: `Series "${name}" created! Now add Day 1 / Day 2 PDF notes inside it.`, series: newSeries });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Admin: Edit Series details
+app.put('/api/admin/library/series/:seriesId', verifySuperAdmin, async (req, res) => {
+    try {
+        const { seriesId } = req.params;
+        const name = (req.body.name || '').trim();
+        const category = (req.body.category || '').trim();
+        const description = req.body.description !== undefined ? String(req.body.description).trim() : undefined;
+        if (!name) return res.status(400).json({ success: false, message: 'Series Name is required' });
+
+        const list = await loadAllStudySeries();
+        const idx = list.findIndex(s => String(s._id) === String(seriesId));
+        if (idx === -1) return res.status(404).json({ success: false, message: 'Series not found' });
+
+        list[idx].name = name;
+        if (category) list[idx].category = category;
+        if (description !== undefined) list[idx].description = description;
+        list[idx].updatedAt = new Date().toISOString();
+
+        await saveAllStudySeries(list);
+        res.json({ success: true, message: `Series "${name}" updated!`, series: list[idx] });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Admin: Delete entire Series
+app.delete('/api/admin/library/series/:seriesId', verifySuperAdmin, async (req, res) => {
+    try {
+        const { seriesId } = req.params;
+        const list = await loadAllStudySeries();
+        const found = list.find(s => String(s._id) === String(seriesId));
+        if (!found) return res.status(404).json({ success: false, message: 'Series not found' });
+
+        const filtered = list.filter(s => String(s._id) !== String(seriesId));
+        await saveAllStudySeries(filtered);
+        res.json({ success: true, message: `Series "${found.name}" deleted.` });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Admin: Add Day + Date + PDF inside a Series
+app.post('/api/admin/library/series/:seriesId/days', verifySuperAdmin, async (req, res) => {
+    try {
+        const { seriesId } = req.params;
+        const dayLabel = (req.body.dayLabel || '').trim();
+        const date = (req.body.date || '').trim();
+        const title = (req.body.title || '').trim();
+        const pdfFile = req.body.pdfFile;
+        const originalFileName = (req.body.fileName || '').trim();
+
+        if (!dayLabel) return res.status(400).json({ success: false, message: 'Day label (e.g. Day 1) is required' });
+        if (!pdfFile) return res.status(400).json({ success: false, message: 'Notes PDF file is required' });
+
+        const list = await loadAllStudySeries();
+        const idx = list.findIndex(s => String(s._id) === String(seriesId));
+        if (idx === -1) return res.status(404).json({ success: false, message: 'Series not found' });
+
+        const savedPdf = saveAssetFile(pdfFile, 'materials', 'pdf', 'normal', `${list[idx].name}_${dayLabel}`);
+        if (!savedPdf.fileUrl) {
+            return res.status(500).json({ success: false, message: 'Failed to save PDF asset' });
+        }
+
+        if (!Array.isArray(list[idx].days)) list[idx].days = [];
+        const dayObj = {
+            _id: 'day_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+            dayLabel,
+            date,
+            title,
+            fileUrl: savedPdf.fileUrl,
+            fileName: originalFileName || `${dayLabel.replace(/[^a-zA-Z0-9_-]/g, '_')}_notes.pdf`,
+            createdAt: new Date().toISOString()
+        };
+        list[idx].days.push(dayObj);
+        list[idx].updatedAt = new Date().toISOString();
+
+        await saveAllStudySeries(list);
+        res.json({ success: true, message: `${dayLabel} notes added to "${list[idx].name}"!`, day: dayObj });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Admin: Edit Day + Date + optional replacement PDF inside a Series
+app.put('/api/admin/library/series/:seriesId/days/:dayId', verifySuperAdmin, async (req, res) => {
+    try {
+        const { seriesId, dayId } = req.params;
+        const dayLabel = (req.body.dayLabel || '').trim();
+        const date = req.body.date !== undefined ? String(req.body.date).trim() : undefined;
+        const title = req.body.title !== undefined ? String(req.body.title).trim() : undefined;
+        const pdfFile = req.body.pdfFile;
+        const originalFileName = (req.body.fileName || '').trim();
+
+        const list = await loadAllStudySeries();
+        const sIdx = list.findIndex(s => String(s._id) === String(seriesId));
+        if (sIdx === -1) return res.status(404).json({ success: false, message: 'Series not found' });
+
+        const days = Array.isArray(list[sIdx].days) ? list[sIdx].days : [];
+        const dIdx = days.findIndex(d => String(d._id) === String(dayId));
+        if (dIdx === -1) return res.status(404).json({ success: false, message: 'Day entry not found' });
+
+        if (dayLabel) days[dIdx].dayLabel = dayLabel;
+        if (date !== undefined) days[dIdx].date = date;
+        if (title !== undefined) days[dIdx].title = title;
+
+        if (pdfFile && typeof pdfFile === 'string' && pdfFile.trim()) {
+            const savedPdf = saveAssetFile(pdfFile, 'materials', 'pdf', 'normal', `${list[sIdx].name}_${days[dIdx].dayLabel}`);
+            if (savedPdf.fileUrl) {
+                days[dIdx].fileUrl = savedPdf.fileUrl;
+                if (originalFileName) days[dIdx].fileName = originalFileName;
+            }
+        }
+        days[dIdx].updatedAt = new Date().toISOString();
+        list[sIdx].updatedAt = new Date().toISOString();
+
+        await saveAllStudySeries(list);
+        res.json({ success: true, message: `${days[dIdx].dayLabel} updated!`, day: days[dIdx] });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Admin: Delete Day from a Series
+app.delete('/api/admin/library/series/:seriesId/days/:dayId', verifySuperAdmin, async (req, res) => {
+    try {
+        const { seriesId, dayId } = req.params;
+        const list = await loadAllStudySeries();
+        const sIdx = list.findIndex(s => String(s._id) === String(seriesId));
+        if (sIdx === -1) return res.status(404).json({ success: false, message: 'Series not found' });
+
+        const days = Array.isArray(list[sIdx].days) ? list[sIdx].days : [];
+        list[sIdx].days = days.filter(d => String(d._id) !== String(dayId));
+        list[sIdx].updatedAt = new Date().toISOString();
+
+        await saveAllStudySeries(list);
+        res.json({ success: true, message: 'Day entry deleted from series.' });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }

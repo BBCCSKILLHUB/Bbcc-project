@@ -2253,6 +2253,19 @@
     <!-- 5. GLOBAL E-LIBRARY STORE (BBCC DIGITAL STORE) -->
     <section class="elibrary-section" id="elibrary">
         <div class="elibrary-container">
+            <!-- DAILY STUDY SERIES (ABOVE E-LIBRARY BOOKS) -->
+            <div id="homeStudySeriesSection" style="display:none; margin-bottom: 36px; background: linear-gradient(135deg, #f0f9ff 0%, #eff6ff 55%, #fefce8 100%); border: 1.5px solid #bfdbfe; border-radius: 18px; padding: 22px 20px; box-shadow: 0 10px 26px -10px rgba(37, 99, 235, 0.16);">
+                <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+                    <div>
+                        <div style="color:#1d4ed8; font-weight:800; font-size:12px; text-transform:uppercase; letter-spacing:0.6px;">🎯 DAILY STUDY SERIES • DAY-WISE NOTES</div>
+                        <h2 style="font-size:22px; font-weight:900; color:#0f172a; margin:3px 0 0 0;">Daily Study Series &amp; Class Notes PDF</h2>
+                    </div>
+                    <div id="homeSeriesTabs" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+                </div>
+                <div id="homeSeriesActiveHeader" style="margin-bottom:14px;"></div>
+                <div id="homeSeriesDaysGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(255px, 1fr)); gap:14px;"></div>
+            </div>
+
             <div class="section-header">
                 <div>
                     <div style="color: #2563eb; font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px;">📚 BBCC CENTRAL DIGITAL STORE</div>
@@ -4199,12 +4212,107 @@
             updateArStatusBar(Object.keys(arActiveBoxes).length);
         }
 
+        let allStudySeries = [];
+        let activeHomeSeriesId = '';
+
+        function formatSeriesDate(dateStr) {
+            if (!dateStr) return '';
+            const d = new Date(dateStr + (dateStr.length === 10 ? 'T00:00:00' : ''));
+            if (isNaN(d.getTime())) return dateStr;
+            return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+
+        async function loadStudySeries() {
+            try {
+                const res = await fetch('/api/public/series?_t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+                allStudySeries = (data.success && Array.isArray(data.series)) ? data.series : [];
+                renderHomeStudySeries();
+            } catch (e) {
+                console.warn('loadStudySeries notice:', e.message);
+            }
+        }
+
+        function selectHomeSeries(seriesId) {
+            activeHomeSeriesId = seriesId;
+            renderHomeStudySeries();
+        }
+
+        function renderHomeStudySeries() {
+            const box = document.getElementById('homeStudySeriesSection');
+            const tabsEl = document.getElementById('homeSeriesTabs');
+            const headerEl = document.getElementById('homeSeriesActiveHeader');
+            const gridEl = document.getElementById('homeSeriesDaysGrid');
+            if (!box || !tabsEl || !headerEl || !gridEl) return;
+
+            if (!allStudySeries || allStudySeries.length === 0) {
+                box.style.display = 'none';
+                return;
+            }
+            box.style.display = 'block';
+
+            if (!activeHomeSeriesId || !allStudySeries.some(s => String(s._id) === String(activeHomeSeriesId))) {
+                activeHomeSeriesId = String(allStudySeries[0]._id);
+            }
+
+            tabsEl.innerHTML = allStudySeries.map(s => {
+                const isActive = String(s._id) === String(activeHomeSeriesId);
+                return `<button type="button" onclick="selectHomeSeries('${escapeHtmlText(s._id)}')" style="padding:7px 14px; border-radius:999px; font-size:12.5px; font-weight:800; cursor:pointer; transition:all 0.2s; border:1.5px solid ${isActive ? '#1d4ed8' : '#cbd5e1'}; background:${isActive ? '#1d4ed8' : '#ffffff'}; color:${isActive ? '#ffffff' : '#1e293b'};">${escapeHtmlText(s.name)}</button>`;
+            }).join('');
+
+            const activeSeries = allStudySeries.find(s => String(s._id) === String(activeHomeSeriesId)) || allStudySeries[0];
+            const days = Array.isArray(activeSeries.days) ? activeSeries.days : [];
+
+            headerEl.innerHTML = `
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; background:#ffffff; border:1px solid #dbeafe; border-radius:12px; padding:10px 14px;">
+                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <span style="font-size:15px; font-weight:900; color:#0f172a;">📘 ${escapeHtmlText(activeSeries.name)}</span>
+                        <span style="background:#dbeafe; color:#1e40af; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:800;">${escapeHtmlText(activeSeries.category || 'All Classes')}</span>
+                        ${activeSeries.description ? `<span style="font-size:12px; color:#475569;">${escapeHtmlText(activeSeries.description)}</span>` : ''}
+                    </div>
+                    <span style="font-size:11.5px; font-weight:800; color:#0369a1;">${days.length} Day(s) Notes</span>
+                </div>
+            `;
+
+            if (days.length === 0) {
+                gridEl.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:18px; color:#64748b; font-size:13px;">इस सीरीज़ में जल्द ही Day 1 नोट्स अपलोड किए जाएंगे।</div>`;
+                return;
+            }
+
+            gridEl.innerHTML = days.map(d => {
+                const safeUrl = /^(\/data\/|\/uploads\/|https?:\/\/)/i.test(d.fileUrl || '') ? d.fileUrl : '';
+                const dateTxt = formatSeriesDate(d.date);
+                return `
+                    <div style="background:#ffffff; border:1.5px solid #e2e8f0; border-radius:14px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; gap:10px; box-shadow:0 4px 12px rgba(15,23,42,0.05);">
+                        <div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
+                                <span style="background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#ffffff; padding:4px 10px; border-radius:8px; font-size:12px; font-weight:900;">${escapeHtmlText(d.dayLabel || 'Day 1')}</span>
+                                ${dateTxt ? `<span style="font-size:11.5px; font-weight:700; color:#475569; background:#f1f5f9; padding:3px 8px; border-radius:6px;">📅 ${escapeHtmlText(dateTxt)}</span>` : ''}
+                            </div>
+                            <div style="font-size:14px; font-weight:800; color:#0f172a; line-height:1.35;">${escapeHtmlText(d.title || (d.dayLabel + ' Notes PDF'))}</div>
+                        </div>
+                        ${safeUrl ? `
+                            <div style="display:flex; gap:8px;">
+                                <a href="${escapeHtmlText(safeUrl)}" target="_blank" rel="noopener" style="flex:1; text-align:center; text-decoration:none; background:#eff6ff; border:1.5px solid #2563eb; color:#1d4ed8; padding:8px 10px; border-radius:9px; font-size:12px; font-weight:800;">
+                                    📄 Open PDF
+                                </a>
+                                <a href="${escapeHtmlText(safeUrl)}" download="${escapeHtmlText(d.fileName || 'notes.pdf')}" style="text-decoration:none; background:linear-gradient(135deg,#10b981,#059669); color:#ffffff; padding:8px 12px; border-radius:9px; font-size:12px; font-weight:800;">
+                                    ⬇ Notes
+                                </a>
+                            </div>
+                        ` : `<div style="font-size:12px; color:#94a3b8;">PDF जल्द उपलब्ध होगा</div>`}
+                    </div>
+                `;
+            }).join('');
+        }
+
         // Initialize on Load
         document.addEventListener('DOMContentLoaded', () => {
             resumePromoSlider();
             loadLiveCms();
             loadRunningOffers();
             loadCenters();
+            loadStudySeries();
             loadBooks();
             loadGallery();
             loadFounderAndDirectors();
