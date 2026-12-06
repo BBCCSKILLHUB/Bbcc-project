@@ -11,6 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 
     <style>
         :root {
@@ -544,6 +545,9 @@
             <button class="tab-btn" id="tabBtnLibrary" onclick="switchTab('library')">
                 <i class="fas fa-book-bookmark"></i> 4. BBCC E-Library (<span id="statBookCount">0</span>)
             </button>
+            <button class="tab-btn" id="tabBtnSeries" onclick="switchTab('series')">
+                <i class="fas fa-layer-group"></i> 5. Study Series (<span id="statSeriesCount">0</span>)
+            </button>
         </nav>
 
         <!-- ================= TAB 1: MY PROFILE ================= -->
@@ -635,11 +639,33 @@
                     </div>
                 </div>
 
+                <div id="dashUnlockedSeriesBanner" style="display:none; margin-bottom:18px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.35); border-radius:12px; padding:12px 16px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <div style="font-size:13px; color:#7dd3fc; font-weight:700;"><i class="fas fa-layer-group"></i> आपकी Daily Study Series व Day-Wise Notes PDF यहाँ उपलब्ध हैं।</div>
+                    <button type="button" onclick="switchTab('series')" class="btn-dash btn-dash-gold" style="padding:7px 14px; font-size:12px;">📚 Open Study Series</button>
+                </div>
+
                 <div class="library-grid" id="libraryCardsGrid">
                     <div style="grid-column:1/-1; text-align:center; padding:40px; color:#94a3b8;">
                         <i class="fas fa-spinner fa-spin" style="font-size:24px; color:var(--aurora-gold);"></i>
                         <p style="margin-top:10px;">Loading your study notes from vault...</p>
                     </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB 5: DAILY STUDY SERIES ================= -->
+        <section id="viewSeriesSection" class="tab-content">
+            <div class="card-panel">
+                <div class="panel-header">
+                    <div class="panel-title">
+                        <i class="fas fa-layer-group" style="color:var(--aurora-cyan);"></i> Daily Study Series &amp; Day-Wise Notes PDF
+                    </div>
+                    <button type="button" onclick="loadStudentSeries()" class="btn-dash btn-dash-outline" style="padding:7px 14px; font-size:12px;">
+                        <i class="fas fa-rotate"></i> Refresh Series
+                    </button>
+                </div>
+                <div id="studentSeriesContainer" style="display:flex; flex-direction:column; gap:18px;">
+                    <div style="text-align:center; padding:34px; color:#94a3b8;">Loading Study Series...</div>
                 </div>
             </div>
         </section>
@@ -758,8 +784,9 @@
                 document.getElementById('statBookCount').textContent = myLibraryBooks.length;
                 renderLibraryCards(myLibraryBooks);
 
-                // 5. Load Explore Centers
+                // 5. Load Explore Centers & Study Series
                 loadExploreCenters();
+                loadStudentSeries();
 
             } catch (err) {
                 console.error('Error loading student dashboard:', err);
@@ -1006,8 +1033,185 @@
             renderLibraryCards(filtered);
         }
 
+        function escDashHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+        }
+
+        let studentSeriesCache = [];
+
+        async function loadStudentSeries() {
+            const container = document.getElementById('studentSeriesContainer');
+            const token = localStorage.getItem('bbcc_auth_token') || localStorage.getItem('bbcc_token') || '';
+            try {
+                const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+                const res = await fetch('/api/public/series?_t=' + Date.now(), { cache: 'no-store', headers });
+                const data = await res.json();
+                studentSeriesCache = (data.success && Array.isArray(data.series)) ? data.series : [];
+                const unlockedCount = studentSeriesCache.filter(s => s.isUnlocked).length;
+                const cntEl = document.getElementById('statSeriesCount');
+                if (cntEl) cntEl.textContent = unlockedCount + '/' + studentSeriesCache.length;
+                const bannerEl = document.getElementById('dashUnlockedSeriesBanner');
+                if (bannerEl) bannerEl.style.display = studentSeriesCache.length > 0 ? 'flex' : 'none';
+                renderStudentSeries();
+            } catch (e) {
+                if (container) container.innerHTML = '<div style="text-align:center; padding:24px; color:#94a3b8;">Could not load study series.</div>';
+            }
+        }
+
+        function renderStudentSeries() {
+            const container = document.getElementById('studentSeriesContainer');
+            if (!container) return;
+            if (!studentSeriesCache || studentSeriesCache.length === 0) {
+                container.innerHTML = '<div style="text-align:center; padding:30px; color:#94a3b8;">अभी कोई Study Series उपलब्ध नहीं है।</div>';
+                return;
+            }
+            const token = localStorage.getItem('bbcc_auth_token') || localStorage.getItem('bbcc_token') || '';
+            let localCodes = {};
+            try { localCodes = JSON.parse(localStorage.getItem('bbcc_series_codes') || '{}'); } catch (e) {}
+
+            container.innerHTML = studentSeriesCache.map(s => {
+                const isUnlocked = Boolean(s.isUnlocked || localCodes[s._id]);
+                const fee = Math.max(0, Number(s.unlockFee) || 0);
+                const days = Array.isArray(s.days) ? s.days : [];
+                const daysHtml = days.length === 0
+                    ? '<div style="color:#94a3b8; font-size:12.5px; padding:10px 0;">जल्द ही Day 1 नोट्स अपलोड किए जाएंगे।</div>'
+                    : `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px; margin-top:14px;">
+                        ${days.map(d => {
+                            const qs = [];
+                            if (token) qs.push('token=' + encodeURIComponent(token));
+                            if (localCodes[s._id]) qs.push('code=' + encodeURIComponent(localCodes[s._id]));
+                            const pdfUrl = `/api/public/series/${encodeURIComponent(s._id)}/day/${encodeURIComponent(d._id)}/pdf` + (qs.length ? '?' + qs.join('&') : '');
+                            const dlUrl = pdfUrl + (qs.length ? '&download=1' : '?download=1');
+                            const safeTitle = escDashHtml(d.title || (d.dayLabel + ' Notes PDF'));
+                            return `
+                                <div style="background:rgba(15,23,42,0.92); border:1px solid rgba(255,255,255,0.12); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between;">
+                                    <div style="padding:12px; background:linear-gradient(135deg, #020617 0%, #1e3a8a 70%, #0f172a 100%); border-bottom:1.5px solid #fbbf24; text-align:center;">
+                                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                            <span style="background:rgba(251,191,36,0.2); border:1px solid #fbbf24; color:#fbbf24; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:800;">${escDashHtml(d.dayLabel || 'Day 1')}</span>
+                                            <span style="font-size:10.5px; font-weight:800; color:${isUnlocked ? '#6ee7b7' : '#fca5a5'};">${isUnlocked ? '🔓 Open' : `🔒 ₹${fee}`}</span>
+                                        </div>
+                                        <img src="/data/branding/logo.png" alt="BBCC" style="width:46px; height:46px; border-radius:10px; background:#fff; padding:3px; object-fit:contain; border:1.5px solid #fbbf24; margin-bottom:5px;" onerror="this.src='/logo.png'">
+                                        <div style="font-size:12px; font-weight:800; color:#fbbf24;">${escDashHtml(s.name)}</div>
+                                    </div>
+                                    <div style="padding:12px; display:flex; flex-direction:column; gap:8px;">
+                                        ${d.date ? `<div style="font-size:11px; color:#94a3b8;">📅 ${escDashHtml(d.date)}</div>` : ''}
+                                        <div style="font-size:13px; font-weight:700; color:#f8fafc;">${safeTitle}</div>
+                                        ${isUnlocked ? `
+                                            <div style="display:flex; gap:8px;">
+                                                <button type="button" onclick="openPdfPreview('${escDashHtml(pdfUrl)}', '${safeTitle}')" class="btn-dash btn-dash-gold" style="flex:1; justify-content:center; padding:7px 10px; font-size:12px;">
+                                                    <i class="fas fa-eye"></i> Read PDF
+                                                </button>
+                                                <a href="${escDashHtml(dlUrl)}" download="${escDashHtml(d.fileName || 'notes.pdf')}" class="btn-dash btn-dash-outline" style="padding:7px 11px; font-size:12px;">
+                                                    <i class="fas fa-download"></i>
+                                                </a>
+                                            </div>
+                                        ` : `<div style="font-size:11.5px; color:#fbbf24; font-weight:700;">🔒 ऊपर से Unlock Code डालें या Buy करें</div>`}
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>`;
+
+                return `
+                    <div style="background:rgba(255,255,255,0.03); border:1.5px solid ${isUnlocked ? 'rgba(16,185,129,0.4)' : 'rgba(251,191,36,0.35)'}; border-radius:16px; padding:16px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <img src="/data/branding/logo.png" alt="BBCC" style="width:36px; height:36px; border-radius:9px; background:#fff; padding:2px; object-fit:contain;" onerror="this.src='/logo.png'">
+                                <div>
+                                    <div style="font-size:16px; font-weight:800; color:#ffffff;">📘 ${escDashHtml(s.name)}</div>
+                                    <div style="font-size:12px; color:#94a3b8;">${escDashHtml(s.category || 'All Classes')} &bull; ${days.length} Day(s) ${s.description ? '&bull; ' + escDashHtml(s.description) : ''}</div>
+                                </div>
+                            </div>
+                            <div>
+                                ${isUnlocked
+                                    ? '<span style="background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#6ee7b7; padding:5px 12px; border-radius:999px; font-size:12px; font-weight:800;">✅ ACCESS ENABLED</span>'
+                                    : `<span style="background:rgba(251,191,36,0.2); border:1px solid #fbbf24; color:#fbbf24; padding:5px 12px; border-radius:999px; font-size:12px; font-weight:800;">🔒 Unlock Fee: ₹${fee}</span>`}
+                            </div>
+                        </div>
+
+                        ${!isUnlocked ? `
+                            <div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.25); padding:10px 12px; border-radius:12px;">
+                                <input type="text" id="dashCodeInput_${escDashHtml(s._id)}" placeholder="Admin Unlock Code डालें" class="text-input" style="max-width:210px; padding:7px 11px; font-size:12px; font-family:monospace; text-transform:uppercase;">
+                                <button type="button" onclick="unlockDashSeriesWithCode('${escDashHtml(s._id)}')" class="btn-dash btn-dash-outline" style="padding:7px 14px; font-size:12px; border-color:#38bdf8; color:#7dd3fc;">
+                                    🔑 Verify Code
+                                </button>
+                                <button type="button" onclick="buyDashSeriesOnline('${escDashHtml(s._id)}')" class="btn-dash btn-dash-gold" style="padding:7px 16px; font-size:12px;">
+                                    ⚡ ${fee > 0 ? `Buy Now ₹${fee}` : 'Activate Free'}
+                                </button>
+                            </div>
+                        ` : ''}
+
+                        ${daysHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function unlockDashSeriesWithCode(seriesId) {
+            const inp = document.getElementById('dashCodeInput_' + seriesId);
+            const code = (inp ? inp.value : '').trim();
+            if (!code) { alert('कृपया Admin Unlock Code दर्ज करें।'); return; }
+            const token = localStorage.getItem('bbcc_auth_token') || localStorage.getItem('bbcc_token') || '';
+            try {
+                const res = await fetch(`/api/public/series/${encodeURIComponent(seriesId)}/verify-code`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                    body: JSON.stringify({ code })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) { alert(data.message || 'गलत कोड!'); return; }
+                try {
+                    const m = JSON.parse(localStorage.getItem('bbcc_series_codes') || '{}');
+                    m[seriesId] = code.toUpperCase();
+                    localStorage.setItem('bbcc_series_codes', JSON.stringify(m));
+                } catch (e) {}
+                alert(data.message);
+                await loadStudentSeries();
+            } catch (e) { alert('Error: ' + e.message); }
+        }
+
+        async function buyDashSeriesOnline(seriesId) {
+            const token = localStorage.getItem('bbcc_auth_token') || localStorage.getItem('bbcc_token') || '';
+            if (!token) { window.location.href = '/login'; return; }
+            try {
+                const res = await fetch(`/api/student/series/${encodeURIComponent(seriesId)}/create-order`, {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) { alert(data.message || 'Order failed'); return; }
+                if (data.free) { alert(data.message); await loadStudentSeries(); return; }
+                if (typeof Razorpay === 'undefined') { alert('Payment gateway script loading or blocked. Please refresh.'); return; }
+                const rzp = new Razorpay({
+                    key: data.keyId,
+                    amount: data.amountInPaise || Math.round((Number(data.amount) || 0) * 100),
+                    currency: 'INR',
+                    name: 'BBCC SKILL HUB',
+                    description: 'Study Series: ' + (data.seriesName || 'Notes'),
+                    order_id: data.orderId,
+                    handler: async function(response) {
+                        const vRes = await fetch(`/api/student/series/${encodeURIComponent(seriesId)}/verify-payment`, {
+                            method: 'POST',
+                            headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+                            body: JSON.stringify(response)
+                        });
+                        const vData = await vRes.json();
+                        if (vRes.ok && vData.success) {
+                            alert(vData.message + (vData.unlockCode ? `\n\n🔑 Unlock Code: ${vData.unlockCode}` : ''));
+                            await loadStudentSeries();
+                        } else {
+                            alert(vData.message || 'Verification failed');
+                        }
+                    },
+                    prefill: { name: data.studentName || '', email: data.studentEmail || '', contact: data.studentPhone || '' },
+                    theme: { color: '#fbbf24' }
+                });
+                rzp.open();
+            } catch (e) { alert('Order error: ' + e.message); }
+        }
+
         function switchTab(tab) {
-            const tabs = ['profile', 'enrolled', 'explore', 'library'];
+            const tabs = ['profile', 'enrolled', 'explore', 'library', 'series'];
             tabs.forEach(t => {
                 const btn = document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1));
                 const sec = document.getElementById('view' + t.charAt(0).toUpperCase() + t.slice(1) + 'Section');

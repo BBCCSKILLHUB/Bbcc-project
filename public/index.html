@@ -2473,7 +2473,46 @@
         <div class="ar-motion-stage" id="arMotionStage"></div>
     </div>
 
-    <!-- EXPRESS E-LIBRARY BUY MODAL -->
+        <!-- SERIES UNLOCK & BUY MODAL (Admin Code OR Logged-in Student Razorpay) -->
+        <div id="seriesUnlockModal" style="display:none; position:fixed; inset:0; padding:16px; overflow-y:auto; align-items:center; justify-content:center; z-index:100001; background:rgba(15,23,42,0.8); backdrop-filter:blur(8px);">
+            <div style="background:#ffffff; border-radius:20px; width:94%; max-width:460px; overflow:hidden; box-shadow:0 25px 50px -12px rgba(0,0,0,0.4);">
+                <div style="background:linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); padding:16px 20px; color:#ffffff; display:flex; justify-content:space-between; align-items:center;">
+                    <div style="display:flex; align-items:center; gap:12px;">
+                        <img src="/data/branding/logo.png" alt="BBCC" style="width:40px; height:40px; border-radius:10px; background:#ffffff; padding:3px; object-fit:contain; border:1.5px solid #facc15;" onerror="this.src='/logo.png'">
+                        <div>
+                            <div id="serUnlockModalSeriesName" style="font-size:15px; font-weight:900; color:#facc15;">Study Series</div>
+                            <div id="serUnlockModalDayLabel" style="font-size:12px; color:#bae6fd; font-weight:700;">🔒 Unlock Required</div>
+                        </div>
+                    </div>
+                    <button type="button" onclick="closeSeriesUnlockModal()" style="background:rgba(255,255,255,0.12); border:none; color:#ffffff; width:32px; height:32px; border-radius:50%; font-size:16px; cursor:pointer;">✕</button>
+                </div>
+                <div style="padding:18px 20px; display:flex; flex-direction:column; gap:14px;">
+                    <div id="serUnlockStatusMsg" style="display:none; padding:10px 12px; border-radius:10px; font-size:12.5px; font-weight:700;"></div>
+
+                    <!-- Option 1: Enter Admin Unlock Code -->
+                    <div style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:14px;">
+                        <div style="font-size:13px; font-weight:800; color:#0f172a; margin-bottom:6px;">🔑 1. Admin Unlock Code डालें</div>
+                        <p style="font-size:11.5px; color:#64748b; margin:0 0 8px 0;">अगर आपको कोचिंग Admin से Unlock Code मिला है (या कैश पेमेंट किया है), तो यहाँ डालें:</p>
+                        <div style="display:flex; gap:8px;">
+                            <input type="text" id="homeSeriesCodeInput" placeholder="Enter Unlock Code" style="flex:1; padding:9px 12px; border:1.5px solid #cbd5e1; border-radius:9px; font-size:13px; font-family:monospace; text-transform:uppercase; font-weight:700;">
+                            <button type="button" id="btnVerifyHomeSeriesCode" onclick="verifyHomeSeriesCode()" style="background:#1d4ed8; color:#ffffff; border:none; border-radius:9px; padding:0 16px; font-size:12.5px; font-weight:800; cursor:pointer;">Unlock</button>
+                        </div>
+                    </div>
+
+                    <!-- Option 2: Student Login + Online Buy -->
+                    <div style="background:#eff6ff; border:1.5px solid #bfdbfe; border-radius:12px; padding:14px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            <span style="font-size:13px; font-weight:800; color:#1e3a8a;">💳 2. Online Buy &amp; Instant Unlock</span>
+                            <span id="serUnlockFeeBadge" style="background:#facc15; color:#0f172a; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:900;">₹199</span>
+                        </div>
+                        <p style="font-size:11.5px; color:#475569; margin:0 0 10px 0;">खरीदने के लिए Student Login होना ज़रूरी है। पेमेंट के बाद सभी Day PDF यहाँ और आपके Student Dashboard में खुल जाएंगे।</p>
+                        <div id="homeSeriesBuyArea"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- EXPRESS E-LIBRARY BUY MODAL -->
     <div class="center-modal-overlay" id="buyNotesModal" style="display: none; position: fixed; inset: 0; padding: 16px; overflow-y: auto; align-items: center; justify-content: center; z-index: 100000; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(8px);">
         <div style="background: #ffffff; border-radius: 20px; width: 92%; max-width: 480px; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35); animation: modalPop 0.3s cubic-bezier(0.16, 1, 0.3, 1);">
             <div style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); padding: 18px 22px; color: #ffffff; display: flex; justify-content: space-between; align-items: center;">
@@ -4214,6 +4253,23 @@
 
         let allStudySeries = [];
         let activeHomeSeriesId = '';
+        let pendingUnlockTarget = null;
+
+        function getHomeAuthToken() {
+            return localStorage.getItem('bbcc_auth_token') || localStorage.getItem('bbcc_token') || '';
+        }
+
+        function getSavedSeriesCodes() {
+            try { return JSON.parse(localStorage.getItem('bbcc_series_codes') || '{}'); } catch (e) { return {}; }
+        }
+
+        function saveSeriesCodeLocal(seriesId, code) {
+            try {
+                const map = getSavedSeriesCodes();
+                map[seriesId] = code;
+                localStorage.setItem('bbcc_series_codes', JSON.stringify(map));
+            } catch (e) {}
+        }
 
         function formatSeriesDate(dateStr) {
             if (!dateStr) return '';
@@ -4224,7 +4280,9 @@
 
         async function loadStudySeries() {
             try {
-                const res = await fetch('/api/public/series?_t=' + Date.now(), { cache: 'no-store' });
+                const token = getHomeAuthToken();
+                const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+                const res = await fetch('/api/public/series?_t=' + Date.now(), { cache: 'no-store', headers });
                 const data = await res.json();
                 allStudySeries = (data.success && Array.isArray(data.series)) ? data.series : [];
                 renderHomeStudySeries();
@@ -4236,6 +4294,17 @@
         function selectHomeSeries(seriesId) {
             activeHomeSeriesId = seriesId;
             renderHomeStudySeries();
+        }
+
+        function buildSeriesDayAccessUrl(seriesId, dayId, isDownload = false) {
+            const token = getHomeAuthToken();
+            const codes = getSavedSeriesCodes();
+            const code = codes[seriesId] || '';
+            const qs = [];
+            if (token) qs.push('token=' + encodeURIComponent(token));
+            if (code) qs.push('code=' + encodeURIComponent(code));
+            if (isDownload) qs.push('download=1');
+            return `/api/public/series/${encodeURIComponent(seriesId)}/day/${encodeURIComponent(dayId)}/pdf` + (qs.length ? '?' + qs.join('&') : '');
         }
 
         function renderHomeStudySeries() {
@@ -4255,6 +4324,7 @@
                 activeHomeSeriesId = String(allStudySeries[0]._id);
             }
 
+            const savedCodes = getSavedSeriesCodes();
             tabsEl.innerHTML = allStudySeries.map(s => {
                 const isActive = String(s._id) === String(activeHomeSeriesId);
                 return `<button type="button" onclick="selectHomeSeries('${escapeHtmlText(s._id)}')" style="padding:7px 14px; border-radius:999px; font-size:12.5px; font-weight:800; cursor:pointer; transition:all 0.2s; border:1.5px solid ${isActive ? '#1d4ed8' : '#cbd5e1'}; background:${isActive ? '#1d4ed8' : '#ffffff'}; color:${isActive ? '#ffffff' : '#1e293b'};">${escapeHtmlText(s.name)}</button>`;
@@ -4262,15 +4332,20 @@
 
             const activeSeries = allStudySeries.find(s => String(s._id) === String(activeHomeSeriesId)) || allStudySeries[0];
             const days = Array.isArray(activeSeries.days) ? activeSeries.days : [];
+            const isUnlocked = Boolean(activeSeries.isUnlocked || savedCodes[activeSeries._id]);
+            const fee = Math.max(0, Number(activeSeries.unlockFee) || 0);
 
             headerEl.innerHTML = `
-                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; background:#ffffff; border:1px solid #dbeafe; border-radius:12px; padding:10px 14px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; background:#ffffff; border:1px solid #dbeafe; border-radius:12px; padding:11px 14px;">
                     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                        <span style="font-size:15px; font-weight:900; color:#0f172a;">📘 ${escapeHtmlText(activeSeries.name)}</span>
+                        <img src="/data/branding/logo.png" alt="BBCC" style="width:32px; height:32px; border-radius:8px; object-fit:contain; border:1px solid #cbd5e1; padding:2px;" onerror="this.src='/logo.png'">
+                        <span style="font-size:15px; font-weight:900; color:#0f172a;">${escapeHtmlText(activeSeries.name)}</span>
                         <span style="background:#dbeafe; color:#1e40af; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:800;">${escapeHtmlText(activeSeries.category || 'All Classes')}</span>
-                        ${activeSeries.description ? `<span style="font-size:12px; color:#475569;">${escapeHtmlText(activeSeries.description)}</span>` : ''}
+                        <span style="background:${isUnlocked ? '#dcfce7' : '#fef3c7'}; color:${isUnlocked ? '#166534' : '#92400e'}; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:800;">
+                            ${isUnlocked ? '🔓 UNLOCKED' : `🔒 Unlock Fee: ₹${fee}`}
+                        </span>
                     </div>
-                    <span style="font-size:11.5px; font-weight:800; color:#0369a1;">${days.length} Day(s) Notes</span>
+                    ${!isUnlocked ? `<button type="button" onclick="openSeriesUnlockModal('${escapeHtmlText(activeSeries._id)}', '')" style="background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#ffffff; border:none; border-radius:9px; padding:7px 14px; font-size:12px; font-weight:800; cursor:pointer;">🔑 Code / Buy ₹${fee}</button>` : `<span style="font-size:11.5px; font-weight:800; color:#059669;">✅ All ${days.length} Days Active</span>`}
                 </div>
             `;
 
@@ -4280,30 +4355,198 @@
             }
 
             gridEl.innerHTML = days.map(d => {
-                const safeUrl = /^(\/data\/|\/uploads\/|https?:\/\/)/i.test(d.fileUrl || '') ? d.fileUrl : '';
                 const dateTxt = formatSeriesDate(d.date);
+                const pdfUrl = buildSeriesDayAccessUrl(activeSeries._id, d._id, false);
+                const dlUrl = buildSeriesDayAccessUrl(activeSeries._id, d._id, true);
                 return `
-                    <div style="background:#ffffff; border:1.5px solid #e2e8f0; border-radius:14px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; gap:10px; box-shadow:0 4px 12px rgba(15,23,42,0.05);">
-                        <div>
-                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
-                                <span style="background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#ffffff; padding:4px 10px; border-radius:8px; font-size:12px; font-weight:900;">${escapeHtmlText(d.dayLabel || 'Day 1')}</span>
-                                ${dateTxt ? `<span style="font-size:11.5px; font-weight:700; color:#475569; background:#f1f5f9; padding:3px 8px; border-radius:6px;">📅 ${escapeHtmlText(dateTxt)}</span>` : ''}
+                    <div style="background:#ffffff; border:1.5px solid #e2e8f0; border-radius:15px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 6px 16px rgba(15,23,42,0.06);">
+                        <!-- Branded Series Thumbnail (Logo + Series Name + Day) -->
+                        <div onclick="${isUnlocked ? `window.open('${escapeHtmlText(pdfUrl)}','_blank')` : `openSeriesUnlockModal('${escapeHtmlText(activeSeries._id)}','${escapeHtmlText(d._id)}')`}" style="cursor:pointer; position:relative; padding:14px; background:linear-gradient(135deg, #0f172a 0%, #1e3a8a 65%, #1e293b 100%); color:#ffffff; border-bottom:2px solid #facc15; text-align:center;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                                <span style="background:rgba(250,204,21,0.2); border:1px solid #facc15; color:#fde047; padding:2px 9px; border-radius:6px; font-size:11px; font-weight:900;">${escapeHtmlText(d.dayLabel || 'Day 1')}</span>
+                                <span style="background:${isUnlocked ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.25)'}; border:1px solid ${isUnlocked ? '#10b981' : '#f87171'}; color:${isUnlocked ? '#6ee7b7' : '#fecaca'}; padding:2px 8px; border-radius:6px; font-size:10.5px; font-weight:800;">
+                                    ${isUnlocked ? '🔓 Open' : `🔒 ₹${fee}`}
+                                </span>
                             </div>
-                            <div style="font-size:14px; font-weight:800; color:#0f172a; line-height:1.35;">${escapeHtmlText(d.title || (d.dayLabel + ' Notes PDF'))}</div>
+                            <img src="/data/branding/logo.png" alt="BBCC" style="width:54px; height:54px; border-radius:12px; background:#ffffff; padding:4px; object-fit:contain; border:2px solid #facc15; margin-bottom:6px;" onerror="this.src='/logo.png'">
+                            <div style="font-size:12.5px; font-weight:900; color:#facc15; line-height:1.25;">${escapeHtmlText(activeSeries.name)}</div>
+                            <div style="font-size:11px; color:#bae6fd; font-weight:700; margin-top:2px;">${escapeHtmlText(d.dayLabel || 'Day 1')} Study Notes</div>
                         </div>
-                        ${safeUrl ? `
-                            <div style="display:flex; gap:8px;">
-                                <a href="${escapeHtmlText(safeUrl)}" target="_blank" rel="noopener" style="flex:1; text-align:center; text-decoration:none; background:#eff6ff; border:1.5px solid #2563eb; color:#1d4ed8; padding:8px 10px; border-radius:9px; font-size:12px; font-weight:800;">
-                                    📄 Open PDF
-                                </a>
-                                <a href="${escapeHtmlText(safeUrl)}" download="${escapeHtmlText(d.fileName || 'notes.pdf')}" style="text-decoration:none; background:linear-gradient(135deg,#10b981,#059669); color:#ffffff; padding:8px 12px; border-radius:9px; font-size:12px; font-weight:800;">
-                                    ⬇ Notes
-                                </a>
+                        <div style="padding:12px 14px; display:flex; flex-direction:column; gap:10px; flex:1; justify-content:space-between;">
+                            <div>
+                                ${dateTxt ? `<div style="font-size:11px; font-weight:700; color:#475569; margin-bottom:4px;">📅 ${escapeHtmlText(dateTxt)}</div>` : ''}
+                                <div style="font-size:13.5px; font-weight:800; color:#0f172a; line-height:1.35;">${escapeHtmlText(d.title || (d.dayLabel + ' Notes PDF'))}</div>
                             </div>
-                        ` : `<div style="font-size:12px; color:#94a3b8;">PDF जल्द उपलब्ध होगा</div>`}
+                            ${isUnlocked ? `
+                                <div style="display:flex; gap:8px;">
+                                    <a href="${escapeHtmlText(pdfUrl)}" target="_blank" rel="noopener" style="flex:1; text-align:center; text-decoration:none; background:#eff6ff; border:1.5px solid #2563eb; color:#1d4ed8; padding:8px 10px; border-radius:9px; font-size:12px; font-weight:800;">📄 Open PDF</a>
+                                    <a href="${escapeHtmlText(dlUrl)}" download="${escapeHtmlText(d.fileName || 'notes.pdf')}" style="text-decoration:none; background:linear-gradient(135deg,#10b981,#059669); color:#ffffff; padding:8px 12px; border-radius:9px; font-size:12px; font-weight:800;">⬇ Notes</a>
+                                </div>
+                            ` : `
+                                <button type="button" onclick="openSeriesUnlockModal('${escapeHtmlText(activeSeries._id)}','${escapeHtmlText(d._id)}')" style="width:100%; background:linear-gradient(135deg,#0f172a,#1e3a8a); color:#fde047; border:1.5px solid #facc15; padding:9px 12px; border-radius:9px; font-size:12px; font-weight:900; cursor:pointer;">
+                                    🔒 Unlock with Code / Buy ₹${fee}
+                                </button>
+                            `}
+                        </div>
                     </div>
                 `;
             }).join('');
+        }
+
+        function openSeriesUnlockModal(seriesId, dayId) {
+            const ser = allStudySeries.find(s => String(s._id) === String(seriesId));
+            if (!ser) return;
+            pendingUnlockTarget = { seriesId, dayId };
+            const dayObj = (ser.days || []).find(d => String(d._id) === String(dayId));
+            const fee = Math.max(0, Number(ser.unlockFee) || 0);
+
+            document.getElementById('serUnlockModalSeriesName').textContent = ser.name;
+            document.getElementById('serUnlockModalDayLabel').textContent = dayObj ? `🔒 ${dayObj.dayLabel} — ${dayObj.title || 'Notes PDF'}` : '🔒 Unlock Full Study Series';
+            document.getElementById('serUnlockFeeBadge').textContent = fee > 0 ? `₹${fee}` : 'FREE';
+            document.getElementById('homeSeriesCodeInput').value = '';
+            const msgBox = document.getElementById('serUnlockStatusMsg');
+            msgBox.style.display = 'none';
+
+            const buyArea = document.getElementById('homeSeriesBuyArea');
+            const token = getHomeAuthToken();
+            if (!token) {
+                buyArea.innerHTML = `
+                    <div style="background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:9px 11px; border-radius:9px; font-size:12px; font-weight:700; margin-bottom:8px;">
+                        ⚠️ ऑनलाइन खरीदने के लिए पहले Student Login होना ज़रूरी है।
+                    </div>
+                    <a href="/login" style="display:block; text-align:center; text-decoration:none; background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#ffffff; padding:10px 14px; border-radius:10px; font-size:13px; font-weight:800;">
+                        🔐 Login / Register First
+                    </a>
+                `;
+            } else {
+                buyArea.innerHTML = `
+                    <button type="button" id="btnBuyHomeSeries" onclick="buyHomeSeriesOnline()" style="width:100%; background:linear-gradient(135deg,#10b981,#059669); color:#ffffff; border:none; padding:10px 14px; border-radius:10px; font-size:13px; font-weight:800; cursor:pointer;">
+                        ⚡ ${fee > 0 ? `Pay ₹${fee} via Razorpay &amp; Unlock Series` : 'Activate Free Series in My Dashboard'}
+                    </button>
+                `;
+            }
+
+            document.getElementById('seriesUnlockModal').style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeSeriesUnlockModal() {
+            document.getElementById('seriesUnlockModal').style.display = 'none';
+            document.body.style.overflow = '';
+            pendingUnlockTarget = null;
+        }
+
+        function showSeriesModalMsg(msg, isOk) {
+            const box = document.getElementById('serUnlockStatusMsg');
+            if (!box) return;
+            box.style.display = 'block';
+            box.style.background = isOk ? '#dcfce7' : '#fee2e2';
+            box.style.color = isOk ? '#166534' : '#991b1b';
+            box.textContent = msg;
+        }
+
+        async function verifyHomeSeriesCode() {
+            if (!pendingUnlockTarget) return;
+            const code = (document.getElementById('homeSeriesCodeInput').value || '').trim();
+            if (!code) { showSeriesModalMsg('कृपया Admin Unlock Code दर्ज करें।', false); return; }
+            const btn = document.getElementById('btnVerifyHomeSeriesCode');
+            btn.disabled = true;
+            try {
+                const token = getHomeAuthToken();
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = 'Bearer ' + token;
+                const res = await fetch(`/api/public/series/${encodeURIComponent(pendingUnlockTarget.seriesId)}/verify-code`, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({ code })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    showSeriesModalMsg(data.message || 'गलत कोड!', false);
+                    return;
+                }
+                saveSeriesCodeLocal(pendingUnlockTarget.seriesId, code.toUpperCase());
+                const target = { ...pendingUnlockTarget };
+                await loadStudySeries();
+                closeSeriesUnlockModal();
+                alert(data.message);
+                if (target.dayId) {
+                    window.open(buildSeriesDayAccessUrl(target.seriesId, target.dayId, false), '_blank');
+                }
+            } catch (e) {
+                showSeriesModalMsg(e.message, false);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function buyHomeSeriesOnline() {
+            if (!pendingUnlockTarget) return;
+            const token = getHomeAuthToken();
+            if (!token) { window.location.href = '/login'; return; }
+            const btn = document.getElementById('btnBuyHomeSeries');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch(`/api/student/series/${encodeURIComponent(pendingUnlockTarget.seriesId)}/create-order`, {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    showSeriesModalMsg(data.message || 'Order creation failed', false);
+                    if (btn) btn.disabled = false;
+                    return;
+                }
+                if (data.free) {
+                    const target = { ...pendingUnlockTarget };
+                    await loadStudySeries();
+                    closeSeriesUnlockModal();
+                    alert(data.message);
+                    if (target.dayId) window.open(buildSeriesDayAccessUrl(target.seriesId, target.dayId, false), '_blank');
+                    return;
+                }
+                if (typeof Razorpay === 'undefined') {
+                    showSeriesModalMsg('Razorpay payment script is loading or blocked. Please refresh.', false);
+                    if (btn) btn.disabled = false;
+                    return;
+                }
+                const target = { ...pendingUnlockTarget };
+                const rzp = new Razorpay({
+                    key: data.keyId,
+                    amount: data.amountInPaise || Math.round((Number(data.amount) || 0) * 100),
+                    currency: 'INR',
+                    name: 'BBCC SKILL HUB',
+                    description: 'Study Series: ' + (data.seriesName || 'Notes'),
+                    order_id: data.orderId,
+                    handler: async function(response) {
+                        const vRes = await fetch(`/api/student/series/${encodeURIComponent(target.seriesId)}/verify-payment`, {
+                            method: 'POST',
+                            headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+                            body: JSON.stringify(response)
+                        });
+                        const vData = await vRes.json();
+                        if (vRes.ok && vData.success) {
+                            await loadStudySeries();
+                            closeSeriesUnlockModal();
+                            alert(vData.message + (vData.unlockCode ? `\n\n🔑 Aapka Unlock Code: ${vData.unlockCode}` : ''));
+                            if (target.dayId) window.open(buildSeriesDayAccessUrl(target.seriesId, target.dayId, false), '_blank');
+                        } else {
+                            alert(vData.message || 'Payment verification failed');
+                        }
+                    },
+                    prefill: {
+                        name: data.studentName || '',
+                        email: data.studentEmail || '',
+                        contact: data.studentPhone || ''
+                    },
+                    theme: { color: '#1d4ed8' }
+                });
+                rzp.open();
+                if (btn) btn.disabled = false;
+            } catch (e) {
+                showSeriesModalMsg(e.message, false);
+                if (btn) btn.disabled = false;
+            }
         }
 
         // Initialize on Load

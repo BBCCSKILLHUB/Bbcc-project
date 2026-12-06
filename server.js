@@ -842,7 +842,9 @@ const StudentSchema = new mongoose.Schema({
     centerId: { type: mongoose.Schema.Types.ObjectId, ref: 'TuitionCenter' },
     centerName: { type: String, default: 'BBCC SKILL HUB Partner' },
     totalPaid: { type: Number, default: 0 },
-    feeStatus: { type: String, default: 'active' }
+    feeStatus: { type: String, default: 'active' },
+    isBlocked: { type: Boolean, default: false },
+    unlockedSeries: { type: [String], default: [] }
 }, { timestamps: true });
 
 // 1.5 Center Affiliation Application Schema
@@ -1012,6 +1014,7 @@ const SettingsSchema = new mongoose.Schema({
     directors: { type: Array, default: [] },
     // Daily E-Library Study Series (Series Name -> Day 1, Day 2 + Date + PDF Notes)
     studySeries: { type: Array, default: [] },
+    seriesAccessMap: { type: mongoose.Schema.Types.Mixed, default: {} },
     // Festival Theme for Homepage Background
     activeFestivalTheme: { type: String, default: 'auto' }, // 'auto', 'diwali', 'chhath', 'holi', 'tricolor', 'eid', 'celestial'
     dueFeesSeeded: { type: Boolean, default: false },
@@ -13107,12 +13110,205 @@ app.delete('/api/admin/library/:id', verifySuperAdmin, async (req, res) => {
 
 // ============================================================================
 // DAILY E-LIBRARY STUDY SERIES (Series Name -> Day 1, Day 2 + Date + Notes PDF)
+// Includes Unlock Code, Unlock Fee, Student Login Gate, Razorpay Buy & Admin Student Access
 // ============================================================================
 function sanitizeSeriesPdfUrl(u) {
     if (!u || typeof u !== 'string') return '';
     const trimmed = u.trim();
     if (/^(\/data\/|\/uploads\/|https?:\/\/)/i.test(trimmed)) return trimmed;
     return '';
+}
+
+function generateSeriesUnlockCode() {
+    return 'BBCC' + crypto.randomBytes(2).toString('hex').toUpperCase() + Math.floor(10 + Math.random() * 90);
+}
+
+function extractOptionalUserFromReq(req) {
+    try {
+        let token = '';
+        if (req.headers && req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+            token = req.headers.authorization.split(' ')[1].trim();
+        } else if (req.query && req.query.token) {
+            token = String(req.query.token).trim();
+        }
+        if (!token) return null;
+        return jwt.verify(token, JWT_SECRET);
+    } catch (e) {
+        return null;
+    }
+}
+
+async function getSeriesAccessMap() {
+    const pdb = loadPortalDb();
+    let map = (pdb.settings && pdb.settings.seriesAccessMap && typeof pdb.settings.seriesAccessMap === 'object')
+        ? { ...pdb.settings.seriesAccessMap }
+        : {};
+    if (Object.keys(map).length === 0 && isMongoConnected) {
+        try {
+            const sDoc = await Settings.findOne({}, { seriesAccessMap: 1 }).lean();
+            if (sDoc && sDoc.seriesAccessMap && typeof sDoc.seriesAccessMap === 'object') {
+                map = { ...sDoc.seriesAccessMap };
+                if (!pdb.settings) pdb.settings = {};
+                pdb.settings.seriesAccessMap = map;
+                await savePortalDb(pdb).catch(() => {});
+            }
+        } catch (e) {}
+    }
+    return map;
+}
+
+function getStudentIdentityKeys(obj) {
+    const keys = [];
+    if (!obj || typeof obj !== 'object') return keys;
+    if (obj.email) keys.push('email:' + String(obj.email).trim().toLowerCase());
+    if (obj.id) keys.push('id:' + String(obj.id).trim());
+    if (obj._id) keys.push('id:' + String(obj._id).trim());
+    if (obj.studentId) keys.push('sid:' + String(obj.studentId).trim());
+    if (obj.rollNo) keys.push('roll:' + String(obj.rollNo).trim().toUpperCase());
+    if (obj.phone) keys.push('phone:' + String(obj.phone).trim());
+    if (obj.mobile) keys.push('phone:' + String(obj.mobile).trim());
+    return Array.from(new Set(keys));
+}
+
+async function getStudentUnlockedSeriesSet(decodedUser) {
+    const unlockedSet = new Set();
+    if (!decodedUser) return unlockedSet;
+    if (decodedUser.role === 'superadmin') {
+        unlockedSet.add('ALL');
+        return unlockedSet;
+    }
+
+    const pdb = loadPortalDb();
+    const userEmail = (decodedUser.email || '').trim().toLowerCase();
+    const userId = decodedUser.id ? String(decodedUser.id) : '';
+    const userRoll = (decodedUser.rollNo || '').trim().toUpperCase();
+    const userSid = (decodedUser.studentId || '').trim();
+    const userPhone = (decodedUser.phone || '').trim();
+
+    // 1. Check seriesAccessMap
+    const accessMap = await getSeriesAccessMap();
+    const userKeys = getStudentIdentityKeys(decodedUser);
+    userKeys.forEach(k => {
+        if (Array.isArray(accessMap[k])) {
+            accessMap[k].forEach(sid => unlockedSet.add(String(sid)));
+        }
+    });
+
+    // 2. Check pdb.students
+    const matchedJsonStudents = (pdb.students || []).filter(s =>
+        (userEmail && s.email && s.email.toLowerCase() === userEmail) ||
+        (userId && s._id && String(s._id) === userId) ||
+        (userRoll && s.rollNo && s.rollNo.toUpperCase() === userRoll) ||
+        (userSid && s.studentId && String(s.studentId) === userSid) ||
+        (userPhone && (s.phone === userPhone || s.mobile === userPhone))
+    );
+    matchedJsonStudents.forEach(s => {
+        if (Array.isArray(s.unlockedSeries)) s.unlockedSeries.forEach(sid => unlockedSet.add(String(sid)));
+    });
+
+    // 3. Check MongoDB Student
+    if (isMongoConnected) {
+        try {
+            const orConds = [];
+            if (userEmail) orConds.push({ email: userEmail });
+            if (userId && mongoose.Types.ObjectId.isValid(userId)) orConds.push({ _id: userId });
+            if (userSid) orConds.push({ studentId: userSid });
+            if (userRoll) orConds.push({ rollNo: userRoll });
+            if (orConds.length > 0) {
+                const mStudents = await Student.find({ $or: orConds }, { unlockedSeries: 1 }).lean();
+                mStudents.forEach(ms => {
+                    if (Array.isArray(ms.unlockedSeries)) ms.unlockedSeries.forEach(sid => unlockedSet.add(String(sid)));
+                });
+            }
+        } catch (e) {}
+    }
+
+    // 4. Check paid series_unlock transactions
+    const paidJsonTxs = (pdb.paymentTransactions || []).filter(tx =>
+        tx.purpose === 'series_unlock' && tx.status === 'paid' && (
+            (userEmail && tx.payerEmail && tx.payerEmail.toLowerCase() === userEmail) ||
+            (userPhone && tx.payerPhone === userPhone) ||
+            (userId && tx.studentId && String(tx.studentId) === userId)
+        )
+    );
+    paidJsonTxs.forEach(tx => { if (tx.docId) unlockedSet.add(String(tx.docId)); });
+
+    return unlockedSet;
+}
+
+async function setStudentSeriesAccess({ studentId = '', email = '', rollNo = '', phone = '', seriesId, grant = true }) {
+    const cleanSeriesId = String(seriesId || '').trim();
+    if (!cleanSeriesId) return;
+
+    const pdb = loadPortalDb();
+    pdb.students = pdb.students || [];
+    pdb.settings = pdb.settings || {};
+    if (!pdb.settings.seriesAccessMap || typeof pdb.settings.seriesAccessMap !== 'object') {
+        pdb.settings.seriesAccessMap = {};
+    }
+
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanId = String(studentId || '').trim();
+    const cleanRoll = (rollNo || '').trim().toUpperCase();
+    const cleanPhone = (phone || '').trim();
+
+    // Update matching records in pdb.students
+    pdb.students.forEach(s => {
+        const matches =
+            (cleanId && s._id && String(s._id) === cleanId) ||
+            (cleanEmail && s.email && s.email.toLowerCase() === cleanEmail) ||
+            (cleanRoll && s.rollNo && s.rollNo.toUpperCase() === cleanRoll) ||
+            (cleanPhone && (s.phone === cleanPhone || s.mobile === cleanPhone));
+        if (matches) {
+            if (!Array.isArray(s.unlockedSeries)) s.unlockedSeries = [];
+            if (grant) {
+                if (!s.unlockedSeries.includes(cleanSeriesId)) s.unlockedSeries.push(cleanSeriesId);
+            } else {
+                s.unlockedSeries = s.unlockedSeries.filter(x => String(x) !== cleanSeriesId);
+            }
+        }
+    });
+
+    // Update seriesAccessMap across all identity keys
+    const keys = getStudentIdentityKeys({ email: cleanEmail, id: cleanId, rollNo: cleanRoll, phone: cleanPhone });
+    keys.forEach(k => {
+        const arr = Array.isArray(pdb.settings.seriesAccessMap[k]) ? [...pdb.settings.seriesAccessMap[k]] : [];
+        if (grant) {
+            if (!arr.includes(cleanSeriesId)) arr.push(cleanSeriesId);
+            pdb.settings.seriesAccessMap[k] = arr;
+        } else {
+            pdb.settings.seriesAccessMap[k] = arr.filter(x => String(x) !== cleanSeriesId);
+        }
+    });
+
+    await savePortalDb(pdb);
+
+    // Sync MongoDB Settings & Student
+    if (isMongoConnected) {
+        try {
+            let sDoc = await Settings.findOne();
+            if (!sDoc) sDoc = await Settings.create({});
+            sDoc.seriesAccessMap = pdb.settings.seriesAccessMap;
+            sDoc.markModified('seriesAccessMap');
+            await sDoc.save();
+        } catch (e) {}
+        try {
+            const orConds = [];
+            if (cleanEmail) orConds.push({ email: cleanEmail });
+            if (cleanId && mongoose.Types.ObjectId.isValid(cleanId)) orConds.push({ _id: cleanId });
+            if (cleanRoll) orConds.push({ rollNo: cleanRoll });
+            if (orConds.length > 0) {
+                if (grant) {
+                    await Student.updateMany({ $or: orConds }, { $addToSet: { unlockedSeries: cleanSeriesId } });
+                } else {
+                    await Student.updateMany({ $or: orConds }, { $pull: { unlockedSeries: cleanSeriesId } });
+                }
+            }
+        } catch (e) {}
+    }
+
+    clearCache();
+    broadcastRealtimeEvent('books_updated', { action: 'series_access_updated', seriesId: cleanSeriesId });
 }
 
 async function loadAllStudySeries() {
@@ -13190,34 +13386,342 @@ async function saveAllStudySeries(seriesList) {
     broadcastRealtimeEvent('books_updated', { action: 'series_updated' });
 }
 
-// Public Study Series endpoint (displayed above E-Library)
+// Public Study Series endpoint (Thumbnails visible to ALL, PDF & Unlock Code strictly gated)
 app.get('/api/public/series', async (req, res) => {
     try {
         res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
         const seriesList = await loadAllStudySeries();
-        const safeSeries = seriesList.map(s => ({
-            _id: s._id,
-            name: s.name || 'Study Series',
-            category: s.category || 'All Classes',
-            description: s.description || '',
-            createdAt: s.createdAt,
-            days: (Array.isArray(s.days) ? s.days : []).map(d => ({
-                _id: d._id,
-                dayLabel: d.dayLabel || 'Day 1',
-                date: d.date || '',
-                title: d.title || '',
-                fileUrl: sanitizeSeriesPdfUrl(d.fileUrl || d.pdf || d.file || ''),
-                fileName: d.fileName || `${(d.dayLabel || 'notes').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`,
-                createdAt: d.createdAt
-            }))
-        }));
+        const decodedUser = extractOptionalUserFromReq(req);
+        const unlockedSet = await getStudentUnlockedSeriesSet(decodedUser);
+
+        const safeSeries = seriesList.map(s => {
+            const unlockFee = Math.max(0, Number(s.unlockFee) || 0);
+            const hasCodeLock = Boolean(s.unlockCode && String(s.unlockCode).trim());
+            const requiresUnlock = (unlockFee > 0) || hasCodeLock;
+            const userUnlocked = !requiresUnlock || unlockedSet.has('ALL') || unlockedSet.has(String(s._id));
+
+            return {
+                _id: s._id,
+                name: s.name || 'Study Series',
+                category: s.category || 'All Classes',
+                description: s.description || '',
+                unlockFee,
+                requiresUnlock,
+                isUnlocked: userUnlocked,
+                createdAt: s.createdAt,
+                days: (Array.isArray(s.days) ? s.days : []).map(d => ({
+                    _id: d._id,
+                    dayLabel: d.dayLabel || 'Day 1',
+                    date: d.date || '',
+                    title: d.title || '',
+                    fileName: d.fileName || `${(d.dayLabel || 'notes').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`,
+                    hasPdf: Boolean(sanitizeSeriesPdfUrl(d.fileUrl || d.pdf || d.file || '')),
+                    pdfEndpoint: `/api/public/series/${encodeURIComponent(s._id)}/day/${encodeURIComponent(d._id)}/pdf`,
+                    createdAt: d.createdAt
+                }))
+            };
+        });
         res.json({ success: true, series: safeSeries });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
 });
 
-// Admin: Get all Study Series
+// Verify Admin Unlock Code for a Series (if logged in as student, permanently saves access)
+app.post('/api/public/series/:seriesId/verify-code', async (req, res) => {
+    try {
+        const { seriesId } = req.params;
+        const codeInput = (req.body.code || '').trim().toUpperCase();
+        if (!codeInput) {
+            return res.status(400).json({ success: false, message: 'कृपया Unlock Code दर्ज करें।' });
+        }
+
+        const list = await loadAllStudySeries();
+        const series = list.find(s => String(s._id) === String(seriesId));
+        if (!series) return res.status(404).json({ success: false, message: 'Series not found' });
+
+        const expectedCode = (series.unlockCode || '').trim().toUpperCase();
+        if (!expectedCode || codeInput !== expectedCode) {
+            return res.status(403).json({
+                success: false,
+                message: 'गलत Unlock Code! कृपया Admin से सही कोड लें या Login करके Buy Now करें।'
+            });
+        }
+
+        const decodedUser = extractOptionalUserFromReq(req);
+        if (decodedUser) {
+            await setStudentSeriesAccess({
+                studentId: decodedUser.id || decodedUser.studentId || '',
+                email: decodedUser.email || '',
+                rollNo: decodedUser.rollNo || '',
+                phone: decodedUser.phone || '',
+                seriesId,
+                grant: true
+            });
+        }
+
+        res.json({
+            success: true,
+            unlocked: true,
+            seriesId,
+            message: `✅ "${series.name}" अनलॉक हो गई है! अब आप सभी Day PDF खोल सकते हैं।`
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Logged-in Student Razorpay Order for Buying Series Access
+app.post('/api/student/series/:seriesId/create-order', async (req, res) => {
+    try {
+        const decodedUser = extractOptionalUserFromReq(req);
+        if (!decodedUser) {
+            return res.status(401).json({
+                success: false,
+                requireLogin: true,
+                message: 'Series खरीदने के लिए पहले Student Login होना ज़रूरी है!'
+            });
+        }
+
+        const { seriesId } = req.params;
+        const list = await loadAllStudySeries();
+        const series = list.find(s => String(s._id) === String(seriesId));
+        if (!series) return res.status(404).json({ success: false, message: 'Series not found' });
+
+        const pdb = loadPortalDb();
+        const userEmail = (decodedUser.email || '').trim().toLowerCase();
+        const stRec = (pdb.students || []).find(s =>
+            (userEmail && s.email && s.email.toLowerCase() === userEmail) ||
+            (decodedUser.id && s._id && String(s._id) === String(decodedUser.id))
+        );
+        if (stRec && stRec.isBlocked) {
+            return res.status(403).json({ success: false, message: 'Your account is currently blocked. Please contact BBCC Admin.' });
+        }
+
+        const fee = Math.max(0, Number(series.unlockFee) || 0);
+        if (fee <= 0) {
+            await setStudentSeriesAccess({
+                studentId: decodedUser.id || decodedUser.studentId || '',
+                email: userEmail,
+                rollNo: decodedUser.rollNo || '',
+                phone: decodedUser.phone || (stRec && stRec.phone) || '',
+                seriesId,
+                grant: true
+            });
+            return res.json({
+                success: true,
+                free: true,
+                unlockCode: series.unlockCode || '',
+                message: `✅ "${series.name}" आपके खाते में मुफ्त अनलॉक हो गई है!`
+            });
+        }
+
+        const { client, keyId } = await getRazorpayClient();
+        if (!client) {
+            return res.status(400).json({
+                success: false,
+                message: 'Payment Gateway is not configured yet. Please contact Admin for Unlock Code.'
+            });
+        }
+
+        const amountInPaise = Math.round(fee * 100);
+        const order = await client.orders.create({
+            amount: amountInPaise,
+            currency: 'INR',
+            receipt: 'ser_' + Date.now().toString().slice(-8),
+            notes: {
+                seriesId: String(series._id),
+                seriesName: String(series.name || 'Series').slice(0, 40),
+                studentEmail: userEmail
+            }
+        });
+
+        await PaymentTransaction.create({
+            orderId: order.id,
+            purpose: 'series_unlock',
+            amount: fee,
+            currency: 'INR',
+            status: 'created',
+            payerName: (decodedUser.name || (stRec && stRec.name) || 'BBCC Student').trim(),
+            payerPhone: (decodedUser.phone || (stRec && stRec.phone) || '').trim(),
+            payerEmail: userEmail,
+            studentId: decodedUser.id || decodedUser.studentId || '',
+            docId: String(series._id),
+            docTitle: series.name || 'Study Series'
+        });
+
+        res.json({
+            success: true,
+            free: false,
+            orderId: order.id,
+            amount: fee,
+            amountInPaise,
+            keyId: keyId || process.env.RAZORPAY_KEY_ID || '',
+            seriesName: series.name,
+            studentName: decodedUser.name || (stRec && stRec.name) || '',
+            studentEmail: userEmail,
+            studentPhone: decodedUser.phone || (stRec && stRec.phone) || ''
+        });
+    } catch (err) {
+        console.error('Series order error:', err);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Verify Razorpay Payment & Unlock Series on Student Account & Dashboard
+app.post('/api/student/series/:seriesId/verify-payment', async (req, res) => {
+    try {
+        const decodedUser = extractOptionalUserFromReq(req);
+        if (!decodedUser) {
+            return res.status(401).json({ success: false, requireLogin: true, message: 'Please log in to verify payment.' });
+        }
+
+        const { seriesId } = req.params;
+        const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+        if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+            return res.status(400).json({ success: false, message: 'Missing Razorpay payment parameters' });
+        }
+
+        const { keySecret } = await getRazorpayClient();
+        if (!keySecret) return res.status(400).json({ success: false, message: 'Razorpay key secret missing on server' });
+
+        const expectedSig = crypto.createHmac('sha256', keySecret)
+            .update(razorpay_order_id + '|' + razorpay_payment_id)
+            .digest('hex');
+
+        if (expectedSig !== razorpay_signature) {
+            await PaymentTransaction.findOneAndUpdate(
+                { orderId: razorpay_order_id },
+                { status: 'failed', paymentId: razorpay_payment_id }
+            ).catch(() => {});
+            return res.status(400).json({ success: false, message: 'Payment signature mismatch' });
+        }
+
+        const list = await loadAllStudySeries();
+        const series = list.find(s => String(s._id) === String(seriesId));
+        if (!series) return res.status(404).json({ success: false, message: 'Series not found' });
+
+        const pdb = loadPortalDb();
+        if (Array.isArray(pdb.paymentTransactions)) {
+            const ptx = pdb.paymentTransactions.find(t => t.orderId === razorpay_order_id);
+            if (ptx) {
+                ptx.status = 'paid';
+                ptx.paymentId = razorpay_payment_id;
+                ptx.paidAt = new Date().toISOString();
+                await savePortalDb(pdb);
+            }
+        }
+        await PaymentTransaction.findOneAndUpdate(
+            { orderId: razorpay_order_id },
+            { status: 'paid', paymentId: razorpay_payment_id, paidAt: new Date() }
+        ).catch(() => {});
+
+        await setStudentSeriesAccess({
+            studentId: decodedUser.id || decodedUser.studentId || '',
+            email: decodedUser.email || '',
+            rollNo: decodedUser.rollNo || '',
+            phone: decodedUser.phone || '',
+            seriesId,
+            grant: true
+        });
+
+        res.json({
+            success: true,
+            unlocked: true,
+            seriesId,
+            unlockCode: series.unlockCode || '',
+            message: `🎉 पेमेंट सफल! "${series.name}" अनलॉक हो चुकी है और आपके Student Dashboard में हमेशा के लिए उपलब्ध है।`
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Gated PDF Viewer / Downloader for Study Series Day Notes
+app.get('/api/public/series/:seriesId/day/:dayId/pdf', async (req, res) => {
+    try {
+        const { seriesId, dayId } = req.params;
+        const codeParam = (req.query.code || '').trim().toUpperCase();
+        const isDownload = req.query.download === '1' || req.query.download === 'true';
+
+        const list = await loadAllStudySeries();
+        const series = list.find(s => String(s._id) === String(seriesId));
+        if (!series) return res.status(404).send('Study Series not found.');
+
+        const dayObj = (Array.isArray(series.days) ? series.days : []).find(d => String(d._id) === String(dayId));
+        if (!dayObj) return res.status(404).send('Day Notes not found.');
+
+        const unlockFee = Math.max(0, Number(series.unlockFee) || 0);
+        const expectedCode = (series.unlockCode || '').trim().toUpperCase();
+        const requiresUnlock = (unlockFee > 0) || Boolean(expectedCode);
+
+        let authorized = !requiresUnlock;
+        if (!authorized && expectedCode && codeParam && codeParam === expectedCode) {
+            authorized = true;
+        }
+        if (!authorized) {
+            const decodedUser = extractOptionalUserFromReq(req);
+            if (decodedUser) {
+                const unlockedSet = await getStudentUnlockedSeriesSet(decodedUser);
+                if (unlockedSet.has('ALL') || unlockedSet.has(String(series._id))) {
+                    authorized = true;
+                }
+            }
+        }
+
+        if (!authorized) {
+            return res.status(403).send('Access Denied: Please enter the Series Unlock Code or purchase access after logging in.');
+        }
+
+        const file = sanitizeSeriesPdfUrl(dayObj.fileUrl || dayObj.pdf || dayObj.file || '');
+        if (!file) return res.status(404).send('Notes PDF file is not available.');
+
+        const safeFileName = (dayObj.fileName || `${dayObj.dayLabel || 'notes'}.pdf`).replace(/[^a-zA-Z0-9._-]/g, '_');
+        const disp = isDownload ? 'attachment' : 'inline';
+
+        if (file.startsWith('/data/') || file.startsWith('/uploads/')) {
+            const relPath = file.replace(/^\/+/, '');
+            const publicRoot = path.resolve(__dirname, 'public');
+            const fullPath = path.resolve(publicRoot, relPath);
+            if (!fullPath.startsWith(publicRoot + path.sep) || relPath.includes('..')) {
+                return res.status(403).send('Invalid path.');
+            }
+            if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+                res.setHeader('Content-Type', 'application/pdf');
+                res.setHeader('Content-Disposition', `${disp}; filename="${safeFileName}"`);
+                return res.sendFile(fullPath);
+            }
+            if (isAstraConnected && astraDb) {
+                const asset = await getAssetFromAstra(path.basename(relPath));
+                if (asset && asset.buffer) {
+                    const dir = path.dirname(fullPath);
+                    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+                    fs.writeFileSync(fullPath, asset.buffer);
+                    res.setHeader('Content-Type', 'application/pdf');
+                    res.setHeader('Content-Disposition', `${disp}; filename="${safeFileName}"`);
+                    return res.send(asset.buffer);
+                }
+            }
+            const ghBuf = await fetchFileFromGitHub(`public/${relPath}`);
+            if (ghBuf) {
+                const dir = path.dirname(fullPath);
+                if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+                fs.writeFileSync(fullPath, ghBuf);
+                res.setHeader('Content-Type', 'application/pdf');
+                res.setHeader('Content-Disposition', `${disp}; filename="${safeFileName}"`);
+                return res.send(ghBuf);
+            }
+        } else if (file.startsWith('http://') || file.startsWith('https://')) {
+            return res.redirect(file);
+        }
+
+        return res.status(404).send('PDF file not found on server or cloud storage.');
+    } catch (err) {
+        res.status(500).send('Server error loading PDF: ' + err.message);
+    }
+});
+
+// Admin: Get all Study Series (includes Unlock Code & Fee)
 app.get('/api/admin/library/series', verifySuperAdmin, async (req, res) => {
     try {
         const series = await loadAllStudySeries();
@@ -13227,13 +13731,18 @@ app.get('/api/admin/library/series', verifySuperAdmin, async (req, res) => {
     }
 });
 
-// Admin: Create new Series
+// Admin: Create new Series (with Unlock Fee & Unlock Code)
 app.post('/api/admin/library/series', verifySuperAdmin, async (req, res) => {
     try {
         const name = (req.body.name || '').trim();
         const category = (req.body.category || 'All Classes').trim();
         const description = (req.body.description || '').trim();
+        const unlockFee = Math.max(0, Number(req.body.unlockFee) || 0);
+        let unlockCode = (req.body.unlockCode || '').trim().toUpperCase();
         if (!name) return res.status(400).json({ success: false, message: 'Series Name is required' });
+        if (unlockFee > 0 && !unlockCode) {
+            unlockCode = generateSeriesUnlockCode();
+        }
 
         const list = await loadAllStudySeries();
         const newSeries = {
@@ -13241,25 +13750,35 @@ app.post('/api/admin/library/series', verifySuperAdmin, async (req, res) => {
             name,
             category,
             description,
+            unlockFee,
+            unlockCode,
             days: [],
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString()
         };
         list.unshift(newSeries);
         await saveAllStudySeries(list);
-        res.json({ success: true, message: `Series "${name}" created! Now add Day 1 / Day 2 PDF notes inside it.`, series: newSeries });
+        res.json({
+            success: true,
+            message: `Series "${name}" created!${unlockCode ? ' Unlock Code: ' + unlockCode : ''}`,
+            series: newSeries
+        });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
 });
 
-// Admin: Edit Series details
+// Admin: Edit Series details (including Unlock Fee & Unlock Code)
 app.put('/api/admin/library/series/:seriesId', verifySuperAdmin, async (req, res) => {
     try {
         const { seriesId } = req.params;
         const name = (req.body.name || '').trim();
         const category = (req.body.category || '').trim();
         const description = req.body.description !== undefined ? String(req.body.description).trim() : undefined;
+        const hasFee = req.body.unlockFee !== undefined;
+        const unlockFee = hasFee ? Math.max(0, Number(req.body.unlockFee) || 0) : undefined;
+        const hasCode = req.body.unlockCode !== undefined;
+        let unlockCode = hasCode ? String(req.body.unlockCode || '').trim().toUpperCase() : undefined;
         if (!name) return res.status(400).json({ success: false, message: 'Series Name is required' });
 
         const list = await loadAllStudySeries();
@@ -13269,6 +13788,10 @@ app.put('/api/admin/library/series/:seriesId', verifySuperAdmin, async (req, res
         list[idx].name = name;
         if (category) list[idx].category = category;
         if (description !== undefined) list[idx].description = description;
+        if (unlockFee !== undefined) list[idx].unlockFee = unlockFee;
+        if (unlockCode !== undefined) {
+            list[idx].unlockCode = unlockCode || ((list[idx].unlockFee || 0) > 0 ? generateSeriesUnlockCode() : '');
+        }
         list[idx].updatedAt = new Date().toISOString();
 
         await saveAllStudySeries(list);
@@ -15093,17 +15616,26 @@ app.get('/api/admin/students', verifySuperAdmin, async (req, res) => {
             if (!studentMap.has(em)) studentMap.set(em, s);
         });
 
+        const accessMap = await getSeriesAccessMap();
         const allStudentsList = Array.from(studentMap.values()).map(s => {
             const isCoaching = (s.admissionType === 'coaching' || (s.coachingId && s.coachingId !== 'bbcc_visitor'));
+            const unlockedSet = new Set(Array.isArray(s.unlockedSeries) ? s.unlockedSeries.map(String) : []);
+            getStudentIdentityKeys(s).forEach(k => {
+                if (Array.isArray(accessMap[k])) {
+                    accessMap[k].forEach(sid => unlockedSet.add(String(sid)));
+                }
+            });
             return {
                 _id: s._id ? s._id.toString() : 'stu_' + Math.random().toString(36).substring(2, 8),
+                rollNo: s.rollNo || '',
                 name: s.name || 'Enrolled Student',
                 email: s.email,
-                phone: s.phone || '',
+                phone: s.phone || s.mobile || '',
                 admissionType: isCoaching ? 'coaching' : 'direct',
                 centerName: s.centerName || (isCoaching ? 'Affiliated Institute' : 'BBCC Direct Visitor'),
                 coachingId: s.coachingId || (isCoaching ? 'affiliated' : 'bbcc_visitor'),
                 isBlocked: !!s.isBlocked,
+                unlockedSeries: Array.from(unlockedSet),
                 enrolledAt: s.enrolledAt || s.createdAt || new Date()
             };
         });
@@ -15116,6 +15648,33 @@ app.get('/api/admin/students', verifySuperAdmin, async (req, res) => {
                 coachingEnrolled: allStudentsList.filter(s => s.admissionType === 'coaching').length,
                 directVisitors: allStudentsList.filter(s => s.admissionType === 'direct').length
             }
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 8.13AA Admin Direct Grant / Revoke Study Series Access for a Student (e.g. Offline Cash Payment)
+app.put('/api/admin/students/:studentId/series-access', verifySuperAdmin, async (req, res) => {
+    try {
+        const studentId = req.params.studentId;
+        const { email, rollNo, phone, seriesId, grant } = req.body;
+        if (!seriesId) return res.status(400).json({ success: false, message: 'seriesId is required' });
+
+        await setStudentSeriesAccess({
+            studentId,
+            email: email || '',
+            rollNo: rollNo || '',
+            phone: phone || '',
+            seriesId,
+            grant: grant !== false
+        });
+
+        res.json({
+            success: true,
+            message: grant !== false
+                ? '✅ Student ke liye Study Series access ENABLE kar diya gaya hai!'
+                : '🔒 Student ka Study Series access revoke kar diya gaya hai.'
         });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });

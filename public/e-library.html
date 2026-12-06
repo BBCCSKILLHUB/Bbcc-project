@@ -719,6 +719,43 @@
         </div>
     </div>
 
+    <!-- Series Unlock Modal (Admin Code OR Logged-in Student Razorpay) -->
+    <div id="vaultSeriesUnlockModal" style="display:none; position:fixed; inset:0; padding:16px; overflow-y:auto; align-items:center; justify-content:center; z-index:100001; background:rgba(3,7,18,0.85); backdrop-filter:blur(8px);">
+        <div style="background:#0f172a; border:1.5px solid rgba(251,191,36,0.45); border-radius:20px; width:94%; max-width:460px; overflow:hidden; box-shadow:0 25px 60px rgba(0,0,0,0.6);">
+            <div style="background:linear-gradient(135deg, #1e293b 0%, #0f172a 100%); padding:16px 20px; border-bottom:1px solid rgba(255,255,255,0.1); display:flex; justify-content:space-between; align-items:center;">
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <img src="/data/branding/logo.png" alt="BBCC" style="width:40px; height:40px; border-radius:10px; background:#ffffff; padding:3px; object-fit:contain; border:1.5px solid #fbbf24;" onerror="this.src='/logo.png'">
+                    <div>
+                        <div id="vaultSerModalTitle" style="font-size:15px; font-weight:800; color:#fbbf24;">Study Series</div>
+                        <div id="vaultSerModalDay" style="font-size:12px; color:#7dd3fc;">🔒 Unlock Required</div>
+                    </div>
+                </div>
+                <button type="button" onclick="closeVaultSeriesModal()" style="background:rgba(255,255,255,0.1); border:none; color:#ffffff; width:30px; height:30px; border-radius:50%; cursor:pointer;">✕</button>
+            </div>
+            <div style="padding:18px 20px; display:flex; flex-direction:column; gap:14px;">
+                <div id="vaultSerStatusMsg" style="display:none; padding:10px 12px; border-radius:10px; font-size:12.5px; font-weight:700;"></div>
+
+                <div style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:14px;">
+                    <div style="font-size:13px; font-weight:800; color:#f8fafc; margin-bottom:6px;">🔑 1. Admin Unlock Code डालें</div>
+                    <p style="font-size:11.5px; color:#94a3b8; margin:0 0 8px 0;">अगर आपके पास Admin का दिया हुआ Unlock Code है, तो यहाँ दर्ज करें:</p>
+                    <div style="display:flex; gap:8px;">
+                        <input type="text" id="vaultSeriesCodeInput" placeholder="Enter Unlock Code" style="flex:1; padding:9px 12px; background:rgba(15,23,42,0.9); border:1px solid rgba(56,189,248,0.4); color:#ffffff; border-radius:9px; font-size:13px; font-family:monospace; text-transform:uppercase;">
+                        <button type="button" id="btnVerifyVaultSeriesCode" onclick="verifyVaultSeriesCode()" style="background:#38bdf8; color:#030712; border:none; border-radius:9px; padding:0 16px; font-size:12.5px; font-weight:800; cursor:pointer;">Unlock</button>
+                    </div>
+                </div>
+
+                <div style="background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.3); border-radius:12px; padding:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                        <span style="font-size:13px; font-weight:800; color:#7dd3fc;">💳 2. Online Buy &amp; Instant Unlock</span>
+                        <span id="vaultSerFeeBadge" style="background:#fbbf24; color:#030712; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:900;">₹199</span>
+                    </div>
+                    <p style="font-size:11.5px; color:#cbd5e1; margin:0 0 10px 0;">खरीदने के लिए Student Login होना ज़रूरी है। पेमेंट के बाद सभी Day PDF आपके Student Dashboard में भी जुड़ जाएंगे।</p>
+                    <div id="vaultSeriesBuyArea"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Footer -->
     <footer style="background:#020617; border-top:1px solid var(--border-subtle); padding:40px 20px; text-align:center; color:var(--text-slate); font-size:13px;">
         <div style="max-width:600px; margin:0 auto;">
@@ -738,10 +775,38 @@
         let allBooks = [];
         let allVaultSeries = [];
         let activeVaultSeriesId = '';
+        let vaultPendingTarget = null;
         let currentFilterTag = 'all';
         let activeVoucher = null;
         let currentCheckoutBook = null;
         let currentOrderType = 'pdf';
+
+        function getVaultAuthToken() {
+            return localStorage.getItem('bbcc_auth_token') || localStorage.getItem('bbcc_token') || '';
+        }
+
+        function getVaultSavedCodes() {
+            try { return JSON.parse(localStorage.getItem('bbcc_series_codes') || '{}'); } catch (e) { return {}; }
+        }
+
+        function saveVaultCodeLocal(seriesId, code) {
+            try {
+                const m = getVaultSavedCodes();
+                m[seriesId] = code;
+                localStorage.setItem('bbcc_series_codes', JSON.stringify(m));
+            } catch (e) {}
+        }
+
+        function buildVaultSeriesPdfUrl(seriesId, dayId, isDownload = false) {
+            const token = getVaultAuthToken();
+            const codes = getVaultSavedCodes();
+            const code = codes[seriesId] || '';
+            const qs = [];
+            if (token) qs.push('token=' + encodeURIComponent(token));
+            if (code) qs.push('code=' + encodeURIComponent(code));
+            if (isDownload) qs.push('download=1');
+            return `/api/public/series/${encodeURIComponent(seriesId)}/day/${encodeURIComponent(dayId)}/pdf` + (qs.length ? '?' + qs.join('&') : '');
+        }
 
         function escVaultHtml(str) {
             return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
@@ -756,7 +821,9 @@
 
         async function loadVaultSeries() {
             try {
-                const res = await fetch('/api/public/series?_t=' + Date.now(), { cache: 'no-store' });
+                const token = getVaultAuthToken();
+                const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+                const res = await fetch('/api/public/series?_t=' + Date.now(), { cache: 'no-store', headers });
                 const data = await res.json();
                 allVaultSeries = (data.success && Array.isArray(data.series)) ? data.series : [];
                 renderVaultSeries();
@@ -785,6 +852,7 @@
                 activeVaultSeriesId = String(allVaultSeries[0]._id);
             }
 
+            const savedCodes = getVaultSavedCodes();
             tabsEl.innerHTML = allVaultSeries.map(s => {
                 const isActive = String(s._id) === String(activeVaultSeriesId);
                 return `<button type="button" onclick="selectVaultSeries('${escVaultHtml(s._id)}')" style="padding:7px 14px; border-radius:999px; font-size:12px; font-weight:800; cursor:pointer; border:1.5px solid ${isActive ? '#fbbf24' : 'rgba(148,163,184,0.35)'}; background:${isActive ? 'rgba(251,191,36,0.2)' : 'rgba(15,23,42,0.75)'}; color:${isActive ? '#fbbf24' : '#cbd5e1'};">${escVaultHtml(s.name)}</button>`;
@@ -792,15 +860,20 @@
 
             const activeSeries = allVaultSeries.find(s => String(s._id) === String(activeVaultSeriesId)) || allVaultSeries[0];
             const days = Array.isArray(activeSeries.days) ? activeSeries.days : [];
+            const isUnlocked = Boolean(activeSeries.isUnlocked || savedCodes[activeSeries._id]);
+            const fee = Math.max(0, Number(activeSeries.unlockFee) || 0);
 
             headerEl.innerHTML = `
-                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(56,189,248,0.25); border-radius:12px; padding:10px 14px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(56,189,248,0.25); border-radius:12px; padding:10px 14px;">
                     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                        <span style="font-size:15px; font-weight:800; color:#f8fafc;">📘 ${escVaultHtml(activeSeries.name)}</span>
+                        <img src="/data/branding/logo.png" alt="BBCC" style="width:30px; height:30px; border-radius:7px; background:#fff; padding:2px; object-fit:contain;" onerror="this.src='/logo.png'">
+                        <span style="font-size:15px; font-weight:800; color:#f8fafc;">${escVaultHtml(activeSeries.name)}</span>
                         <span style="background:rgba(56,189,248,0.18); color:#7dd3fc; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:700;">${escVaultHtml(activeSeries.category || 'All Classes')}</span>
-                        ${activeSeries.description ? `<span style="font-size:12px; color:#94a3b8;">${escVaultHtml(activeSeries.description)}</span>` : ''}
+                        <span style="background:${isUnlocked ? 'rgba(16,185,129,0.2)' : 'rgba(251,191,36,0.2)'}; color:${isUnlocked ? '#6ee7b7' : '#fbbf24'}; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:800;">
+                            ${isUnlocked ? '🔓 UNLOCKED' : `🔒 Fee: ₹${fee}`}
+                        </span>
                     </div>
-                    <span style="font-size:11.5px; font-weight:800; color:#fbbf24;">${days.length} Day(s) Notes</span>
+                    ${!isUnlocked ? `<button type="button" onclick="openVaultSeriesModal('${escVaultHtml(activeSeries._id)}','')" style="background:linear-gradient(135deg,#fbbf24,#f59e0b); color:#030712; border:none; border-radius:9px; padding:6px 14px; font-size:12px; font-weight:800; cursor:pointer;">🔑 Unlock Code / Buy ₹${fee}</button>` : `<span style="font-size:11.5px; font-weight:800; color:#34d399;">✅ All ${days.length} Days Open</span>`}
                 </div>
             `;
 
@@ -810,30 +883,155 @@
             }
 
             gridEl.innerHTML = days.map(d => {
-                const safeUrl = /^(\/data\/|\/uploads\/|https?:\/\/)/i.test(d.fileUrl || '') ? d.fileUrl : '';
                 const dateTxt = formatVaultSeriesDate(d.date);
+                const pdfUrl = buildVaultSeriesPdfUrl(activeSeries._id, d._id, false);
+                const dlUrl = buildVaultSeriesPdfUrl(activeSeries._id, d._id, true);
                 return `
-                    <div style="background:rgba(15,23,42,0.88); border:1px solid rgba(255,255,255,0.12); border-radius:14px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
-                        <div>
-                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
-                                <span style="background:rgba(56,189,248,0.2); border:1px solid #38bdf8; color:#7dd3fc; padding:3px 10px; border-radius:8px; font-size:11.5px; font-weight:800;">${escVaultHtml(d.dayLabel || 'Day 1')}</span>
-                                ${dateTxt ? `<span style="font-size:11px; font-weight:700; color:#cbd5e1; background:rgba(255,255,255,0.06); padding:3px 8px; border-radius:6px;">📅 ${escVaultHtml(dateTxt)}</span>` : ''}
+                    <div style="background:rgba(15,23,42,0.9); border:1px solid rgba(255,255,255,0.14); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between;">
+                        <div onclick="${isUnlocked ? `window.open('${escVaultHtml(pdfUrl)}','_blank')` : `openVaultSeriesModal('${escVaultHtml(activeSeries._id)}','${escVaultHtml(d._id)}')`}" style="cursor:pointer; padding:13px; background:linear-gradient(135deg, #020617 0%, #1e3a8a 65%, #0f172a 100%); border-bottom:1.5px solid rgba(251,191,36,0.5); text-align:center;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
+                                <span style="background:rgba(251,191,36,0.2); border:1px solid #fbbf24; color:#fbbf24; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:800;">${escVaultHtml(d.dayLabel || 'Day 1')}</span>
+                                <span style="background:${isUnlocked ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)'}; color:${isUnlocked ? '#6ee7b7' : '#fca5a5'}; padding:2px 8px; border-radius:6px; font-size:10.5px; font-weight:800;">${isUnlocked ? '🔓 Open' : `🔒 ₹${fee}`}</span>
                             </div>
-                            <div style="font-size:13.5px; font-weight:700; color:#f8fafc; line-height:1.35;">${escVaultHtml(d.title || (d.dayLabel + ' Notes PDF'))}</div>
+                            <img src="/data/branding/logo.png" alt="BBCC" style="width:50px; height:50px; border-radius:10px; background:#fff; padding:3px; object-fit:contain; border:1.5px solid #fbbf24; margin-bottom:5px;" onerror="this.src='/logo.png'">
+                            <div style="font-size:12.5px; font-weight:800; color:#fbbf24;">${escVaultHtml(activeSeries.name)}</div>
+                            <div style="font-size:11px; color:#7dd3fc;">${escVaultHtml(d.dayLabel || 'Day 1')} Notes</div>
                         </div>
-                        ${safeUrl ? `
-                            <div style="display:flex; gap:8px;">
-                                <a href="${escVaultHtml(safeUrl)}" target="_blank" rel="noopener" style="flex:1; text-align:center; text-decoration:none; background:rgba(56,189,248,0.16); border:1px solid #38bdf8; color:#7dd3fc; padding:7px 10px; border-radius:9px; font-size:12px; font-weight:700;">
-                                    <i class="fas fa-file-pdf"></i> Open PDF
-                                </a>
-                                <a href="${escVaultHtml(safeUrl)}" download="${escVaultHtml(d.fileName || 'notes.pdf')}" style="text-decoration:none; background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#6ee7b7; padding:7px 12px; border-radius:9px; font-size:12px; font-weight:700;">
-                                    <i class="fas fa-download"></i>
-                                </a>
+                        <div style="padding:12px; display:flex; flex-direction:column; gap:9px; flex:1; justify-content:space-between;">
+                            <div>
+                                ${dateTxt ? `<div style="font-size:11px; color:#94a3b8; margin-bottom:3px;">📅 ${escVaultHtml(dateTxt)}</div>` : ''}
+                                <div style="font-size:13.5px; font-weight:700; color:#f8fafc;">${escVaultHtml(d.title || (d.dayLabel + ' Notes PDF'))}</div>
                             </div>
-                        ` : `<div style="font-size:11.5px; color:#64748b;">PDF जल्द उपलब्ध होगा</div>`}
+                            ${isUnlocked ? `
+                                <div style="display:flex; gap:8px;">
+                                    <a href="${escVaultHtml(pdfUrl)}" target="_blank" rel="noopener" style="flex:1; text-align:center; text-decoration:none; background:rgba(56,189,248,0.16); border:1px solid #38bdf8; color:#7dd3fc; padding:7px 10px; border-radius:9px; font-size:12px; font-weight:700;"><i class="fas fa-file-pdf"></i> Open PDF</a>
+                                    <a href="${escVaultHtml(dlUrl)}" download="${escVaultHtml(d.fileName || 'notes.pdf')}" style="text-decoration:none; background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#6ee7b7; padding:7px 12px; border-radius:9px; font-size:12px; font-weight:700;"><i class="fas fa-download"></i></a>
+                                </div>
+                            ` : `
+                                <button type="button" onclick="openVaultSeriesModal('${escVaultHtml(activeSeries._id)}','${escVaultHtml(d._id)}')" style="width:100%; background:rgba(251,191,36,0.18); border:1px solid #fbbf24; color:#fbbf24; padding:8px 10px; border-radius:9px; font-size:12px; font-weight:800; cursor:pointer;">🔒 Unlock Code / Buy ₹${fee}</button>
+                            `}
+                        </div>
                     </div>
                 `;
             }).join('');
+        }
+
+        function openVaultSeriesModal(seriesId, dayId) {
+            const ser = allVaultSeries.find(s => String(s._id) === String(seriesId));
+            if (!ser) return;
+            vaultPendingTarget = { seriesId, dayId };
+            const dayObj = (ser.days || []).find(d => String(d._id) === String(dayId));
+            const fee = Math.max(0, Number(ser.unlockFee) || 0);
+
+            document.getElementById('vaultSerModalTitle').textContent = ser.name;
+            document.getElementById('vaultSerModalDay').textContent = dayObj ? `🔒 ${dayObj.dayLabel} — ${dayObj.title || 'Notes PDF'}` : '🔒 Unlock Series Access';
+            document.getElementById('vaultSerFeeBadge').textContent = fee > 0 ? `₹${fee}` : 'FREE';
+            document.getElementById('vaultSeriesCodeInput').value = '';
+            document.getElementById('vaultSerStatusMsg').style.display = 'none';
+
+            const buyArea = document.getElementById('vaultSeriesBuyArea');
+            const token = getVaultAuthToken();
+            if (!token) {
+                buyArea.innerHTML = `
+                    <div style="background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#fca5a5; padding:8px 10px; border-radius:8px; font-size:12px; margin-bottom:8px;">⚠️ ऑनलाइन खरीदने के लिए पहले Student Login होना ज़रूरी है।</div>
+                    <a href="/login" style="display:block; text-align:center; text-decoration:none; background:linear-gradient(135deg,#fbbf24,#f59e0b); color:#030712; padding:9px 14px; border-radius:9px; font-size:12.5px; font-weight:800;">🔐 Login / Register First</a>
+                `;
+            } else {
+                buyArea.innerHTML = `<button type="button" id="btnBuyVaultSeries" onclick="buyVaultSeriesOnline()" style="width:100%; background:linear-gradient(135deg,#10b981,#059669); color:#ffffff; border:none; padding:9px 14px; border-radius:9px; font-size:12.5px; font-weight:800; cursor:pointer;">⚡ ${fee > 0 ? `Pay ₹${fee} via Razorpay &amp; Unlock` : 'Activate Free Series'}</button>`;
+            }
+            document.getElementById('vaultSeriesUnlockModal').style.display = 'flex';
+        }
+
+        function closeVaultSeriesModal() {
+            document.getElementById('vaultSeriesUnlockModal').style.display = 'none';
+            vaultPendingTarget = null;
+        }
+
+        function showVaultSerMsg(msg, isOk) {
+            const box = document.getElementById('vaultSerStatusMsg');
+            box.style.display = 'block';
+            box.style.background = isOk ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)';
+            box.style.color = isOk ? '#6ee7b7' : '#fca5a5';
+            box.textContent = msg;
+        }
+
+        async function verifyVaultSeriesCode() {
+            if (!vaultPendingTarget) return;
+            const code = (document.getElementById('vaultSeriesCodeInput').value || '').trim();
+            if (!code) { showVaultSerMsg('कृपया Admin Unlock Code दर्ज करें।', false); return; }
+            const btn = document.getElementById('btnVerifyVaultSeriesCode');
+            btn.disabled = true;
+            try {
+                const token = getVaultAuthToken();
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = 'Bearer ' + token;
+                const res = await fetch(`/api/public/series/${encodeURIComponent(vaultPendingTarget.seriesId)}/verify-code`, {
+                    method: 'POST', headers, body: JSON.stringify({ code })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) { showVaultSerMsg(data.message || 'गलत कोड!', false); return; }
+                saveVaultCodeLocal(vaultPendingTarget.seriesId, code.toUpperCase());
+                const t = { ...vaultPendingTarget };
+                await loadVaultSeries();
+                closeVaultSeriesModal();
+                alert(data.message);
+                if (t.dayId) window.open(buildVaultSeriesPdfUrl(t.seriesId, t.dayId, false), '_blank');
+            } catch (e) { showVaultSerMsg(e.message, false); }
+            finally { btn.disabled = false; }
+        }
+
+        async function buyVaultSeriesOnline() {
+            if (!vaultPendingTarget) return;
+            const token = getVaultAuthToken();
+            if (!token) { window.location.href = '/login'; return; }
+            const btn = document.getElementById('btnBuyVaultSeries');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch(`/api/student/series/${encodeURIComponent(vaultPendingTarget.seriesId)}/create-order`, {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) { showVaultSerMsg(data.message || 'Order failed', false); if (btn) btn.disabled = false; return; }
+                if (data.free) {
+                    const t = { ...vaultPendingTarget };
+                    await loadVaultSeries();
+                    closeVaultSeriesModal();
+                    alert(data.message);
+                    if (t.dayId) window.open(buildVaultSeriesPdfUrl(t.seriesId, t.dayId, false), '_blank');
+                    return;
+                }
+                if (typeof Razorpay === 'undefined') { showVaultSerMsg('Payment script loading or blocked. Please refresh.', false); if (btn) btn.disabled = false; return; }
+                const t = { ...vaultPendingTarget };
+                const rzp = new Razorpay({
+                    key: data.keyId,
+                    amount: data.amountInPaise || Math.round((Number(data.amount) || 0) * 100),
+                    currency: 'INR',
+                    name: 'BBCC SKILL HUB',
+                    description: 'Study Series: ' + (data.seriesName || 'Notes'),
+                    order_id: data.orderId,
+                    handler: async function(response) {
+                        const vRes = await fetch(`/api/student/series/${encodeURIComponent(t.seriesId)}/verify-payment`, {
+                            method: 'POST',
+                            headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+                            body: JSON.stringify(response)
+                        });
+                        const vData = await vRes.json();
+                        if (vRes.ok && vData.success) {
+                            await loadVaultSeries();
+                            closeVaultSeriesModal();
+                            alert(vData.message + (vData.unlockCode ? `\n\n🔑 Aapka Unlock Code: ${vData.unlockCode}` : ''));
+                            if (t.dayId) window.open(buildVaultSeriesPdfUrl(t.seriesId, t.dayId, false), '_blank');
+                        } else {
+                            alert(vData.message || 'Verification failed');
+                        }
+                    },
+                    prefill: { name: data.studentName || '', email: data.studentEmail || '', contact: data.studentPhone || '' },
+                    theme: { color: '#fbbf24' }
+                });
+                rzp.open();
+                if (btn) btn.disabled = false;
+            } catch (e) { showVaultSerMsg(e.message, false); if (btn) btn.disabled = false; }
         }
 
         document.addEventListener('DOMContentLoaded', () => {

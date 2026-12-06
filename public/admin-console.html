@@ -550,6 +550,19 @@
                                     <input type="text" id="seriesDescInput" placeholder="e.g. Daily Live Batch Notes" class="console-input">
                                 </div>
                             </div>
+                            <div style="display:grid; grid-template-columns:1fr 1.3fr; gap:10px;">
+                                <div>
+                                    <label style="font-size:11.5px; color:#fbbf24; font-weight:700;">Unlock Fee ₹ (0 = Free)</label>
+                                    <input type="number" id="seriesFeeInput" min="0" value="199" placeholder="e.g. 199" class="console-input" style="color:#fbbf24; font-weight:700;">
+                                </div>
+                                <div>
+                                    <label style="font-size:11.5px; color:#38bdf8; font-weight:700;">Unlock Access Code (Admin Set)</label>
+                                    <div style="display:flex; gap:6px;">
+                                        <input type="text" id="seriesUnlockCodeInput" placeholder="e.g. BBCC101 (Auto if empty)" class="console-input" style="text-transform:uppercase; font-family:monospace;">
+                                        <button type="button" onclick="autoGenSeriesCode()" class="btn-aurora" style="padding:0 10px; font-size:11px; background:rgba(56,189,248,0.16); border:1px solid #38bdf8; color:#7dd3fc; white-space:nowrap;">🎲 Auto</button>
+                                    </div>
+                                </div>
+                            </div>
                             <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
                                 <button type="button" id="btnCancelSeriesEdit" onclick="cancelEditAdminSeries()" class="btn-aurora" style="display:none; background:rgba(148,163,184,0.16); border:1px solid rgba(148,163,184,0.3); color:#e2e8f0; padding:7px 12px; font-size:12px;">Cancel</button>
                                 <button type="submit" id="btnSaveSeries" class="btn-aurora btn-gold" style="padding:8px 16px; font-size:12.5px;">
@@ -1743,14 +1756,32 @@
                                     <th>Admission Type</th>
                                     <th>Center / Institute</th>
                                     <th>Status</th>
+                                    <th>Series Access</th>
                                     <th>Registered On</th>
                                     <th>1-Click Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="studentsTbody">
-                                <tr><td colspan="8" style="text-align:center; padding:20px; color:#94a3b8;"><i class="fas fa-spinner fa-spin"></i> Loading student records...</td></tr>
+                                <tr><td colspan="9" style="text-align:center; padding:20px; color:#94a3b8;"><i class="fas fa-spinner fa-spin"></i> Loading student records...</td></tr>
                             </tbody>
                         </table>
+                    </div>
+                </div>
+
+                <!-- Modal: Enable / Manage Study Series Access for a Student -->
+                <div id="adminStudentSeriesModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.78); z-index:99999; align-items:center; justify-content:center; padding:16px; backdrop-filter:blur(6px);">
+                    <div style="background:#0f172a; border:1.5px solid rgba(56,189,248,0.45); border-radius:16px; max-width:520px; width:100%; max-height:88vh; overflow-y:auto; padding:20px; box-shadow:0 24px 60px rgba(0,0,0,0.6);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                            <div>
+                                <h3 style="margin:0; font-size:16px; color:#38bdf8;"><i class="fas fa-key"></i> Manage Student Study Series Access</h3>
+                                <div id="stuSeriesModalSub" style="font-size:12px; color:#94a3b8; margin-top:3px;">Student</div>
+                            </div>
+                            <button type="button" onclick="closeStudentSeriesAccessModal()" style="background:rgba(255,255,255,0.1); border:none; color:#fff; width:30px; height:30px; border-radius:50%; cursor:pointer;">✕</button>
+                        </div>
+                        <p style="font-size:12px; color:#cbd5e1; background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.28); padding:9px 12px; border-radius:9px; margin-bottom:14px;">
+                            यदि छात्र ने आपको सीधे फीस/कैश दे दिया है, तो यहाँ <b>Enable Access</b> पर क्लिक करें — उसके Student Dashboard में सीरीज़ के सभी Day PDF तुरंत खुल जाएंगे!
+                        </p>
+                        <div id="stuSeriesModalList" style="display:flex; flex-direction:column; gap:10px;"></div>
                     </div>
                 </div>
             </div>
@@ -6301,17 +6332,19 @@ Provide authentic information and direct escalation links to leadership or cente
 
                 container.innerHTML = adminStudySeriesCache.map(s => {
                     const days = Array.isArray(s.days) ? s.days : [];
+                    const fee = Math.max(0, Number(s.unlockFee) || 0);
+                    const uCode = (s.unlockCode || '').trim();
                     const daysRows = days.length === 0
                         ? '<tr><td colspan="5" style="text-align:center; color:#94a3b8; font-size:12px; padding:12px;">इस सीरीज़ में अभी कोई Day PDF नहीं जोड़ा गया है।</td></tr>'
                         : days.map(d => {
-                            const safeUrl = /^(\/data\/|\/uploads\/|https?:\/\/)/i.test(d.fileUrl || '') ? d.fileUrl : '#';
+                            const safeUrl = `/api/public/series/${encodeURIComponent(s._id)}/day/${encodeURIComponent(d._id)}/pdf?token=${encodeURIComponent(getAdminToken())}`;
                             return `
                                 <tr>
                                     <td><span style="background:rgba(56,189,248,0.18); color:#7dd3fc; padding:3px 9px; border-radius:6px; font-weight:800; font-size:11.5px;">${escAdminHtml(d.dayLabel)}</span></td>
                                     <td style="font-size:12px; color:#cbd5e1;">${escAdminHtml(d.date || '-')}</td>
                                     <td style="font-size:12.5px; font-weight:600; color:#f8fafc;">${escAdminHtml(d.title || 'Notes PDF')}</td>
                                     <td>
-                                        ${safeUrl !== '#' ? `<a href="${escAdminHtml(safeUrl)}" target="_blank" class="btn-aurora" style="padding:3px 9px; font-size:11px; background:rgba(16,185,129,0.18); border:1px solid #10b981; color:#6ee7b7;"><i class="fas fa-file-pdf"></i> Open PDF</a>` : '<span style="color:#64748b; font-size:11px;">No PDF</span>'}
+                                        ${d.fileUrl ? `<a href="${escAdminHtml(safeUrl)}" target="_blank" class="btn-aurora" style="padding:3px 9px; font-size:11px; background:rgba(16,185,129,0.18); border:1px solid #10b981; color:#6ee7b7;"><i class="fas fa-file-pdf"></i> Open PDF</a>` : '<span style="color:#64748b; font-size:11px;">No PDF</span>'}
                                     </td>
                                     <td>
                                         <div style="display:flex; gap:6px;">
@@ -6327,9 +6360,13 @@ Provide authentic information and direct escalation links to leadership or cente
                         <div style="background:rgba(15,23,42,0.85); border:1px solid rgba(56,189,248,0.25); border-radius:12px; padding:14px;">
                             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                                 <div>
-                                    <span style="font-size:15px; font-weight:800; color:#f8fafc;">📚 ${escAdminHtml(s.name)}</span>
-                                    <span style="margin-left:8px; background:rgba(251,191,36,0.16); color:#fbbf24; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:700;">${escAdminHtml(s.category || 'All Classes')}</span>
-                                    ${s.description ? `<div style="font-size:11.5px; color:#94a3b8; margin-top:2px;">${escAdminHtml(s.description)}</div>` : ''}
+                                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                        <span style="font-size:15px; font-weight:800; color:#f8fafc;">📚 ${escAdminHtml(s.name)}</span>
+                                        <span style="background:rgba(251,191,36,0.16); color:#fbbf24; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:700;">${escAdminHtml(s.category || 'All Classes')}</span>
+                                        <span style="background:rgba(16,185,129,0.18); color:#34d399; border:1px solid rgba(16,185,129,0.4); padding:2px 8px; border-radius:6px; font-size:11px; font-weight:800;">💰 Fee: ${fee > 0 ? '₹' + fee : 'FREE'}</span>
+                                        ${uCode ? `<span style="background:rgba(168,85,247,0.2); color:#e9d5ff; border:1px solid rgba(168,85,247,0.45); padding:2px 9px; border-radius:6px; font-size:11px; font-weight:800; font-family:monospace;">🔑 Code: ${escAdminHtml(uCode)} <button type="button" onclick="navigator.clipboard && navigator.clipboard.writeText('${escAdminHtml(uCode)}'); setSeriesStatus('📋 Unlock Code copied: ${escAdminHtml(uCode)}', true);" style="background:none; border:none; color:#fbbf24; cursor:pointer; font-size:11px; margin-left:4px;" title="Copy Code"><i class="fas fa-copy"></i></button></span>` : `<span style="color:#94a3b8; font-size:11px;">(No Code Lock)</span>`}
+                                    </div>
+                                    ${s.description ? `<div style="font-size:11.5px; color:#94a3b8; margin-top:4px;">${escAdminHtml(s.description)}</div>` : ''}
                                 </div>
                                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                                     <button type="button" onclick="quickSelectSeriesForDay('${escAdminHtml(s._id)}')" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#6ee7b7;">
@@ -6365,6 +6402,12 @@ Provide authentic information and direct escalation links to leadership or cente
             }
         }
 
+        function autoGenSeriesCode() {
+            const code = 'BBCC' + Math.floor(1000 + Math.random() * 9000);
+            const el = document.getElementById('seriesUnlockCodeInput');
+            if (el) el.value = code;
+        }
+
         async function submitSeriesForm(event) {
             event.preventDefault();
             const btn = document.getElementById('btnSaveSeries');
@@ -6372,6 +6415,9 @@ Provide authentic information and direct escalation links to leadership or cente
             const name = document.getElementById('seriesNameInput').value.trim();
             const category = document.getElementById('seriesCategoryInput').value;
             const description = document.getElementById('seriesDescInput').value.trim();
+            const feeRaw = document.getElementById('seriesFeeInput')?.value;
+            const unlockFee = feeRaw !== '' ? Math.max(0, Number(feeRaw) || 0) : 0;
+            const unlockCode = (document.getElementById('seriesUnlockCodeInput')?.value || '').trim().toUpperCase();
             if (!name) return;
 
             btn.disabled = true;
@@ -6381,7 +6427,7 @@ Provide authentic information and direct escalation links to leadership or cente
                 const res = await fetch(url, {
                     method,
                     headers: { 'Authorization': 'Bearer ' + getAdminToken(), 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, category, description })
+                    body: JSON.stringify({ name, category, description, unlockFee, unlockCode })
                 });
                 const data = await res.json();
                 if (data.success) {
@@ -6408,7 +6454,9 @@ Provide authentic information and direct escalation links to leadership or cente
             document.getElementById('seriesNameInput').value = s.name || '';
             document.getElementById('seriesCategoryInput').value = s.category || 'All Classes';
             document.getElementById('seriesDescInput').value = s.description || '';
-            document.getElementById('seriesFormTitle').textContent = '1. Edit Series Name (सीरीज़ बदलें)';
+            if (document.getElementById('seriesFeeInput')) document.getElementById('seriesFeeInput').value = Number(s.unlockFee) || 0;
+            if (document.getElementById('seriesUnlockCodeInput')) document.getElementById('seriesUnlockCodeInput').value = s.unlockCode || '';
+            document.getElementById('seriesFormTitle').textContent = '1. Edit Series Name, Fee & Code (सीरीज़ बदलें)';
             document.getElementById('btnSaveSeries').innerHTML = '<i class="fas fa-save"></i> Update Series';
             document.getElementById('btnCancelSeriesEdit').style.display = 'inline-flex';
             document.getElementById('adminSeriesForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -6417,6 +6465,7 @@ Provide authentic information and direct escalation links to leadership or cente
         function cancelEditAdminSeries() {
             document.getElementById('adminSeriesForm').reset();
             document.getElementById('seriesEditId').value = '';
+            if (document.getElementById('seriesFeeInput')) document.getElementById('seriesFeeInput').value = '199';
             document.getElementById('seriesFormTitle').textContent = '1. Create New Series (सीरीज़ का नाम डालें)';
             document.getElementById('btnSaveSeries').innerHTML = '<i class="fas fa-plus"></i> Create Series';
             document.getElementById('btnCancelSeriesEdit').style.display = 'none';
@@ -11299,14 +11348,21 @@ Provide authentic information and direct escalation links to leadership or cente
         // ============================================
         let cachedAllStudents = [];
 
+        let activeSeriesManageStudent = null;
+
         async function loadStudents() {
             try {
                 const tbody = document.getElementById('studentsTbody');
-                if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#94a3b8;"><i class="fas fa-spinner fa-spin"></i> Fetching student records...</td></tr>';
+                if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:#94a3b8;"><i class="fas fa-spinner fa-spin"></i> Fetching student records...</td></tr>';
 
-                const res = await fetch('/api/admin/students?_t=' + Date.now(), {
-                    headers: { 'Authorization': `Bearer ${getAdminToken()}` }
-                });
+                const [res, serRes] = await Promise.all([
+                    fetch('/api/admin/students?_t=' + Date.now(), { headers: { 'Authorization': `Bearer ${getAdminToken()}` } }),
+                    fetch('/api/admin/library/series?_t=' + Date.now(), { headers: { 'Authorization': `Bearer ${getAdminToken()}` } }).catch(() => null)
+                ]);
+                if (serRes && serRes.ok) {
+                    const sData = await serRes.json();
+                    if (sData.success && Array.isArray(sData.series)) adminStudySeriesCache = sData.series;
+                }
                 const data = await res.json();
                 if (data.success && Array.isArray(data.data)) {
                     cachedAllStudents = data.data;
@@ -11324,7 +11380,7 @@ Provide authentic information and direct escalation links to leadership or cente
 
                     renderStudentsTable(cachedAllStudents);
                 } else {
-                    if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#ef4444;">Failed to load student records: ' + (data.message || 'Unknown error') + '</td></tr>';
+                    if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:#ef4444;">Failed to load student records: ' + (data.message || 'Unknown error') + '</td></tr>';
                 }
             } catch(e) {
                 console.error('loadStudents error:', e);
@@ -11359,7 +11415,7 @@ Provide authentic information and direct escalation links to leadership or cente
             if (!tbody) return;
 
             if (list.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:#94a3b8;">No matching student records found.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:24px; color:#94a3b8;">No matching student records found.</td></tr>';
                 return;
             }
 
@@ -11367,33 +11423,48 @@ Provide authentic information and direct escalation links to leadership or cente
                 const isBlocked = !!s.isBlocked;
                 const isCoaching = s.admissionType === 'coaching';
                 const dateStr = s.enrolledAt ? new Date(s.enrolledAt).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' }) : '-';
+                const unlockedArr = Array.isArray(s.unlockedSeries) ? s.unlockedSeries : [];
+                const hasAll = unlockedArr.includes('ALL');
+                const seriesBadge = hasAll
+                    ? '<span style="background:rgba(16,185,129,0.2); color:#34d399; border:1px solid #10b981; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:10px;">🔓 ALL Enabled</span>'
+                    : (unlockedArr.length > 0
+                        ? `<span style="background:rgba(56,189,248,0.18); color:#7dd3fc; border:1px solid #38bdf8; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:10px;">✅ ${unlockedArr.length} Series Active</span>`
+                        : '<span style="color:#64748b; font-size:11px;">🔒 None</span>');
 
                 return `
                     <tr style="${isBlocked ? 'background:rgba(239,68,68,0.06);' : ''}">
-                        <td><strong style="color:var(--admin-gold); font-family:monospace; font-size:12px;">${s.rollNo || s._id}</strong></td>
+                        <td><strong style="color:var(--admin-gold); font-family:monospace; font-size:12px;">${escAdminHtml(s.rollNo || s._id)}</strong></td>
                         <td>
-                            <div style="font-weight:700; color:#f8fafc;">${s.name || 'Student'}</div>
-                            <div style="font-size:12px; color:#94a3b8;"><i class="fas fa-envelope"></i> ${s.email}</div>
+                            <div style="font-weight:700; color:#f8fafc;">${escAdminHtml(s.name || 'Student')}</div>
+                            <div style="font-size:12px; color:#94a3b8;"><i class="fas fa-envelope"></i> ${escAdminHtml(s.email)}</div>
                         </td>
-                        <td style="font-size:12.5px; color:#cbd5e1;">${s.phone ? '+91 ' + s.phone : '<span style="color:#64748b;">Not provided</span>'}</td>
+                        <td style="font-size:12.5px; color:#cbd5e1;">${s.phone ? '+91 ' + escAdminHtml(s.phone) : '<span style="color:#64748b;">Not provided</span>'}</td>
                         <td>
                             ${isCoaching 
                                 ? '<span style="background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid #38bdf8; font-size:11px; font-weight:800; padding:3px 8px; border-radius:12px;"><i class="fas fa-building-columns"></i> Enrolled</span>' 
                                 : '<span style="background:rgba(168,85,247,0.15); color:#c084fc; border:1px solid #a855f7; font-size:11px; font-weight:800; padding:3px 8px; border-radius:12px;"><i class="fas fa-globe"></i> BBCC Visitor</span>'}
                         </td>
-                        <td style="font-size:12.5px; color:#cbd5e1;">${s.centerName || 'BBCC Skill Hub'}</td>
+                        <td style="font-size:12.5px; color:#cbd5e1;">${escAdminHtml(s.centerName || 'BBCC Skill Hub')}</td>
                         <td>
                             ${isBlocked 
                                 ? '<span style="background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid #ef4444; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px;">🔴 Blocked</span>' 
                                 : '<span style="background:rgba(16,185,129,0.15); color:#6ee7b7; border:1px solid #10b981; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px;">🟢 Active</span>'}
                         </td>
+                        <td>
+                            <div style="display:flex; flex-direction:column; gap:5px; align-items:flex-start;">
+                                ${seriesBadge}
+                                <button type="button" onclick="openStudentSeriesAccessModal('${escAdminHtml(s._id)}')" class="btn-aurora" style="padding:3px 9px; font-size:11px; background:rgba(251,191,36,0.18); border:1px solid #fbbf24; color:#fbbf24;">
+                                    <i class="fas fa-key"></i> Enable / Manage
+                                </button>
+                            </div>
+                        </td>
                         <td style="font-size:12px; color:#94a3b8;">${dateStr}</td>
                         <td>
                             <div style="display:flex; gap:6px;">
-                                <button type="button" onclick="toggleBlockStudent('${s._id}', '${s.email}', ${!isBlocked})" class="btn-aurora" style="padding:4px 8px; font-size:11px; ${isBlocked ? 'background:rgba(16,185,129,0.2); border-color:#10b981; color:#6ee7b7;' : 'background:rgba(239,68,68,0.15); border-color:#ef4444; color:#fca5a5;'}">
+                                <button type="button" onclick="toggleBlockStudent('${escAdminHtml(s._id)}', '${escAdminHtml(s.email)}', ${!isBlocked})" class="btn-aurora" style="padding:4px 8px; font-size:11px; ${isBlocked ? 'background:rgba(16,185,129,0.2); border-color:#10b981; color:#6ee7b7;' : 'background:rgba(239,68,68,0.15); border-color:#ef4444; color:#fca5a5;'}">
                                     <i class="fas ${isBlocked ? 'fa-unlock' : 'fa-ban'}"></i> ${isBlocked ? 'Unblock' : 'Block'}
                                 </button>
-                                <button type="button" onclick="deleteStudentMaster('${s._id}', '${(s.name || '').replace(/'/g, "\\'")}')" class="btn-aurora" style="padding:4px 8px; font-size:11px; background:rgba(239,68,68,0.25); border:1px solid #ef4444; color:#fca5a5;">
+                                <button type="button" onclick="deleteStudentMaster('${escAdminHtml(s._id)}', '${escAdminHtml(s.name || '')}')" class="btn-aurora" style="padding:4px 8px; font-size:11px; background:rgba(239,68,68,0.25); border:1px solid #ef4444; color:#fca5a5;">
                                     <i class="fas fa-trash"></i>
                                 </button>
                             </div>
@@ -11401,6 +11472,92 @@ Provide authentic information and direct escalation links to leadership or cente
                     </tr>
                 `;
             }).join('');
+        }
+
+        function openStudentSeriesAccessModal(studentId) {
+            const stu = cachedAllStudents.find(x => String(x._id) === String(studentId));
+            if (!stu) return;
+            activeSeriesManageStudent = stu;
+            document.getElementById('stuSeriesModalSub').textContent = `${stu.name || 'Student'} (${stu.email || stu.phone || stu._id})`;
+            renderStudentSeriesModalList();
+            document.getElementById('adminStudentSeriesModal').style.display = 'flex';
+        }
+
+        function closeStudentSeriesAccessModal() {
+            document.getElementById('adminStudentSeriesModal').style.display = 'none';
+            activeSeriesManageStudent = null;
+        }
+
+        function renderStudentSeriesModalList() {
+            const box = document.getElementById('stuSeriesModalList');
+            if (!box || !activeSeriesManageStudent) return;
+            const unlocked = Array.isArray(activeSeriesManageStudent.unlockedSeries) ? activeSeriesManageStudent.unlockedSeries : [];
+            const allEnabled = unlocked.includes('ALL');
+
+            const allRow = `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; background:rgba(251,191,36,0.09); border:1px solid rgba(251,191,36,0.35); border-radius:10px; padding:10px 12px;">
+                    <div>
+                        <div style="font-size:13.5px; font-weight:800; color:#fbbf24;">🌟 All Study Series (Full Access)</div>
+                        <div style="font-size:11px; color:#cbd5e1;">सभी सीरीज़ के सभी Day PDF एक क्लिक में खोलें</div>
+                    </div>
+                    <button type="button" onclick="toggleStudentSeriesAccess('ALL', ${!allEnabled})" class="btn-aurora" style="padding:5px 12px; font-size:11.5px; ${allEnabled ? 'background:rgba(239,68,68,0.2); border:1px solid #ef4444; color:#fca5a5;' : 'background:rgba(16,185,129,0.22); border:1px solid #10b981; color:#6ee7b7;'}">
+                        ${allEnabled ? '🔒 Disable All' : '✅ Enable All'}
+                    </button>
+                </div>
+            `;
+
+            const seriesRows = (!adminStudySeriesCache || adminStudySeriesCache.length === 0)
+                ? '<div style="text-align:center; padding:14px; color:#94a3b8; font-size:12px;">No Study Series created yet in Module 3 (E-Library Master).</div>'
+                : adminStudySeriesCache.map(ser => {
+                    const isEnabled = allEnabled || unlocked.includes(String(ser._id));
+                    return `
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:10px 12px;">
+                            <div>
+                                <div style="font-size:13px; font-weight:700; color:#f8fafc;">📚 ${escAdminHtml(ser.name)}</div>
+                                <div style="font-size:11px; color:#94a3b8;">Fee: ₹${Number(ser.unlockFee) || 0} &bull; ${(ser.days || []).length} Days ${ser.unlockCode ? '&bull; Code: ' + escAdminHtml(ser.unlockCode) : ''}</div>
+                            </div>
+                            <button type="button" onclick="toggleStudentSeriesAccess('${escAdminHtml(ser._id)}', ${!isEnabled})" class="btn-aurora" style="padding:5px 12px; font-size:11.5px; ${isEnabled ? 'background:rgba(239,68,68,0.2); border:1px solid #ef4444; color:#fca5a5;' : 'background:rgba(16,185,129,0.22); border:1px solid #10b981; color:#6ee7b7;'}">
+                                ${isEnabled ? '🔒 Revoke' : '✅ Enable Access'}
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+
+            box.innerHTML = allRow + seriesRows;
+        }
+
+        async function toggleStudentSeriesAccess(seriesId, grant) {
+            if (!activeSeriesManageStudent) return;
+            try {
+                const res = await fetch(`/api/admin/students/${encodeURIComponent(activeSeriesManageStudent._id)}/series-access`, {
+                    method: 'PUT',
+                    headers: { 'Authorization': `Bearer ${getAdminToken()}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: activeSeriesManageStudent.email || '',
+                        rollNo: activeSeriesManageStudent.rollNo || '',
+                        phone: activeSeriesManageStudent.phone || '',
+                        seriesId,
+                        grant
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    if (!Array.isArray(activeSeriesManageStudent.unlockedSeries)) activeSeriesManageStudent.unlockedSeries = [];
+                    if (grant) {
+                        if (!activeSeriesManageStudent.unlockedSeries.includes(seriesId)) {
+                            activeSeriesManageStudent.unlockedSeries.push(seriesId);
+                        }
+                    } else {
+                        activeSeriesManageStudent.unlockedSeries = activeSeriesManageStudent.unlockedSeries.filter(x => String(x) !== String(seriesId));
+                    }
+                    renderStudentSeriesModalList();
+                    renderStudentsTable(cachedAllStudents);
+                } else {
+                    alert(data.message || 'Could not update series access');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
         }
 
         async function toggleBlockStudent(studentId, email, shouldBlock) {
