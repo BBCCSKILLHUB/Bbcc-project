@@ -184,6 +184,28 @@
             .admin-sidebar { display: flex; flex-direction: row; overflow-x: auto; padding: 12px; }
             .admin-content { padding: 20px 16px; }
         }
+
+        .dev-locked-box {
+            position: relative;
+        }
+        .dev-locked-overlay {
+            display: none;
+            position: absolute;
+            inset: 0;
+            z-index: 30;
+            background: rgba(5, 8, 17, 0.82);
+            backdrop-filter: blur(6px);
+            border-radius: 18px;
+            border: 1.5px dashed rgba(245, 158, 11, 0.55);
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 28px;
+        }
+        .dev-locked-box.is-locked .dev-locked-overlay {
+            display: flex;
+        }
     </style>
 </head>
 <body>
@@ -194,8 +216,8 @@
                 <img src="/data/branding/logo.png" alt="BBCC Logo" style="width:100%; height:100%; object-fit:contain;" onerror="this.onerror=null; this.parentElement.innerHTML='<i class=\'fas fa-crown\' style=\'color:var(--admin-gold);\'></i>';">
             </div>
             <div>
-                <h1 style="font-family:'Cinzel',serif; font-size:17px; margin:0;">BBCC Super Admin Console</h1>
-                <p style="font-size:11px; color:var(--admin-gold); margin:0;">Central Directorate Master Command</p>
+                <h1 id="adminHeaderMainTitle" style="font-family:'Cinzel',serif; font-size:17px; margin:0;">BBCC Master Console</h1>
+                <p id="adminHeaderSubTitle" style="font-size:11px; color:var(--admin-gold); margin:0;">Central Directorate Master Command</p>
             </div>
         </div>
 
@@ -204,7 +226,7 @@
             <div style="display:flex; align-items:center; gap:10px; padding:6px 14px; background:rgba(251,191,36,0.1); border:1px solid rgba(251,191,36,0.3); border-radius:30px;">
                 <img src="/santosh_sir.jpeg" alt="Santosh Sir" style="width:30px; height:30px; border-radius:50%; object-fit:cover; border:1px solid #fbbf24;" onerror="this.src='/data/branding/logo.png'">
                 <div style="line-height:1.2;">
-                    <div style="font-size:12px; font-weight:700; color:#fbbf24;">Santosh Sir <span style="font-size:10px; background:#fbbf24; color:#050811; padding:1px 6px; border-radius:10px; margin-left:4px; font-weight:800;">SUPER ADMIN</span></div>
+                    <div style="font-size:12px; font-weight:700; color:#fbbf24;"><span id="adminHeaderDisplayName">Santosh Sir</span> <span id="adminHeaderRoleBadge" style="font-size:10px; background:#fbbf24; color:#050811; padding:1px 6px; border-radius:10px; margin-left:4px; font-weight:800;">DEVELOPER</span></div>
                     <div id="adminHeaderEmail" style="font-size:10.5px; color:#94a3b8;">sky140052@gmail.com</div>
                 </div>
             </div>
@@ -231,7 +253,7 @@
                 <i class="fas fa-chart-pie" style="color:#fbbf24;"></i> 1. Dashboard Overview
             </button>
             <button class="admin-nav-btn" id="navBtn-coaching" onclick="switchAdminTab('coaching')">
-                <i class="fas fa-school" style="color:#38bdf8;"></i> 2. Coaching Management
+                <i class="fas fa-code-branch" style="color:#38bdf8;"></i> 2. Branch Management
             </button>
             <button class="admin-nav-btn" id="navBtn-elibrary" onclick="switchAdminTab('elibrary')">
                 <i class="fas fa-book-bookmark" style="color:#10b981;"></i> 3. E-Library Master
@@ -240,10 +262,10 @@
                 <i class="fas fa-receipt" style="color:#f59e0b;"></i> 4. Financials & Sales
             </button>
             <button class="admin-nav-btn" id="navBtn-integrations" onclick="switchAdminTab('integrations')">
-                <i class="fas fa-shield-halved" style="color:#a78bfa;"></i> 5. API Health & Diagnostics
+                <i class="fas fa-shield-halved" style="color:#a78bfa;"></i> 5. API Health & Security <span class="nav-lock-badge" style="display:none; margin-left:auto; font-size:11px;">🔒</span>
             </button>
             <button class="admin-nav-btn" id="navBtn-founder-settings" onclick="switchAdminTab('founder-settings')">
-                <i class="fas fa-user-gear" style="color:#ec4899;"></i> 6. Founder, Directors &amp; Settings
+                <i class="fas fa-user-gear" style="color:#ec4899;"></i> 6. Founder, Teachers &amp; Settings
             </button>
             <button class="admin-nav-btn" id="navBtn-students" onclick="switchAdminTab('students')">
                 <i class="fas fa-user-graduate" style="color:#10b981;"></i> 7. Master Student List
@@ -255,7 +277,7 @@
                 <i class="fas fa-paintbrush" style="color:#38bdf8;"></i> 9. Home Page Live CMS
             </button>
             <button class="admin-nav-btn" id="navBtn-bharti" onclick="switchAdminTab('bharti')">
-                <i class="fas fa-robot" style="color:#f59e0b;"></i> 10. Bharti AI Manager
+                <i class="fas fa-robot" style="color:#f59e0b;"></i> 10. Bharti AI Intelligence <span class="nav-lock-badge" style="display:none; margin-left:auto; font-size:11px;">🔒</span>
             </button>
             <button class="admin-nav-btn" id="navBtn-studio" onclick="switchAdminTab('studio')">
                 <i class="fas fa-certificate" style="color:#ec4899;"></i> 11. Design Studio (ID & Certs)
@@ -274,14 +296,14 @@
             <button class="admin-nav-btn" onclick="switchAdminTab('central-live')">
                 <i class="fas fa-tower-broadcast" style="color:#ef4444;"></i> Live Studio Broadcast
             </button>
-            <button class="admin-nav-btn" onclick="switchAdminTab('database-hub')">
-                <i class="fas fa-database" style="color:#38bdf8;"></i> Database & Cloud Storage
+            <button class="admin-nav-btn" id="navBtn-database-hub" onclick="switchAdminTab('database-hub')">
+                <i class="fas fa-database" style="color:#38bdf8;"></i> Database &amp; Cloud Storage <span class="nav-lock-badge" style="display:none; margin-left:auto; font-size:11px;">🔒</span>
             </button>
             <button class="admin-nav-btn" onclick="switchAdminTab('templates')">
                 <i class="fas fa-certificate" style="color:#a78bfa;"></i> Certificate & Bill Designer
             </button>
-            <button class="admin-nav-btn" onclick="switchAdminTab('ai-engines')">
-                <i class="fas fa-brain" style="color:#f97316;"></i> Bharti AI Counselor Engine
+            <button class="admin-nav-btn" id="navBtn-ai-engines" onclick="switchAdminTab('ai-engines')">
+                <i class="fas fa-brain" style="color:#f97316;"></i> Neural Cloud &amp; AI Engines <span class="nav-lock-badge" style="display:none; margin-left:auto; font-size:11px;">🔒</span>
             </button>
             <button class="admin-nav-btn" onclick="openAdminManualModal()" style="border-left:3px solid var(--admin-gold); background:rgba(245,158,11,0.08);">
                 <i class="fas fa-book-open" style="color:var(--admin-gold);"></i> 📖 User Manual & SOP
@@ -406,16 +428,16 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                         <div>
                             <div style="display:flex; align-items:center; gap:10px;">
-                                <span style="font-size:22px; color:#38bdf8;"><i class="fas fa-school"></i></span>
-                                <h2 style="font-family:'Cinzel',serif; font-size:20px; margin:0; color:#f8fafc;">Coaching Management (B2B Onboarding)</h2>
+                                <span style="font-size:22px; color:#38bdf8;"><i class="fas fa-code-branch"></i></span>
+                                <h2 style="font-family:'Cinzel',serif; font-size:20px; margin:0; color:#f8fafc;">Branch Management (Official BBCC Branches)</h2>
                             </div>
                             <p style="color:#94a3b8; font-size:12.5px; margin:4px 0 0 0;">
-                                Onboard partner coaching institutes, issue official BBCC registration IDs, and manage live directory access.
+                                Add, edit, activate, or manage official BBCC Branches. Public self-registration is disabled — only Admin / Director adds branches here, and students can select a branch at registration.
                             </p>
                         </div>
                         <div style="display:flex; gap:10px; flex-wrap:wrap;">
                             <button type="button" onclick="openAddCoachingModal()" class="btn-aurora btn-gold">
-                                <i class="fas fa-plus"></i> Add New Coaching
+                                <i class="fas fa-plus"></i> Add New Branch
                             </button>
                             <button type="button" onclick="loadCoachingManagement()" class="btn-aurora" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); color:#fff;">
                                 <i class="fas fa-rotate"></i> Refresh
@@ -424,60 +446,27 @@
                     </div>
                 </div>
 
-                <!-- Coaching Registration Fee Controller (Santosh Sir Admin Setting) -->
-                <div class="card-console" style="margin-bottom:20px; border-color:rgba(245,158,11,0.4); background:linear-gradient(135deg, rgba(245,158,11,0.08), rgba(15,23,42,0.95));">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
-                        <div>
-                            <div style="display:flex; align-items:center; gap:10px;">
-                                <span style="font-size:20px; color:#fbbf24;"><i class="fas fa-hand-holding-dollar"></i></span>
-                                <h3 style="font-family:'Cinzel',serif; font-size:17px; margin:0; color:#f8fafc;">Coaching Registration Fee Controller</h3>
-                                <span id="currentFeeBadge" style="background:#10b981; color:#fff; font-size:11px; font-weight:800; padding:3px 10px; border-radius:20px;">LOADING...</span>
-                            </div>
-                            <p style="color:#cbd5e1; font-size:12.5px; margin:6px 0 0 0;">
-                                Santosh Sir Control: Decide whether new partner coachings register for <b>FREE</b> or pay a <b>REGISTRATION FEE</b> during onboarding.
-                            </p>
-                        </div>
-                        <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-                            <div style="display:flex; align-items:center; gap:10px; background:rgba(0,0,0,0.3); padding:6px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.1);">
-                                <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:13px; font-weight:700; color:#10b981;">
-                                    <input type="radio" name="coachingFeeMode" id="feModeFree" value="FREE" onchange="toggleFeeInputMode(this.value)"> FREE
-                                </label>
-                                <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:13px; font-weight:700; color:#fbbf24; margin-left:8px;">
-                                    <input type="radio" name="coachingFeeMode" id="feModePaid" value="PAID" onchange="toggleFeeInputMode(this.value)" checked> PAID
-                                </label>
-                            </div>
-                            <div id="feeAmountWrapper" style="display:flex; align-items:center; gap:6px;">
-                                <span style="font-weight:700; color:#94a3b8; font-size:14px;">₹</span>
-                                <input type="number" id="coachingFeeAmountInput" value="999" min="0" step="50" class="console-input" style="width:110px; margin:0; padding:8px 10px; font-weight:800; text-align:center; color:#fbbf24; font-size:15px;">
-                            </div>
-                            <button type="button" onclick="saveCoachingFeeSetting()" class="btn-aurora btn-gold" style="padding:9px 18px; font-weight:800;">
-                                <i class="fas fa-floppy-disk"></i> Save Fee Setting
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Coaching Centers List Table -->
+                <!-- Branches List Table -->
                 <div class="card-console">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:12px;">
-                        <h3 style="font-family:'Cinzel',serif; font-size:17px; margin:0;">Registered Partner Institutes</h3>
-                        <input type="text" id="coachingFilterInput" onkeyup="filterCoachingTable()" placeholder="Search institute or director..." class="console-input" style="max-width:280px; margin-top:0;">
+                        <h3 style="font-family:'Cinzel',serif; font-size:17px; margin:0;">Official BBCC Branches Network</h3>
+                        <input type="text" id="coachingFilterInput" onkeyup="filterCoachingTable()" placeholder="Search branch name, in-charge, or code..." class="console-input" style="max-width:300px; margin-top:0;">
                     </div>
                     <div style="overflow-x:auto;">
                         <table class="console-table" id="coachingMasterTable">
                             <thead>
                                 <tr>
-                                    <th>Reg. ID</th>
-                                    <th>Coaching Name</th>
-                                    <th>Director Name</th>
+                                    <th>Branch Code</th>
+                                    <th>Branch Name &amp; Address</th>
+                                    <th>Branch Head / In-Charge</th>
                                     <th>Contact Info</th>
-                                    <th>Classes & Admission</th>
+                                    <th>Classes &amp; Admission</th>
                                     <th>Status</th>
                                     <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="coachingListTbody">
-                                <tr><td colspan="7" style="text-align:center; padding:24px; color:#94a3b8;">Loading coaching institutes...</td></tr>
+                                <tr><td colspan="7" style="text-align:center; padding:24px; color:#94a3b8;">Loading branches...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -1044,75 +1033,128 @@
                         <div>
                             <div style="display:flex; align-items:center; gap:10px;">
                                 <span style="font-size:22px; color:#ec4899;"><i class="fas fa-user-gear"></i></span>
-                                <h2 style="font-family:'Cinzel',serif; font-size:20px; margin:0; color:#f8fafc;">Founder &amp; Platform Settings</h2>
+                                <h2 style="font-family:'Cinzel',serif; font-size:20px; margin:0; color:#f8fafc;">Founder, Directors, Teachers &amp; Platform Settings</h2>
                             </div>
                             <p style="color:#94a3b8; font-size:12.5px; margin:4px 0 0 0;">
-                                Manage platform branding assets, founder profile, and Super Admin OTP authorization email.
+                                Developer controls environment email, platform branding &amp; Director assignment. Both Developer &amp; Director can manage Founder Profile, Directors Showcase &amp; Teachers Showcase.
                             </p>
                         </div>
                     </div>
                 </div>
 
-                <!-- Section 1: Super Admin Master Email & OTP Configuration -->
-                <div class="card-console" style="border:2px solid rgba(251,191,36,0.35); background:radial-gradient(circle at top right, rgba(251,191,36,0.08), transparent 70%);">
-                    <h3 style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:8px; color:#fbbf24;">
-                        <i class="fas fa-shield-halved" style="margin-right:8px;"></i> Super Admin Login Email (OTP Target)
-                    </h3>
-                    <p style="font-size:12.5px; color:#94a3b8; margin-bottom:16px;">
-                        Currently, Super Admin login OTP is dispatched to <b id="dispActiveAdminEmail" style="color:#fbbf24; font-size:13.5px;">sky140052@gmail.com</b>. You can update this email at any time.
-                    </p>
-                    <form id="updateAdminEmailForm" onsubmit="submitUpdateAdminEmail(event)" style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end;">
-                        <div style="flex:1; min-width:280px;">
-                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">New Super Admin Email Address *</label>
-                            <input type="email" id="inpNewAdminEmail" required placeholder="e.g. santosh.sir@gmail.com" class="console-input">
-                        </div>
-                        <button type="submit" id="btnUpdateAdminEmail" class="btn-aurora btn-gold" style="height:42px;">
-                            <i class="fas fa-envelope-circle-check"></i> Update Super Admin Email
-                        </button>
-                    </form>
-                    <div id="emailUpdateAlert" style="display:none; margin-top:14px; padding:12px 16px; border-radius:8px; font-size:13px; font-weight:600;"></div>
-                </div>
+                <!-- DEVELOPER-ONLY SECTION (Locked with Overlay for Directors) -->
+                <div id="devOnlySettingsContainer" class="dev-locked-box" style="margin-bottom:24px;">
+                    <div class="dev-locked-overlay">
+                        <div style="font-size:44px; margin-bottom:10px;">🔒</div>
+                        <h3 style="font-family:'Cinzel',serif; font-size:18px; color:#fbbf24; margin:0 0 8px 0;">Developer-Only Settings Locked</h3>
+                        <p style="color:#cbd5e1; font-size:13px; max-width:440px; line-height:1.6; margin:0;">
+                            Environment Super Admin Email, Platform Title/Logo Branding, and Console Director Assignment can only be edited by the primary <b>Developer</b> account. Scroll down to manage <b>Founder Profile, Directors &amp; Teachers</b>!
+                        </p>
+                    </div>
 
-                <!-- Section 2: Platform Branding & Official Assets -->
-                <div class="card-console">
-                    <h3 style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:16px;"><i class="fas fa-palette" style="color:#ec4899; margin-right:8px;"></i> Platform Branding &amp; Founder Portrait</h3>
-                    <form id="brandingSettingsForm" onsubmit="submitBrandingSettings(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:20px;">
-                        <!-- Logo Upload & Preview -->
-                        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:16px;">
-                            <label style="font-size:12px; color:#cbd5e1; font-weight:700; text-transform:uppercase;">Official Website Main Logo</label>
-                            <div style="margin:14px 0; display:flex; align-items:center; gap:16px;">
-                                <div style="width:70px; height:70px; border-radius:14px; border:1px solid var(--border-glow); background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; overflow:hidden; padding:4px;">
-                                    <img id="previewLogoImg" src="/data/branding/logo.png" alt="Logo" style="width:100%; height:100%; object-fit:contain;" onerror="this.src='/logo.png'">
-                                </div>
-                                <div style="flex:1;">
-                                    <input type="file" id="inpBrandingLogoFile" accept="image/*" onchange="previewSelectedImage(this, 'previewLogoImg')" class="console-input" style="font-size:11.5px;">
-                                    <div style="font-size:11px; color:#64748b; margin-top:4px;">Recommended: Transparent PNG (512x512)</div>
+                    <!-- Developer Card A: Assign Console Directors -->
+                    <div class="card-console" style="border:2px solid rgba(168,85,247,0.4); background:radial-gradient(circle at top right, rgba(168,85,247,0.09), transparent 70%);">
+                        <h3 style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:6px; color:#c084fc;">
+                            <i class="fas fa-user-shield" style="margin-right:8px;"></i> Assign Console Directors (Developer-Only Control)
+                        </h3>
+                        <p style="font-size:12.5px; color:#94a3b8; margin-bottom:14px;">
+                            Add an email below to promote that user to a <b>Director</b> for this Admin Console. Directors can manage Branches, Students, Library, Founder Profile, Directors &amp; Teachers — while API Health, Database Hub, Bharti AI &amp; Developer Settings remain 🔒 locked.
+                        </p>
+                        <form id="assignConsoleDirectorForm" onsubmit="submitAssignConsoleDirector(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; align-items:end;">
+                            <div>
+                                <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Director Name *</label>
+                                <input type="text" id="inpConsoleDirName" required placeholder="e.g. Santosh Sir" class="console-input">
+                            </div>
+                            <div>
+                                <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Director Email *</label>
+                                <input type="email" id="inpConsoleDirEmail" required placeholder="director@gmail.com" class="console-input">
+                            </div>
+                            <div>
+                                <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Role / Designation</label>
+                                <input type="text" id="inpConsoleDirDesig" value="Director" placeholder="e.g. Managing Director" class="console-input">
+                            </div>
+                            <div>
+                                <button type="submit" id="btnAssignConsoleDirector" class="btn-aurora btn-gold" style="width:100%; height:42px;">
+                                    <i class="fas fa-user-plus"></i> Assign Director
+                                </button>
+                            </div>
+                        </form>
+                        <div id="consoleDirectorsAlert" style="display:none; margin-top:12px; padding:10px 14px; border-radius:8px; font-size:13px; font-weight:600;"></div>
+                        <div id="consoleDirectorsList" style="margin-top:16px; display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:10px;">
+                            <div style="color:#64748b; font-size:12.5px;">Loading assigned directors...</div>
+                        </div>
+                    </div>
+
+                    <!-- Developer Card B: Super Admin Master Email & OTP Configuration -->
+                    <div class="card-console" style="border:2px solid rgba(251,191,36,0.35); background:radial-gradient(circle at top right, rgba(251,191,36,0.08), transparent 70%);">
+                        <h3 style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:8px; color:#fbbf24;">
+                            <i class="fas fa-shield-halved" style="margin-right:8px;"></i> Developer Environment Email (OTP Target)
+                        </h3>
+                        <p style="font-size:12.5px; color:#94a3b8; margin-bottom:16px;">
+                            Currently, Primary Developer login OTP is dispatched to <b id="dispActiveAdminEmail" style="color:#fbbf24; font-size:13.5px;">sky140052@gmail.com</b>.
+                        </p>
+                        <form id="updateAdminEmailForm" onsubmit="submitUpdateAdminEmail(event)" style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end;">
+                            <div style="flex:1; min-width:280px;">
+                                <label style="font-size:12px; color:#cbd5e1; font-weight:600;">New Developer Email Address *</label>
+                                <input type="email" id="inpNewAdminEmail" required placeholder="e.g. developer@gmail.com" class="console-input">
+                            </div>
+                            <button type="submit" id="btnUpdateAdminEmail" class="btn-aurora btn-gold" style="height:42px;">
+                                <i class="fas fa-envelope-circle-check"></i> Update Developer Email
+                            </button>
+                        </form>
+                        <div id="emailUpdateAlert" style="display:none; margin-top:14px; padding:12px 16px; border-radius:8px; font-size:13px; font-weight:600;"></div>
+                    </div>
+
+                    <!-- Developer Card C: Platform Branding (Logo, Title, Tagline) -->
+                    <div class="card-console">
+                        <h3 style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:16px;"><i class="fas fa-palette" style="color:#ec4899; margin-right:8px;"></i> Platform Branding &amp; Logo (Developer-Only)</h3>
+                        <form id="brandingSettingsForm" onsubmit="submitBrandingSettings(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:18px;">
+                            <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:16px; grid-column:1/-1;">
+                                <label style="font-size:12px; color:#cbd5e1; font-weight:700; text-transform:uppercase;">Official Website Main Logo</label>
+                                <div style="margin:12px 0 0 0; display:flex; align-items:center; gap:16px;">
+                                    <div style="width:68px; height:68px; border-radius:14px; border:1px solid var(--border-glow); background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; overflow:hidden; padding:4px;">
+                                        <img id="previewLogoImg" src="/data/branding/logo.png" alt="Logo" style="width:100%; height:100%; object-fit:contain;" onerror="this.src='/logo.png'">
+                                    </div>
+                                    <div style="flex:1;">
+                                        <input type="file" id="inpBrandingLogoFile" accept="image/*" onchange="previewSelectedImage(this, 'previewLogoImg')" class="console-input" style="font-size:11.5px;">
+                                        <div style="font-size:11px; color:#64748b; margin-top:4px;">Recommended: Transparent PNG (512x512)</div>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
+                            <div>
+                                <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Platform Title</label>
+                                <input type="text" id="inpBrandTitle" value="BBCC SKILL HUB" class="console-input">
+                            </div>
+                            <div>
+                                <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Platform Tagline</label>
+                                <input type="text" id="inpBrandTagline" value="Digital Skill &amp; Coaching Institute Platform" class="console-input">
+                            </div>
+                            <div id="brandingUpdateAlert" style="display:none; grid-column:1/-1; padding:12px 16px; border-radius:8px; font-size:13px; font-weight:600;"></div>
+                            <div style="grid-column:1/-1; display:flex; justify-content:flex-end;">
+                                <button type="submit" id="btnSaveBranding" class="btn-aurora btn-gold">
+                                    <i class="fas fa-floppy-disk"></i> Save Platform Branding
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
 
-                        <!-- Founder Photo Upload & Preview -->
-                        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:16px;">
-                            <label style="font-size:12px; color:#cbd5e1; font-weight:700; text-transform:uppercase;">Founder (Santosh Sir) Portrait</label>
-                            <div style="margin:14px 0; display:flex; align-items:center; gap:16px;">
-                                <div style="width:70px; height:70px; border-radius:50%; border:2px solid #fbbf24; background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; overflow:hidden;">
+                <!-- UNLOCKED FOR BOTH DEVELOPER & DIRECTOR: FOUNDER PROFILE -->
+                <div class="card-console" style="border:2px solid rgba(251,191,36,0.3); margin-bottom:24px;">
+                    <h3 style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:14px; color:#fbbf24;">
+                        <i class="fas fa-award" style="margin-right:8px;"></i> Founder Profile (Santosh Sir — Editable by Director &amp; Developer)
+                    </h3>
+                    <form id="founderProfileForm" onsubmit="submitFounderProfile(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:16px;">
+                        <div style="grid-column:1/-1; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:14px;">
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:700; text-transform:uppercase;">Founder Portrait Photo</label>
+                            <div style="margin-top:10px; display:flex; align-items:center; gap:14px;">
+                                <div style="width:68px; height:68px; border-radius:50%; border:2px solid #fbbf24; background:rgba(0,0,0,0.45); display:flex; align-items:center; justify-content:center; overflow:hidden;">
                                     <img id="previewFounderImg" src="/santosh_sir.jpeg" alt="Santosh Sir" style="width:100%; height:100%; object-fit:cover;" onerror="this.src='/data/photos/Santosh_Sir.jpg'">
                                 </div>
                                 <div style="flex:1;">
                                     <input type="file" id="inpFounderPhotoFile" accept="image/*" onchange="previewSelectedImage(this, 'previewFounderImg')" class="console-input" style="font-size:11.5px;">
-                                    <div style="font-size:11px; color:#64748b; margin-top:4px;">Santosh Sir Official Portrait</div>
                                 </div>
                             </div>
-                        </div>
-
-                        <!-- Board Details -->
-                        <div>
-                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Platform Title</label>
-                            <input type="text" id="inpBrandTitle" value="BBCC SKILL HUB" class="console-input">
-                        </div>
-                        <div>
-                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Platform Tagline</label>
-                            <input type="text" id="inpBrandTagline" value="Digital Skill &amp; Coaching Institute Platform" class="console-input">
                         </div>
                         <div>
                             <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Founder Name</label>
@@ -1122,21 +1164,29 @@
                             <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Founder Designation</label>
                             <input type="text" id="inpFounderDesig" value="Founder &amp; Managing Director" class="console-input">
                         </div>
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Qualification</label>
+                            <input type="text" id="inpFounderQual" value="B.Ed, Ethical Hacking" class="console-input">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Campus Address</label>
+                            <input type="text" id="inpFounderAddress" value="Chakdah Chowk, Madhubani, Bihar 847211" class="console-input">
+                        </div>
                         <div style="grid-column:1/-1;">
                             <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Founder Message (Displayed on Homepage)</label>
                             <textarea id="inpFounderMessage" rows="3" class="console-input" style="resize:vertical;">शिक्षा और तकनीकी कौशल हर विद्यार्थी का अधिकार है। बाल भारती कोचिंग सेंटर एवं बीबीसीसी स्किल हब विद्यार्थियों के उज्ज्वल भविष्य के लिए सदैव समर्पित है।</textarea>
                         </div>
-                        <div id="brandingUpdateAlert" style="display:none; grid-column:1/-1; padding:12px 16px; border-radius:8px; font-size:13px; font-weight:600;"></div>
+                        <div id="founderProfileAlert" style="display:none; grid-column:1/-1; padding:12px 16px; border-radius:8px; font-size:13px; font-weight:600;"></div>
                         <div style="grid-column:1/-1; display:flex; justify-content:flex-end;">
-                            <button type="submit" id="btnSaveBranding" class="btn-aurora btn-gold">
-                                <i class="fas fa-floppy-disk"></i> Save Platform Branding
+                            <button type="submit" id="btnSaveFounderProfile" class="btn-aurora btn-gold">
+                                <i class="fas fa-floppy-disk"></i> Save Founder Profile
                             </button>
                         </div>
                     </form>
                 </div>
 
-                <!-- Section 3: Directors / Co-Founders Management (Appears on Homepage just like Founder) -->
-                <div class="card-console" style="border:2px solid rgba(56,189,248,0.35); background:radial-gradient(circle at top right, rgba(56,189,248,0.07), transparent 70%);">
+                <!-- UNLOCKED FOR BOTH DEVELOPER & DIRECTOR: DIRECTORS SHOWCASE -->
+                <div class="card-console" style="border:2px solid rgba(56,189,248,0.35); background:radial-gradient(circle at top right, rgba(56,189,248,0.07), transparent 70%); margin-bottom:24px;">
                     <h3 style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:6px; color:#38bdf8;">
                         <i class="fas fa-user-tie" style="margin-right:8px;"></i> BBCC Directors Showcase (Founder जैसे होमपेज पर दिखें)
                     </h3>
@@ -1203,36 +1253,109 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- UNLOCKED FOR BOTH DEVELOPER & DIRECTOR: TEACHERS SHOWCASE MANAGER -->
+                <div class="card-console" style="border:2px solid rgba(16,185,129,0.35); background:radial-gradient(circle at top right, rgba(16,185,129,0.07), transparent 70%);">
+                    <h3 style="font-family:'Cinzel',serif; font-size:17px; margin-bottom:6px; color:#34d399;">
+                        <i class="fas fa-chalkboard-user" style="margin-right:8px;"></i> Teachers &amp; Faculty Showcase Manager (Director &amp; Developer)
+                    </h3>
+                    <p style="font-size:12.5px; color:#94a3b8; margin-bottom:16px;">
+                        Add or edit BBCC Teachers &amp; Faculty members here. All profiles sync to MongoDB &amp; Astra DB and appear on the homepage Teachers section.
+                    </p>
+
+                    <form id="teacherShowcaseForm" onsubmit="saveAdminShowcaseTeacher(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px; margin-bottom:20px;">
+                        <input type="hidden" id="edTeacherShowcaseId" value="">
+                        <div style="grid-column:1/-1; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:14px;">
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:700; text-transform:uppercase;">Teacher Photo</label>
+                            <div style="margin-top:10px; display:flex; align-items:center; gap:14px;">
+                                <div style="width:64px; height:64px; border-radius:50%; border:2px solid #34d399; background:rgba(0,0,0,0.45); display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0;">
+                                    <img id="previewTeacherShowcaseImg" src="/santosh sir.jpeg" alt="Teacher Preview" style="width:100%; height:100%; object-fit:cover;" onerror="this.src='/favicon.ico'">
+                                </div>
+                                <div style="flex:1;">
+                                    <input type="file" id="inpTeacherPhotoFile" accept="image/*" onchange="previewSelectedImage(this, 'previewTeacherShowcaseImg')" class="console-input" style="font-size:11.5px;">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Teacher Full Name *</label>
+                            <input type="text" id="inpTeacherName" required placeholder="e.g. Prof. Jagannath Sir" class="console-input">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Subject / Specialization *</label>
+                            <input type="text" id="inpTeacherSubject" required placeholder="e.g. Mathematics & Physics" class="console-input">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Qualification</label>
+                            <input type="text" id="inpTeacherQual" placeholder="e.g. M.Sc, B.Ed" class="console-input">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Experience</label>
+                            <input type="text" id="inpTeacherExp" placeholder="e.g. 8+ Years" class="console-input">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Assigned Branch / Campus</label>
+                            <input type="text" id="inpTeacherBranch" value="BBCC Main Campus" placeholder="e.g. Chakdah Chowk" class="console-input">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Contact Mobile (Optional)</label>
+                            <input type="tel" id="inpTeacherPhone" placeholder="10-digit mobile" class="console-input">
+                        </div>
+                        <div style="grid-column:1/-1;">
+                            <label style="font-size:12px; color:#cbd5e1; font-weight:600;">Short Bio / Achievements</label>
+                            <textarea id="inpTeacherBio" rows="2" class="console-input" style="resize:vertical;" placeholder="Board topper mentor, simplified teaching methods..."></textarea>
+                        </div>
+
+                        <div id="teacherShowcaseAlert" style="display:none; grid-column:1/-1; padding:12px 16px; border-radius:8px; font-size:13px; font-weight:600;"></div>
+
+                        <div style="grid-column:1/-1; display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap;">
+                            <button type="button" id="btnCancelTeacherEdit" onclick="resetTeacherShowcaseForm()" class="btn-aurora" style="display:none; background:rgba(148,163,184,0.16); color:#e2e8f0; border:1px solid rgba(148,163,184,0.3);">
+                                Cancel Edit
+                            </button>
+                            <button type="submit" id="btnSaveTeacherShowcase" class="btn-aurora btn-gold">
+                                <i class="fas fa-plus-circle"></i> Add Teacher to Showcase
+                            </button>
+                        </div>
+                    </form>
+
+                    <div style="border-top:1px solid rgba(255,255,255,0.08); padding-top:16px;">
+                        <div style="font-size:12.5px; font-weight:700; color:#cbd5e1; margin-bottom:12px;">Published Teachers &amp; Faculty:</div>
+                        <div id="adminTeachersList" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
+                            <div style="color:#64748b; font-size:13px;">Loading teachers...</div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <!-- ADD NEW COACHING MODAL -->
+            <!-- ADD / EDIT BBCC BRANCH MODAL -->
             <div id="addCoachingModal" class="admin-modal-overlay">
                 <div class="admin-modal-box">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
-                        <h3 style="font-family:'Cinzel',serif; font-size:18px; margin:0; color:#fbbf24;">
-                            <i class="fas fa-plus-circle" style="margin-right:8px;"></i> Onboard Partner Coaching Institute
+                        <h3 id="branchModalTitle" style="font-family:'Cinzel',serif; font-size:18px; margin:0; color:#fbbf24;">
+                            <i class="fas fa-code-branch" style="margin-right:8px;"></i> Add New BBCC Branch
                         </h3>
                         <button type="button" onclick="closeAddCoachingModal()" style="background:none; border:none; color:#94a3b8; font-size:20px; cursor:pointer;">&times;</button>
                     </div>
                     <form id="modalAddCoachingForm" onsubmit="submitAddCoaching(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px;">
+                        <input type="hidden" id="edBranchId" value="">
                         <div style="grid-column:1/-1;">
-                            <label style="font-size:12px; color:#cbd5e1;">Coaching Center Name *</label>
-                            <input type="text" id="mCoachingName" required placeholder="e.g. Apex Science Academy" class="console-input">
+                            <label style="font-size:12px; color:#cbd5e1;">Branch Name *</label>
+                            <input type="text" id="mCoachingName" required placeholder="e.g. BBCC Main Branch Chakdah" class="console-input">
                         </div>
                         <div>
-                            <label style="font-size:12px; color:#cbd5e1;">Director Name *</label>
+                            <label style="font-size:12px; color:#cbd5e1;">Branch Head / In-Charge Name *</label>
                             <input type="text" id="mDirectorName" required placeholder="e.g. Prof. R. K. Sharma" class="console-input">
                         </div>
                         <div>
-                            <label style="font-size:12px; color:#cbd5e1;">Director Email (Welcome Email will be sent) *</label>
-                            <input type="email" id="mDirectorEmail" required placeholder="director@apexacademy.com" class="console-input">
+                            <label style="font-size:12px; color:#cbd5e1;">Branch Email (Optional)</label>
+                            <input type="email" id="mDirectorEmail" placeholder="branch@bbcc.in" class="console-input">
                         </div>
                         <div>
-                            <label style="font-size:12px; color:#cbd5e1;">Director Phone / Mobile *</label>
+                            <label style="font-size:12px; color:#cbd5e1;">Contact Mobile *</label>
                             <input type="tel" id="mDirectorPhone" required placeholder="10-digit mobile" class="console-input">
                         </div>
                         <div>
-                            <label style="font-size:12px; color:#cbd5e1;">Campus Address / City</label>
+                            <label style="font-size:12px; color:#cbd5e1;">Branch Address / City</label>
                             <input type="text" id="mCampusAddress" placeholder="City, State" class="console-input">
                         </div>
                         <div>
@@ -1247,7 +1370,7 @@
                         <div style="grid-column:1/-1; display:flex; justify-content:flex-end; gap:10px; margin-top:8px;">
                             <button type="button" onclick="closeAddCoachingModal()" class="btn-aurora" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); color:#fff;">Cancel</button>
                             <button type="submit" id="btnSubmitNewCoaching" class="btn-aurora btn-gold">
-                                <i class="fas fa-check-circle"></i> Onboard Coaching Center
+                                <i class="fas fa-check-circle"></i> Save Branch
                             </button>
                         </div>
                     </form>
@@ -5812,6 +5935,62 @@ Provide authentic information and direct escalation links to leadership or cente
 
         let globalCenters = [];
         let globalBooks = [];
+        window.currentAdminTier = window.currentAdminTier || 'developer';
+
+        const DEVELOPER_LOCKED_TABS = ['integrations', 'database-hub', 'bharti', 'ai-engines'];
+
+        function applyAdminRoleUiLock(tier) {
+            window.currentAdminTier = tier === 'director' ? 'director' : 'developer';
+            const isDir = window.currentAdminTier === 'director';
+            const badge = document.getElementById('adminHeaderRoleBadge');
+            const sub = document.getElementById('adminHeaderSubTitle');
+            const title = document.getElementById('adminHeaderMainTitle');
+            if (badge) {
+                badge.textContent = isDir ? 'DIRECTOR' : 'DEVELOPER';
+                badge.style.background = isDir ? '#38bdf8' : '#fbbf24';
+                badge.style.color = '#050811';
+            }
+            if (title) title.textContent = isDir ? 'BBCC Director Console' : 'BBCC Developer Console';
+            if (sub) sub.textContent = isDir ? 'Director Portal (Core & Academic Control)' : 'Full Developer Master Control';
+
+            // Show lock badges on sidebar items for Directors
+            document.querySelectorAll('.nav-lock-badge').forEach(el => {
+                el.style.display = isDir ? 'inline' : 'none';
+            });
+
+            // Lock Developer-only settings panel inside Founder & Platform Settings
+            const devBox = document.getElementById('devOnlySettingsContainer');
+            if (devBox) {
+                if (isDir) devBox.classList.add('is-locked');
+                else devBox.classList.remove('is-locked');
+            }
+        }
+
+        function renderLockedTabState(tabEl, targetId) {
+            if (!tabEl) return;
+            if (!tabEl.dataset.originalHtml) {
+                tabEl.dataset.originalHtml = tabEl.innerHTML;
+            }
+            const labelMap = {
+                'integrations': 'API Health & Security Diagnostics',
+                'database-hub': 'Database & Cloud Storage Control Deck',
+                'bharti': 'Bharti AI Intelligence Manager',
+                'ai-engines': 'Bharti AI Intelligence & Neural Cloud Engines'
+            };
+            tabEl.innerHTML = `
+                <div class="card-console" style="text-align:center; padding:60px 24px; border:2px dashed rgba(245,158,11,0.5); background:rgba(15,23,42,0.9);">
+                    <div style="font-size:56px; margin-bottom:14px;">🔒</div>
+                    <h2 style="font-family:'Cinzel',serif; color:#fbbf24; margin:0 0 10px 0;">${labelMap[targetId] || 'Developer Module'} — Locked</h2>
+                    <p style="color:#cbd5e1; font-size:14px; max-width:520px; margin:0 auto 18px auto; line-height:1.6;">
+                        This technical system deck is restricted strictly to the primary <b>Environment Developer</b> account.<br>
+                        As an assigned <b>Director</b>, you have full unlocked access to <b>Branches, Students, E-Library, Financials, Founder Profile, Directors &amp; Teachers Showcase</b>.
+                    </p>
+                    <button type="button" onclick="switchAdminTab('founder-settings')" class="btn-aurora btn-gold">
+                        <i class="fas fa-user-gear"></i> Go to Founder, Directors &amp; Teachers
+                    </button>
+                </div>
+            `;
+        }
 
         function switchAdminTab(tId) {
             document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
@@ -5831,6 +6010,18 @@ Provide authentic information and direct escalation links to leadership or cente
                 return oc.includes(`'${tId}'`) || oc.includes(`'${targetId}'`);
             });
             if (navBtn) navBtn.classList.add('active');
+
+            // Developer-Only Lock Check for Director Sessions
+            if (window.currentAdminTier === 'director' && DEVELOPER_LOCKED_TABS.includes(targetId)) {
+                renderLockedTabState(targetTab, targetId);
+                return;
+            }
+
+            // Restore original tab content if previously locked and now developer
+            if (targetTab && targetTab.dataset.originalHtml && window.currentAdminTier === 'developer') {
+                targetTab.innerHTML = targetTab.dataset.originalHtml;
+                delete targetTab.dataset.originalHtml;
+            }
 
             // 6 Core Modules Handlers
             if (targetId === 'overview') loadAdminStats();
@@ -6123,13 +6314,13 @@ Provide authentic information and direct escalation links to leadership or cente
             }
         }
 
-        // --- MODULE 2: COACHING MANAGEMENT ---
+        // --- MODULE 2: BRANCH MANAGEMENT ---
         let cachedCoachingList = [];
 
         async function loadCoachingManagement() {
             try {
                 const token = getAdminToken();
-                const res = await fetch('/api/admin/coaching/list?_t=' + Date.now(), {
+                const res = await fetch('/api/admin/branches?_t=' + Date.now(), {
                     headers: { 'Authorization': 'Bearer ' + token }
                 });
                 const data = await res.json();
@@ -6140,9 +6331,8 @@ Provide authentic information and direct escalation links to leadership or cente
                     cachedCoachingList = data.centers;
                     renderCoachingTable(cachedCoachingList);
                 } else {
-                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px; color:#ef4444;">Failed to load coaching list</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px; color:#ef4444;">Failed to load branches</td></tr>';
                 }
-                loadCoachingFeeSetting();
             } catch (err) {
                 console.error('loadCoachingManagement error:', err);
             }
@@ -6152,7 +6342,7 @@ Provide authentic information and direct escalation links to leadership or cente
             const tbody = document.getElementById('coachingListTbody');
             if (!tbody) return;
             if (list.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:28px; color:#94a3b8;">No registered partner coaching centers yet. Click "+ Add New Coaching" to onboard.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:28px; color:#94a3b8;">No BBCC Branches added yet. Click "+ Add New Branch" above to add your first branch.</td></tr>';
                 return;
             }
             tbody.innerHTML = list.map(c => {
@@ -6160,16 +6350,11 @@ Provide authentic information and direct escalation links to leadership or cente
                 const statusBadge = isBlocked
                     ? '<span style="background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid #ef4444; padding:3px 8px; border-radius:6px; font-weight:700; font-size:11px;">BLOCKED</span>'
                     : '<span style="background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid #10b981; padding:3px 8px; border-radius:6px; font-weight:700; font-size:11px;">ACTIVE</span>';
-                const certBadge = c.certificateIssued
-                    ? `<div style="margin-top:4px;"><span style="background:rgba(245,158,11,0.2); color:#fbbf24; border:1px solid #f59e0b; padding:2px 8px; border-radius:10px; font-weight:800; font-size:10px;"><i class="fas fa-certificate"></i> Certified: ${c.certificateId || 'BBCC-CERT'}</span></div>`
-                    : `<div style="margin-top:4px;"><span style="background:rgba(100,116,139,0.2); color:#94a3b8; border:1px solid #64748b; padding:2px 8px; border-radius:10px; font-weight:700; font-size:10px;">Cert: Not Issued</span></div>`;
                 const toggleBtnText = isBlocked ? '<i class="fas fa-lock-open"></i> Unblock' : '<i class="fas fa-ban"></i> Block';
                 const toggleBtnStyle = isBlocked
                     ? 'background:rgba(16,185,129,0.15); border:1px solid #10b981; color:#6ee7b7;'
                     : 'background:rgba(245,158,11,0.15); border:1px solid #f59e0b; color:#fbbf24;';
-                const certBtn = c.certificateIssued
-                    ? `<button type="button" onclick="revokeCenterCert('${c._id}')" class="btn-aurora" style="padding:4px 8px; font-size:11px; background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#fca5a5;" title="Revoke Certificate"><i class="fas fa-ban"></i> Revoke</button>`
-                    : `<button type="button" onclick="issueCenterCert('${c._id}', '${c.centerName.replace(/'/g, "\\'")}')" class="btn-aurora btn-gold" style="padding:4px 8px; font-size:11px;" title="Issue Official Accreditation Certificate"><i class="fas fa-award"></i> Issue Cert</button>`;
+                const safeName = (c.centerName || '').replace(/'/g, "\\'");
                 return `
                     <tr>
                         <td><code style="color:#fbbf24; font-weight:700;">${c.regNumber || c._id}</code></td>
@@ -6177,32 +6362,29 @@ Provide authentic information and direct escalation links to leadership or cente
                             <b>${c.centerName}</b>
                             <div style="font-size:11px; color:#64748b;">${c.address || 'Address unlisted'}</div>
                         </td>
-                        <td>${c.directorName}</td>
+                        <td>${c.directorName || '-'}</td>
                         <td>
-                            <div><a href="mailto:${c.email}" style="color:#38bdf8; text-decoration:none;">${c.email || '-'}</a></div>
-                            <div style="font-size:11.5px; color:#94a3b8;"><a href="tel:${c.contactNumber}" style="color:#94a3b8; text-decoration:none;">${c.contactNumber || '-'}</a></div>
+                            <div><a href="mailto:${c.email || ''}" style="color:#38bdf8; text-decoration:none;">${c.email || '-'}</a></div>
+                            <div style="font-size:11.5px; color:#94a3b8;"><a href="tel:${c.contactNumber || ''}" style="color:#94a3b8; text-decoration:none;">${c.contactNumber || '-'}</a></div>
                         </td>
                         <td>
-                            <div>Fee: <b style="color:#fbbf24;">₹${c.admissionFee || 200}</b></div>
-                            <div style="font-size:11px; color:#64748b;">${c.coursesCount || 0} Courses</div>
+                            <div>Fee: <b style="color:#fbbf24;">₹${c.admissionFee !== undefined ? c.admissionFee : 200}</b></div>
+                            <div style="font-size:11px; color:#64748b;">${(c.fromClass || 'Class 1st')} to ${(c.toClass || 'Class 12th')}</div>
                         </td>
                         <td>
                             ${statusBadge}
-                            ${certBadge}
                         </td>
                         <td>
-                            <div style="display:flex; flex-direction:column; gap:4px;">
-                                <div style="display:flex; gap:6px;">
-                                    <button type="button" onclick="toggleCoachingStatus('${c._id}', '${isBlocked ? 'Active' : 'Blocked'}')" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; ${toggleBtnStyle}">
-                                        ${toggleBtnText}
-                                    </button>
-                                    <button type="button" onclick="deleteCoaching('${c._id}', '${c.centerName.replace(/'/g, "\\'")}')" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#fca5a5;">
-                                        <i class="fas fa-trash"></i>
-                                    </button>
-                                </div>
-                                <div>
-                                    ${certBtn}
-                                </div>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <button type="button" onclick="openEditBranchModal('${c._id}')" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; background:rgba(56,189,248,0.15); border:1px solid #38bdf8; color:#7dd3fc;">
+                                    <i class="fas fa-pen"></i> Edit
+                                </button>
+                                <button type="button" onclick="toggleCoachingStatus('${c._id}', '${isBlocked ? 'Active' : 'Blocked'}')" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; ${toggleBtnStyle}">
+                                    ${toggleBtnText}
+                                </button>
+                                <button type="button" onclick="deleteCoaching('${c._id}', '${safeName}')" class="btn-aurora" style="padding:4px 10px; font-size:11.5px; background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#fca5a5;">
+                                    <i class="fas fa-trash"></i>
+                                </button>
                             </div>
                         </td>
                     </tr>
@@ -6223,6 +6405,30 @@ Provide authentic information and direct escalation links to leadership or cente
         }
 
         function openAddCoachingModal() {
+            const form = document.getElementById('modalAddCoachingForm');
+            if (form) form.reset();
+            if (document.getElementById('edBranchId')) document.getElementById('edBranchId').value = '';
+            if (document.getElementById('branchModalTitle')) document.getElementById('branchModalTitle').innerHTML = '<i class="fas fa-code-branch" style="margin-right:8px;"></i> Add New BBCC Branch';
+            if (document.getElementById('btnSubmitNewCoaching')) document.getElementById('btnSubmitNewCoaching').innerHTML = '<i class="fas fa-check-circle"></i> Add Branch';
+            if (document.getElementById('mAdmissionFee')) document.getElementById('mAdmissionFee').value = 200;
+            if (document.getElementById('mClassRange')) document.getElementById('mClassRange').value = 'Class 1st to 12th';
+            const modal = document.getElementById('addCoachingModal');
+            if (modal) modal.style.display = 'flex';
+        }
+
+        function openEditBranchModal(branchId) {
+            const b = cachedCoachingList.find(x => String(x._id) === String(branchId));
+            if (!b) return;
+            if (document.getElementById('edBranchId')) document.getElementById('edBranchId').value = b._id;
+            if (document.getElementById('branchModalTitle')) document.getElementById('branchModalTitle').innerHTML = '<i class="fas fa-pen-to-square" style="margin-right:8px;"></i> Edit BBCC Branch';
+            if (document.getElementById('btnSubmitNewCoaching')) document.getElementById('btnSubmitNewCoaching').innerHTML = '<i class="fas fa-save"></i> Update Branch';
+            document.getElementById('mCoachingName').value = b.centerName || '';
+            document.getElementById('mDirectorName').value = b.directorName || '';
+            document.getElementById('mDirectorEmail').value = b.email || '';
+            document.getElementById('mDirectorPhone').value = b.contactNumber || '';
+            document.getElementById('mCampusAddress').value = b.address || '';
+            document.getElementById('mAdmissionFee').value = b.admissionFee !== undefined ? b.admissionFee : 200;
+            document.getElementById('mClassRange').value = `${b.fromClass || 'Class 1st'} to ${b.toClass || 'Class 12th'}`;
             const modal = document.getElementById('addCoachingModal');
             if (modal) modal.style.display = 'flex';
         }
@@ -6236,22 +6442,31 @@ Provide authentic information and direct escalation links to leadership or cente
             event.preventDefault();
             const btn = document.getElementById('btnSubmitNewCoaching');
             const alertBox = document.getElementById('mAddCoachingAlert');
+            const editId = (document.getElementById('edBranchId')?.value || '').trim();
             btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Onboarding...';
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving Branch...';
+
+            const classRangeStr = (document.getElementById('mClassRange')?.value || 'Class 1st to 12th').trim();
+            const rangeParts = classRangeStr.split(/\s+to\s+/i);
 
             const payload = {
                 centerName: document.getElementById('mCoachingName').value.trim(),
                 directorName: document.getElementById('mDirectorName').value.trim(),
                 email: document.getElementById('mDirectorEmail').value.trim(),
+                contactNumber: document.getElementById('mDirectorPhone').value.trim(),
                 phone: document.getElementById('mDirectorPhone').value.trim(),
                 address: document.getElementById('mCampusAddress').value.trim(),
-                admissionFee: Number(document.getElementById('mAdmissionFee').value) || 200
+                admissionFee: Number(document.getElementById('mAdmissionFee').value) || 0,
+                fromClass: (rangeParts[0] || 'Class 1st').trim(),
+                toClass: (rangeParts[1] || 'Class 12th').trim()
             };
 
             try {
                 const token = getAdminToken();
-                const res = await fetch('/api/admin/coaching/add', {
-                    method: 'POST',
+                const url = editId ? `/api/admin/branches/${encodeURIComponent(editId)}` : '/api/admin/branches';
+                const method = editId ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method,
                     headers: {
                         'Authorization': 'Bearer ' + token,
                         'Content-Type': 'application/json'
@@ -6271,13 +6486,13 @@ Provide authentic information and direct escalation links to leadership or cente
                         document.getElementById('modalAddCoachingForm').reset();
                         loadCoachingManagement();
                         loadAdminStats();
-                    }, 1500);
+                    }, 1100);
                 } else {
                     alertBox.style.display = 'block';
                     alertBox.style.background = 'rgba(239,68,68,0.15)';
                     alertBox.style.border = '1px solid #ef4444';
                     alertBox.style.color = '#fca5a5';
-                    alertBox.innerHTML = `⚠️ ${data.message || 'Failed to onboard coaching'}`;
+                    alertBox.innerHTML = `⚠️ ${data.message || 'Failed to save branch'}`;
                 }
             } catch (err) {
                 alertBox.style.display = 'block';
@@ -6287,12 +6502,12 @@ Provide authentic information and direct escalation links to leadership or cente
                 alertBox.innerHTML = `❌ Error: ${err.message}`;
             } finally {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-check-circle"></i> Onboard Coaching Center';
+                btn.innerHTML = editId ? '<i class="fas fa-save"></i> Update Branch' : '<i class="fas fa-check-circle"></i> Add Branch';
             }
         }
 
         async function toggleCoachingStatus(centerId, newStatus) {
-            if (!confirm(`Are you sure you want to mark this coaching center as ${newStatus}?`)) return;
+            if (!confirm(`Are you sure you want to mark this branch as ${newStatus}?`)) return;
             try {
                 const token = getAdminToken();
                 const res = await fetch('/api/admin/coaching/status', {
@@ -6316,10 +6531,10 @@ Provide authentic information and direct escalation links to leadership or cente
         }
 
         async function deleteCoaching(centerId, centerName) {
-            if (!confirm(`Are you sure you want to completely delete "${centerName}"? This action cannot be undone.`)) return;
+            if (!confirm(`Are you sure you want to permanently delete branch "${centerName}"?`)) return;
             try {
                 const token = getAdminToken();
-                const res = await fetch('/api/admin/coaching/' + centerId, {
+                const res = await fetch('/api/admin/branches/' + encodeURIComponent(centerId), {
                     method: 'DELETE',
                     headers: { 'Authorization': 'Bearer ' + token }
                 });
@@ -7514,10 +7729,10 @@ Provide authentic information and direct escalation links to leadership or cente
             }
         }
 
-        // --- MODULE 6: FOUNDER & PLATFORM SETTINGS ---
+        // --- MODULE 6: FOUNDER, DIRECTORS, TEACHERS & DEVELOPER SETTINGS ---
         async function loadFounderSettings() {
             try {
-                const res = await fetch('/api/public/config');
+                const res = await fetch('/api/public/config?_t=' + Date.now(), { cache: 'no-store' });
                 const data = await res.json();
                 if (data.success && data.data) {
                     const cfg = data.data;
@@ -7526,10 +7741,19 @@ Provide authentic information and direct escalation links to leadership or cente
                     if (cfg.founderProfile) {
                         if (cfg.founderProfile.name && document.getElementById('inpFounderName')) document.getElementById('inpFounderName').value = cfg.founderProfile.name;
                         if (cfg.founderProfile.designation && document.getElementById('inpFounderDesig')) document.getElementById('inpFounderDesig').value = cfg.founderProfile.designation;
+                        if (cfg.founderProfile.qualification && document.getElementById('inpFounderQual')) document.getElementById('inpFounderQual').value = cfg.founderProfile.qualification;
+                        if (cfg.founderProfile.address && document.getElementById('inpFounderAddress')) document.getElementById('inpFounderAddress').value = cfg.founderProfile.address;
                         if (cfg.founderProfile.message && document.getElementById('inpFounderMessage')) document.getElementById('inpFounderMessage').value = cfg.founderProfile.message;
+                        if (cfg.founderProfile.photo && document.getElementById('previewFounderImg')) document.getElementById('previewFounderImg').src = cfg.founderProfile.photo;
                     }
                 }
-                await loadAdminDirectors();
+                if (window.currentAdminTier === 'developer') {
+                    await loadConsoleDirectors();
+                }
+                await Promise.all([
+                    loadAdminDirectors(),
+                    loadAdminShowcaseTeachers()
+                ]);
             } catch (err) {
                 console.error('loadFounderSettings error:', err);
             }
@@ -7548,6 +7772,9 @@ Provide authentic information and direct escalation links to leadership or cente
 
         async function submitBrandingSettings(event) {
             event.preventDefault();
+            if (window.currentAdminTier !== 'developer') {
+                return alert('🔒 Only the Developer account can update Platform Branding settings.');
+            }
             const btn = document.getElementById('btnSaveBranding');
             const alertBox = document.getElementById('brandingUpdateAlert');
             btn.disabled = true;
@@ -7555,49 +7782,31 @@ Provide authentic information and direct escalation links to leadership or cente
 
             try {
                 const logoFile = document.getElementById('inpBrandingLogoFile');
-                const photoFile = document.getElementById('inpFounderPhotoFile');
-
                 let logoImage = '';
-                if (logoFile.files && logoFile.files[0]) {
+                if (logoFile && logoFile.files && logoFile.files[0]) {
                     logoImage = await fileToBase64(logoFile.files[0]);
-                }
-
-                let founderPhoto = '';
-                if (photoFile.files && photoFile.files[0]) {
-                    founderPhoto = await fileToBase64(photoFile.files[0]);
                 }
 
                 const payload = {
                     boardTitle: document.getElementById('inpBrandTitle').value.trim(),
-                    tagline: document.getElementById('inpBrandTagline').value.trim(),
-                    founderName: document.getElementById('inpFounderName').value.trim(),
-                    founderMessage: document.getElementById('inpFounderMessage').value.trim()
+                    tagline: document.getElementById('inpBrandTagline').value.trim()
                 };
                 if (logoImage) payload.logoImage = logoImage;
-                if (founderPhoto) payload.founderPhoto = founderPhoto;
 
-                const token = getAdminToken();
                 const res = await fetch('/api/admin/settings/branding', {
                     method: 'PUT',
                     headers: {
-                        'Authorization': 'Bearer ' + token,
+                        'Authorization': 'Bearer ' + getAdminToken(),
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify(payload)
                 });
                 const data = await res.json();
                 alertBox.style.display = 'block';
-                if (data.success) {
-                    alertBox.style.background = 'rgba(16,185,129,0.15)';
-                    alertBox.style.border = '1px solid #10b981';
-                    alertBox.style.color = '#6ee7b7';
-                    alertBox.innerHTML = `✅ ${data.message}`;
-                } else {
-                    alertBox.style.background = 'rgba(239,68,68,0.15)';
-                    alertBox.style.border = '1px solid #ef4444';
-                    alertBox.style.color = '#fca5a5';
-                    alertBox.innerHTML = `⚠️ ${data.message}`;
-                }
+                alertBox.style.background = data.success ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)';
+                alertBox.style.border = data.success ? '1px solid #10b981' : '1px solid #ef4444';
+                alertBox.style.color = data.success ? '#6ee7b7' : '#fca5a5';
+                alertBox.innerHTML = data.success ? `✅ ${data.message}` : `⚠️ ${data.message}`;
                 setTimeout(() => { alertBox.style.display = 'none'; }, 4000);
             } catch (err) {
                 alertBox.style.display = 'block';
@@ -7608,6 +7817,262 @@ Provide authentic information and direct escalation links to leadership or cente
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fas fa-floppy-disk"></i> Save Platform Branding';
+            }
+        }
+
+        async function submitFounderProfile(event) {
+            event.preventDefault();
+            const btn = document.getElementById('btnSaveFounderProfile');
+            const alertBox = document.getElementById('founderProfileAlert');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving Founder...';
+            try {
+                const photoFile = document.getElementById('inpFounderPhotoFile');
+                let photo = '';
+                if (photoFile && photoFile.files && photoFile.files[0]) {
+                    photo = await fileToBase64(photoFile.files[0]);
+                }
+                const payload = {
+                    name: document.getElementById('inpFounderName').value.trim(),
+                    designation: document.getElementById('inpFounderDesig').value.trim(),
+                    qualification: document.getElementById('inpFounderQual')?.value.trim() || '',
+                    address: document.getElementById('inpFounderAddress')?.value.trim() || '',
+                    message: document.getElementById('inpFounderMessage').value.trim()
+                };
+                if (photo) payload.photo = photo;
+                const res = await fetch('/api/admin/founder-profile', {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': 'Bearer ' + getAdminToken(),
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                alertBox.style.display = 'block';
+                alertBox.style.background = data.success ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)';
+                alertBox.style.border = data.success ? '1px solid #10b981' : '1px solid #ef4444';
+                alertBox.style.color = data.success ? '#6ee7b7' : '#fca5a5';
+                alertBox.innerHTML = data.success ? `✅ ${data.message}` : `⚠️ ${data.message}`;
+                setTimeout(() => { alertBox.style.display = 'none'; }, 4000);
+            } catch (err) {
+                alertBox.style.display = 'block';
+                alertBox.style.color = '#fca5a5';
+                alertBox.innerHTML = `❌ Error: ${err.message}`;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-floppy-disk"></i> Save Founder Profile';
+            }
+        }
+
+        // Developer-Only: Assign Console Directors
+        async function loadConsoleDirectors() {
+            const listEl = document.getElementById('consoleDirectorsList');
+            if (!listEl || window.currentAdminTier !== 'developer') return;
+            try {
+                const res = await fetch('/api/admin/console-directors?_t=' + Date.now(), {
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+                });
+                const data = await res.json();
+                if (data.developerEmail && document.getElementById('dispActiveAdminEmail')) {
+                    document.getElementById('dispActiveAdminEmail').textContent = data.developerEmail;
+                }
+                const list = (data.success && Array.isArray(data.data)) ? data.data : [];
+                if (list.length === 0) {
+                    listEl.innerHTML = '<div style="grid-column:1/-1; color:#94a3b8; font-size:12.5px; padding:10px; border:1px dashed rgba(255,255,255,0.12); border-radius:8px;">No Console Directors assigned yet. Add an email above to give Director access.</div>';
+                    return;
+                }
+                listEl.innerHTML = list.map(d => `
+                    <div style="background:rgba(168,85,247,0.08); border:1px solid rgba(168,85,247,0.3); border-radius:10px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                        <div style="min-width:0;">
+                            <div style="font-size:13.5px; font-weight:800; color:#f8fafc;">${escAdminHtml(d.name)}</div>
+                            <div style="font-size:12px; color:#c084fc; font-weight:600; word-break:break-all;">${escAdminHtml(d.email)}</div>
+                            <div style="font-size:11px; color:#94a3b8;">${escAdminHtml(d.designation || 'Director')} &bull; Director Dashboard</div>
+                        </div>
+                        <button type="button" onclick="revokeConsoleDirector('${d._id}', '${escAdminHtml(d.email)}')" class="btn-aurora" style="padding:5px 10px; font-size:11px; background:rgba(239,68,68,0.18); border:1px solid #ef4444; color:#fca5a5;">
+                            Revoke
+                        </button>
+                    </div>
+                `).join('');
+            } catch (e) {
+                listEl.innerHTML = `<div style="color:#fca5a5; font-size:12px;">Error: ${e.message}</div>`;
+            }
+        }
+
+        async function submitAssignConsoleDirector(event) {
+            event.preventDefault();
+            const btn = document.getElementById('btnAssignConsoleDirector');
+            const alertBox = document.getElementById('consoleDirectorsAlert');
+            btn.disabled = true;
+            try {
+                const payload = {
+                    name: document.getElementById('inpConsoleDirName').value.trim(),
+                    email: document.getElementById('inpConsoleDirEmail').value.trim(),
+                    designation: document.getElementById('inpConsoleDirDesig').value.trim() || 'Director'
+                };
+                const res = await fetch('/api/admin/console-directors', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                alertBox.style.display = 'block';
+                alertBox.style.background = data.success ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)';
+                alertBox.style.border = data.success ? '1px solid #10b981' : '1px solid #ef4444';
+                alertBox.style.color = data.success ? '#6ee7b7' : '#fca5a5';
+                alertBox.textContent = data.message || (data.success ? 'Assigned!' : 'Failed');
+                if (data.success) {
+                    document.getElementById('assignConsoleDirectorForm').reset();
+                    await loadConsoleDirectors();
+                }
+                setTimeout(() => { alertBox.style.display = 'none'; }, 4000);
+            } catch (e) {
+                alert('Error: ' + e.message);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function revokeConsoleDirector(id, email) {
+            if (!confirm(`Revoke Console Director access for "${email}"?`)) return;
+            try {
+                const res = await fetch(`/api/admin/console-directors/${encodeURIComponent(id)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+                });
+                const data = await res.json();
+                if (data.success) await loadConsoleDirectors();
+                else alert(data.message || 'Revoke failed');
+            } catch (e) { alert('Error: ' + e.message); }
+        }
+
+        // Director & Developer: Showcase Teachers CRUD
+        let adminShowcaseTeachersCache = [];
+
+        async function loadAdminShowcaseTeachers() {
+            const listEl = document.getElementById('adminTeachersList');
+            if (!listEl) return;
+            try {
+                const res = await fetch('/api/admin/showcase-teachers?_t=' + Date.now(), {
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+                });
+                const data = await res.json();
+                adminShowcaseTeachersCache = (data.success && Array.isArray(data.data)) ? data.data : [];
+                if (adminShowcaseTeachersCache.length === 0) {
+                    listEl.innerHTML = '<div style="grid-column:1/-1; color:#94a3b8; font-size:13px; padding:12px; background:rgba(255,255,255,0.03); border-radius:10px; border:1px dashed rgba(255,255,255,0.12);">No Showcase Teachers added yet. Use the form above to add a teacher.</div>';
+                    return;
+                }
+                listEl.innerHTML = adminShowcaseTeachersCache.map(t => `
+                    <div style="background:rgba(16,185,129,0.06); border:1px solid rgba(16,185,129,0.25); border-radius:12px; padding:14px; display:flex; gap:12px; align-items:flex-start;">
+                        <img src="${t.photo || '/santosh sir.jpeg'}" alt="${escAdminHtml(t.name)}" style="width:54px; height:54px; border-radius:50%; object-fit:cover; border:2px solid #34d399; flex-shrink:0;" onerror="this.src='/santosh sir.jpeg'">
+                        <div style="flex:1; min-width:0;">
+                            <div style="font-size:14.5px; font-weight:800; color:#f8fafc;">${escAdminHtml(t.name)}</div>
+                            <div style="font-size:12px; font-weight:700; color:#34d399;">${escAdminHtml(t.subject || 'Faculty')}</div>
+                            ${t.qualification ? `<div style="font-size:11.5px; color:#cbd5e1; margin-top:2px;">🎓 ${escAdminHtml(t.qualification)} ${t.experience ? '• ' + escAdminHtml(t.experience) : ''}</div>` : ''}
+                            ${t.branchName ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px;">🏢 ${escAdminHtml(t.branchName)}</div>` : ''}
+                            ${t.bio ? `<div style="font-size:11.5px; color:#cbd5e1; margin-top:5px; line-height:1.4;">${escAdminHtml(t.bio)}</div>` : ''}
+                            <div style="display:flex; gap:8px; margin-top:10px;">
+                                <button type="button" onclick="editAdminShowcaseTeacher('${t._id}')" style="background:rgba(56,189,248,0.15); border:1px solid #38bdf8; color:#7dd3fc; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer;">Edit</button>
+                                <button type="button" onclick="deleteAdminShowcaseTeacher('${t._id}')" style="background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#fca5a5; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer;">Delete</button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                listEl.innerHTML = `<div style="color:#fca5a5; font-size:12.5px;">Error loading teachers: ${err.message}</div>`;
+            }
+        }
+
+        function editAdminShowcaseTeacher(id) {
+            const t = adminShowcaseTeachersCache.find(x => String(x._id) === String(id));
+            if (!t) return;
+            document.getElementById('edTeacherShowcaseId').value = t._id;
+            document.getElementById('inpTeacherName').value = t.name || '';
+            document.getElementById('inpTeacherSubject').value = t.subject || '';
+            document.getElementById('inpTeacherQual').value = t.qualification || '';
+            document.getElementById('inpTeacherExp').value = t.experience || '';
+            document.getElementById('inpTeacherBranch').value = t.branchName || 'BBCC Main Campus';
+            document.getElementById('inpTeacherPhone').value = t.phone || '';
+            document.getElementById('inpTeacherBio').value = t.bio || '';
+            document.getElementById('previewTeacherShowcaseImg').src = t.photo || '/santosh sir.jpeg';
+            document.getElementById('btnSaveTeacherShowcase').innerHTML = '<i class="fas fa-save"></i> Update Teacher';
+            document.getElementById('btnCancelTeacherEdit').style.display = 'inline-flex';
+            document.getElementById('teacherShowcaseForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function resetTeacherShowcaseForm() {
+            const form = document.getElementById('teacherShowcaseForm');
+            if (form) form.reset();
+            document.getElementById('edTeacherShowcaseId').value = '';
+            document.getElementById('inpTeacherBranch').value = 'BBCC Main Campus';
+            document.getElementById('previewTeacherShowcaseImg').src = '/santosh sir.jpeg';
+            document.getElementById('btnSaveTeacherShowcase').innerHTML = '<i class="fas fa-plus-circle"></i> Add Teacher to Showcase';
+            document.getElementById('btnCancelTeacherEdit').style.display = 'none';
+        }
+
+        async function saveAdminShowcaseTeacher(event) {
+            event.preventDefault();
+            const btn = document.getElementById('btnSaveTeacherShowcase');
+            const alertBox = document.getElementById('teacherShowcaseAlert');
+            const editId = document.getElementById('edTeacherShowcaseId').value.trim();
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+            try {
+                const photoFile = document.getElementById('inpTeacherPhotoFile');
+                let photo = '';
+                if (photoFile && photoFile.files && photoFile.files[0]) {
+                    photo = await fileToBase64(photoFile.files[0]);
+                }
+                const payload = {
+                    name: document.getElementById('inpTeacherName').value.trim(),
+                    subject: document.getElementById('inpTeacherSubject').value.trim(),
+                    qualification: document.getElementById('inpTeacherQual').value.trim(),
+                    experience: document.getElementById('inpTeacherExp').value.trim(),
+                    branchName: document.getElementById('inpTeacherBranch').value.trim(),
+                    phone: document.getElementById('inpTeacherPhone').value.trim(),
+                    bio: document.getElementById('inpTeacherBio').value.trim()
+                };
+                if (photo) payload.photo = photo;
+                const url = editId ? `/api/admin/showcase-teachers/${encodeURIComponent(editId)}` : '/api/admin/showcase-teachers';
+                const method = editId ? 'PUT' : 'POST';
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                alertBox.style.display = 'block';
+                alertBox.style.background = data.success ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)';
+                alertBox.style.border = data.success ? '1px solid #10b981' : '1px solid #ef4444';
+                alertBox.style.color = data.success ? '#6ee7b7' : '#fca5a5';
+                alertBox.textContent = data.message || (data.success ? 'Saved!' : 'Save failed');
+                if (data.success) {
+                    resetTeacherShowcaseForm();
+                    await loadAdminShowcaseTeachers();
+                }
+                setTimeout(() => { alertBox.style.display = 'none'; }, 4000);
+            } catch (err) {
+                alertBox.style.display = 'block';
+                alertBox.style.color = '#fca5a5';
+                alertBox.textContent = '❌ Error: ' + err.message;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = document.getElementById('edTeacherShowcaseId').value ? '<i class="fas fa-save"></i> Update Teacher' : '<i class="fas fa-plus-circle"></i> Add Teacher to Showcase';
+            }
+        }
+
+        async function deleteAdminShowcaseTeacher(id) {
+            if (!confirm('Remove this Teacher from showcase?')) return;
+            try {
+                const res = await fetch(`/api/admin/showcase-teachers/${encodeURIComponent(id)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+                });
+                const data = await res.json();
+                if (data.success) await loadAdminShowcaseTeachers();
+                else alert(data.message || 'Delete failed');
+            } catch (err) {
+                alert('Error: ' + err.message);
             }
         }
 
@@ -9652,19 +10117,42 @@ Provide authentic information and direct escalation links to leadership or cente
                 window.location.replace('/login.html');
                 return;
             }
+            let tier = 'developer';
+            let email = 'sky140052@gmail.com';
             try {
                 const parts = token.split('.');
                 if (parts.length === 3) {
                     const payload = JSON.parse(atob(parts[1]));
-                    const email = payload.email || 'sky140052@gmail.com';
-                    if (document.getElementById('adminHeaderEmail')) {
-                        document.getElementById('adminHeaderEmail').textContent = email;
+                    if (payload.email) email = payload.email;
+                    if (payload.adminTier) tier = payload.adminTier;
+                }
+            } catch(e) {}
+
+            try {
+                const meRes = await fetch('/api/auth/me', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const meData = await meRes.json();
+                if (meData && meData.success && meData.user) {
+                    if (meData.user.role !== 'superadmin' && meData.user.role !== 'admin') {
+                        window.location.replace('/login.html');
+                        return;
                     }
-                    if (document.getElementById('dispActiveAdminEmail')) {
-                        document.getElementById('dispActiveAdminEmail').textContent = email;
+                    if (meData.user.email) email = meData.user.email;
+                    if (meData.user.adminTier) tier = meData.user.adminTier;
+                    if (meData.user.name && document.getElementById('adminHeaderDisplayName')) {
+                        document.getElementById('adminHeaderDisplayName').textContent = meData.user.name;
                     }
                 }
             } catch(e) {}
+
+            if (document.getElementById('adminHeaderEmail')) {
+                document.getElementById('adminHeaderEmail').textContent = email;
+            }
+            if (document.getElementById('dispActiveAdminEmail')) {
+                document.getElementById('dispActiveAdminEmail').textContent = email;
+            }
+            applyAdminRoleUiLock(tier);
 
             switchAdminTab('overview');
             initAdminRealtimeSync();

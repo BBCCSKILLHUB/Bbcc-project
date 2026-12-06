@@ -333,26 +333,22 @@
                 <button type="button" class="text-link" onclick="handleBackToEmail()">Change</button>
             </div>
 
-            <label class="form-label" style="text-align: center; margin-bottom: 10px;">Select Account Type:</label>
-            <div class="role-selector-row">
+            <div class="role-selector-row" style="grid-template-columns:1fr;">
                 <div class="role-card-opt active" id="optStudent" onclick="switchRegType('student')">
-                    🎓 Student
-                </div>
-                <div class="role-card-opt" id="optCoaching" onclick="switchRegType('coaching')">
-                    🏫 Coaching Director
+                    🎓 Student Registration (BBCC Direct &amp; Branches)
                 </div>
             </div>
 
             <div class="google-section" id="googleRegisterWrap" style="margin-bottom: 14px;">
                 <div style="font-size: 12px; font-weight: 700; color: #166534; text-align: center; margin-bottom: 8px;" id="googleRegCaption">
-                    ⚡ बिना OTP के 1-टच में Google / Gmail से तुरंत रजिस्टर करें
+                    ⚡ बिना OTP के 1-टच में Google / Gmail से तुरंत Student रजिस्टर करें
                 </div>
                 <div class="google-btn-slot" id="googleBtnRegContainer"></div>
                 <div class="google-verified-badge" id="googleVerifiedBadge"></div>
                 <div class="or-divider" style="margin: 12px 0;"><span>OR REGISTER WITH EMAIL OTP</span></div>
             </div>
 
-            <!-- SUB-FORM A: STUDENT REGISTRATION -->
+            <!-- STUDENT REGISTRATION FORM -->
             <form id="formRegStudent" onsubmit="handleRegisterStudent(event)">
                 <div class="form-group" id="regStuEmailGroup" style="display: none;">
                     <label class="form-label">Email Address *</label>
@@ -369,49 +365,19 @@
                 <div class="form-group">
                     <label class="form-label">Admission Choice *</label>
                     <select id="regStuAdmissionType" class="form-select" onchange="toggleCoachingDropdown(this.value)">
-                        <option value="direct">BBCC Visitor (Direct Student - Independent)</option>
-                        <option value="coaching">Enroll in an Approved Coaching Center</option>
+                        <option value="direct">BBCC Direct Student (Independent)</option>
+                        <option value="coaching">Enroll in an Official BBCC Branch</option>
                     </select>
                 </div>
                 <div class="form-group" id="coachingDropdownGroup" style="display: none;">
-                    <label class="form-label">Choose Coaching Center *</label>
+                    <label class="form-label">Choose Official BBCC Branch *</label>
                     <select id="regStuCoachingSelect" class="form-select">
-                        <option value="">Loading approved centers...</option>
+                        <option value="">Loading BBCC branches...</option>
                     </select>
                 </div>
                 <button type="submit" id="btnSubmitStudent" class="btn-action">
                     Complete Student Registration
                 </button>
-            </form>
-
-            <!-- SUB-FORM B: COACHING DIRECTOR REGISTRATION -->
-            <form id="formRegCoaching" style="display: none;" onsubmit="handleRegisterCoaching(event)">
-                <div class="form-group" id="regDirEmailGroup" style="display: none;">
-                    <label class="form-label">Official Director / Coaching Email *</label>
-                    <input type="email" id="regDirEmail" placeholder="Enter director email (e.g. director@gmail.com)" class="form-input">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Director / Owner Name *</label>
-                    <input type="text" id="regDirName" required placeholder="e.g. Prof. R. K. Sharma" class="form-input">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Coaching Center Name *</label>
-                    <input type="text" id="regCenterName" required placeholder="e.g. Apex Science Academy" class="form-input">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Contact Mobile *</label>
-                    <input type="tel" id="regDirPhone" required placeholder="10-digit mobile number" class="form-input">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">City / Town *</label>
-                    <input type="text" id="regDirCity" required placeholder="e.g. Patna, Muzaffarpur, Gaya" class="form-input">
-                </div>
-                <button type="submit" id="btnSubmitCoaching" class="btn-action" style="background:#0284c7;">
-                    Submit Institute for Approval
-                </button>
-                <small style="color:#64748b; font-size:12px; margin-top:10px; display:block; text-align:center;">
-                    Application will be reviewed &amp; approved by Super Admin.
-                </small>
             </form>
         </div>
     </div>
@@ -509,20 +475,15 @@
                         badge.textContent = '🔒 Gmail Locked (No OTP Needed): ' + data.verifiedGoogle.email;
                     }
                     if (document.getElementById('regStuEmailGroup')) document.getElementById('regStuEmailGroup').style.display = 'none';
-                    if (document.getElementById('regDirEmailGroup')) document.getElementById('regDirEmailGroup').style.display = 'none';
 
                     const stuNameInp = document.getElementById('regStuName');
                     if (stuNameInp && !stuNameInp.value.trim()) stuNameInp.value = data.verifiedGoogle.name || '';
-                    const dirNameInp = document.getElementById('regDirName');
-                    if (dirNameInp && !dirNameInp.value.trim()) dirNameInp.value = data.verifiedGoogle.name || '';
 
                     const stuSubmitBtn = document.getElementById('btnSubmitStudent');
                     if (stuSubmitBtn) stuSubmitBtn.textContent = '✅ Register & Login Instantly (No OTP)';
-                    const dirSubmitBtn = document.getElementById('btnSubmitCoaching');
-                    if (dirSubmitBtn) dirSubmitBtn.textContent = '🏛️ Submit Coaching for Approval (No OTP)';
 
                     loadApprovedCenters();
-                    showAlert('Gmail verified & locked! Select Student or Coaching Director below and complete your details.', 'success');
+                    showAlert('Gmail verified & locked! Complete your Student details below to finish registration.', 'success');
                     return;
                 }
 
@@ -796,12 +757,10 @@
             if (currentEmail) {
                 if (emailPill) emailPill.style.display = 'flex';
                 if (document.getElementById('regStuEmailGroup')) document.getElementById('regStuEmailGroup').style.display = 'none';
-                if (document.getElementById('regDirEmailGroup')) document.getElementById('regDirEmailGroup').style.display = 'none';
-                showAlert('No account found with this email. Please complete registration below.', 'info');
+                showAlert('No account found with this email. Please complete student registration below.', 'info');
             } else {
                 if (emailPill) emailPill.style.display = 'none';
                 if (document.getElementById('regStuEmailGroup')) document.getElementById('regStuEmailGroup').style.display = 'block';
-                if (document.getElementById('regDirEmailGroup')) document.getElementById('regDirEmailGroup').style.display = 'block';
             }
 
             loadApprovedCenters();
@@ -811,27 +770,12 @@
         function switchRegType(type) {
             clearAlert();
             const optStu = document.getElementById('optStudent');
-            const optDir = document.getElementById('optCoaching');
             const formStu = document.getElementById('formRegStudent');
-            const formDir = document.getElementById('formRegCoaching');
-
-            if (type === 'student') {
-                activeRegRole = 'student';
-                optStu.className = 'role-card-opt active';
-                optDir.className = 'role-card-opt';
-                formStu.style.display = 'block';
-                formDir.style.display = 'none';
-                const cap = document.getElementById('googleRegCaption');
-                if (cap) cap.textContent = '⚡ बिना OTP के 1-टच में Google / Gmail से तुरंत Student रजिस्टर करें';
-            } else {
-                activeRegRole = 'coaching';
-                optDir.className = 'role-card-opt active';
-                optStu.className = 'role-card-opt';
-                formDir.style.display = 'block';
-                formStu.style.display = 'none';
-                const cap = document.getElementById('googleRegCaption');
-                if (cap) cap.textContent = '⚡ बिना OTP के Google से Gmail वेरीफाई करें और कोचिंग रजिस्टर करें';
-            }
+            activeRegRole = 'student';
+            if (optStu) optStu.className = 'role-card-opt active';
+            if (formStu) formStu.style.display = 'block';
+            const cap = document.getElementById('googleRegCaption');
+            if (cap) cap.textContent = '⚡ बिना OTP के 1-टच में Google / Gmail से तुरंत Student रजिस्टर करें';
             renderGoogleButtons();
         }
 

@@ -1835,9 +1835,7 @@
             </div>
         </div>
         <div class="top-offer-actions">
-            <a href="#elibrary" class="top-offer-link">Buy Notes</a>
-            <span style="opacity: 0.4;">|</span>
-            <a href="/login?mode=signup&role=coaching" class="top-offer-link">Affiliate Institute</a>
+            <a href="#elibrary" class="top-offer-link">Buy Notes &amp; Study Series</a>
         </div>
     </div>
 
@@ -1853,9 +1851,9 @@
             </a>
 
             <ul class="nav-links">
-                <li><a href="#institutes">Verified Institutes</a></li>
+                <li><a href="#institutes">BBCC Branches</a></li>
                 <li><a href="#elibrary">E-Library Store</a></li>
-                <li><a href="#founder">Founder's Message</a></li>
+                <li><a href="#founder">Founder &amp; Teachers</a></li>
                 <li><a href="#gallery">Campus Life</a></li>
                 <li><a href="#about">About BBCC</a></li>
             </ul>
@@ -1866,9 +1864,6 @@
                 </button>
                 <a href="/login?mode=signup&role=student" class="btn-nav-reg btn-reg-student">
                     🎓 Student Registration
-                </a>
-                <a href="/login?mode=signup&role=coaching" class="btn-nav-reg btn-reg-coaching">
-                    🏛️ Coaching Registration
                 </a>
                 <a href="/login" class="btn-nav-login" id="navLoginBtn">
                     <span>Login</span>
@@ -2168,23 +2163,13 @@
         </div>
 
         <!-- DIRECT REGISTRATION CARDS -->
-        <div class="hero-reg-action-row">
-            <a href="/login?mode=signup&role=student" class="hero-reg-card student-card">
+        <div class="hero-reg-action-row" style="justify-content: center;">
+            <a href="/login?mode=signup&role=student" class="hero-reg-card student-card" style="max-width: 440px;">
                 <div style="display:flex; align-items:center;">
                     <span class="hero-reg-icon">🎓</span>
                     <div class="hero-reg-info">
                         <h4>Student Registration</h4>
-                        <p>Join BBCC Direct or Enroll in Verified Coaching</p>
-                    </div>
-                </div>
-                <span class="hero-reg-arrow">➔</span>
-            </a>
-            <a href="/login?mode=signup&role=coaching" class="hero-reg-card coaching-card">
-                <div style="display:flex; align-items:center;">
-                    <span class="hero-reg-icon">🏛️</span>
-                    <div class="hero-reg-info">
-                        <h4>Coaching Registration</h4>
-                        <p>Register Your Institute &amp; Sell Notes Online</p>
+                        <p>Join BBCC Direct or Enroll in Official BBCC Branches</p>
                     </div>
                 </div>
                 <span class="hero-reg-arrow">➔</span>
@@ -2223,12 +2208,12 @@
         </div>
     </section>
 
-    <!-- 4. VERIFIED COACHING CENTERS AGGREGATOR -->
+    <!-- 4. OFFICIAL BBCC BRANCHES & STUDY CENTERS -->
     <section class="main-section" id="institutes">
         <div class="section-header">
             <div>
-                <h2 class="section-title">Verified Coaching Institutes</h2>
-                <p class="section-subtitle">Browse accredited centers with verified directors, certified courses &amp; study notes.</p>
+                <h2 class="section-title">Official BBCC Branches &amp; Centers</h2>
+                <p class="section-subtitle">Explore official BBCC Branches with branch in-charges, certified courses &amp; study notes.</p>
             </div>
 
             <!-- CITY FILTERS -->
@@ -2319,6 +2304,14 @@
                 <h2 style="font-size: 28px; font-weight: 900; color: #ffffff; margin-top: 4px;">Our Directors &amp; Academic Leadership</h2>
             </div>
             <div id="publicDirectorsGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 24px;"></div>
+        </div>
+
+        <div id="teachersShowcaseWrap" style="max-width: 1100px; margin: 36px auto 0; display: none;">
+            <div style="text-align: center; margin-bottom: 22px;">
+                <div style="color: #34d399; font-weight: 800; font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase;">FACULTY &amp; MENTORS</div>
+                <h2 style="font-size: 28px; font-weight: 900; color: #ffffff; margin-top: 4px;">Our Expert Teachers &amp; Faculty</h2>
+            </div>
+            <div id="publicTeachersGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px;"></div>
         </div>
     </section>
 
@@ -3280,9 +3273,10 @@
 
         async function loadFounderAndDirectors() {
             try {
-                const [fRes, dRes] = await Promise.all([
+                const [fRes, dRes, tRes] = await Promise.all([
                     fetch('/api/public/founder?_t=' + Date.now(), { cache: 'no-store' }).catch(() => null),
-                    fetch('/api/public/directors?_t=' + Date.now(), { cache: 'no-store' }).catch(() => null)
+                    fetch('/api/public/directors?_t=' + Date.now(), { cache: 'no-store' }).catch(() => null),
+                    fetch('/api/public/teachers?_t=' + Date.now(), { cache: 'no-store' }).catch(() => null)
                 ]);
 
                 if (fRes && fRes.ok) {
@@ -3329,6 +3323,26 @@
                                         ${d.badge ? `<span class="f-badge">${escapeHtmlText(d.badge)}</span>` : ''}
                                     </div>
                                 </div>
+                            </div>
+                        `).join('');
+                    }
+                }
+
+                if (tRes && tRes.ok) {
+                    const tJson = await tRes.json();
+                    const teachers = (tJson.success && Array.isArray(tJson.data)) ? tJson.data : [];
+                    const tWrap = document.getElementById('teachersShowcaseWrap');
+                    const tGrid = document.getElementById('publicTeachersGrid');
+                    if (tWrap && tGrid && teachers.length > 0) {
+                        tWrap.style.display = 'block';
+                        tGrid.innerHTML = teachers.map(t => `
+                            <div style="background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(52, 211, 153, 0.35); border-radius: 18px; padding: 20px; text-align: center; box-shadow: 0 12px 30px rgba(0,0,0,0.3);">
+                                <img src="${escapeHtmlText(t.photo || '/santosh sir.jpeg')}" alt="${escapeHtmlText(t.name)}" style="width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 3px solid #34d399; margin: 0 auto 12px auto; display: block;" onerror="this.src='/santosh sir.jpeg'">
+                                <h3 style="font-size: 18px; font-weight: 800; color: #f8fafc; margin: 0 0 4px 0;">${escapeHtmlText(t.name)}</h3>
+                                <div style="font-size: 13px; font-weight: 700; color: #34d399; margin-bottom: 6px;">${escapeHtmlText(t.subject || 'Faculty')}</div>
+                                ${t.qualification ? `<div style="font-size: 12px; color: #cbd5e1; margin-bottom: 4px;">🎓 ${escapeHtmlText(t.qualification)}${t.experience ? ' &bull; ' + escapeHtmlText(t.experience) : ''}</div>` : ''}
+                                ${t.branchName ? `<div style="font-size: 11.5px; color: #94a3b8; margin-bottom: 8px;">🏢 ${escapeHtmlText(t.branchName)}</div>` : ''}
+                                ${t.bio ? `<p style="font-size: 12.5px; color: #cbd5e1; line-height: 1.5; margin: 0;">${escapeHtmlText(t.bio)}</p>` : ''}
                             </div>
                         `).join('');
                     }

@@ -120,7 +120,7 @@ async function initAstraDb() {
         const collections = await astraDb.listCollections();
         const existingNames = collections.map(c => c.name);
 
-        const requiredCols = ['bbcc_assets', 'bbcc_live_classes', 'bbcc_recordings', 'bbcc_study_materials', 'bbcc_banners'];
+        const requiredCols = ['bbcc_assets', 'bbcc_live_classes', 'bbcc_recordings', 'bbcc_study_materials', 'bbcc_banners', 'bbcc_students', 'bbcc_branches', 'bbcc_teachers', 'bbcc_settings', 'bbcc_study_series', 'bbcc_transactions'];
         for (const col of requiredCols) {
             if (!existingNames.includes(col)) {
                 try {
@@ -1017,6 +1017,10 @@ const SettingsSchema = new mongoose.Schema({
     },
     // Co-Founders & Directors Leadership Showcase
     directors: { type: Array, default: [] },
+    // Developer-Assigned Admin Console Directors (Role: 'director' with locked dev panels)
+    adminDirectors: { type: Array, default: [] },
+    // Faculty & Teachers Showcase (Admin/Director editable)
+    teachersShowcase: { type: Array, default: [] },
     // Daily E-Library Study Series (Series Name -> Day 1, Day 2 + Date + PDF Notes)
     studySeries: { type: Array, default: [] },
     seriesAccessMap: { type: mongoose.Schema.Types.Mixed, default: {} },
@@ -1771,6 +1775,260 @@ async function loadAllStudentsEverywhere() {
 }
 
 // ============================================================
+// DEVELOPER VS DIRECTOR ROLE + CLOUD PERSISTENCE (BRANCHES, SETTINGS, TEACHERS)
+// ============================================================
+const ENV_DEVELOPER_EMAIL = (process.env.ADMIN_EMAIL || 'sky140052@gmail.com').trim().toLowerCase();
+
+function getDeveloperEmail() {
+    return (process.env.ADMIN_EMAIL || ENV_DEVELOPER_EMAIL || 'sky140052@gmail.com').trim().toLowerCase();
+}
+
+function getAssignedAdminDirectorsList() {
+    const pdb = loadPortalDb();
+    return Array.isArray(pdb.settings && pdb.settings.adminDirectors) ? pdb.settings.adminDirectors : [];
+}
+
+function findAssignedConsoleDirector(email) {
+    const clean = (email || '').trim().toLowerCase();
+    if (!clean) return null;
+    return getAssignedAdminDirectorsList().find(d => d && d.active !== false && d.email && d.email.toLowerCase() === clean) || null;
+}
+
+function isDeveloperToken(decoded) {
+    if (!decoded) return false;
+    if ((decoded.adminTier || '').toLowerCase() === 'developer') return true;
+    if ((decoded.adminTier || '').toLowerCase() === 'director') return false;
+    const em = (decoded.email || '').trim().toLowerCase();
+    const devEm = getDeveloperEmail();
+    if (em && (em === devEm || em === 'sky140052@gmail.com')) return true;
+    if (!em && (decoded.id === 'admin_super_id' || decoded.adminId)) return true;
+    return false;
+}
+
+async function syncSettingsEverywhere(settingsObj) {
+    const pdb = loadPortalDb();
+    pdb.settings = { ...(pdb.settings || {}), ...(settingsObj || {}) };
+    await savePortalDb(pdb);
+
+    if (isMongoConnected) {
+        try {
+            let sDoc = await Settings.findOne();
+            if (!sDoc) sDoc = await Settings.create({});
+            const fields = [
+                'boardTitle', 'tagline', 'heroTitle', 'heroDesc', 'phone', 'email', 'address',
+                'boardLogo', 'footerText', 'newsMarquee', 'founderProfile', 'directors',
+                'adminDirectors', 'teachersShowcase', 'studySeries', 'seriesAccessMap',
+                'globalBookDiscountPercent', 'activeFestivalTheme'
+            ];
+            fields.forEach(k => {
+                if (pdb.settings[k] !== undefined) {
+                    sDoc[k] = pdb.settings[k];
+                    if (typeof pdb.settings[k] === 'object') sDoc.markModified(k);
+                }
+            });
+            await sDoc.save();
+        } catch (e) {
+            console.warn('[Mongo syncSettingsEverywhere notice]:', e.message);
+        }
+    }
+
+    if (astraDb && isAstraConnected) {
+        try {
+            await astraDb.collection('bbcc_settings').updateOne(
+                { _id: 'global_settings' },
+                { $set: { ...pdb.settings, _id: 'global_settings', updatedAt: new Date().toISOString() } },
+                { upsert: true }
+            );
+        } catch (e) {
+            console.warn('[Astra syncSettingsEverywhere notice]:', e.message);
+        }
+    }
+    return pdb.settings;
+}
+
+async function syncBranchEverywhere(branchObj) {
+    if (!branchObj || typeof branchObj !== 'object') return null;
+    const cleanBranch = { ...branchObj };
+    if (!cleanBranch._id) cleanBranch._id = 'ctr_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    else cleanBranch._id = String(cleanBranch._id);
+    if (!cleanBranch.username) {
+        cleanBranch.username = String(cleanBranch.centerName || 'branch').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) + Math.floor(10 + Math.random() * 90);
+    }
+
+    // 1. JSON portal_db
+    const pdb = loadPortalDb();
+    pdb.centers = Array.isArray(pdb.centers) ? pdb.centers : [];
+    const idx = pdb.centers.findIndex(c => String(c._id) === cleanBranch._id || (cleanBranch.username && c.username && c.username.toLowerCase() === cleanBranch.username.toLowerCase()));
+    if (idx !== -1) pdb.centers[idx] = { ...pdb.centers[idx], ...cleanBranch };
+    else pdb.centers.push(cleanBranch);
+    await savePortalDb(pdb);
+
+    // 2. MongoDB TuitionCenter (requires username, password, centerName, directorName)
+    if (isMongoConnected) {
+        try {
+            let mDoc = mongoose.Types.ObjectId.isValid(cleanBranch._id)
+                ? await TuitionCenter.findById(cleanBranch._id)
+                : await TuitionCenter.findOne({ username: cleanBranch.username.toLowerCase() });
+            if (!mDoc) {
+                const hashedFallback = cleanBranch.password || await bcrypt.hash('BbccBranch@123', 10);
+                const payload = {
+                    centerName: cleanBranch.centerName || 'BBCC Branch',
+                    username: cleanBranch.username.toLowerCase(),
+                    password: hashedFallback,
+                    directorName: cleanBranch.directorName || 'Branch Manager',
+                    email: cleanBranch.email || '',
+                    contactNumber: cleanBranch.contactNumber || '',
+                    address: cleanBranch.address || '',
+                    fromClass: cleanBranch.fromClass || 'Class 6th',
+                    toClass: cleanBranch.toClass || 'Class 12th',
+                    admissionFee: Math.max(0, Number(cleanBranch.admissionFee) || 200),
+                    isBlocked: Boolean(cleanBranch.isBlocked)
+                };
+                if (mongoose.Types.ObjectId.isValid(cleanBranch._id)) payload._id = cleanBranch._id;
+                await TuitionCenter.create(payload);
+            } else {
+                if (cleanBranch.centerName) mDoc.centerName = cleanBranch.centerName;
+                if (cleanBranch.directorName) mDoc.directorName = cleanBranch.directorName;
+                if (cleanBranch.email !== undefined) mDoc.email = cleanBranch.email;
+                if (cleanBranch.contactNumber !== undefined) mDoc.contactNumber = cleanBranch.contactNumber;
+                if (cleanBranch.address !== undefined) mDoc.address = cleanBranch.address;
+                if (cleanBranch.fromClass !== undefined) mDoc.fromClass = cleanBranch.fromClass;
+                if (cleanBranch.toClass !== undefined) mDoc.toClass = cleanBranch.toClass;
+                if (cleanBranch.admissionFee !== undefined) mDoc.admissionFee = Math.max(0, Number(cleanBranch.admissionFee) || 0);
+                if (cleanBranch.password) mDoc.password = cleanBranch.password;
+                mDoc.isBlocked = Boolean(cleanBranch.isBlocked);
+                await mDoc.save();
+            }
+        } catch (e) {
+            console.warn('[Mongo syncBranchEverywhere notice]:', e.message);
+        }
+    }
+
+    // 3. DataStax Astra DB bbcc_branches
+    if (astraDb && isAstraConnected) {
+        try {
+            await astraDb.collection('bbcc_branches').updateOne(
+                { _id: cleanBranch._id },
+                { $set: cleanBranch },
+                { upsert: true }
+            );
+        } catch (e) {
+            console.warn('[Astra syncBranchEverywhere notice]:', e.message);
+        }
+    }
+
+    return cleanBranch;
+}
+
+async function deleteBranchEverywhere(cid) {
+    const cleanId = String(cid || '');
+    const pdb = loadPortalDb();
+    let username = '';
+    if (Array.isArray(pdb.centers)) {
+        const found = pdb.centers.find(c => String(c._id) === cleanId || c.username === cleanId || c.regNumber === cleanId);
+        if (found) username = found.username || '';
+        pdb.centers = pdb.centers.filter(c => String(c._id) !== cleanId && c.username !== cleanId && c.regNumber !== cleanId);
+        await savePortalDb(pdb);
+    }
+    if (isMongoConnected) {
+        try {
+            await TuitionCenter.deleteMany({
+                $or: [
+                    ...(mongoose.Types.ObjectId.isValid(cleanId) ? [{ _id: new mongoose.Types.ObjectId(cleanId) }] : []),
+                    { _id: cleanId },
+                    { username: cleanId },
+                    ...(username ? [{ username }] : [])
+                ]
+            });
+        } catch (e) {}
+    }
+    if (astraDb && isAstraConnected) {
+        try {
+            const col = astraDb.collection('bbcc_branches');
+            await col.deleteOne({ _id: cleanId });
+            if (username) await col.deleteMany({ username });
+        } catch (e) {}
+    }
+}
+
+async function loadAllBranchesEverywhere() {
+    const pdb = loadPortalDb();
+    const jsonList = Array.isArray(pdb.centers) ? pdb.centers : [];
+    let mongoList = [];
+    let astraList = [];
+    if (isMongoConnected) {
+        try { mongoList = await TuitionCenter.find({}).lean(); } catch (e) {}
+    }
+    if (astraDb && isAstraConnected) {
+        try { astraList = await astraDb.collection('bbcc_branches').find({}).toArray(); } catch (e) {}
+    }
+
+    const map = new Map();
+    const getKey = (c) => String(c._id || c.username || c.regNumber || Math.random());
+    [...jsonList, ...(mongoList || []), ...(astraList || [])].forEach(c => {
+        if (!c || typeof c !== 'object') return;
+        const k = (c.username || '').toLowerCase() || getKey(c);
+        if (!map.has(k)) {
+            map.set(k, c);
+        } else {
+            const prev = map.get(k);
+            map.set(k, { ...c, ...prev, regNumber: prev.regNumber || c.regNumber || '', email: prev.email || c.email || '' });
+        }
+    });
+    const merged = Array.from(map.values());
+    if (merged.length > jsonList.length) {
+        pdb.centers = merged;
+        await savePortalDb(pdb).catch(() => {});
+    }
+    return merged;
+}
+
+async function loadAllShowcaseTeachers() {
+    const pdb = loadPortalDb();
+    let list = Array.isArray(pdb.settings && pdb.settings.teachersShowcase) ? [...pdb.settings.teachersShowcase] : [];
+    if (list.length === 0 && astraDb && isAstraConnected) {
+        try {
+            const aList = await astraDb.collection('bbcc_teachers').find({ isShowcase: true }).toArray();
+            if (Array.isArray(aList) && aList.length > 0) list = aList;
+        } catch (e) {}
+    }
+    if (list.length === 0 && isMongoConnected) {
+        try {
+            const sDoc = await Settings.findOne({}, { teachersShowcase: 1 }).lean();
+            if (sDoc && Array.isArray(sDoc.teachersShowcase) && sDoc.teachersShowcase.length > 0) {
+                list = sDoc.teachersShowcase;
+            }
+        } catch (e) {}
+    }
+    if (list.length > 0 && (!pdb.settings || !Array.isArray(pdb.settings.teachersShowcase) || pdb.settings.teachersShowcase.length === 0)) {
+        if (!pdb.settings) pdb.settings = {};
+        pdb.settings.teachersShowcase = list;
+        await savePortalDb(pdb).catch(() => {});
+    }
+    return list;
+}
+
+async function saveAllShowcaseTeachers(list) {
+    const clean = Array.isArray(list) ? list : [];
+    await syncSettingsEverywhere({ teachersShowcase: clean });
+    if (astraDb && isAstraConnected) {
+        try {
+            const col = astraDb.collection('bbcc_teachers');
+            const keepIds = new Set(clean.map(t => String(t._id)));
+            const existing = await col.find({ isShowcase: true }).toArray();
+            for (const doc of (existing || [])) {
+                if (!keepIds.has(String(doc._id))) await col.deleteOne({ _id: doc._id }).catch(() => {});
+            }
+            for (const t of clean) {
+                await col.updateOne({ _id: String(t._id) }, { $set: { ...t, isShowcase: true } }, { upsert: true });
+            }
+        } catch (e) {}
+    }
+    clearCache();
+    broadcastRealtimeEvent('config_updated');
+}
+
+// ============================================================
 // 2. HELPER UTILITIES & AUTH MIDDLEWARES
 // ============================================================
 
@@ -2153,7 +2411,7 @@ async function callGroqChat({ apiKey, prompt, history = [], systemInstruction = 
     throw lastError || new Error('No active Groq chat model responded. Please verify your Groq API Key and model quotas at https://console.groq.com/keys');
 }
 
-// Super Admin Authentication Middleware
+// Super Admin & Admin Console Director Authentication Middleware
 function verifySuperAdmin(req, res, next) {
     let token = null;
     const authHeader = req.headers.authorization;
@@ -2171,11 +2429,26 @@ function verifySuperAdmin(req, res, next) {
         if (role !== 'superadmin') {
             return res.status(403).json({ success: false, message: 'Super Admin access required' });
         }
-        req.admin = decoded;
+        req.adminTier = isDeveloperToken(decoded) ? 'developer' : 'director';
+        req.admin = { ...decoded, adminTier: req.adminTier };
         next();
     } catch (err) {
         return res.status(401).json({ success: false, message: 'Invalid or expired session token' });
     }
+}
+
+// Developer-Only Lock Middleware (Environment Email / Developer Tier ONLY)
+function verifyDeveloperOnly(req, res, next) {
+    verifySuperAdmin(req, res, () => {
+        if (req.adminTier !== 'developer') {
+            return res.status(403).json({
+                success: false,
+                developerOnly: true,
+                message: '🔒 Locked Module: Only the Environment Developer can access or modify this setting.'
+            });
+        }
+        next();
+    });
 }
 
 // Coaching Director Authentication Middleware
@@ -2381,33 +2654,54 @@ async function initSystem() {
         }
         await savePortalDb(pdb).catch(() => {});
 
-        // 4. Ensure Settings has valid restored logo, gallery, founder & promotional banners
+        // 4. Hydrate Settings cleanly from Astra DB & MongoDB (Cloud overrides git defaults)
+        let astraSettingsDoc = null;
+        if (astraDb && isAstraConnected) {
+            try { astraSettingsDoc = await astraDb.collection('bbcc_settings').findOne({ _id: 'global_settings' }); } catch (e) {}
+        }
+        if (astraSettingsDoc || settingsDoc) {
+            if (!pdb.settings) pdb.settings = {};
+            const cloudSrc = { ...(settingsDoc ? settingsDoc.toObject() : {}), ...(astraSettingsDoc || {}) };
+            [
+                'boardTitle', 'tagline', 'heroTitle', 'heroDesc', 'phone', 'email', 'address',
+                'founderProfile', 'directors', 'adminDirectors', 'teachersShowcase',
+                'studySeries', 'seriesAccessMap', 'newsMarquee', 'globalBookDiscountPercent',
+                'banners', 'gallery'
+            ].forEach(k => {
+                if (cloudSrc[k] !== undefined && cloudSrc[k] !== null) {
+                    if (Array.isArray(cloudSrc[k])) {
+                        if (cloudSrc[k].length > 0 || !Array.isArray(pdb.settings[k]) || pdb.settings[k].length === 0) {
+                            pdb.settings[k] = cloudSrc[k];
+                        }
+                    } else if (typeof cloudSrc[k] === 'object') {
+                        pdb.settings[k] = { ...(pdb.settings[k] || {}), ...cloudSrc[k] };
+                    } else if (cloudSrc[k] !== '') {
+                        pdb.settings[k] = cloudSrc[k];
+                    }
+                }
+            });
+            await savePortalDb(pdb).catch(() => {});
+        }
         if (settingsDoc) {
             settingsDoc.boardLogo = '/data/branding/logo.png';
-            if (pdb.settings && pdb.settings.founderProfile) {
-                settingsDoc.founderProfile = pdb.settings.founderProfile;
-            }
-            settingsDoc.gallery = (pdb.settings && Array.isArray(pdb.settings.gallery)) ? pdb.settings.gallery : [];
-            if ((!settingsDoc.banners || settingsDoc.banners.length === 0) && pdb.settings && pdb.settings.banners) {
-                settingsDoc.banners = pdb.settings.banners;
-            }
-            if (Array.isArray(settingsDoc.directors) && settingsDoc.directors.length > 0 && (!pdb.settings || !Array.isArray(pdb.settings.directors) || pdb.settings.directors.length === 0)) {
-                if (!pdb.settings) pdb.settings = {};
-                pdb.settings.directors = settingsDoc.directors;
-                await savePortalDb(pdb).catch(() => {});
-            } else if (pdb.settings && Array.isArray(pdb.settings.directors) && pdb.settings.directors.length > 0) {
-                settingsDoc.directors = pdb.settings.directors;
-            }
-            await settingsDoc.save();
-            console.log('✅ Synchronized Settings logo, founder, gallery & banners');
+            if (pdb.settings && pdb.settings.founderProfile) settingsDoc.founderProfile = pdb.settings.founderProfile;
+            if (pdb.settings && Array.isArray(pdb.settings.directors)) settingsDoc.directors = pdb.settings.directors;
+            if (pdb.settings && Array.isArray(pdb.settings.adminDirectors)) settingsDoc.adminDirectors = pdb.settings.adminDirectors;
+            if (pdb.settings && Array.isArray(pdb.settings.teachersShowcase)) settingsDoc.teachersShowcase = pdb.settings.teachersShowcase;
+            await settingsDoc.save().catch(() => {});
+            console.log('✅ Synchronized Settings, Directors, Teachers & Founder across Cloud DBs');
         }
 
-        // 5. Hydrate registered students from MongoDB & DataStax Astra DB into portal_db.json on boot
+        // 5. Hydrate registered students & branches from MongoDB & DataStax Astra DB into portal_db.json on boot
         try {
-            const hydratedStudents = await loadAllStudentsEverywhere();
-            console.log(`✅ Synchronized ${hydratedStudents.length} registered student(s) across JSON + MongoDB + Astra DB`);
+            const [hydratedStudents, hydratedBranches, hydratedTeachers] = await Promise.all([
+                loadAllStudentsEverywhere(),
+                loadAllBranchesEverywhere(),
+                loadAllShowcaseTeachers()
+            ]);
+            console.log(`✅ Synchronized ${hydratedStudents.length} student(s), ${hydratedBranches.length} branch(es), ${hydratedTeachers.length} showcase teacher(s)`);
         } catch (stInitErr) {
-            console.warn('Student boot sync notice:', stInitErr.message);
+            console.warn('Boot cloud sync notice:', stInitErr.message);
         }
     } catch (e) {
         console.error('System init notice:', e.message);
@@ -2868,7 +3162,7 @@ app.get('/api/push/status', (req, res) => {
 });
 
 // 10. Test Trigger Bharti AI Immediate Push Notification
-app.post('/api/push/trigger-bharti-auto', verifySuperAdmin, async (req, res) => {
+app.post('/api/push/trigger-bharti-auto', verifyDeveloperOnly, async (req, res) => {
     try {
         const result = await triggerBhartiAutoPush(true);
         res.json({ success: true, ...result });
@@ -3122,7 +3416,7 @@ app.get('/api/public/promotional-banners', async (req, res) => {
     }
 });
 
-// 4.3 Public Registered Coaching Centers List
+// 4.3 Public Registered Branches / Coaching Centers List
 app.get('/api/public/centers', async (req, res) => {
     try {
         res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -3131,32 +3425,25 @@ app.get('/api/public/centers', async (req, res) => {
             if (cached) return res.json({ success: true, data: cached });
         }
 
-        const pdb = loadPortalDb();
-        const pdbCenters = (pdb.centers || []).map(c => {
+        const allBranches = await loadAllBranchesEverywhere();
+        const centers = allBranches.map(c => {
             const { password, paymentQr, ...safe } = c;
             return safe;
         });
 
-        let centers = [...pdbCenters];
-
-        if (isMongoConnected && pdbCenters.length > 0) {
-            try {
-                const mongoCenters = await TuitionCenter.find({}, { password: 0, paymentQr: 0 }).sort({ createdAt: -1 }).lean();
-                if (Array.isArray(mongoCenters) && mongoCenters.length > 0) {
-                    const existingUsernames = new Set(centers.map(c => (c.username || '').toLowerCase()));
-                    mongoCenters.forEach(mc => {
-                        const u = (mc.username || '').toLowerCase();
-                        if (u && !existingUsernames.has(u)) {
-                            centers.push(mc);
-                            existingUsernames.add(u);
-                        }
-                    });
-                }
-            } catch(e) {}
-        }
-
         setCache('public_centers', centers, 3000);
         res.json({ success: true, data: centers });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 4.3B Public Showcase Teachers List
+app.get('/api/public/teachers', async (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        const list = await loadAllShowcaseTeachers();
+        res.json({ success: true, data: list });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
@@ -3730,6 +4017,7 @@ app.post('/api/admin/directors', verifySuperAdmin, async (req, res) => {
         }
 
         clearCache('public_config');
+        await syncSettingsEverywhere({ directors: pdb.settings.directors }).catch(() => {});
         clearCache();
         broadcastRealtimeEvent('config_updated');
         res.status(201).json({
@@ -3791,6 +4079,7 @@ app.put('/api/admin/directors/:did', verifySuperAdmin, async (req, res) => {
         }
 
         clearCache('public_config');
+        await syncSettingsEverywhere({ directors: pdb.settings.directors }).catch(() => {});
         clearCache();
         broadcastRealtimeEvent('config_updated');
         res.json({
@@ -3824,10 +4113,166 @@ app.delete('/api/admin/directors/:did', verifySuperAdmin, async (req, res) => {
         }
 
         clearCache('public_config');
+        await syncSettingsEverywhere({ directors: pdb.settings.directors }).catch(() => {});
         clearCache();
         broadcastRealtimeEvent('config_updated');
         res.json({ success: true, message: 'Director removed successfully', data: pdb.settings.directors });
     } catch(err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 4.4H Showcase Teachers CRUD (Editable by Developer & Director; synced across JSON + MongoDB + Astra bbcc_teachers)
+app.get('/api/admin/showcase-teachers', verifySuperAdmin, async (req, res) => {
+    try {
+        const list = await loadAllShowcaseTeachers();
+        res.json({ success: true, count: list.length, data: list });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.post('/api/admin/showcase-teachers', verifySuperAdmin, async (req, res) => {
+    try {
+        const { name, subject, qualification, experience, phone, bio, photo, branchName } = req.body;
+        if (!name || !name.trim()) {
+            return res.status(400).json({ success: false, message: 'Teacher name is required' });
+        }
+        let finalPhoto = '/santosh sir.jpeg';
+        if (photo && typeof photo === 'string' && photo.trim()) {
+            if (photo.startsWith('data:image')) {
+                const imgAsset = saveAssetFile(photo, 'photos', 'jpg', 'important', `teacher_${name.trim()}`);
+                finalPhoto = imgAsset.fileUrl || photo;
+            } else {
+                finalPhoto = photo.trim();
+            }
+        }
+        const list = await loadAllShowcaseTeachers();
+        const item = {
+            _id: 'tch_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
+            name: name.trim(),
+            subject: (subject || 'All Subjects').trim(),
+            qualification: (qualification || '').trim(),
+            experience: (experience || '').trim(),
+            phone: (phone || '').trim(),
+            branchName: (branchName || 'BBCC Main Campus').trim(),
+            bio: (bio || '').trim(),
+            photo: finalPhoto,
+            isShowcase: true,
+            createdAt: new Date().toISOString()
+        };
+        list.push(item);
+        await saveAllShowcaseTeachers(list);
+        clearCache();
+        broadcastRealtimeEvent('config_updated');
+        res.status(201).json({ success: true, message: 'Teacher added successfully!', teacher: item, data: list });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.put('/api/admin/showcase-teachers/:tid', verifySuperAdmin, async (req, res) => {
+    try {
+        const tid = req.params.tid;
+        const { name, subject, qualification, experience, phone, bio, photo, branchName } = req.body;
+        const list = await loadAllShowcaseTeachers();
+        const idx = list.findIndex(t => String(t._id) === tid);
+        if (idx === -1) return res.status(404).json({ success: false, message: 'Teacher not found' });
+
+        const existing = list[idx];
+        let updatedPhoto = existing.photo || '/santosh sir.jpeg';
+        if (photo && typeof photo === 'string' && photo.trim() && photo !== existing.photo) {
+            if (photo.startsWith('data:image')) {
+                const imgAsset = saveAssetFile(photo, 'photos', 'jpg', 'important', `teacher_${(name || existing.name).trim()}`);
+                updatedPhoto = imgAsset.fileUrl || photo;
+            } else {
+                updatedPhoto = photo.trim();
+            }
+        }
+        list[idx] = {
+            ...existing,
+            name: (name !== undefined && name.trim()) ? name.trim() : existing.name,
+            subject: subject !== undefined ? subject.trim() : existing.subject,
+            qualification: qualification !== undefined ? qualification.trim() : existing.qualification,
+            experience: experience !== undefined ? experience.trim() : existing.experience,
+            phone: phone !== undefined ? phone.trim() : existing.phone,
+            branchName: branchName !== undefined ? branchName.trim() : existing.branchName,
+            bio: bio !== undefined ? bio.trim() : existing.bio,
+            photo: updatedPhoto,
+            updatedAt: new Date().toISOString()
+        };
+        await saveAllShowcaseTeachers(list);
+        clearCache();
+        broadcastRealtimeEvent('config_updated');
+        res.json({ success: true, message: 'Teacher updated successfully!', teacher: list[idx], data: list });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.delete('/api/admin/showcase-teachers/:tid', verifySuperAdmin, async (req, res) => {
+    try {
+        const tid = req.params.tid;
+        const list = (await loadAllShowcaseTeachers()).filter(t => String(t._id) !== tid);
+        await saveAllShowcaseTeachers(list);
+        clearCache();
+        broadcastRealtimeEvent('config_updated');
+        res.json({ success: true, message: 'Teacher removed successfully!', data: list });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 4.4I Developer-Only: Assign Console Directors (who can access Admin Console with locked dev tabs)
+app.get('/api/admin/console-directors', verifyDeveloperOnly, async (req, res) => {
+    try {
+        const list = getAssignedAdminDirectorsList();
+        res.json({ success: true, developerEmail: getDeveloperEmail(), data: list });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.post('/api/admin/console-directors', verifyDeveloperOnly, async (req, res) => {
+    try {
+        const { name, email, designation } = req.body;
+        const cleanEmail = (email || '').trim().toLowerCase();
+        if (!cleanEmail || !cleanEmail.includes('@')) {
+            return res.status(400).json({ success: false, message: 'Valid email address is required' });
+        }
+        if (cleanEmail === getDeveloperEmail() || cleanEmail === 'sky140052@gmail.com') {
+            return res.status(400).json({ success: false, message: 'Developer environment email already has full Developer privileges' });
+        }
+        const list = [...getAssignedAdminDirectorsList()];
+        const existingIdx = list.findIndex(d => d && d.email && d.email.toLowerCase() === cleanEmail);
+        const item = {
+            _id: existingIdx !== -1 ? list[existingIdx]._id : ('cdir_' + Date.now().toString(36)),
+            name: (name || cleanEmail.split('@')[0]).trim(),
+            email: cleanEmail,
+            designation: (designation || 'Director').trim(),
+            active: true,
+            assignedBy: getDeveloperEmail(),
+            createdAt: existingIdx !== -1 ? list[existingIdx].createdAt : new Date().toISOString()
+        };
+        if (existingIdx !== -1) list[existingIdx] = item;
+        else list.push(item);
+
+        await syncSettingsEverywhere({ adminDirectors: list });
+        clearCache();
+        res.json({ success: true, message: `Console Director "${cleanEmail}" assigned!`, data: list });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.delete('/api/admin/console-directors/:id', verifyDeveloperOnly, async (req, res) => {
+    try {
+        const id = req.params.id;
+        const list = getAssignedAdminDirectorsList().filter(d => String(d._id) !== id && (d.email || '').toLowerCase() !== id.toLowerCase());
+        await syncSettingsEverywhere({ adminDirectors: list });
+        clearCache();
+        res.json({ success: true, message: 'Console Director access revoked!', data: list });
+    } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
 });
@@ -6195,8 +6640,15 @@ async function registerAndPersistAffiliatedCenter(centerPayload, feeAmount, orde
     return centerObj;
 }
 
-// 5.3 Self-Service Coaching Center Registration: Create Affiliation Order
+// 5.3 Self-Service Coaching Center Registration Disabled (Admin-Only Branches)
 app.post('/api/pay/create-affiliation-order', async (req, res) => {
+    return res.status(403).json({
+        success: false,
+        message: 'Public Coaching Center self-registration has been disabled. Official BBCC Branches are added directly by Admin/Director from the Console.'
+    });
+});
+// Legacy body skipped below on disable:
+async function _legacyDisabledAffiliationOrder(req, res) {
     try {
         const {
             centerName,
@@ -6348,10 +6800,14 @@ app.post('/api/pay/create-affiliation-order', async (req, res) => {
         console.error('Affiliation order creation error:', err);
         res.status(500).json({ success: false, message: err.message });
     }
-});
+}
 
-// 5.4 Verify Affiliation Payment & INSTANTLY CREATE & ACTIVATE TUITION CENTER
+// 5.4 Verify Affiliation Payment Disabled (Admin-Only Branches)
 app.post('/api/pay/verify-affiliation-order', async (req, res) => {
+    return res.status(403).json({
+        success: false,
+        message: 'Public Coaching Center self-registration has been disabled.'
+    });
     try {
         const { razorpay_order_id, razorpay_payment_id, razorpay_signature, regData: incomingRegData } = req.body;
         if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
@@ -6939,26 +7395,30 @@ app.post('/api/auth/verify-otp', async (req, res) => {
             if (changed) student = await persistStudentEverywhere(student);
         }
 
-        // Check if Super Admin Email dynamically from database or env
-        let currentAdminEmail = 'sky140052@gmail.com';
-        if (pdb && pdb.admins && pdb.admins[0] && pdb.admins[0].email) {
-            currentAdminEmail = pdb.admins[0].email.toLowerCase();
-        } else if (process.env.ADMIN_EMAIL) {
-            currentAdminEmail = process.env.ADMIN_EMAIL.toLowerCase();
-        }
-        const isSuperAdmin = (email.toLowerCase() === currentAdminEmail || email.toLowerCase() === 'sky140052@gmail.com');
-        const matchedCenter = (pdb.centers || []).find(c => c.email && c.email.toLowerCase() === email);
+        // Check Developer (Environment Email) vs Assigned Console Director vs Branch/Teacher/Student
+        const cleanAuthEmail = email.toLowerCase();
+        const devEmail = getDeveloperEmail();
+        const isDeveloper = (cleanAuthEmail === devEmail || cleanAuthEmail === 'sky140052@gmail.com');
+        const assignedConsoleDir = !isDeveloper ? findAssignedConsoleDirector(cleanAuthEmail) : null;
+        const matchedCenter = (!isDeveloper && !assignedConsoleDir) ? (pdb.centers || []).find(c => c.email && c.email.toLowerCase() === cleanAuthEmail) : null;
         const isDirector = Boolean(matchedCenter);
-        const matchedTeacher = (pdb.teachers || []).find(t => t.email && t.email.toLowerCase() === email);
+        const matchedTeacher = (!isDeveloper && !assignedConsoleDir && !matchedCenter) ? (pdb.teachers || []).find(t => t.email && t.email.toLowerCase() === cleanAuthEmail) : null;
         const isTeacher = Boolean(matchedTeacher);
 
         let effectiveRole = 'student';
-        let displayName = student ? (student.name || email.split('@')[0]) : email.split('@')[0];
+        let adminTier = undefined;
+        let displayName = student ? (student.name || cleanAuthEmail.split('@')[0]) : cleanAuthEmail.split('@')[0];
         let redirectUrl = '/student-dashboard';
 
-        if (isSuperAdmin) {
+        if (isDeveloper) {
             effectiveRole = 'superadmin';
-            displayName = 'Santosh Sir (Super Admin)';
+            adminTier = 'developer';
+            displayName = 'Santosh Sir (Developer)';
+            redirectUrl = '/admin-console';
+        } else if (assignedConsoleDir) {
+            effectiveRole = 'superadmin';
+            adminTier = 'director';
+            displayName = (assignedConsoleDir.name || 'Director') + ' (Director)';
             redirectUrl = '/admin-console';
         } else if (isDirector) {
             effectiveRole = 'director';
@@ -6970,30 +7430,31 @@ app.post('/api/auth/verify-otp', async (req, res) => {
             redirectUrl = '/teacher-portal';
         }
 
-        // JWT Token (30 days validity for seamless long-time login like Flipkart/College Vidya)
-        const token = jwt.sign(
-            { 
-                id: isSuperAdmin ? 'admin_sky140052' : (matchedCenter ? matchedCenter._id : (matchedTeacher ? matchedTeacher._id : student._id)), 
-                email: email, 
-                role: effectiveRole, 
-                name: displayName 
-            }, 
-            JWT_SECRET, 
-            { expiresIn: '30d' }
-        );
+        // JWT Token (30 days validity)
+        const jwtPayload = {
+            id: isDeveloper ? 'admin_sky140052' : (assignedConsoleDir ? assignedConsoleDir._id : (matchedCenter ? matchedCenter._id : (matchedTeacher ? matchedTeacher._id : student._id))),
+            email: cleanAuthEmail,
+            role: effectiveRole,
+            name: displayName
+        };
+        if (adminTier) jwtPayload.adminTier = adminTier;
+
+        const token = jwt.sign(jwtPayload, JWT_SECRET, { expiresIn: '30d' });
 
         return res.status(200).json({ 
             success: true, 
-            message: `${effectiveRole.toUpperCase()} Access Verified`, 
+            message: `${(adminTier || effectiveRole).toUpperCase()} Access Verified`, 
             token: token,
             role: effectiveRole,
+            adminTier: adminTier || null,
             redirectUrl: redirectUrl,
             user: {
-                id: isSuperAdmin ? 'admin_sky140052' : (matchedCenter ? matchedCenter._id : (matchedTeacher ? matchedTeacher._id : student._id)),
+                id: jwtPayload.id,
                 name: displayName,
-                email: email,
-                phone: isSuperAdmin ? '+91 98765 43210' : (matchedCenter ? matchedCenter.contactNumber : (student ? student.phone : '')),
-                role: effectiveRole
+                email: cleanAuthEmail,
+                phone: isDeveloper ? '+91 98765 43210' : (assignedConsoleDir ? (assignedConsoleDir.phone || '') : (matchedCenter ? matchedCenter.contactNumber : (student ? student.phone : ''))),
+                role: effectiveRole,
+                adminTier: adminTier || null
             }
         });
     } catch (err) {
@@ -7062,40 +7523,46 @@ app.post('/api/auth/google', async (req, res) => {
         const googlePicture = googleUser.picture || '';
 
         const pdb = loadPortalDb();
-        let currentAdminEmail = 'sky140052@gmail.com';
-        if (pdb && pdb.admins && pdb.admins[0] && pdb.admins[0].email) {
-            currentAdminEmail = pdb.admins[0].email.toLowerCase();
-        } else if (process.env.ADMIN_EMAIL) {
-            currentAdminEmail = process.env.ADMIN_EMAIL.toLowerCase();
-        }
-
-        const isSuperAdmin = (cleanEmail === currentAdminEmail || cleanEmail === 'sky140052@gmail.com');
-        const matchedCenter = (pdb.centers || []).find(c => c.email && c.email.toLowerCase() === cleanEmail);
-        const matchedTeacher = (pdb.teachers || []).find(t => t.email && t.email.toLowerCase() === cleanEmail);
+        const devEmail = getDeveloperEmail();
+        const isDeveloper = (cleanEmail === devEmail || cleanEmail === 'sky140052@gmail.com');
+        const assignedConsoleDir = !isDeveloper ? findAssignedConsoleDirector(cleanEmail) : null;
+        const matchedCenter = (!isDeveloper && !assignedConsoleDir) ? (pdb.centers || []).find(c => c.email && c.email.toLowerCase() === cleanEmail) : null;
+        const matchedTeacher = (!isDeveloper && !assignedConsoleDir && !matchedCenter) ? (pdb.teachers || []).find(t => t.email && t.email.toLowerCase() === cleanEmail) : null;
         let matchedStudent = await findStudentAcrossStores({ email: cleanEmail });
 
         // 1. Existing Privileged Role or Existing User -> 1-Touch Instant Login (No OTP)
-        if (isSuperAdmin || matchedCenter || matchedTeacher || (matchedStudent && requestedRole !== 'coaching')) {
+        if (isDeveloper || assignedConsoleDir || matchedCenter || matchedTeacher || (matchedStudent && requestedRole !== 'coaching')) {
             if (matchedCenter && (matchedCenter.status || '').toLowerCase() === 'pending') {
                 return res.status(200).json({
                     success: false,
                     isPendingApproval: true,
-                    message: 'आपका कोचिंग रजिस्ट्रेशन आवेदन अभी Super Admin की स्वीकृति (Pending Approval) में है। स्वीकृति के बाद लॉगिन हो सकेगा।'
+                    message: 'आपका ब्रांच लॉगिन अभी Pending है। Admin से संपर्क करें।'
                 });
             }
             let effectiveRole = 'student';
+            let adminTier = undefined;
             let userId = matchedStudent ? matchedStudent._id : 'student';
             let displayName = googleName;
             let redirectUrl = '/student-dashboard';
             let userPhone = '';
             let extraPayload = {};
 
-            if (isSuperAdmin) {
+            if (isDeveloper) {
                 effectiveRole = 'superadmin';
+                adminTier = 'developer';
                 userId = 'admin_sky140052';
-                displayName = 'Santosh Sir (Super Admin)';
+                displayName = 'Santosh Sir (Developer)';
                 redirectUrl = '/admin-console';
                 userPhone = '+91 98765 43210';
+                extraPayload = { adminTier: 'developer' };
+            } else if (assignedConsoleDir) {
+                effectiveRole = 'superadmin';
+                adminTier = 'director';
+                userId = assignedConsoleDir._id;
+                displayName = (assignedConsoleDir.name || googleName) + ' (Director)';
+                redirectUrl = '/admin-console';
+                userPhone = assignedConsoleDir.phone || '';
+                extraPayload = { adminTier: 'director' };
             } else if (matchedCenter) {
                 effectiveRole = 'director';
                 userId = matchedCenter._id;
@@ -7112,7 +7579,7 @@ app.post('/api/auth/google', async (req, res) => {
             } else if (matchedStudent) {
                 if (googlePicture && !matchedStudent.photo) {
                     matchedStudent.photo = googlePicture;
-                    await savePortalDb(pdb);
+                    await persistStudentEverywhere(matchedStudent);
                 }
                 displayName = matchedStudent.name || googleName;
                 userPhone = matchedStudent.phone || '';
@@ -7131,6 +7598,7 @@ app.post('/api/auth/google', async (req, res) => {
                 authMethod: 'google_1touch',
                 token,
                 role: effectiveRole,
+                adminTier: adminTier || null,
                 redirectUrl,
                 message: `Welcome back, ${displayName}! Signed in with Google.`,
                 user: {
@@ -7140,99 +7608,27 @@ app.post('/api/auth/google', async (req, res) => {
                     phone: userPhone,
                     photo: googlePicture,
                     role: effectiveRole,
+                    adminTier: adminTier || null,
                     ...extraPayload
                 }
             });
         }
 
-        // 2. New User via 1-Touch Google -> Do NOT auto-create Student; Lock Email & Ask Student vs Coaching Director Choice
+        // 2. New User via 1-Touch Google -> Student Registration only
         if (!registrationData) {
             return res.status(200).json({
                 success: true,
                 needsRegistrationChoice: true,
                 verifiedGoogle: { email: cleanEmail, name: googleName, picture: googlePicture },
-                message: 'Gmail verified! Please select Student or Coaching Director and enter your details.'
+                message: 'Gmail verified! Please enter your details to complete Student Registration.'
             });
         }
 
-        // 3. New Coaching Registration via Google (No OTP -> Saved as Pending for Super Admin Approval)
+        // 3. Public Coaching Registration Disabled (Only Admin can add Branches)
         if (requestedRole === 'coaching') {
-            if (!registrationData.centerName || !registrationData.centerName.trim() || !registrationData.phone || !registrationData.phone.trim()) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Please provide Director Name, Coaching Center Name, Contact Mobile, and City / Town.'
-                });
-            }
-
-            pdb.centers = pdb.centers || [];
-            const directorName = (registrationData.directorName || googleName).trim();
-            const centerName = registrationData.centerName.trim();
-            const phone = (registrationData.phone || '').trim();
-            const city = (registrationData.city || '').trim();
-            const now = new Date();
-
-            const newCenter = {
-                _id: 'ctr_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
-                centerName,
-                directorName,
-                email: cleanEmail,
-                directorPhoto: googlePicture,
-                contactNumber: phone,
-                whatsappNumber: phone,
-                address: city ? `${city}, Bihar` : 'Bihar, India',
-                city: city || 'Patna',
-                regNumber: 'BBCC-REG-' + Math.floor(100000 + Math.random() * 900000),
-                username: centerName.toLowerCase().replace(/[^a-z0-9]/g, '') + Math.floor(10 + Math.random() * 90),
-                status: 'Pending',
-                isBlocked: false,
-                admissionFee: 0,
-                affiliationFee: 0,
-                affiliationFeeType: 'FREE',
-                courses: [],
-                teachers: [],
-                materials: [],
-                walletBalance: 0,
-                totalEarned: 0,
-                authProvider: 'google',
-                createdAt: now
-            };
-
-            pdb.centers.push(newCenter);
-            await savePortalDb(pdb);
-            clearCache();
-
-            if (isMongoConnected) {
-                try {
-                    await Institute.findOneAndUpdate(
-                        { email: cleanEmail },
-                        {
-                            centerName: newCenter.centerName,
-                            directorName: newCenter.directorName,
-                            email: cleanEmail,
-                            contactNumber: newCenter.contactNumber,
-                            status: 'pending',
-                            isBlocked: false
-                        },
-                        { upsert: true }
-                    );
-                } catch(e) {}
-            }
-
-            console.log(`🏫 [Google Coaching Application Submitted for Approval]: ${centerName} (${cleanEmail}) -> Status: Pending`);
-
-            return res.status(201).json({
-                success: true,
-                isNewUser: true,
-                pendingApproval: true,
-                authMethod: 'google_1touch',
-                role: 'coaching',
-                redirectUrl: '/',
-                message: `धन्यवाद! "${centerName}" का कोचिंग आवेदन Super Admin Approval के लिए सबमिट हो गया है। स्वीकृति के बाद आपका पोर्टल सक्रिय होगा।`,
-                center: {
-                    id: newCenter._id,
-                    name: newCenter.centerName,
-                    status: newCenter.status
-                }
+            return res.status(403).json({
+                success: false,
+                message: 'पब्लिक कोचिंग रजिस्ट्रेशन बंद कर दिया गया है। नई ब्रांच केवल BBCC Admin द्वारा जोड़ी जाती है। कृपया Student के रूप में रजिस्टर करें।'
             });
         }
 
@@ -7323,19 +7719,25 @@ app.post('/api/auth/check-email', async (req, res) => {
 
         const pdb = loadPortalDb();
 
-        // 1. Check SuperAdmin
-        let currentAdminEmail = 'sky140052@gmail.com';
-        if (pdb && pdb.admins && pdb.admins[0] && pdb.admins[0].email) {
-            currentAdminEmail = pdb.admins[0].email.toLowerCase();
-        } else if (process.env.ADMIN_EMAIL) {
-            currentAdminEmail = process.env.ADMIN_EMAIL.toLowerCase();
-        }
-        if (email === currentAdminEmail || email === 'sky140052@gmail.com') {
+        // 1. Check Developer (Environment Email) & Assigned Console Directors
+        const devEmail = getDeveloperEmail();
+        if (email === devEmail || email === 'sky140052@gmail.com') {
             return res.json({ 
                 success: true, 
                 exists: true, 
-                role: 'superadmin', 
-                name: 'Santosh Sir (Super Admin)' 
+                role: 'superadmin',
+                adminTier: 'developer',
+                name: 'Santosh Sir (Developer)' 
+            });
+        }
+        const assignedDir = findAssignedConsoleDirector(email);
+        if (assignedDir) {
+            return res.json({
+                success: true,
+                exists: true,
+                role: 'superadmin',
+                adminTier: 'director',
+                name: (assignedDir.name || 'Director') + ' (Admin Director)'
             });
         }
 
@@ -7395,15 +7797,15 @@ app.post('/api/auth/check-email', async (req, res) => {
     }
 });
 
-// 6.0D Public Approved Coaching Centers Dropdown (For Student Registration)
+// 6.0D Public Approved Branches Dropdown (For Student Registration)
 app.get('/api/public/approved-centers', async (req, res) => {
     try {
-        const pdb = loadPortalDb();
+        const allBranches = await loadAllBranchesEverywhere();
         const map = new Map();
-        (pdb.centers || [])
-            .filter(c => ['active', 'approved'].includes((c.status || '').toLowerCase()) && !c.isBlocked)
+        allBranches
+            .filter(c => ['active', 'approved'].includes((c.status || 'active').toLowerCase()) && !c.isBlocked)
             .forEach(c => {
-                map.set(c._id.toString(), {
+                map.set(String(c._id), {
                     id: c._id,
                     name: c.centerName,
                     director: c.directorName,
@@ -7411,82 +7813,18 @@ app.get('/api/public/approved-centers', async (req, res) => {
                     regNumber: c.regNumber || ''
                 });
             });
-        if (isMongoConnected) {
-            try {
-                const dbCenters = await TuitionCenter.find({ isBlocked: { $ne: true } }, { centerName: 1, directorName: 1, address: 1, regNumber: 1, status: 1 }).lean();
-                dbCenters.filter(c => ['active', 'approved'].includes((c.status || '').toLowerCase())).forEach(c => {
-                    const idStr = c._id.toString();
-                    if (!map.has(idStr)) {
-                        map.set(idStr, {
-                            id: idStr,
-                            name: c.centerName,
-                            director: c.directorName,
-                            address: c.address || '',
-                            regNumber: c.regNumber || ''
-                        });
-                    }
-                });
-            } catch(e) {}
-        }
-        return res.json({ success: true, centers: Array.from(map.values()) });
-    } catch(err) {
-        return res.status(500).json({ success: false, message: err.message });
+        res.json({ success: true, centers: Array.from(map.values()) });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
     }
 });
 
-// 6.0E Coaching Director Self-Registration (Routes to Super Admin "Pending Approvals")
+// 6.0E Coaching Director Self-Registration Disabled (Only Admin adds Branches)
 app.post('/api/auth/register-coaching', async (req, res) => {
-    try {
-        const { directorName, centerName, email, phone, city, address } = req.body;
-        if (!directorName || !centerName || !email || !phone) {
-            return res.status(400).json({ success: false, message: 'Director name, center name, email, and phone are required' });
-        }
-
-        const cleanEmail = email.trim().toLowerCase();
-        const pdb = loadPortalDb();
-        pdb.centers = pdb.centers || [];
-
-        const existing = pdb.centers.find(c => c.email && c.email.toLowerCase() === cleanEmail);
-        if (existing) {
-            return res.status(400).json({ success: false, message: 'This email is already registered as a coaching center.' });
-        }
-
-        const newCenter = {
-            _id: 'ctr_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
-            centerName: centerName.trim(),
-            directorName: directorName.trim(),
-            email: cleanEmail,
-            contactNumber: phone.trim(),
-            address: `${address ? address.trim() + ', ' : ''}${city ? city.trim() : ''}`,
-            regNumber: 'BBCC-REG-' + Math.floor(100000 + Math.random() * 900000),
-            username: centerName.toLowerCase().replace(/[^a-z0-9]/g, '') + Math.floor(10 + Math.random() * 90),
-            status: 'Pending', // Sent to Santosh Sir's "Pending Approvals"
-            isBlocked: false,
-            admissionFee: 0,
-            affiliationFee: 999,
-            courses: [],
-            teachers: [],
-            materials: [],
-            createdAt: new Date()
-        };
-
-        pdb.centers.push(newCenter);
-        await savePortalDb(pdb);
-
-        console.log(`🏫 [New Coaching Application Submitted]: ${centerName} (${cleanEmail}) -> Status: Pending`);
-
-        return res.status(201).json({
-            success: true,
-            message: 'Application submitted successfully! Your center is currently in "Pending Approvals". Santosh Sir (Super Admin) will review and activate your portal shortly.',
-            center: {
-                id: newCenter._id,
-                name: newCenter.centerName,
-                status: newCenter.status
-            }
-        });
-    } catch(err) {
-        return res.status(500).json({ success: false, message: 'Coaching registration failed: ' + err.message });
-    }
+    return res.status(403).json({
+        success: false,
+        message: 'पब्लिक कोचिंग रजिस्ट्रेशन बंद कर दिया गया है। नई ब्रांच केवल BBCC Admin द्वारा जोड़ी जाती है।'
+    });
 });
 
 // 6.0F Student Self-Registration (Blocked without OTP/Google Verification to prevent unverified account hijacking)
@@ -7684,125 +8022,11 @@ app.post('/api/auth/verify-signup-otp', async (req, res) => {
             });
         }
 
-        // CASE B: COACHING REGISTRATION (100% FREE & AUTO-APPROVED WITH 7-DAY TRIAL)
+        // CASE B: PUBLIC COACHING REGISTRATION REMOVED (Only Admin can add Branches)
         if (registrationType === 'coaching') {
-            pdb.centers = pdb.centers || [];
-            const existing = pdb.centers.find(c => c.email && c.email.toLowerCase() === cleanEmail);
-            if (existing) {
-                return res.status(400).json({ success: false, message: 'This email is already registered as a coaching center.' });
-            }
-
-            const directorName = (data && data.directorName) ? data.directorName.trim() : 'Director';
-            const centerName = (data && data.centerName) ? data.centerName.trim() : 'Coaching Institute';
-            const phone = (data && data.phone) ? data.phone.trim() : '';
-            const city = (data && data.city) ? data.city.trim() : '';
-
-            const now = new Date();
-            const trialDays = 7;
-            const trialEndsAt = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
-
-            const allTenFeatures = [
-                'executive_analytics',
-                'storefront_profile',
-                'course_batch',
-                'student_crm',
-                'faculty_hr',
-                'elibrary_assets',
-                'marketing_leads',
-                'financial_ledger',
-                'support_desk',
-                'settings_upgrade'
-            ];
-
-            const newCenter = {
-                _id: 'ctr_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
-                centerName: centerName,
-                directorName: directorName,
-                email: cleanEmail,
-                contactNumber: phone,
-                whatsappNumber: phone,
-                address: city ? `${city}, Bihar` : 'Bihar, India',
-                city: city || 'Patna',
-                regNumber: 'BBCC-REG-' + Math.floor(100000 + Math.random() * 900000),
-                username: centerName.toLowerCase().replace(/[^a-z0-9]/g, '') + Math.floor(10 + Math.random() * 90),
-                status: 'Active', // 100% AUTO-APPROVED! Live on home page search immediately!
-                isBlocked: false,
-                isTrialActive: true,
-                trialStartedAt: now.toISOString(),
-                trialEndsAt: trialEndsAt.toISOString(),
-                currentPlan: 'plan_trial_7',
-                planName: '7-Day Free Trial (All Modules Unlocked)',
-                planExpiresAt: trialEndsAt.toISOString(),
-                featuresAllowed: allTenFeatures,
-                admissionFee: 0,
-                affiliationFee: 0, // 100% FREE Registration
-                affiliationFeeType: 'FREE',
-                courses: [],
-                teachers: [],
-                materials: [],
-                walletBalance: 0,
-                totalEarned: 0,
-                createdAt: now
-            };
-
-            pdb.centers.push(newCenter);
-            await savePortalDb(pdb);
-            clearCache();
-
-            // Sync with MongoDB if available
-            if (isMongoConnected) {
-                try {
-                    await Institute.findOneAndUpdate(
-                        { email: cleanEmail },
-                        { 
-                            centerName: newCenter.centerName,
-                            directorName: newCenter.directorName,
-                            email: cleanEmail,
-                            contactNumber: newCenter.contactNumber,
-                            status: 'active',
-                            isBlocked: false,
-                            trialEndsAt: trialEndsAt,
-                            planExpiresAt: trialEndsAt
-                        },
-                        { upsert: true }
-                    );
-                } catch(e) {}
-            }
-
-            // Issue Instant 30-Day Session JWT Token
-            const token = jwt.sign(
-                {
-                    id: newCenter._id,
-                    email: cleanEmail,
-                    role: 'director',
-                    name: newCenter.directorName,
-                    coachingId: newCenter._id,
-                    centerName: newCenter.centerName
-                },
-                JWT_SECRET,
-                { expiresIn: '30d' }
-            );
-
-            console.log(`🎉 [Coaching Auto-Approved & 7-Day Trial Live]: ${centerName} (${cleanEmail}) -> Reg: ${newCenter.regNumber}`);
-
-            // Dispatch Automated Welcome & 7-Day Trial Email via Brevo API
-            sendDirectorWelcomeTrialEmail(newCenter, trialEndsAt, pdb.plans).catch(err => {
-                console.error('Welcome email dispatch error:', err.message);
-            });
-
-            return res.status(201).json({
-                success: true,
-                token: token,
-                role: 'director',
-                redirectUrl: '/director-dashboard',
-                message: `Congratulations! "${centerName}" has been auto-approved with a 7-Day Free Trial. All SaaS modules are unlocked!`,
-                center: {
-                    id: newCenter._id,
-                    name: newCenter.centerName,
-                    regNumber: newCenter.regNumber,
-                    status: newCenter.status,
-                    trialEndsAt: newCenter.trialEndsAt
-                }
+            return res.status(403).json({
+                success: false,
+                message: 'पब्लिक कोचिंग रजिस्ट्रेशन बंद कर दिया गया है। नई ब्रांच केवल BBCC Admin द्वारा जोड़ी जा सकती है।'
             });
         }
 
@@ -7821,6 +8045,10 @@ app.get('/api/auth/me', async (req, res) => {
         }
         const token = authHeader.split(' ')[1];
         const decoded = jwt.verify(token, JWT_SECRET);
+        if ((decoded.role || '').toLowerCase() === 'superadmin') {
+            const adminTier = isDeveloperToken(decoded) ? 'developer' : 'director';
+            return res.json({ success: true, user: { ...decoded, adminTier } });
+        }
         return res.json({ success: true, user: decoded });
     } catch (err) {
         return res.status(401).json({ success: false, message: 'Session expired' });
@@ -8080,20 +8308,44 @@ app.post('/api/auth/login', async (req, res) => {
                     await adminFound.save().catch(() => {});
                 }
 
+                const isDev = isDeveloperToken({ email: adminFound.email || cleanUsername, adminId: adminFound.adminId, id: adminFound._id });
+                const adminTier = isDev ? 'developer' : 'director';
                 const token = jwt.sign(
-                    { id: adminFound._id || 'admin_super_id', adminId: adminFound.adminId, role: 'superadmin' },
+                    { id: adminFound._id || 'admin_super_id', adminId: adminFound.adminId, email: adminFound.email || getDeveloperEmail(), role: 'superadmin', adminTier },
                     JWT_SECRET,
                     { expiresIn: '7d' }
                 );
                 return res.json({
                     success: true,
                     role: 'superadmin',
+                    adminTier,
                     token: token,
                     redirect: '/admin-console.html',
-                    user: { name: adminFound.name || 'BBCC Central Directorate', id: adminFound.adminId }
+                    user: { name: adminFound.name || 'BBCC Central Directorate', id: adminFound.adminId, adminTier }
                 });
             } else if (role === 'superadmin') {
                 return res.status(401).json({ success: false, message: 'Invalid Admin password' });
+            }
+        }
+
+        // 1B. Check Assigned Console Directors (if logging in with password)
+        const assignedConsoleDir = findAssignedConsoleDirector(cleanUsername);
+        if (assignedConsoleDir && assignedConsoleDir.passwordHash) {
+            const dirPassOk = await bcrypt.compare(password, assignedConsoleDir.passwordHash);
+            if (dirPassOk) {
+                const token = jwt.sign(
+                    { id: assignedConsoleDir._id, email: assignedConsoleDir.email, role: 'superadmin', adminTier: 'director', name: assignedConsoleDir.name + ' (Director)' },
+                    JWT_SECRET,
+                    { expiresIn: '7d' }
+                );
+                return res.json({
+                    success: true,
+                    role: 'superadmin',
+                    adminTier: 'director',
+                    token: token,
+                    redirect: '/admin-console.html',
+                    user: { name: assignedConsoleDir.name, email: assignedConsoleDir.email, adminTier: 'director' }
+                });
             }
         }
 
@@ -11679,6 +11931,7 @@ app.post('/api/admin/centers', verifySuperAdmin, async (req, res) => {
         });
 
         await savePortalDb(pdb);
+        await syncBranchEverywhere(centerObj).catch(() => {});
 
         if (isMongoConnected) {
             try {
@@ -11813,6 +12066,7 @@ app.put('/api/admin/centers/:id', verifySuperAdmin, async (req, res) => {
         if (center) {
             try { await center.save(); } catch(e) {}
         }
+        await syncBranchEverywhere(pdbCenter || (center ? center.toObject() : null)).catch(() => {});
 
         clearCache();
         broadcastRealtimeEvent('centers_updated', {
@@ -11825,41 +12079,19 @@ app.put('/api/admin/centers/:id', verifySuperAdmin, async (req, res) => {
     }
 });
 
-// 8.3 Delete Center
+// 8.3 Delete Center / Branch
 app.delete('/api/admin/centers/:id', verifySuperAdmin, async (req, res) => {
     try {
         const cid = req.params.id;
-        if (isMongoConnected) {
-            try {
-                await TuitionCenter.deleteMany({
-                    $or: [
-                        { _id: mongoose.Types.ObjectId.isValid(cid) ? new mongoose.Types.ObjectId(cid) : null },
-                        { _id: cid },
-                        { username: cid },
-                        { regNumber: cid }
-                    ]
-                });
-            } catch(e) {}
-        }
+        await deleteBranchEverywhere(cid);
         const pdb = loadPortalDb();
-        let centerUsername = '';
-        if (pdb.centers) {
-            const foundC = pdb.centers.find(c => (c._id && c._id.toString() === cid) || c.username === cid || c.regNumber === cid);
-            if (foundC) centerUsername = foundC.username;
-            pdb.centers = pdb.centers.filter(c => (c._id && c._id.toString() !== cid) && c.username !== cid && c.regNumber !== cid);
-        }
-        if (centerUsername) {
-            if (pdb.affiliationApplications) {
-                pdb.affiliationApplications = pdb.affiliationApplications.filter(a => a.username !== centerUsername);
-            }
-            if (pdb.paymentTransactions) {
-                pdb.paymentTransactions = pdb.paymentTransactions.filter(t => t.username !== centerUsername);
-            }
+        if (pdb.affiliationApplications) {
+            pdb.affiliationApplications = pdb.affiliationApplications.filter(a => a.username !== cid && a._id !== cid);
         }
         await savePortalDb(pdb);
         clearCache();
         broadcastRealtimeEvent('centers_updated', { action: 'center_deleted', centerId: req.params.id });
-        res.json({ success: true, message: 'Coaching center permanently removed from system' });
+        res.json({ success: true, message: 'Branch / center permanently removed from all databases' });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
@@ -12010,55 +12242,54 @@ app.get('/api/admin/stats', verifySuperAdmin, async (req, res) => {
     }
 });
 
-// MODULE 2: Coaching Management (B2B Onboarding)
-app.get('/api/admin/coaching/list', verifySuperAdmin, async (req, res) => {
+// MODULE 2: Branch Management (Admin-Only Branches; synced across JSON + MongoDB + Astra bbcc_branches)
+app.get(['/api/admin/coaching/list', '/api/admin/branches'], verifySuperAdmin, async (req, res) => {
     try {
-        const pdb = loadPortalDb();
-        const list = (pdb.centers || []).map(c => ({
+        const allBranches = await loadAllBranchesEverywhere();
+        const list = (allBranches || []).map(c => ({
             _id: c._id,
             centerName: c.centerName,
             directorName: c.directorName,
             email: c.email || '',
             contactNumber: c.contactNumber || c.phone || '',
             address: c.address || '',
+            fromClass: c.fromClass || 'Class 1st',
+            toClass: c.toClass || 'Class 12th',
             regNumber: c.regNumber || c.username || c._id,
-            admissionFee: c.admissionFee || 200,
+            admissionFee: c.admissionFee !== undefined ? c.admissionFee : 200,
             status: c.isBlocked ? 'Blocked' : (c.status || 'Active'),
             isBlocked: Boolean(c.isBlocked),
             coursesCount: Array.isArray(c.courses) ? c.courses.length : 0,
             createdAt: c.createdAt || c.affiliationDate || new Date().toISOString()
         }));
-        res.json({ success: true, centers: list });
+        res.json({ success: true, centers: list, branches: list });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
 });
 
-app.post('/api/admin/coaching/add', verifySuperAdmin, async (req, res) => {
+app.post(['/api/admin/coaching/add', '/api/admin/branches'], verifySuperAdmin, async (req, res) => {
     try {
-        const { centerName, directorName, email, phone, address, admissionFee, fromClass, toClass } = req.body;
+        const { centerName, directorName, email, phone, contactNumber, address, admissionFee, fromClass, toClass } = req.body;
         if (!centerName || !directorName) {
-            return res.status(400).json({ success: false, message: 'Coaching Name and Director Name are required' });
+            return res.status(400).json({ success: false, message: 'Branch Name and In-Charge / Director Name are required' });
         }
-        const pdb = loadPortalDb();
-        if (!Array.isArray(pdb.centers)) pdb.centers = [];
-
-        const regNumber = 'BBCC-REG-' + Math.floor(100000 + Math.random() * 900000);
+        const regNumber = 'BBCC-BR-' + Math.floor(100000 + Math.random() * 900000);
         const username = centerName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) + Math.floor(10 + Math.random() * 90);
         const centerId = 'ctr_' + Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
 
-        const newCenter = {
+        const newBranch = {
             _id: centerId,
             centerName: centerName.trim(),
             directorName: directorName.trim(),
             email: (email || '').trim().toLowerCase(),
-            contactNumber: (phone || '').trim(),
+            contactNumber: (contactNumber || phone || '').trim(),
             address: (address || '').trim(),
             regNumber: regNumber,
             username: username,
-            fromClass: fromClass || 'Class 6th',
+            fromClass: fromClass || 'Class 1st',
             toClass: toClass || 'Class 12th',
-            admissionFee: Number(admissionFee) || 200,
+            admissionFee: Math.max(0, Number(admissionFee) || 200),
             status: 'Active',
             isBlocked: false,
             courses: [],
@@ -12067,33 +12298,26 @@ app.post('/api/admin/coaching/add', verifySuperAdmin, async (req, res) => {
             createdAt: new Date().toISOString()
         };
 
-        pdb.centers.push(newCenter);
-        await savePortalDb(pdb);
+        await syncBranchEverywhere(newBranch);
 
-        // Send Welcome Email to Director via Nodemailer
-        if (newCenter.email && transporter) {
+        if (newBranch.email && transporter) {
             try {
                 await transporter.sendMail({
                     from: `"BBCC Skill Hub Central Directorate" <${process.env.EMAIL_USER || 'balbharticoching.center@gmail.com'}>`,
-                    to: newCenter.email,
-                    subject: `Welcome to BBCC Skill Hub — ${centerName} Affiliation Approved!`,
+                    to: newBranch.email,
+                    subject: `Welcome to BBCC Branch Network — ${centerName}`,
                     html: `
                         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 24px; border: 2px solid #fbbf24; border-radius: 14px; background: #0b1120; color: #ffffff;">
-                            <h2 style="color: #fbbf24; margin-top: 0;">🎉 Welcome to BBCC Partner Coaching Network!</h2>
+                            <h2 style="color: #fbbf24; margin-top: 0;">🏢 Official BBCC Branch Activated!</h2>
                             <p>Respected <b>${directorName}</b>,</p>
-                            <p>Congratulations! <b>${centerName}</b> is now an officially verified coaching partner under <b>BBCC Skill Hub</b>.</p>
+                            <p><b>${centerName}</b> has been added as an official branch under <b>BBCC Skill Hub</b>.</p>
                             <div style="background: rgba(255,255,255,0.05); padding: 18px; border-radius: 10px; margin: 20px 0; border: 1px solid rgba(251,191,36,0.3);">
-                                <p style="margin: 6px 0;"><b>Official Registration ID:</b> <span style="color:#fbbf24; font-size:17px; font-weight:bold;">${regNumber}</span></p>
-                                <p style="margin: 6px 0;"><b>Director Email:</b> ${newCenter.email}</p>
-                                <p style="margin: 6px 0;"><b>Login Access:</b> Use Email + OTP login directly from the Director Portal.</p>
-                                <p style="margin: 12px 0 6px 0;"><b>Director Portal Link:</b> <a href="https://balbharticoachingcenter.onrender.com/director-portal.html" style="color:#38bdf8; font-weight:bold;">https://balbharticoachingcenter.onrender.com/director-portal.html</a></p>
+                                <p style="margin: 6px 0;"><b>Branch Code:</b> <span style="color:#fbbf24; font-size:17px; font-weight:bold;">${regNumber}</span></p>
+                                <p style="margin: 6px 0;"><b>Branch Email:</b> ${newBranch.email}</p>
                             </div>
-                            <p style="color: #94a3b8; font-size: 13px;">You can now add courses, enroll students, and manage institute operations.</p>
-                            <p style="margin-top: 24px; color: #fbbf24;">Warm Regards,<br><b>Santosh Sir</b><br>Founder & Managing Director<br>BBCC Central Directorate</p>
                         </div>
                     `
                 });
-                console.log(`[Email Sent] Welcome email successfully sent to ${newCenter.email}`);
             } catch (mailErr) {
                 console.warn('[Welcome Email Notice]:', mailErr.message);
             }
@@ -12104,9 +12328,42 @@ app.post('/api/admin/coaching/add', verifySuperAdmin, async (req, res) => {
 
         res.json({
             success: true,
-            message: `Coaching Center "${centerName}" registered successfully with Reg ID: ${regNumber}`,
-            center: newCenter
+            message: `Branch "${centerName}" added successfully (Code: ${regNumber})`,
+            center: newBranch,
+            branch: newBranch
         });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.put('/api/admin/branches/:id', verifySuperAdmin, async (req, res) => {
+    try {
+        const bid = req.params.id;
+        const all = await loadAllBranchesEverywhere();
+        const existing = all.find(c => String(c._id) === bid || c.regNumber === bid || c.username === bid);
+        if (!existing) {
+            return res.status(404).json({ success: false, message: 'Branch not found' });
+        }
+        const { centerName, directorName, email, contactNumber, phone, address, admissionFee, fromClass, toClass, status, isBlocked } = req.body;
+        const updated = {
+            ...existing,
+            centerName: (centerName !== undefined && centerName.trim()) ? centerName.trim() : existing.centerName,
+            directorName: (directorName !== undefined && directorName.trim()) ? directorName.trim() : existing.directorName,
+            email: email !== undefined ? email.trim().toLowerCase() : existing.email,
+            contactNumber: (contactNumber !== undefined || phone !== undefined) ? (contactNumber || phone || '').trim() : existing.contactNumber,
+            address: address !== undefined ? address.trim() : existing.address,
+            fromClass: fromClass !== undefined ? fromClass : existing.fromClass,
+            toClass: toClass !== undefined ? toClass : existing.toClass,
+            admissionFee: admissionFee !== undefined ? Math.max(0, Number(admissionFee) || 0) : existing.admissionFee,
+            isBlocked: isBlocked !== undefined ? Boolean(isBlocked) : (status ? status === 'Blocked' : existing.isBlocked),
+            status: status || (isBlocked === true ? 'Blocked' : (isBlocked === false ? 'Active' : existing.status)),
+            updatedAt: new Date().toISOString()
+        };
+        await syncBranchEverywhere(updated);
+        clearCache();
+        broadcastRealtimeEvent('centers_updated');
+        res.json({ success: true, message: `Branch "${updated.centerName}" updated successfully!`, branch: updated, center: updated });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
@@ -12116,35 +12373,33 @@ app.put('/api/admin/coaching/status', verifySuperAdmin, async (req, res) => {
     try {
         const { centerId, status, isBlocked, reason } = req.body;
         if (!centerId) {
-            return res.status(400).json({ success: false, message: 'Center ID is required' });
+            return res.status(400).json({ success: false, message: 'Branch ID is required' });
         }
-        const pdb = loadPortalDb();
-        const center = (pdb.centers || []).find(c => c._id === centerId || c.username === centerId || c.regNumber === centerId);
+        const all = await loadAllBranchesEverywhere();
+        const center = all.find(c => String(c._id) === String(centerId) || c.username === centerId || c.regNumber === centerId);
         if (!center) {
-            return res.status(404).json({ success: false, message: 'Coaching center not found' });
+            return res.status(404).json({ success: false, message: 'Branch not found' });
         }
-
         const wasPending = (center.status === 'Pending');
+        const nextBlocked = (typeof isBlocked === 'boolean') ? isBlocked : (status === 'Blocked');
+        const nextStatus = status || (nextBlocked ? 'Blocked' : 'Active');
+        const updated = {
+            ...center,
+            status: nextStatus,
+            isBlocked: nextBlocked,
+            ...(reason ? { blockReason: reason } : {}),
+            updatedAt: new Date().toISOString()
+        };
 
-        if (status) {
-            center.status = status;
-            center.isBlocked = (status === 'Blocked');
-        } else if (typeof isBlocked === 'boolean') {
-            center.isBlocked = isBlocked;
-            center.status = isBlocked ? 'Blocked' : 'Active';
-        }
-        if (reason) center.blockReason = reason;
-
-        await savePortalDb(pdb);
+        await syncBranchEverywhere(updated);
         clearCache();
         broadcastRealtimeEvent('centers_updated');
 
-        // Automated Welcome & Guide Email when Super Admin Approves Coaching Center
-        if (center.status === 'Active' && wasPending && center.email) {
-            sendDirectorWelcomeGuideEmail(center).catch(e => console.error('Welcome email dispatch notice:', e.message));
+        if (updated.status === 'Active' && wasPending && updated.email) {
+            sendDirectorWelcomeGuideEmail(updated).catch(e => console.error('Welcome email dispatch notice:', e.message));
         }
 
-        res.json({ success: true, message: `Coaching status updated to ${center.status}`, center });
+        res.json({ success: true, message: `Branch status updated to ${updated.status}`, center: updated });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
@@ -12845,48 +13100,18 @@ app.post('/api/director/payout-request', verifyDirector, async (req, res) => {
     }
 });
 
-app.delete('/api/admin/coaching/:id', verifySuperAdmin, async (req, res) => {
+app.delete(['/api/admin/coaching/:id', '/api/admin/branches/:id'], verifySuperAdmin, async (req, res) => {
     try {
         const id = req.params.id;
+        await deleteBranchEverywhere(id);
         const pdb = loadPortalDb();
-        const foundC = (pdb.centers || []).find(c => (c._id && c._id.toString() === id) || c.username === id || c.regNumber === id || c.id === id);
-        const centerName = foundC ? (foundC.centerName || 'Center') : 'Center';
-        const centerUser = foundC ? foundC.username : '';
-
-        // 1. Remove from portal_db.json
-        pdb.centers = (pdb.centers || []).filter(c => (c._id && c._id.toString() !== id) && c.username !== id && c.regNumber !== id && c.id !== id);
-
-        if (centerUser) {
-            if (pdb.affiliationApplications) {
-                pdb.affiliationApplications = pdb.affiliationApplications.filter(a => a.username !== centerUser);
-            }
-            if (pdb.paymentTransactions) {
-                pdb.paymentTransactions = pdb.paymentTransactions.filter(t => t.username !== centerUser);
-            }
+        if (pdb.affiliationApplications) {
+            pdb.affiliationApplications = pdb.affiliationApplications.filter(a => a.username !== id && a._id !== id);
         }
-
-        // 2. Remove from MongoDB (if connected)
-        if (isMongoConnected) {
-            try {
-                await TuitionCenter.deleteMany({
-                    $or: [
-                        { _id: mongoose.Types.ObjectId.isValid(id) ? new mongoose.Types.ObjectId(id) : null },
-                        { _id: id },
-                        { id: id },
-                        { username: id },
-                        { regNumber: id }
-                    ]
-                });
-                if (pdb.centers.length === 0) {
-                    await TuitionCenter.deleteMany({});
-                }
-            } catch(e) {}
-        }
-
         await savePortalDb(pdb);
         clearCache();
         broadcastRealtimeEvent('centers_updated', { action: 'center_deleted', centerId: id });
-        res.json({ success: true, message: `Coaching center "${centerName}" permanently deleted successfully from all systems` });
+        res.json({ success: true, message: `Branch permanently deleted from all systems` });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
@@ -14133,7 +14358,7 @@ app.get('/api/admin/transactions', verifySuperAdmin, async (req, res) => {
 // ============================================================
 // SPRINT-4 MODULE: API HEALTH & DIAGNOSTICS (ENV ONLY - NO CLIENT STORAGE)
 // ============================================================
-app.get(['/api/admin/settings/apikeys', '/api/admin/api-health'], verifySuperAdmin, async (req, res) => {
+app.get(['/api/admin/settings/apikeys', '/api/admin/api-health'], verifyDeveloperOnly, async (req, res) => {
     try {
         const brevoKey = (process.env.BREVO_API_KEY || process.env.EMAIL_API_KEY || '').trim();
         const razorpayKeyId = (process.env.RAZORPAY_KEY_ID || '').trim();
@@ -14354,7 +14579,7 @@ app.get(['/api/admin/settings/apikeys', '/api/admin/api-health'], verifySuperAdm
 });
 
 // Strict lockdown: Disable client-side API key modification
-app.put('/api/admin/settings/apikeys', verifySuperAdmin, async (req, res) => {
+app.put('/api/admin/settings/apikeys', verifyDeveloperOnly, async (req, res) => {
     return res.status(403).json({
         success: false,
         message: 'Security Policy: API keys cannot be modified from the browser. Please configure keys directly in Render Environment Variables (.env) for enterprise security.'
@@ -14362,7 +14587,7 @@ app.put('/api/admin/settings/apikeys', verifySuperAdmin, async (req, res) => {
 });
 
 // Diagnostic live ping testing
-app.post('/api/admin/api-health/ping', verifySuperAdmin, async (req, res) => {
+app.post('/api/admin/api-health/ping', verifyDeveloperOnly, async (req, res) => {
     const { service } = req.body;
     try {
         if (service === 'brevo') {
@@ -14518,12 +14743,12 @@ app.get('/api/public/bharti-config', (req, res) => {
     return res.json({ success: true, config: cfg });
 });
 
-app.get('/api/admin/bharti-config', verifySuperAdmin, (req, res) => {
+app.get('/api/admin/bharti-config', verifyDeveloperOnly, (req, res) => {
     const db = loadPortalDb();
     return res.json({ success: true, config: db.bhartiConfig || {} });
 });
 
-app.post('/api/admin/bharti-config', verifySuperAdmin, async (req, res) => {
+app.post('/api/admin/bharti-config', verifyDeveloperOnly, async (req, res) => {
     try {
         const db = loadPortalDb();
         db.bhartiConfig = {
@@ -14815,12 +15040,22 @@ app.get('/api/director/certificate', verifyDirector, async (req, res) => {
 // MODULE 6: Founder & Platform Settings
 app.put('/api/admin/settings/branding', verifySuperAdmin, async (req, res) => {
     try {
-        const { logoImage, founderPhoto, boardTitle, tagline, founderName, founderMessage } = req.body;
+        const { logoImage, founderPhoto, boardTitle, tagline, founderName, founderMessage, founderDesignation, founderQualification, founderAddress } = req.body;
+        const isDev = (req.adminTier === 'developer');
+
+        // Developer-only settings check if attempting to modify platform branding
+        if (!isDev && (logoImage || boardTitle !== undefined || tagline !== undefined)) {
+            return res.status(403).json({
+                success: false,
+                message: 'Developer-only setting: Only the Environment Developer can modify Platform Logo, Title, or Tagline.'
+            });
+        }
+
         const pdb = loadPortalDb();
         if (!pdb.settings) pdb.settings = {};
 
-        // Update Logo if provided
-        if (logoImage && typeof logoImage === 'string') {
+        // Update Logo if provided (Developer Only)
+        if (isDev && logoImage && typeof logoImage === 'string') {
             if (logoImage.startsWith('data:image')) {
                 const base64Data = logoImage.replace(/^data:image\/\w+;base64,/, '');
                 const buf = Buffer.from(base64Data, 'base64');
@@ -14832,7 +15067,7 @@ app.put('/api/admin/settings/branding', verifySuperAdmin, async (req, res) => {
             }
         }
 
-        // Update Founder Photo if provided
+        // Update Founder Photo if provided (Developer & Director)
         if (founderPhoto && typeof founderPhoto === 'string') {
             if (founderPhoto.startsWith('data:image')) {
                 const base64Data = founderPhoto.replace(/^data:image\/\w+;base64,/, '');
@@ -14848,26 +15083,62 @@ app.put('/api/admin/settings/branding', verifySuperAdmin, async (req, res) => {
             }
         }
 
-        if (boardTitle) pdb.settings.boardTitle = boardTitle.trim();
-        if (tagline) pdb.settings.tagline = tagline.trim();
+        if (isDev && boardTitle !== undefined && boardTitle.trim()) pdb.settings.boardTitle = boardTitle.trim();
+        if (isDev && tagline !== undefined && tagline.trim()) pdb.settings.tagline = tagline.trim();
         if (!pdb.settings.founderProfile) pdb.settings.founderProfile = {};
-        if (founderName) pdb.settings.founderProfile.name = founderName.trim();
-        if (founderMessage) pdb.settings.founderProfile.message = founderMessage.trim();
+        if (founderName !== undefined && founderName.trim()) pdb.settings.founderProfile.name = founderName.trim();
+        if (founderMessage !== undefined && founderMessage.trim()) pdb.settings.founderProfile.message = founderMessage.trim();
+        if (founderDesignation !== undefined) pdb.settings.founderProfile.designation = founderDesignation.trim();
+        if (founderQualification !== undefined) pdb.settings.founderProfile.qualification = founderQualification.trim();
+        if (founderAddress !== undefined) pdb.settings.founderProfile.address = founderAddress.trim();
 
-        await savePortalDb(pdb);
+        await syncSettingsEverywhere(pdb.settings);
         clearCache();
         broadcastRealtimeEvent('branding_updated');
 
         res.json({
             success: true,
-            message: 'Platform branding & founder profile updated successfully!'
+            message: 'Settings updated & synced to cloud database!',
+            founderProfile: pdb.settings.founderProfile
         });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
 });
 
-app.put('/api/admin/settings/update-email', verifySuperAdmin, async (req, res) => {
+// Explicit Founder Profile Update Endpoint (Developer & Director)
+app.put('/api/admin/founder-profile', verifySuperAdmin, async (req, res) => {
+    try {
+        const { name, designation, qualification, address, message, photo } = req.body;
+        const pdb = loadPortalDb();
+        if (!pdb.settings) pdb.settings = {};
+        if (!pdb.settings.founderProfile) pdb.settings.founderProfile = {};
+
+        if (photo && typeof photo === 'string' && photo.trim()) {
+            if (photo.startsWith('data:image')) {
+                const imgAsset = saveAssetFile(photo, 'photos', 'jpg', 'important', 'founder_santosh_sir');
+                pdb.settings.founderProfile.photo = imgAsset.fileUrl || photo;
+            } else {
+                pdb.settings.founderProfile.photo = photo.trim();
+            }
+        }
+        if (name !== undefined && name.trim()) pdb.settings.founderProfile.name = name.trim();
+        if (designation !== undefined) pdb.settings.founderProfile.designation = designation.trim();
+        if (qualification !== undefined) pdb.settings.founderProfile.qualification = qualification.trim();
+        if (address !== undefined) pdb.settings.founderProfile.address = address.trim();
+        if (message !== undefined) pdb.settings.founderProfile.message = message.trim();
+
+        await syncSettingsEverywhere({ founderProfile: pdb.settings.founderProfile });
+        clearCache('public_config');
+        clearCache();
+        broadcastRealtimeEvent('branding_updated');
+        res.json({ success: true, message: 'Founder profile saved & synced!', data: pdb.settings.founderProfile });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.put('/api/admin/settings/update-email', verifyDeveloperOnly, async (req, res) => {
     try {
         const { newEmail } = req.body;
         if (!newEmail || !newEmail.includes('@') || !newEmail.includes('.')) {
@@ -15191,7 +15462,7 @@ app.delete('/api/admin/books/:id', verifySuperAdmin, async (req, res) => {
 });
 
 // 8.9 Save Razorpay Gateway Credentials & Full Platform CMS Settings
-app.put('/api/admin/settings', verifySuperAdmin, async (req, res) => {
+app.put('/api/admin/settings', verifyDeveloperOnly, async (req, res) => {
     try {
         let settings = await Settings.findOne();
         if (!settings) settings = await Settings.create({});
@@ -16365,6 +16636,10 @@ app.put('/api/admin/settings/templates', verifySuperAdmin, async (req, res) => {
         if (activeFestivalTheme) settings.activeFestivalTheme = activeFestivalTheme;
 
         await settings.save();
+        await syncSettingsEverywhere({
+            ...(founderProfile ? { founderProfile: settings.founderProfile } : {}),
+            ...(activeFestivalTheme ? { activeFestivalTheme: settings.activeFestivalTheme } : {})
+        }).catch(() => {});
         clearCache('public_config');
         res.json({
             success: true,
@@ -16382,7 +16657,7 @@ app.put('/api/admin/settings/templates', verifySuperAdmin, async (req, res) => {
 });
 
 // 8.19 Super Admin AI Personality & System Prompt Configuration
-app.get('/api/admin/settings/ai-config', verifySuperAdmin, async (req, res) => {
+app.get('/api/admin/settings/ai-config', verifyDeveloperOnly, async (req, res) => {
     try {
         const settings = await Settings.findOne();
         const pdb = loadPortalDb();
@@ -16401,7 +16676,7 @@ app.get('/api/admin/settings/ai-config', verifySuperAdmin, async (req, res) => {
     }
 });
 
-app.post('/api/admin/settings/ai-config', verifySuperAdmin, async (req, res) => {
+app.post('/api/admin/settings/ai-config', verifyDeveloperOnly, async (req, res) => {
     try {
         let settings = await Settings.findOne();
         if (!settings) settings = await Settings.create({});
@@ -16613,7 +16888,7 @@ app.post('/api/vouchers/validate', async (req, res) => {
 // ============================================================
 // 8.15 SUPER ADMIN DUAL-DATABASE & CLOUD STORAGE METRICS ENGINE
 // ============================================================
-app.get('/api/admin/database-stats', verifySuperAdmin, async (req, res) => {
+app.get('/api/admin/database-stats', verifyDeveloperOnly, async (req, res) => {
     try {
         const pdb = loadPortalDb();
 
@@ -16702,7 +16977,13 @@ app.get('/api/admin/database-stats', verifySuperAdmin, async (req, res) => {
                     { id: 'bbcc_banners', label: 'Promotional Banners', type: 'banner', desc: 'Full-bleed Home & Mobile Banners' },
                     { id: 'bbcc_live_classes', label: 'Live Video Broadcasts', type: 'live', desc: 'Real-time classroom session logs' },
                     { id: 'bbcc_recordings', label: 'Classroom Video Archives', type: 'recording', desc: 'Recorded lectures & video replays' },
-                    { id: 'bbcc_study_materials', label: 'Central Study Notes', type: 'notes', desc: 'E-Library Notes & Course Materials' }
+                    { id: 'bbcc_study_materials', label: 'Central Study Notes', type: 'notes', desc: 'E-Library Notes & Course Materials' },
+                    { id: 'bbcc_students', label: 'Master Student Registry', type: 'students', desc: 'Permanent Student Records & Series Access' },
+                    { id: 'bbcc_branches', label: 'BBCC Branches Network', type: 'branches', desc: 'Admin-Managed Branches & Centers' },
+                    { id: 'bbcc_teachers', label: 'Teachers & Faculty Showcase', type: 'teachers', desc: 'Faculty Profiles & Teacher Directory' },
+                    { id: 'bbcc_settings', label: 'Platform & Role Settings', type: 'settings', desc: 'Founder Profile, Console Directors & Config' },
+                    { id: 'bbcc_study_series', label: 'Study Series Vault', type: 'series', desc: 'Day-wise Unlockable Study Series' },
+                    { id: 'bbcc_transactions', label: 'Payment Transactions Ledger', type: 'transactions', desc: 'Orders, Unlock Codes & Receipts' }
                 ];
 
                 for (const item of colsToQuery) {
@@ -16855,7 +17136,7 @@ app.get('/api/admin/database-stats', verifySuperAdmin, async (req, res) => {
 });
 
 // 8.16 SUPER ADMIN DATABASE REAL-TIME PING TEST
-app.post('/api/admin/database/test-ping', verifySuperAdmin, async (req, res) => {
+app.post('/api/admin/database/test-ping', verifyDeveloperOnly, async (req, res) => {
     const results = {
         timestamp: new Date().toISOString(),
         mongo: { status: 'checking', latencyMs: 0 },
@@ -16923,7 +17204,7 @@ app.post('/api/admin/database/test-ping', verifySuperAdmin, async (req, res) => 
 // ============================================================
 
 // 8.17A Delete Individual Asset / File from Astra DB & Storage
-app.post('/api/admin/database/delete-asset', verifySuperAdmin, async (req, res) => {
+app.post('/api/admin/database/delete-asset', verifyDeveloperOnly, async (req, res) => {
     try {
         const { id, name, filename, collection } = req.body;
         const targetId = id || filename || name;
@@ -17014,7 +17295,7 @@ app.post('/api/admin/database/delete-asset', verifySuperAdmin, async (req, res) 
 });
 
 // 8.17B Format DataStax Astra DB (Heavy Media, Photos, Banners & PDFs Clean Slate)
-app.post('/api/admin/database/format-astra', verifySuperAdmin, async (req, res) => {
+app.post('/api/admin/database/format-astra', verifyDeveloperOnly, async (req, res) => {
     try {
         const { confirmation } = req.body;
         if (!confirmation || confirmation.trim().toUpperCase() !== 'FORMAT ASTRA') {
@@ -17074,7 +17355,7 @@ app.post('/api/admin/database/format-astra', verifySuperAdmin, async (req, res) 
 });
 
 // 8.17C Format MongoDB Atlas (Strictly Preserves Super Admin Credentials & API Integrations)
-app.post('/api/admin/database/format-mongo', verifySuperAdmin, async (req, res) => {
+app.post('/api/admin/database/format-mongo', verifyDeveloperOnly, async (req, res) => {
     try {
         const { confirmation } = req.body;
         if (!confirmation || confirmation.trim().toUpperCase() !== 'FORMAT MONGO') {
