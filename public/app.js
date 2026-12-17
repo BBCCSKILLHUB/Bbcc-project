@@ -94,7 +94,10 @@ function stuFields(s = {}, o = {}) {
     fld('course', 'Course / Class' + (o.reqAll ? ' *' : ''), s.course, 'text', `${reqExtra} maxlength="80" placeholder="जैसे Class 10th, 12th Science, ADCA"`) +
     `<label>पूरा पता${o.reqAll ? ' *' : ''}</label><textarea name="address" rows="2" maxlength="250" ${reqExtra} placeholder="गांव / मोहल्ला, शहर, पिनकोड">${esc(s.address)}</textarea>` +
     (o.pw ? fld('password', o.pw === 'opt' ? 'नया पासवर्ड (सिर्फ बदलना हो तो)' : (o.pw === 'otpOpt' ? 'नया पासवर्ड (वैकल्पिक, कम से कम 6 अक्षर)' : 'पासवर्ड * (कम से कम 6 अक्षर)'), '', 'password', (o.pw === 'opt' || o.pw === 'otpOpt') ? 'minlength="6"' : 'required minlength="6"') : '') +
-    (o.status ? `<label>Status</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Inactive (बंद)</option></select>` : '');
+    (o.status ? `<label>Account Status (Block / Active)</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active (चालू)</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Blocked / बंद</option></select>` : '') +
+    (o.adminMeta ? `<label>📢 छात्र के लिए विशेष नोटिस (Dashboard पर दिखेगा)</label><textarea name="specialNotice" rows="2" maxlength="500" placeholder="जैसे: कल फीस जमा करें / टेस्ट की तैयारी रखें">${esc(s.specialNotice || '')}</textarea>` +
+      fld('offlineDueFee', '💰 ऑफ़लाइन कोचिंग बकाया फीस (₹)', String(Number(s.offlineDueFee) || 0), 'number', 'min="0"') +
+      fld('offlineDueNote', 'बकाया विवरण (जैसे: Oct-Nov Monthly Fee)', s.offlineDueNote || '', 'text', 'maxlength="200"') : '');
 }
 const kv = (pairs) => `<div class="kv">${pairs.filter((p) => p[1]).map((p) => `<span>${p[0]}</span><span>${esc(p[1])}</span>`).join('')}</div>`;
 
@@ -112,7 +115,7 @@ function loadRazorpaySdk() {
 
 async function payAndUnlock(kind, item, onDone) {
   try {
-    const ord = await api('/pay/order', { method: 'POST', body: { kind, targetId: item.id } });
+    const ord = await api('/pay/order', { method: 'POST', body: { kind, targetId: item ? item.id : '' } });
     if (ord.alreadyUnlocked) {
       S.user = ord.user || S.user;
       toast('यह पहले से अनलॉक है ✅', 'ok');
@@ -125,7 +128,7 @@ async function payAndUnlock(kind, item, onDone) {
       amount: ord.amount,
       currency: ord.currency || 'INR',
       name: (S.cfg.site && S.cfg.site.boardTitle) || 'BBCC SKILL HUB',
-      description: `Unlock: ${ord.title}`,
+      description: kind === 'due_fee' ? ord.title : `Unlock: ${ord.title}`,
       order_id: ord.orderId,
       prefill: {
         name: S.user.name || '',
@@ -137,7 +140,7 @@ async function payAndUnlock(kind, item, onDone) {
         try {
           const ver = await api('/pay/verify', { method: 'POST', body: resp });
           if (ver.user) S.user = ver.user;
-          toast(ver.message || 'भुगतान सफल! सामग्री अनलॉक हो गई 🎉', 'ok');
+          toast(ver.message || 'भुगतान सफल ✅', 'ok');
           if (onDone) onDone();
         } catch (er) {
           toast(er.message, 'err');
@@ -752,48 +755,114 @@ const seriesRow = (sr, i) => {
   return `<div class="row" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.16);color:var(--blue);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '🗂️'}</div><div class="tx"><b>${esc(sr.title)}</b><small>${esc(sr.subject || 'Series')} • ${(sr.days || []).length} Days</small></div>${statusTag}</div>`;
 };
 const enqRow = (e, i) => `<div class="row" data-eq="${esc(e.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.18);color:var(--blue)">📩</div><div class="tx"><b>${esc(e.name)} • ${esc(e.phone)}</b><small>${esc(e.studentClass)} • ${esc(e.message)} • ${fmt(e.createdAt)}</small></div><span class="tag">SMS</span></div>`;
+const cmpRow = (c, i) => `<div class="row" data-cmp="${esc(c.id)}" style="--i:${i}"><div class="av" style="background:rgba(248,113,113,.16);color:#fca5a5">🆘</div><div class="tx"><b>${esc(c.subject)}</b><small>${esc(c.studentName)} ${c.roll ? '(' + esc(c.roll) + ')' : ''} • ${esc(c.message)}</small></div>${c.status === 'resolved' ? '<span class="tag open">✅ हल</span>' : '<span class="tag lock">Open</span>'}</div>`;
+
+function openComplaintModal() {
+  const ov = sheet(`<h3>🆘 मदद / शिकायत दर्ज करें</h3>
+    <p class="mut">आपकी शिकायत सीधे Admin Dashboard व Admin Email पर जाएगी।</p>
+    <form>${fld('subject', 'विषय * (जैसे: नोट्स / फीस / क्लास मदद)', '', 'text', 'required maxlength="120"')}
+    <label>समस्या / शिकायत विस्तार से लिखें *</label>
+    <textarea name="message" rows="3" required maxlength="600" placeholder="अपनी समस्या लिखें..."></textarea>
+    <button type="submit" class="btn block">📩 शिकायत / अनुरोध भेजें</button></form>`);
+  onForm(ov, async (d) => {
+    const r = await api('/complaints', { method: 'POST', body: d });
+    ov.close(); toast(r.message || 'शिकायत भेज दी गई ✅', 'ok'); go();
+  });
+}
+
+function complaintSheet(c) {
+  if (!c) return;
+  const adm = S.user.role === 'admin';
+  const ov = sheet(`<h3>🆘 ${esc(c.subject)}</h3>
+    ${kv([['Student', c.studentName + (c.roll ? ' (' + c.roll + ')' : '')], ['Mobile', c.phone], ['Email', c.email], ['स्थिति', c.status === 'resolved' ? '✅ Resolved' : '⏳ Open'], ['तारीख', fmt(c.createdAt)]])}
+    <div class="card" style="margin:8px 0"><b>समस्या:</b><p class="mut" style="margin:6px 0 0;color:#e2e8f0">${esc(c.message)}</p></div>
+    ${c.adminReply ? `<div class="card" style="border-color:rgba(52,211,153,.4);margin:8px 0"><b>Admin का जवाब:</b><p class="mut" style="margin:6px 0 0;color:#6ee7b7">${esc(c.adminReply)}</p></div>` : ''}
+    ${adm ? `<form>${fld('adminReply', 'Admin का जवाब लिखें', c.adminReply || '', 'text', 'maxlength="500"')}
+      <label>Status</label><select name="status"><option value="open" ${c.status !== 'resolved' ? 'selected' : ''}>Open</option><option value="resolved" ${c.status === 'resolved' ? 'selected' : ''}>Resolved (हल हो गया)</option></select>
+      <div class="two"><button type="submit" class="btn">💾 Update</button><button type="button" class="btn red" data-dcmp>🗑️ हटाएं</button></div></form>` : ''}`);
+  if (adm) {
+    onForm(ov, async (d) => { await api('/complaints/' + c.id, { method: 'PUT', body: d }); ov.close(); toast('अपडेट हो गया ✅', 'ok'); go(); });
+    $('[data-dcmp]', ov).onclick = async () => {
+      if (!confirm('यह शिकायत हटाएं?')) return;
+      try { await api('/complaints/' + c.id, { method: 'DELETE' }); ov.close(); toast('हटाई गई', 'ok'); go(); } catch (e) { toast(e.message, 'err'); }
+    };
+  }
+}
 
 async function vDash(v) {
   const u = S.user;
   v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>${skel}</div>`;
   try {
     if (u.role === 'student') {
-      const [lib, ser] = await Promise.all([api('/library'), api('/series')]);
+      const [lib, ser, cmp] = await Promise.all([api('/library'), api('/series'), api('/complaints').catch(() => ({ complaints: [] }))]);
       const unlockedBooks = (lib.items || []).filter((i) => i.unlocked);
       const unlockedSeries = (ser.series || []).filter((s) => s.unlocked);
       const lockedCount = (lib.items || []).filter((i) => !i.unlocked).length + (ser.series || []).filter((s) => !s.unlocked).length;
+      const due = Math.max(0, Number(u.offlineDueFee) || 0);
+      const myCmps = cmp.complaints || [];
 
       v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>
-        <div class="card" style="--i:1"><h3>मेरी जानकारी</h3>${kv([['Roll No.', u.roll], ['Course', u.course], ['Mobile', u.phone], ['Email', u.email], ['पिता', u.fatherName], ['पता', u.address]])}</div>
-        <div class="grid"><a class="stat" href="#/library" style="--i:2;text-decoration:none;color:inherit"><b data-n="${unlockedBooks.length + unlockedSeries.length}">0</b><small>🔓 मेरी अनलॉक सामग्री</small></a>
-        <a class="stat" href="#/library" style="--i:3;text-decoration:none;color:inherit"><b data-n="${lockedCount}">0</b><small>🔒 अनलॉक के लिए उपलब्ध</small></a></div>
+        ${u.specialNotice ? `<div class="card" style="border-color:rgba(245,197,66,.55);background:linear-gradient(135deg,rgba(245,197,66,.15),rgba(11,20,40,.9));--i:0">
+          <h3 style="color:var(--gold);margin-bottom:6px">📢 Admin का विशेष नोटिस</h3>
+          <p style="margin:0;line-height:1.55;color:#fef3c7">${esc(u.specialNotice)}</p>
+        </div>` : ''}
+
+        <div class="card" style="border-color:${due > 0 ? 'rgba(248,113,113,.5)' : 'rgba(52,211,153,.4)'};--i:1">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <h3 style="margin:0 0 4px">💰 ऑफ़लाइन कोचिंग बकाया फीस</h3>
+              <div style="font-size:1.35rem;font-weight:800;color:${due > 0 ? '#fca5a5' : 'var(--ok)'}">₹${due} ${due === 0 ? '<span style="font-size:.82rem;font-weight:600">✅ कोई बकाया नहीं</span>' : ''}</div>
+              ${u.offlineDueNote ? `<div class="mut">${esc(u.offlineDueNote)}</div>` : ''}
+            </div>
+            ${due > 0 ? `<button type="button" class="btn sm" id="btnPayDueFee">💳 ₹${due} अभी जमा करें</button>` : ''}
+          </div>
+        </div>
+
+        <div class="card" style="--i:2"><h3>मेरी जानकारी</h3>${kv([['Roll No.', u.roll], ['Course', u.course], ['Mobile', u.phone], ['Email', u.email], ['पिता', u.fatherName], ['पता', u.address]])}</div>
+        <div class="grid"><a class="stat" href="#/library" style="--i:3;text-decoration:none;color:inherit"><b data-n="${unlockedBooks.length + unlockedSeries.length}">0</b><small>🔓 मेरी अनलॉक सामग्री</small></a>
+        <a class="stat" href="#/library" style="--i:4;text-decoration:none;color:inherit"><b data-n="${lockedCount}">0</b><small>🔒 अनलॉक के लिए उपलब्ध</small></a></div>
+
         <h3 style="margin-top:18px">🔓 अनलॉक E-Books &amp; Series</h3>
         ${unlockedSeries.map(seriesRow).join('')}${unlockedBooks.map(libRow).join('') || (!unlockedSeries.length ? '<div class="empty"><big>🔒</big>अभी कोई बुक/सीरीज़ अनलॉक नहीं है।<br>Library में जाकर अनलॉक करें या Admin/Teacher से एक्सेस लें।</div>' : '')}
+
+        <div class="card" style="margin-top:18px;border-color:rgba(56,189,248,.35)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">
+            <h3 style="margin:0;color:var(--blue)">🆘 मदद एवं शिकायत (Help Desk)</h3>
+            <button type="button" class="btn sm" id="btnOpenHelp">＋ शिकायत लिखें</button>
+          </div>
+          ${myCmps.length ? myCmps.slice(0, 5).map(cmpRow).join('') : '<p class="mut" style="margin:0">कोई समस्या या मदद चाहिए तो "शिकायत लिखें" दबाएं।</p>'}
+        </div>
         </div>`;
-      bindRows(v, [], lib.items, [], ser.series);
+      if ($('#btnPayDueFee')) $('#btnPayDueFee').onclick = () => payAndUnlock('due_fee', null, () => go());
+      if ($('#btnOpenHelp')) $('#btnOpenHelp').onclick = openComplaintModal;
+      bindRows(v, [], lib.items, [], ser.series, myCmps);
     } else {
-      const [st, sl, lib, eq, ser] = await Promise.all([
+      const [st, sl, lib, eq, ser, cmp] = await Promise.all([
         api('/stats'), api('/students'), api('/library'),
         api('/enquiries').catch(() => ({ enquiries: [] })),
-        api('/series').catch(() => ({ series: [] }))
+        api('/series').catch(() => ({ series: [] })),
+        u.role === 'admin' ? api('/complaints').catch(() => ({ complaints: [] })) : Promise.resolve({ complaints: [] })
       ]);
-      const gearCard = u.role === 'admin' ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>⚙️ Website &amp; App Settings</b><div class="mut">Logo, Slider, Helpline, Courses, Founder &amp; Razorpay बदलें</div></div><a href="#/settings" class="btn sm">खोलें ⚙️</a></div>` : '';
+      const gearCard = u.role === 'admin' ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>⚙️ Website &amp; App Settings</b><div class="mut">Logo, Slider, Helpline, Courses, Founder &amp; Directors बदलें</div></div><a href="#/settings" class="btn sm">खोलें ⚙️</a></div>` : '';
+      const cmps = cmp.complaints || [];
       v.innerHTML = `<div class="page"><h2>Dashboard</h2>${gearCard}
         <div class="grid g4"><div class="stat" style="--i:1"><b data-n="${st.students}">0</b><small>🎓 Students</small></div><div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
         <div class="stat" style="--i:3"><b data-n="${st.developers}">0</b><small>💻 Developers</small></div><div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library</small></div></div>
+        ${u.role === 'admin' ? `<h3 style="margin-top:18px">🆘 छात्र शिकायतें / मदद (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.slice(0, 6).map(cmpRow).join('') || '<div class="empty"><big>✅</big>कोई नई शिकायत नहीं है</div>'}` : ''}
         <h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}
         <h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
-      bindRows(v, sl.students, lib.items, eq.enquiries, ser.series || []);
+      bindRows(v, sl.students, lib.items, eq.enquiries, ser.series || [], cmps);
     }
     v.querySelectorAll('[data-n]').forEach((el) => countUp(el, el.dataset.n));
   } catch (e) { v.innerHTML = `<div class="empty"><big>😕</big>${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">दोबारा कोशिश</button></div>`; }
 }
-function bindRows(v, students, items, enquiries = [], seriesList = []) {
+function bindRows(v, students, items, enquiries = [], seriesList = [], complaints = []) {
   v.querySelectorAll('[data-s]').forEach((r) => (r.onclick = () => studentSheet(students.find((s) => s.id === r.dataset.s))));
   v.querySelectorAll('[data-l]').forEach((r) => (r.onclick = () => libSheet(items.find((i) => i.id === r.dataset.l))));
   v.querySelectorAll('[data-sr]').forEach((r) => (r.onclick = () => seriesSheet(seriesList.find((s) => s.id === r.dataset.sr))));
   v.querySelectorAll('[data-eq]').forEach((r) => (r.onclick = () => enqSheet(enquiries.find((e) => e.id === r.dataset.eq))));
+  v.querySelectorAll('[data-cmp]').forEach((r) => (r.onclick = () => complaintSheet(complaints.find((c) => c.id === r.dataset.cmp))));
 }
 function enqSheet(e) {
   if (!e) return;
@@ -830,22 +899,45 @@ function studentSheet(s) {
   if (!s) return;
   const adm = S.user.role === 'admin';
   const canGrant = adm || S.user.role === 'teacher';
-  const ov = sheet(`<h3>${esc(s.name)} <span class="tag">${esc(s.roll)}</span> ${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}</h3>
-    ${kv([['Course', s.course], ['Mobile', s.phone], ['Email', s.email], ['पिता', s.fatherName], ['पता', s.address], ['Registered', fmt(s.createdAt)]])}
+  const isBlk = s.status === 'inactive';
+  const ov = sheet(`<h3>${esc(s.name)} <span class="tag">${esc(s.roll)}</span> ${isBlk ? '<span class="tag off">बंद / Blocked</span>' : ''}</h3>
+    ${kv([['Course', s.course], ['Mobile', s.phone], ['Email', s.email], ['पिता', s.fatherName], ['पता', s.address], ['बकाया फीस', '₹' + (Number(s.offlineDueFee) || 0) + (s.offlineDueNote ? ' (' + s.offlineDueNote + ')' : '')], ['विशेष नोटिस', s.specialNotice], ['Registered', fmt(s.createdAt)]])}
     ${canGrant ? '<button class="btn block" style="margin-bottom:10px" data-acc>🔓 E-Library / Series Access दें</button>' : ''}
-    ${adm ? '<div class="two"><button class="btn ghost" data-e>✏️ Edit</button><button class="btn red" data-d>🗑️ Delete</button></div>' : ''}`);
+    ${adm ? `<div class="two" style="margin-bottom:10px"><button class="btn ghost" data-meta>📢 Notice / Due Fee</button><button class="btn ${isBlk ? 'green' : 'red'}" data-blk>${isBlk ? '✅ Unblock करें' : '🚫 Block करें'}</button></div>
+      <div class="two"><button class="btn ghost" data-e>✏️ Edit</button><button class="btn red" data-d>🗑️ Delete</button></div>` : ''}`);
   if (canGrant) $('[data-acc]', ov).onclick = async () => {
     ov.remove();
     await grantAccessSheet(s);
   };
   if (!adm) return;
+  $('[data-meta]', ov).onclick = () => {
+    ov.remove();
+    const mv = sheet(`<h3>📢 नोटिस व 💰 ऑफ़लाइन फीस — ${esc(s.name)}</h3><form>
+      <label>📢 छात्र के Dashboard के लिए विशेष नोटिस</label>
+      <textarea name="specialNotice" rows="3" maxlength="500" placeholder="जो लिखेंगे वह छात्र के Dashboard पर ऊपर दिखेगा">${esc(s.specialNotice || '')}</textarea>
+      ${fld('offlineDueFee', '💰 ऑफ़लाइन कोचिंग बकाया फीस (₹)', String(Number(s.offlineDueFee) || 0), 'number', 'min="0" required')}
+      ${fld('offlineDueNote', 'फीस विवरण (जैसे: Oct-Dec Coaching Fee)', s.offlineDueNote || '', 'text', 'maxlength="200"')}
+      <button type="submit" class="btn block">💾 Save करें</button></form>`);
+    onForm(mv, async (d) => {
+      await api(`/students/${s.id}/admin-meta`, { method: 'PUT', body: d });
+      mv.close(); toast('नोटिस व बकाया फीस अपडेट हो गई ✅', 'ok'); refresh();
+    });
+  };
+  $('[data-blk]', ov).onclick = async () => {
+    const next = isBlk ? 'active' : 'inactive';
+    if (!confirm(`${s.name} को ${isBlk ? 'Unblock (चालू)' : 'Block (बंद)'} करें?`)) return;
+    try {
+      await api(`/students/${s.id}/admin-meta`, { method: 'PUT', body: { status: next } });
+      ov.close(); toast(isBlk ? 'Student Unblock हो गया ✅' : 'Student Block हो गया 🚫', 'ok'); refresh();
+    } catch (e) { toast(e.message, 'err'); }
+  };
   $('[data-d]', ov).onclick = async () => {
     if (!confirm(s.name + ' को हटाएं? यह वापस नहीं आएगा।')) return;
     try { await api('/students/' + s.id, { method: 'DELETE' }); ov.close(); toast('हटा दिया गया', 'ok'); refresh(); } catch (e) { toast(e.message, 'err'); }
   };
   $('[data-e]', ov).onclick = () => {
     ov.remove();
-    const ev = sheet(`<h3>✏️ ${esc(s.name)} को Edit करें</h3><form>${stuFields(s, { pw: 'opt', status: true })}<button type="submit" class="btn block">Save करें</button></form>`);
+    const ev = sheet(`<h3>✏️ ${esc(s.name)} को Edit करें</h3><form>${stuFields(s, { pw: 'opt', status: true, adminMeta: true })}<button type="submit" class="btn block">Save करें</button></form>`);
     onForm(ev, async (d) => { await api('/students/' + s.id, { method: 'PUT', body: d }); ev.close(); toast('Save हो गया ✅', 'ok'); refresh(); });
   };
 }
@@ -1034,13 +1126,14 @@ function seriesSheet(sr) {
     ${sr.description ? `<p class="mut">${esc(sr.description)}</p>` : ''}
     ${kv([['विषय', sr.subject], ['कुल Days', String(days.length)], ['कीमत', (Number(sr.price) || 0) > 0 ? '₹' + sr.price : 'Free'], ['स्थिति', sr.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड']])}
     ${!sr.unlocked ? `<button class="btn block" style="margin-bottom:12px" data-pay-sr>💳 ₹${Number(sr.price) || 0} देकर पूरी Series अनलॉक करें</button>` : ''}
+    ${canDelSeries ? '<button class="btn ghost block" style="margin-bottom:12px" data-edit-sr>✏️ Series Edit करें (नाम / कीमत / कवर)</button>' : ''}
     <h4>📄 Series Chapters / Days</h4>
     <div id="srDaysList">${days.length ? days.map((d) => `
       <div class="row" style="cursor:default">
         <div class="av" style="font-size:.82rem">Day ${esc(d.dayNo || 1)}</div>
         <div class="tx"><b>${esc(d.title)}</b><small>${esc(d.date || '')} ${d.fileName ? '• ' + esc(d.fileName) : ''}</small></div>
         ${sr.unlocked ? `<button class="btn sm" data-open-day="${esc(d.id)}">खोलें</button>` : '<span class="tag lock">🔒</span>'}
-        ${canDelSeries ? `<button class="btn red sm" data-del-day="${esc(d.id)}">🗑️</button>` : ''}
+        ${canDelSeries ? `<button class="btn ghost sm" data-edit-day="${esc(d.id)}">✏️</button><button class="btn red sm" data-del-day="${esc(d.id)}">🗑️</button>` : ''}
       </div>`).join('') : '<div class="empty"><big>📄</big>अभी कोई Day नहीं जुड़ा है।</div>'}
     </div>
     ${canEdit ? `<div class="divider">नया Day / Note जोड़ें</div>
@@ -1056,6 +1149,63 @@ function seriesSheet(sr) {
   if (!sr.unlocked && $('[data-pay-sr]', ov)) {
     $('[data-pay-sr]', ov).onclick = () => payAndUnlock('series', sr, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); });
   }
+  if (canDelSeries && $('[data-edit-sr]', ov)) {
+    $('[data-edit-sr]', ov).onclick = () => {
+      ov.remove();
+      const es = sheet(`<h3>✏️ Series Edit करें</h3><form>
+        ${fld('title', 'सीरीज़ का नाम *', sr.title, 'text', 'required maxlength="120"')}
+        ${fld('subject', 'विषय / कैटेगरी', sr.subject || '', 'text', 'maxlength="60"')}
+        ${fld('price', 'कीमत (₹) — 0 मतलब Free', String(Number(sr.price) || 0), 'number', 'min="0" required')}
+        <label>विवरण</label><textarea name="description" rows="2" maxlength="350">${esc(sr.description || '')}</textarea>
+        <label>नया कवर फोटो (सिर्फ बदलना हो तो)</label><input name="cover" type="file" accept="image/*">
+        <button type="submit" class="btn block">💾 Series Save करें</button></form>`);
+      const ef = $('form', es);
+      ef.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const b = $('button[type=submit]', ef); b.disabled = true;
+        try {
+          const d = Object.fromEntries(new FormData(ef));
+          const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
+          const cov = $('input[name="cover"]', ef).files[0];
+          if (cov) body.coverData = await readB64(cov);
+          await api('/series/' + sr.id, { method: 'PUT', body });
+          es.close(); toast('Series अपडेट हो गई ✅', 'ok');
+          if (window.__reloadLib) window.__reloadLib(); else go();
+        } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
+      });
+    };
+  }
+  ov.querySelectorAll('[data-edit-day]').forEach((b) => {
+    b.onclick = () => {
+      const d = days.find((x) => x.id === b.dataset.editDay);
+      if (!d) return;
+      ov.remove();
+      const ed = sheet(`<h3>✏️ Day ${esc(d.dayNo)} Edit करें</h3><form>
+        <div class="two">${fld('dayNo', 'Day Number', String(d.dayNo || 1), 'number', 'min="1" required')}${fld('date', 'तारीख', d.date || '', 'date')}</div>
+        ${fld('title', 'Day का टॉपिक / नाम *', d.title, 'text', 'required maxlength="120"')}
+        ${fld('link', 'नया लिंक (सिर्फ बदलना हो तो)', d.kind === 'link' ? d.url : '', 'url', 'placeholder="https://..."')}
+        <label>या नया PDF / फ़ाइल चुनें (सिर्फ बदलना हो तो)</label><input name="f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx">
+        <button type="submit" class="btn block">💾 Day Save करें</button></form>`);
+      const ef = $('form', ed);
+      ef.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = $('button[type=submit]', ef); btn.disabled = true;
+        try {
+          const fd = Object.fromEntries(new FormData(ef));
+          const body = { dayNo: Number(fd.dayNo) || 1, title: fd.title, date: fd.date };
+          const file = $('input[name="f"]', ef).files[0];
+          if (file) {
+            if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
+            const b64 = await readB64(file);
+            body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
+          } else if (fd.link) body.link = fd.link;
+          await api(`/series/${sr.id}/days/${d.id}`, { method: 'PUT', body });
+          ed.close(); toast('Day अपडेट हो गया ✅', 'ok');
+          if (window.__reloadLib) window.__reloadLib(); else go();
+        } catch (er) { toast(er.message, 'err'); } finally { btn.disabled = false; }
+      });
+    };
+  });
   ov.querySelectorAll('[data-open-day]').forEach((b) => {
     b.onclick = async () => {
       const d = days.find((x) => x.id === b.dataset.openDay);
@@ -1224,14 +1374,6 @@ async function vSettings(v) {
             `).join('')}
           </div>
 
-          <!-- 5. Razorpay Payment Keys -->
-          <div class="set-box">
-            <h3>💳 Razorpay Payment Gateway (E-Library Unlock के लिए)</h3>
-            <p class="mut">Student paid बुक्स और सीरीज़ को अनलॉक करने के लिए अपने Razorpay API Key ID और Secret डालें। (${st.hasRazorpaySecret ? '✅ Secret Saved' : '⚠️ Secret Not Set'})</p>
-            <label>Razorpay Key ID (rzp_live_... या rzp_test_...)</label><input id="setRzpId" value="${esc(st.razorpayKeyId || '')}" placeholder="rzp_live_...">
-            <label>Razorpay Key Secret (सिर्फ बदलना हो तो भरें)</label><input id="setRzpSec" type="password" placeholder="नया Secret डालें">
-          </div>
-
           <button type="button" class="btn block" id="btnSaveAllSettings" style="margin-bottom:24px">💾 सारी Settings Save करें</button>
         </div>
       `;
@@ -1248,8 +1390,6 @@ async function vSettings(v) {
         st.founder.designation = $('#setFDesig').value;
         st.founder.address = $('#setFAddr').value;
         st.founder.message = $('#setFMsg').value;
-        st.razorpayKeyId = $('#setRzpId').value;
-        const sec = $('#setRzpSec').value; if (sec) st.razorpayKeySecret = sec;
 
         const lf = $('#setLogoFile').files[0];
         if (lf) st.logoData = await readB64(lf);
@@ -1318,10 +1458,10 @@ async function vSettings(v) {
 }
 
 async function vStaff(v) {
-  v.innerHTML = `<div class="page"><h2>👥 Teachers & Developers</h2><p class="mut">Teachers छात्रों को E-Library एक्सेस दे सकते हैं व बुक्स डाल सकते हैं।</p><div id="list">${skel}</div></div><button class="btn fab" id="add">＋</button>`;
+  v.innerHTML = `<div class="page"><h2>👥 Teachers & Developers</h2><p class="mut">यहाँ Teacher का Email जोड़ें — Teacher सीधे Google One-Tap या Email OTP से लॉगिन कर सकेंगे!</p><div id="list">${skel}</div></div><button class="btn fab" id="add">＋</button>`;
   let all = [];
   const draw = () => {
-    $('#list').innerHTML = all.length ? all.map((s, i) => `<div class="row" data-st="${esc(s.id)}" style="--i:${i}"><div class="av">${init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>@${esc(s.username)}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}<span class="pill r-${s.role}">${ROLE[s.role]}</span></div>`).join('') : '<div class="empty"><big>👥</big>अभी कोई Teacher/Developer नहीं।<br>＋ दबाकर जोड़ें।</div>';
+    $('#list').innerHTML = all.length ? all.map((s, i) => `<div class="row" data-st="${esc(s.id)}" style="--i:${i}"><div class="av">${init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}<span class="pill r-${s.role}">${ROLE[s.role]}</span></div>`).join('') : '<div class="empty"><big>👥</big>अभी कोई Teacher/Developer नहीं।<br>＋ दबाकर जोड़ें।</div>';
     $('#list').querySelectorAll('[data-st]').forEach((r) => (r.onclick = () => staffSheet(all.find((s) => s.id === r.dataset.st))));
   };
   const load = async () => { all = (await api('/staff')).staff; draw(); };
@@ -1329,12 +1469,17 @@ async function vStaff(v) {
   try { await load(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   $('#add').onclick = () => {
     const ov = sheet(`<h3>＋ नया Teacher / Developer</h3><form><label>Role</label><select name="role"><option value="teacher">Teacher</option><option value="developer">Developer</option></select>
-      ${fld('name', 'नाम *', '', 'text', 'required')}${fld('username', 'Username * (अंग्रेज़ी में)', '', 'text', 'required pattern="[A-Za-z0-9_.]{3,40}" autocapitalize="none"')}${fld('password', 'पासवर्ड * (कम से कम 6)', '', 'password', 'required minlength="6"')}<button type="submit" class="btn block">Save करें</button></form>`);
-    onForm(ov, async (d) => { await api('/staff', { method: 'POST', body: d }); ov.close(); toast('जुड़ गया ✅', 'ok'); window.__reloadStaff(); });
+      ${fld('name', 'पूरा नाम *', '', 'text', 'required')}
+      ${fld('email', 'Email * (Google One-Tap व OTP लॉगिन के लिए)', '', 'email', 'required placeholder="teacher@gmail.com"')}
+      ${fld('username', 'Username (वैकल्पिक — खाली छोड़ें तो ऑटो बनेगा)', '', 'text', 'pattern="[A-Za-z0-9_.]{3,40}" autocapitalize="none"')}
+      ${fld('password', 'पासवर्ड (वैकल्पिक — कम से कम 6 अक्षर)', '', 'password', 'minlength="6"')}<button type="submit" class="btn block">Save करें</button></form>`);
+    onForm(ov, async (d) => { await api('/staff', { method: 'POST', body: d }); ov.close(); toast('Teacher जुड़ गया ✅ अब One-Tap से लॉगिन कर सकते हैं', 'ok'); window.__reloadStaff(); });
   };
   function staffSheet(s) {
     if (!s) return;
-    const ov = sheet(`<h3>${esc(s.name)} <span class="pill r-${s.role}">${ROLE[s.role]}</span></h3><form>${fld('name', 'नाम', s.name)}
+    const ov = sheet(`<h3>${esc(s.name)} <span class="pill r-${s.role}">${ROLE[s.role]}</span></h3><form>
+      ${fld('name', 'नाम', s.name, 'text', 'required')}
+      ${fld('email', 'Email (Google One-Tap व OTP के लिए)', s.email || '', 'email', 'placeholder="teacher@gmail.com"')}
       ${fld('password', 'नया पासवर्ड (सिर्फ बदलना हो तो)', '', 'password', 'minlength="6"')}<label>Status</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Inactive (बंद)</option></select>
       <div class="two"><button type="submit" class="btn">Save</button><button type="button" class="btn red" data-d>🗑️ हटाएं</button></div></form>`);
     onForm(ov, async (d) => { await api('/staff/' + s.id, { method: 'PUT', body: d }); ov.close(); toast('Save हो गया ✅', 'ok'); window.__reloadStaff(); });

@@ -28,8 +28,8 @@ const ADMIN_ALERT_EMAIL = (process.env.ADMIN_EMAIL || 'sky140052@gmail.com').tri
 
 // ---------------------------------------------------------------- storage
 const FILE = path.join(__dirname, 'data', 'db.json');
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'otps', 'settings', 'payments'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], otps: [], settings: [], payments: [] };
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [] };
 let mongo = null;
 let saveTimer = null;
 
@@ -142,9 +142,7 @@ function defaultSiteSettings() {
             message: 'हमारा लक्ष्य हर गांव और शहर के विद्यार्थी तक गुणवत्तापूर्ण शिक्षा, सही मार्गदर्शन और आधुनिक डिजिटल अध्ययन सामग्री पहुंचाना है। मेहनत और अनुशासन से ही विद्यार्थी सफलता के शिखर पर पहुँचते हैं।',
             photoUrl: '/santosh_sir.jpeg'
         },
-        directors: [],
-        razorpayKeyId: '',
-        razorpayKeySecret: ''
+        directors: []
     };
 }
 
@@ -192,6 +190,9 @@ const pub = (u) => ({
     id: u.id, role: u.role, name: u.name, username: u.username || '', roll: u.roll || '',
     fatherName: u.fatherName || '', phone: u.phone || '', email: u.email || '',
     course: u.course || '', address: u.address || '', status: u.status || 'active',
+    specialNotice: u.specialNotice || '',
+    offlineDueFee: Math.max(0, Number(u.offlineDueFee) || 0),
+    offlineDueNote: u.offlineDueNote || '',
     unlockedLibrary: Array.isArray(u.unlockedLibrary) ? u.unlockedLibrary : [],
     unlockedSeries: Array.isArray(u.unlockedSeries) ? u.unlockedSeries : [],
     createdAt: u.createdAt
@@ -239,9 +240,8 @@ function hasContentAccess(user, kind, doc) {
 }
 
 async function getRazorpayCreds() {
-    const s = await getSiteSettings();
-    const keyId = (s.razorpayKeyId || process.env.RAZORPAY_KEY_ID || '').trim();
-    const keySecret = (s.razorpayKeySecret || process.env.RAZORPAY_KEY_SECRET || '').trim();
+    const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+    const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
     return { keyId, keySecret };
 }
 
@@ -419,13 +419,7 @@ app.get('/api/public/library', wrap(async (req, res) => {
 // Admin Site Settings Management
 app.get('/api/settings', auth('admin'), wrap(async (req, res) => {
     const s = await getSiteSettings();
-    res.json({
-        settings: {
-            ...publicSiteView(s),
-            razorpayKeyId: s.razorpayKeyId || '',
-            hasRazorpaySecret: Boolean((s.razorpayKeySecret || process.env.RAZORPAY_KEY_SECRET || '').trim())
-        }
-    });
+    res.json({ settings: publicSiteView(s) });
 }));
 
 app.put('/api/settings', auth('admin'), wrap(async (req, res) => {
@@ -502,11 +496,6 @@ app.put('/api/settings', auth('admin'), wrap(async (req, res) => {
             });
         }
         cur.directors = cleanDirs;
-    }
-
-    if (b.razorpayKeyId !== undefined) cur.razorpayKeyId = str(b.razorpayKeyId, 120);
-    if (b.razorpayKeySecret !== undefined && str(b.razorpayKeySecret, 120)) {
-        cur.razorpayKeySecret = str(b.razorpayKeySecret, 120);
     }
 
     await db.update('settings', 'site', cur);
@@ -676,8 +665,24 @@ app.put('/api/students/:id', auth('admin'), wrap(async (req, res) => {
     const r = await buildStudent(req.body, u);
     if (r.error) return bad(res, r.error);
     const patch = Object.assign(r.data, { status: req.body.status === 'inactive' ? 'inactive' : 'active' });
+    if (req.body.specialNotice !== undefined) patch.specialNotice = str(req.body.specialNotice, 500);
+    if (req.body.offlineDueFee !== undefined) patch.offlineDueFee = Math.max(0, Math.round(Number(req.body.offlineDueFee) || 0));
+    if (req.body.offlineDueNote !== undefined) patch.offlineDueNote = str(req.body.offlineDueNote, 200);
     const pw = String(req.body.password || '');
     if (pw) { if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें'); patch.passHash = await hash(pw); }
+    await db.update('users', u.id, patch);
+    res.json({ student: pub(await db.get('users', u.id)) });
+}));
+
+// Quick Admin Status Toggle (Block / Unblock) + Notice + Offline Coaching Due Fee
+app.put('/api/students/:id/admin-meta', auth('admin'), wrap(async (req, res) => {
+    const u = await db.get('users', req.params.id);
+    if (!u || u.role !== 'student') return bad(res, 'Student नहीं मिला', 404);
+    const patch = {};
+    if (req.body.status === 'active' || req.body.status === 'inactive') patch.status = req.body.status;
+    if (req.body.specialNotice !== undefined) patch.specialNotice = str(req.body.specialNotice, 500);
+    if (req.body.offlineDueFee !== undefined) patch.offlineDueFee = Math.max(0, Math.round(Number(req.body.offlineDueFee) || 0));
+    if (req.body.offlineDueNote !== undefined) patch.offlineDueNote = str(req.body.offlineDueNote, 200);
     await db.update('users', u.id, patch);
     res.json({ student: pub(await db.get('users', u.id)) });
 }));
@@ -699,18 +704,34 @@ app.delete('/api/students/:id', auth('admin'), wrap(async (req, res) => {
     res.json({ ok: true });
 }));
 
-// ---- staff (teachers & developers) — admin only
+// ---- staff (teachers & developers) — admin only (supports Email for Google One-Tap & OTP login)
 app.get('/api/staff', auth('admin'), wrap(async (req, res) => {
     res.json({ staff: (await db.all('users')).filter((u) => u.role === 'teacher' || u.role === 'developer').map(pub) });
 }));
 
 app.post('/api/staff', auth('admin'), wrap(async (req, res) => {
     const role = req.body.role === 'developer' ? 'developer' : 'teacher';
-    const name = str(req.body.name, 80), username = str(req.body.username, 40).toLowerCase(), pw = String(req.body.password || '');
-    if (name.length < 2 || !/^[a-z0-9_.]{3,40}$/.test(username)) return bad(res, 'नाम और username (अंग्रेज़ी अक्षर/अंक, कम से कम 3) लिखें');
-    if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें');
+    const name = str(req.body.name, 80);
+    const email = str(req.body.email, 120).toLowerCase();
+    let username = str(req.body.username, 40).toLowerCase();
+    const pw = String(req.body.password || '');
+    if (name.length < 2) return bad(res, 'नाम लिखें');
+    if (email && !/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'सही Email पता लिखें');
+    if (!email && !username) return bad(res, 'Email या Username ज़रूर लिखें');
+    if (!username && email) {
+        username = email.split('@')[0].replace(/[^a-z0-9_.]/g, '').slice(0, 24) + '_' + crypto.randomInt(100, 999);
+    }
+    if (!/^[a-z0-9_.]{3,40}$/.test(username)) return bad(res, 'Username (अंग्रेज़ी अक्षर/अंक, कम से कम 3) सही लिखें');
+    if (!email && pw.length < 6) return bad(res, 'Email न होने पर कम से कम 6 अक्षर का पासवर्ड डालें');
+    if (pw && pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें');
     if (await db.findOne('users', { username })) return bad(res, 'यह username पहले से है');
-    const u = { id: uid(), role, name, username, passHash: await hash(pw), status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString() };
+    if (email && await db.findOne('users', { email })) return bad(res, 'यह Email पहले से किसी अकाउंट में रजिस्टर है');
+    const u = {
+        id: uid(), role, name, username, email,
+        passHash: pw ? await hash(pw) : '',
+        status: 'active', unlockedLibrary: [], unlockedSeries: [],
+        createdAt: new Date().toISOString()
+    };
     await db.insert('users', u);
     res.json({ staff: pub(u) });
 }));
@@ -721,6 +742,15 @@ app.put('/api/staff/:id', auth('admin'), wrap(async (req, res) => {
     const patch = { status: req.body.status === 'inactive' ? 'inactive' : 'active' };
     const name = str(req.body.name, 80);
     if (name.length >= 2) patch.name = name;
+    if (req.body.email !== undefined) {
+        const email = str(req.body.email, 120).toLowerCase();
+        if (email && !/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'सही Email पता लिखें');
+        if (email) {
+            const ex = await db.findOne('users', { email });
+            if (ex && ex.id !== u.id) return bad(res, 'यह Email पहले से किसी दूसरे अकाउंट में है');
+        }
+        patch.email = email;
+    }
     const pw = String(req.body.password || '');
     if (pw) { if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें'); patch.passHash = await hash(pw); }
     await db.update('users', u.id, patch);
@@ -787,6 +817,65 @@ app.get('/api/enquiries', auth('admin', 'teacher', 'developer'), wrap(async (req
 
 app.delete('/api/enquiries/:id', auth('admin'), wrap(async (req, res) => {
     await db.remove('enquiries', req.params.id);
+    res.json({ ok: true });
+}));
+
+// ---- Student Help & Complaints -> visible on Admin Dashboard + Email alert
+app.post('/api/complaints', auth(), wrap(async (req, res) => {
+    const subject = str(req.body.subject, 120);
+    const message = str(req.body.message, 600);
+    if (subject.length < 2 || message.length < 4) return bad(res, 'कृपया विषय और अपनी समस्या/शिकायत विस्तार से लिखें');
+
+    const comp = {
+        id: 'cmp_' + uid(),
+        userId: req.user.id,
+        studentName: req.user.name,
+        roll: req.user.roll || '',
+        phone: req.user.phone || '',
+        email: req.user.email || '',
+        subject,
+        message,
+        status: 'open',
+        adminReply: '',
+        createdAt: new Date().toISOString()
+    };
+    await db.insert('complaints', comp);
+
+    sendBrevoEmail({
+        to: ADMIN_ALERT_EMAIL,
+        subject: `🆘 Student Help/Complaint: ${comp.studentName} (${comp.roll || comp.phone || 'Student'})`,
+        html: `<div style="font-family:system-ui,sans-serif;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #f59e0b">
+            <h2 style="color:#f5c542;margin-top:0">🆘 New Student Help / Complaint</h2>
+            <p><b>Student:</b> ${comp.studentName} ${comp.roll ? '(' + comp.roll + ')' : ''}</p>
+            <p><b>Mobile:</b> ${comp.phone || '-'} &bull; <b>Email:</b> ${comp.email || '-'}</p>
+            <p><b>Subject:</b> ${comp.subject}</p>
+            <p style="background:rgba(255,255,255,0.06);padding:12px;border-radius:10px">${comp.message}</p>
+        </div>`
+    }).catch(() => {});
+
+    res.json({ ok: true, complaint: comp, message: 'आपकी शिकायत / मदद अनुरोध Admin को भेज दिया गया है ✅' });
+}));
+
+app.get('/api/complaints', auth(), wrap(async (req, res) => {
+    const all = (await db.all('complaints')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    if (req.user.role === 'admin') return res.json({ complaints: all });
+    return res.json({ complaints: all.filter((c) => c.userId === req.user.id) });
+}));
+
+app.put('/api/complaints/:id', auth('admin'), wrap(async (req, res) => {
+    const c = await db.get('complaints', req.params.id);
+    if (!c) return bad(res, 'शिकायत नहीं मिली', 404);
+    const patch = {
+        status: req.body.status === 'resolved' ? 'resolved' : 'open',
+        adminReply: req.body.adminReply !== undefined ? str(req.body.adminReply, 500) : (c.adminReply || ''),
+        updatedAt: new Date().toISOString()
+    };
+    await db.update('complaints', c.id, patch);
+    res.json({ ok: true, complaint: await db.get('complaints', c.id) });
+}));
+
+app.delete('/api/complaints/:id', auth('admin'), wrap(async (req, res) => {
+    await db.remove('complaints', req.params.id);
     res.json({ ok: true });
 }));
 
@@ -885,6 +974,59 @@ app.post('/api/series', auth('admin', 'teacher', 'developer'), wrap(async (req, 
     res.json({ series: Object.assign({}, s, { unlocked: true }) });
 }));
 
+app.put('/api/series/:id', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+    const s = await db.get('series', req.params.id);
+    if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
+    if (req.user.role !== 'admin' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ एडिट कर सकते हैं', 403);
+    const patch = {};
+    if (req.body.title !== undefined && str(req.body.title, 120).length >= 2) patch.title = str(req.body.title, 120);
+    if (req.body.subject !== undefined) patch.subject = str(req.body.subject, 60) || 'E-Book Series';
+    if (req.body.description !== undefined) patch.description = str(req.body.description, 350);
+    if (req.body.price !== undefined) patch.price = Math.max(0, Math.round(Number(req.body.price) || 0));
+    if (req.body.coverData || req.body.coverUrl) {
+        patch.coverUrl = await saveImageAsset(req.body.coverData || req.body.coverUrl, s.coverUrl || '');
+    }
+    patch.updatedAt = new Date().toISOString();
+    await db.update('series', s.id, patch);
+    res.json({ ok: true, series: Object.assign({}, await db.get('series', s.id), { unlocked: true }) });
+}));
+
+app.put('/api/series/:id/days/:dayId', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+    const s = await db.get('series', req.params.id);
+    if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
+    if (req.user.role !== 'admin' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ संपादित कर सकते हैं', 403);
+    const days = Array.isArray(s.days) ? s.days.slice() : [];
+    const idx = days.findIndex((d) => d.id === req.params.dayId);
+    if (idx === -1) return bad(res, 'Day नहीं मिला', 404);
+
+    const cur = Object.assign({}, days[idx]);
+    if (req.body.dayNo !== undefined) cur.dayNo = Number(req.body.dayNo) || cur.dayNo;
+    if (req.body.title !== undefined && str(req.body.title, 120).length >= 2) cur.title = str(req.body.title, 120);
+    if (req.body.date !== undefined) cur.date = str(req.body.date, 30);
+
+    const f = req.body.file;
+    if (f && f.data) {
+        const mime = str(f.mime, 100);
+        if (!MIME_OK[mime]) return bad(res, 'यह फ़ाइल प्रकार अनुमत नहीं है');
+        const buf = Buffer.from(String(f.data), 'base64');
+        if (!buf.length || buf.length > MAX_FILE) return bad(res, 'फ़ाइल 7 MB से छोटी होनी चाहिए');
+        if (cur.fileId) await db.remove('files', cur.fileId).catch(() => {});
+        const fid = uid();
+        await db.insert('files', { id: fid, name: str(f.name, 120) || 'notes', mime, size: buf.length, isPublicAsset: false, data: buf.toString('base64') });
+        cur.kind = 'file'; cur.fileId = fid; cur.fileName = str(f.name, 120) || 'notes'; cur.mime = mime; cur.size = buf.length;
+        delete cur.url;
+    } else if (req.body.link && /^https?:\/\/\S+$/i.test(str(req.body.link, 500))) {
+        if (cur.fileId) await db.remove('files', cur.fileId).catch(() => {});
+        cur.kind = 'link'; cur.url = str(req.body.link, 500);
+        delete cur.fileId; delete cur.fileName; delete cur.mime; delete cur.size;
+    }
+
+    days[idx] = cur;
+    days.sort((a, b) => (a.dayNo || 0) - (b.dayNo || 0));
+    await db.update('series', s.id, { days });
+    res.json({ ok: true, day: cur });
+}));
+
 app.post('/api/series/:id/days', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
     const s = await db.get('series', req.params.id);
     if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
@@ -967,24 +1109,34 @@ app.get('/api/files/:id', wrap(async (req, res) => {
     res.send(Buffer.from(f.data, 'base64'));
 }));
 
-// ---- Razorpay Payment to Unlock Book or E-Book Series
+// ---- Razorpay Payment to Unlock Book / E-Book Series / Offline Coaching Due Fee (env credentials only)
 app.post('/api/pay/order', auth(), wrap(async (req, res) => {
-    const kind = req.body.kind === 'series' ? 'series' : 'library';
-    const targetId = str(req.body.targetId, 80);
-    const doc = await db.get(kind, targetId);
-    if (!doc) return bad(res, 'बुक या सीरीज़ नहीं मिली', 404);
+    const kind = req.body.kind === 'series' ? 'series' : (req.body.kind === 'due_fee' ? 'due_fee' : 'library');
+    let targetId = str(req.body.targetId, 80);
+    let title = '';
+    let price = 0;
 
-    if (hasContentAccess(req.user, kind, doc)) {
-        return res.json({ alreadyUnlocked: true, user: pub(req.user) });
-    }
-    const price = Math.max(0, Math.round(Number(doc.price) || 0));
-    if (price === 0) {
-        return res.json({ alreadyUnlocked: true, user: pub(req.user) });
+    if (kind === 'due_fee') {
+        targetId = req.user.id;
+        price = Math.max(0, Math.round(Number(req.user.offlineDueFee) || 0));
+        if (price <= 0) return bad(res, 'आपकी कोई बकाया फीस नहीं है');
+        title = req.user.offlineDueNote ? `Coaching Due Fee (${req.user.offlineDueNote})` : 'Offline Coaching Due Fee';
+    } else {
+        const doc = await db.get(kind, targetId);
+        if (!doc) return bad(res, 'बुक या सीरीज़ नहीं मिली', 404);
+        if (hasContentAccess(req.user, kind, doc)) {
+            return res.json({ alreadyUnlocked: true, user: pub(req.user) });
+        }
+        price = Math.max(0, Math.round(Number(doc.price) || 0));
+        if (price === 0) {
+            return res.json({ alreadyUnlocked: true, user: pub(req.user) });
+        }
+        title = doc.title;
     }
 
     const { keyId, keySecret } = await getRazorpayCreds();
     if (!keyId || !keySecret) {
-        return bad(res, 'ऑनलाइन भुगतान (Razorpay) अभी सेट नहीं है। Admin से संपर्क करके अनलॉक कराएं या Admin Settings में Razorpay Key डालें।', 503);
+        return bad(res, 'ऑनलाइन पेमेंट गेटवे अभी उपलब्ध नहीं है। कृपया ऑफिस/Admin से संपर्क करें।', 503);
     }
 
     const amountPaise = price * 100;
@@ -996,7 +1148,7 @@ app.post('/api/pay/order', auth(), wrap(async (req, res) => {
             amount: amountPaise,
             currency: 'INR',
             receipt: ('bbcc_' + Date.now()).slice(0, 40),
-            notes: { userId: req.user.id, kind, targetId, title: (doc.title || '').slice(0, 60) }
+            notes: { userId: req.user.id, kind, targetId, title: (title || '').slice(0, 60) }
         })
     });
     const order = await r.json().catch(() => ({}));
@@ -1006,10 +1158,10 @@ app.post('/api/pay/order', auth(), wrap(async (req, res) => {
 
     await db.insert('payments', {
         id: order.id, userId: req.user.id, userName: req.user.name,
-        kind, targetId, title: doc.title, amount: price, status: 'created',
+        kind, targetId, title, amount: price, status: 'created',
         createdAt: new Date().toISOString()
     });
-    res.json({ orderId: order.id, amount: amountPaise, price, currency: 'INR', keyId, title: doc.title });
+    res.json({ orderId: order.id, amount: amountPaise, price, currency: 'INR', keyId, title });
 }));
 
 app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
@@ -1019,7 +1171,7 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
     if (!orderId || !paymentId || !sig) return bad(res, 'भुगतान विवरण अधूरा है');
 
     const { keySecret } = await getRazorpayCreds();
-    if (!keySecret) return bad(res, 'Razorpay Secret कॉन्फ़िगर नहीं है', 503);
+    if (!keySecret) return bad(res, 'ऑनलाइन पेमेंट कॉन्फ़िगर नहीं है', 503);
 
     const expected = crypto.createHmac('sha256', keySecret).update(`${orderId}|${paymentId}`).digest('hex');
     if (expected !== sig) return bad(res, 'भुगतान वेरीफिकेशन असफल रहा', 400);
@@ -1030,7 +1182,17 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
     await db.update('payments', orderId, { status: 'paid', paymentId, paidAt: new Date().toISOString() });
 
     const u = await db.get('users', req.user.id);
-    if (pay.kind === 'series') {
+    let msg = 'भुगतान सफल! सामग्री अनलॉक हो गई है 🎉';
+    if (pay.kind === 'due_fee') {
+        const rem = Math.max(0, (Number(u.offlineDueFee) || 0) - (Number(pay.amount) || 0));
+        await db.update('users', u.id, { offlineDueFee: rem, ...(rem === 0 ? { offlineDueNote: '' } : {}) });
+        msg = `बकाया फीस ₹${pay.amount} सफलतापूर्वक जमा हो गई है ✅`;
+        sendBrevoEmail({
+            to: ADMIN_ALERT_EMAIL,
+            subject: `💰 Offline Due Fee Paid: ${u.name} (₹${pay.amount})`,
+            html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px"><h2 style="color:#34d399;margin-top:0">💰 Coaching Due Fee Paid Online</h2><p><b>Student:</b> ${u.name} (${u.roll || '-'})</p><p><b>Amount Paid:</b> ₹${pay.amount}</p><p><b>Payment ID:</b> ${paymentId}</p></div>`
+        }).catch(() => {});
+    } else if (pay.kind === 'series') {
         const list = Array.isArray(u.unlockedSeries) ? u.unlockedSeries.slice() : [];
         if (!list.includes(pay.targetId)) list.push(pay.targetId);
         await db.update('users', u.id, { unlockedSeries: list });
@@ -1039,7 +1201,7 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
         if (!list.includes(pay.targetId)) list.push(pay.targetId);
         await db.update('users', u.id, { unlockedLibrary: list });
     }
-    res.json({ ok: true, user: pub(await db.get('users', u.id)), message: 'भुगतान सफल! सामग्री अनलॉक हो गई है 🎉' });
+    res.json({ ok: true, user: pub(await db.get('users', u.id)), message: msg });
 }));
 
 app.use('/api', (req, res) => bad(res, 'Not found', 404));
