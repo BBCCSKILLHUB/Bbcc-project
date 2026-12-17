@@ -307,43 +307,69 @@ E-Library PDF / Notes से प्राप्त अंश:\n${booksTxt}`;
   return { sysPrompt, userPrompt };
 }
 
-async function callGeminiIfConfigured(ctx) {
-  const key = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
-  if (!key) return null;
-  const { sysPrompt, userPrompt } = buildBhartiContext(ctx);
+const cleanKey = (v) => String(v || '').trim().replace(/[\r\n\t'"`]/g, '');
+
+async function fetchWithTimeout(url, opts, ms = 14000) {
+  const ac = new AbortController();
+  const tm = setTimeout(() => ac.abort(), ms);
   try {
-    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: sysPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig: { temperature: 0.45, maxOutputTokens: 600 }
-      })
-    });
-    if (!resp.ok) return null;
-    const data = await resp.json();
-    const out = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    if (!out.trim()) return null;
-    const shouldEscalate = out.includes('[ESCALATE]');
-    return { text: out.replace(/\[ESCALATE\]/g, '').trim(), escalated: shouldEscalate, provider: 'gemini' };
-  } catch (e) {
-    return null;
+    return await fetch(url, Object.assign({}, opts, { signal: ac.signal }));
+  } finally {
+    clearTimeout(tm);
   }
 }
 
-async function callGroqIfConfigured(ctx) {
-  const key = (process.env.GROQ_API_KEY || '').trim();
-  if (!key) return null;
+async function callGeminiIfConfigured(ctx) {
+  const key = cleanKey(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  if (!key) return { ok: false, err: 'unset' };
   const { sysPrompt, userPrompt } = buildBhartiContext(ctx);
-  const models = [(process.env.GROQ_MODEL || '').trim(), 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'].filter(Boolean);
+  const models = [(process.env.GEMINI_MODEL || '').trim(), 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-flash'].filter(Boolean);
+  let lastErr = '';
   for (const model of models) {
     try {
-      const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      const resp = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': 'BBCC-Skill-Hub/1.0' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: sysPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: { temperature: 0.45, maxOutputTokens: 600 }
+        })
+      });
+      if (!resp.ok) {
+        const errBody = await resp.json().catch(() => ({}));
+        lastErr = `${model}:${resp.status}:${(errBody?.error?.message || '').slice(0, 80)}`;
+        console.warn('[bharti gemini]', lastErr);
+        continue;
+      }
+      const data = await resp.json();
+      const out = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      if (!out.trim()) { lastErr = `${model}:empty`; continue; }
+      const shouldEscalate = out.includes('[ESCALATE]');
+      return { ok: true, text: out.replace(/\[ESCALATE\]/g, '').trim(), escalated: shouldEscalate, provider: 'gemini', model };
+    } catch (e) {
+      lastErr = `${model}:${e.message}`;
+      console.warn('[bharti gemini]', lastErr);
+    }
+  }
+  return { ok: false, err: lastErr || 'failed' };
+}
+
+async function callGroqIfConfigured(ctx) {
+  const key = cleanKey(process.env.GROQ_API_KEY);
+  if (!key) return { ok: false, err: 'unset' };
+  const { sysPrompt, userPrompt } = buildBhartiContext(ctx);
+  const models = [(process.env.GROQ_MODEL || '').trim(), 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'llama3-70b-8192', 'gemma2-9b-it'].filter(Boolean);
+  let lastErr = '';
+  for (const model of models) {
+    try {
+      const resp = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: {
           Authorization: 'Bearer ' + key,
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) BBCCSkillHub/1.0'
         },
         body: JSON.stringify({
           model,
@@ -355,21 +381,29 @@ async function callGroqIfConfigured(ctx) {
           max_tokens: 600
         })
       });
-      if (!resp.ok) continue;
+      if (!resp.ok) {
+        const errBody = await resp.json().catch(() => ({}));
+        lastErr = `${model}:${resp.status}:${(errBody?.error?.message || '').slice(0, 80)}`;
+        console.warn('[bharti groq]', lastErr);
+        continue;
+      }
       const data = await resp.json();
       const out = data?.choices?.[0]?.message?.content || '';
-      if (!out.trim()) continue;
+      if (!out.trim()) { lastErr = `${model}:empty`; continue; }
       const shouldEscalate = out.includes('[ESCALATE]');
-      return { text: out.replace(/\[ESCALATE\]/g, '').trim(), escalated: shouldEscalate, provider: 'groq' };
-    } catch (e) { /* try next Groq model */ }
+      return { ok: true, text: out.replace(/\[ESCALATE\]/g, '').trim(), escalated: shouldEscalate, provider: 'groq', model };
+    } catch (e) {
+      lastErr = `${model}:${e.message}`;
+      console.warn('[bharti groq]', lastErr);
+    }
   }
-  return null;
+  return { ok: false, err: lastErr || 'failed' };
 }
 
 function getAiCapabilities() {
   return {
-    gemini: Boolean((process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim()),
-    groq: Boolean((process.env.GROQ_API_KEY || '').trim())
+    gemini: Boolean(cleanKey(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)),
+    groq: Boolean(cleanKey(process.env.GROQ_API_KEY))
   };
 }
 
@@ -388,8 +422,13 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
 
   // 2. Try Gemini API first, then Groq API if configured
   const ctx = { message: msg, user, site, history, matchedBooks, learnedMatches, isIndex };
-  let aiOut = await callGeminiIfConfigured(ctx);
-  if (!aiOut) aiOut = await callGroqIfConfigured(ctx);
+  const gemRes = await callGeminiIfConfigured(ctx);
+  let aiOut = gemRes.ok ? gemRes : null;
+  let groqRes = null;
+  if (!aiOut) {
+    groqRes = await callGroqIfConfigured(ctx);
+    if (groqRes.ok) aiOut = groqRes;
+  }
   if (aiOut) {
     const escFlag = aiOut.escalated || isProblemOrEscalation(msg);
     if (!escFlag && msg.length >= 6) {
@@ -399,6 +438,7 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
       text: aiOut.text,
       escalated: escFlag,
       provider: aiOut.provider,
+      model: aiOut.model,
       matchedBooks: matchedBooks.map((b) => ({ title: b.title, subject: b.subject, unlocked: b.unlocked, price: b.price }))
     };
   }
@@ -452,6 +492,8 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
   return {
     text: reply,
     escalated,
+    provider: 'local',
+    aiDebug: { gemini: gemRes.err, groq: groqRes ? groqRes.err : '' },
     matchedBooks: matchedBooks.map((b) => ({ title: b.title, subject: b.subject, unlocked: b.unlocked, price: b.price }))
   };
 }

@@ -1886,6 +1886,8 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
             senderName: 'BHARTI AI (Director Desk)',
             text: aiRes.text,
             provider: aiRes.provider || 'local',
+            model: aiRes.model || '',
+            ...(aiRes.aiDebug ? { aiDebug: aiRes.aiDebug } : {}),
             matchedBooks: aiRes.matchedBooks || [],
             escalated: Boolean(aiRes.escalated),
             ...(aiRes.escalated ? { whatsappUrl, smsUrl } : {}),
