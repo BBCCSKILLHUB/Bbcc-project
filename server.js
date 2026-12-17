@@ -1,7 +1,8 @@
 /**
- * BBCC SKILL HUB — Coaching Management System (lean edition)
- * Roles: admin (full control), teacher & developer (view students, add library), student (register, library)
- * Storage: MongoDB when MONGO_URI is set, otherwise a local JSON file (data/db.json).
+ * BBCC SKILL HUB — Coaching Management System
+ * Roles: admin (full control + site settings), teacher (view students, library/series, grant access),
+ *        developer (view students, add library/series), student (register, enquiry, unlock/read library & series)
+ * Storage: MongoDB when MONGO_URI is set, otherwise local JSON file (data/db.json).
  */
 require('dotenv').config();
 const express = require('express');
@@ -20,15 +21,15 @@ if (!JWT_SECRET) {
     console.warn('[warn] JWT_SECRET not set — logins will reset on every restart. Set it in your host settings.');
 }
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_ID || '';
-const DIRECTOR_SMS_PHONE = '9971095964';
+const DEFAULT_HELPLINE = '9971095964';
 const BREVO_KEY = () => (process.env.EMAIL_API_KEY || process.env.BREVO_API_KEY || '').trim().replace(/[\r\n\t'"`]/g, '');
 const SENDER_EMAIL = (process.env.EMAIL_USER || 'balbharticoching.center@gmail.com').trim();
 const ADMIN_ALERT_EMAIL = (process.env.ADMIN_EMAIL || 'sky140052@gmail.com').trim();
 
 // ---------------------------------------------------------------- storage
 const FILE = path.join(__dirname, 'data', 'db.json');
-const COLS = ['users', 'library', 'files', 'enquiries', 'otps'];
-let mem = { users: [], library: [], files: [], enquiries: [], otps: [] };
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'otps', 'settings', 'payments'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], otps: [], settings: [], payments: [] };
 let mongo = null;
 let saveTimer = null;
 
@@ -57,26 +58,126 @@ function persist() {
 const col = (n) => mongo.collection('cms_' + n);
 const NOID = { projection: { _id: 0 } };
 const db = {
-    async all(n) { return mongo ? col(n).find({}, NOID).toArray() : mem[n].slice(); },
+    async all(n) { return mongo ? col(n).find({}, NOID).toArray() : (mem[n] || []).slice(); },
     async findOne(n, q) {
         if (mongo) return col(n).findOne(q, NOID);
-        return mem[n].find((d) => Object.keys(q).every((k) => d[k] === q[k])) || null;
+        return (mem[n] || []).find((d) => Object.keys(q).every((k) => d[k] === q[k])) || null;
     },
     get(n, id) { return this.findOne(n, { id }); },
     async insert(n, doc) {
         if (mongo) await col(n).insertOne(Object.assign({}, doc));
-        else { mem[n].push(doc); persist(); }
+        else { if (!mem[n]) mem[n] = []; mem[n].push(doc); persist(); }
         return doc;
     },
     async update(n, id, patch) {
-        if (mongo) await col(n).updateOne({ id }, { $set: patch });
-        else { const d = mem[n].find((x) => x.id === id); if (d) Object.assign(d, patch); persist(); }
+        if (mongo) await col(n).updateOne({ id }, { $set: patch }, { upsert: n === 'settings' });
+        else {
+            if (!mem[n]) mem[n] = [];
+            const d = mem[n].find((x) => x.id === id);
+            if (d) Object.assign(d, patch);
+            else if (n === 'settings') mem[n].push(Object.assign({ id }, patch));
+            persist();
+        }
     },
     async remove(n, id) {
         if (mongo) await col(n).deleteOne({ id });
-        else { mem[n] = mem[n].filter((x) => x.id !== id); persist(); }
+        else { mem[n] = (mem[n] || []).filter((x) => x.id !== id); persist(); }
     }
 };
+
+// ---------------------------------------------------------------- default site settings
+function defaultSiteSettings() {
+    return {
+        id: 'site',
+        boardTitle: 'BBCC SKILL HUB',
+        boardSubTitle: 'Bal Bharti Coaching Center',
+        noticeText: '📢 Admissions Open 2026-27 • Bal Bharti Coaching Center (PTCC+BBCC), Chakdah Chowk, Madhubani • Direct Helpline: 9971095964',
+        logoUrl: '/logo.png',
+        helpline: DEFAULT_HELPLINE,
+        statStudentsOverride: '',
+        statTeachersOverride: '',
+        statLibraryOverride: '',
+        slides: [
+            {
+                id: 'sl_1',
+                badge: '🏛️ PTCC + BBCC • Chakdah Chowk, Madhubani',
+                title: 'Bal Bharti Coaching Center — बेहतर शिक्षा, उज्ज्वल भविष्य',
+                desc: 'CBSE & BSEB (Class 1st से 12th), 10th/12th Board क्रैश कोर्स महासंग्राम बैच, साप्ताहिक टेस्ट सीरीज़ और डिजिटल नोट्स के लिए मधुबनी का विश्वसनीय संस्थान।',
+                ctaText: '🎓 नया Student Admission',
+                personName: 'श्री संतोष कुमार (Santosh Sir)',
+                personRole: 'Director & Founder • BBCC Skill Hub',
+                imageUrl: '/santosh_sir.jpeg'
+            },
+            {
+                id: 'sl_2',
+                badge: '🔥 नामांकन प्रारंभ • 2026-27',
+                title: '10th & 12th Board Special + Crash Course Batch',
+                desc: 'सभी विषयों के अनुभवी शिक्षकों द्वारा कॉन्सेप्ट क्लियरेंस, 3000+ ऑब्जेक्टिव व सब्जेक्टिव प्रश्न बैंक और कमजोर छात्रों के लिए विशेष एक्स्ट्रा क्लास की व्यवस्था।',
+                ctaText: '📞 सीट बुक करें',
+                personName: '',
+                personRole: '',
+                imageUrl: '/data/banners/bbcc_special_offer_banner.svg'
+            },
+            {
+                id: 'sl_3',
+                badge: '📚 Smart Classroom & Digital E-Library',
+                title: 'आधुनिक पढ़ाई के साथ कंप्यूटर व स्किल ट्रेनिंग (ADCA / DCA)',
+                desc: 'बोर्ड परीक्षा की तैयारी के साथ-साथ प्रैक्टिकल कंप्यूटर लैब, प्रिंटेड स्टडी मटेरियल, E-Library नोट्स और मोबाइल ऐप सपोर्ट — सब एक ही छत के नीचे।',
+                ctaText: '📲 BBCC ऐप इंस्टॉल करें',
+                personName: '',
+                personRole: '',
+                imageUrl: '/data/banners/ar_storefront_master.jpg'
+            }
+        ],
+        courses: [
+            { id: 'c_1', title: '📚 BSEB & CBSE Foundation (Class 1st to 10th)', desc: 'गणित, विज्ञान, सामाजिक विज्ञान, हिंदी व अंग्रेजी की मजबूत नींव। हर सप्ताह टेस्ट और कमजोर छात्रों पर विशेष ध्यान।' },
+            { id: 'c_2', title: '🔬 11th & 12th Board Special (Science, Arts & Commerce)', desc: 'भौतिकी, रसायन, जीवविज्ञान, गणित और वाणिज्य की संपूर्ण तैयारी, बोर्ड मॉडल पेपर व प्रश्न बैंक हल सहित।' },
+            { id: 'c_3', title: '🚀 क्रैश कोर्स महासंग्राम बैच', desc: 'बोर्ड परीक्षा में कम समय में अधिकतम अंक प्राप्त करने के लिए तेज़ रिवीजन, 3000+ महत्वपूर्ण प्रश्न और हैंडरिटन नोट्स।' },
+            { id: 'c_4', title: '💻 कंप्यूटर कोर्स (DCA / ADCA) व Digital E-Library', desc: 'ऑफिशियल E-Library में PDF नोट्स व ऑनलाइन सामग्री की सुविधा तथा प्रैक्टिकल कंप्यूटर प्रशिक्षण।' }
+        ],
+        founder: {
+            name: 'श्री संतोष कुमार (Santosh Sir)',
+            designation: 'Founder & Managing Director • Bal Bharti Coaching Center (PTCC+BBCC), Chakdah Chowk, Madhubani',
+            address: 'Chakdah Chowk, DNY College Road, Madhubani (Bihar)',
+            message: 'हमारा लक्ष्य हर गांव और शहर के विद्यार्थी तक गुणवत्तापूर्ण शिक्षा, सही मार्गदर्शन और आधुनिक डिजिटल अध्ययन सामग्री पहुंचाना है। मेहनत और अनुशासन से ही विद्यार्थी सफलता के शिखर पर पहुँचते हैं।',
+            photoUrl: '/santosh_sir.jpeg'
+        },
+        directors: [],
+        razorpayKeyId: '',
+        razorpayKeySecret: ''
+    };
+}
+
+async function getSiteSettings() {
+    const def = defaultSiteSettings();
+    const saved = await db.get('settings', 'site');
+    if (!saved) return def;
+    return {
+        ...def,
+        ...saved,
+        founder: { ...def.founder, ...(saved.founder || {}) },
+        slides: Array.isArray(saved.slides) && saved.slides.length ? saved.slides : def.slides,
+        courses: Array.isArray(saved.courses) ? saved.courses : def.courses,
+        directors: Array.isArray(saved.directors) ? saved.directors : []
+    };
+}
+
+function publicSiteView(s) {
+    return {
+        boardTitle: s.boardTitle,
+        boardSubTitle: s.boardSubTitle,
+        noticeText: s.noticeText,
+        logoUrl: s.logoUrl,
+        helpline: s.helpline || DEFAULT_HELPLINE,
+        statStudentsOverride: s.statStudentsOverride || '',
+        statTeachersOverride: s.statTeachersOverride || '',
+        statLibraryOverride: s.statLibraryOverride || '',
+        slides: s.slides,
+        courses: s.courses,
+        founder: s.founder,
+        directors: s.directors
+    };
+}
 
 // ---------------------------------------------------------------- helpers
 const str = (v, m = 200) => (typeof v === 'string' ? v.trim().slice(0, m) : '');
@@ -90,11 +191,59 @@ const bad = (res, message, code = 400) => res.status(code).json({ message });
 const pub = (u) => ({
     id: u.id, role: u.role, name: u.name, username: u.username || '', roll: u.roll || '',
     fatherName: u.fatherName || '', phone: u.phone || '', email: u.email || '',
-    course: u.course || '', address: u.address || '', status: u.status || 'active', createdAt: u.createdAt
+    course: u.course || '', address: u.address || '', status: u.status || 'active',
+    unlockedLibrary: Array.isArray(u.unlockedLibrary) ? u.unlockedLibrary : [],
+    unlockedSeries: Array.isArray(u.unlockedSeries) ? u.unlockedSeries : [],
+    createdAt: u.createdAt
 });
 const sign = (u) => jwt.sign({ id: u.id }, JWT_SECRET, { expiresIn: '60d' });
 const hash = (pw) => bcrypt.hash(pw, 10);
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+
+const PUBLIC_IMG_MIME = { 'image/png': 1, 'image/jpeg': 1, 'image/webp': 1, 'image/svg+xml': 1 };
+const MIME_OK = {
+    'application/pdf': 1, 'image/png': 1, 'image/jpeg': 1, 'image/webp': 1, 'text/plain': 1,
+    'application/msword': 1, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 1,
+    'application/vnd.ms-powerpoint': 1, 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 1,
+    'application/vnd.ms-excel': 1, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 1
+};
+const MAX_FILE = 7 * 1024 * 1024;
+
+async function saveImageAsset(val, fallbackUrl) {
+    if (typeof val !== 'string') return fallbackUrl || '';
+    const v = val.trim();
+    if (!v) return fallbackUrl || '';
+    const m = /^data:(image\/(?:png|jpeg|jpg|webp|svg\+xml));base64,([A-Za-z0-9+/=]+)$/i.exec(v);
+    if (m) {
+        const mime = m[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : m[1].toLowerCase();
+        if (!PUBLIC_IMG_MIME[mime]) return fallbackUrl || '';
+        const buf = Buffer.from(m[2], 'base64');
+        if (!buf.length || buf.length > 3 * 1024 * 1024) return fallbackUrl || '';
+        const fid = 'img_' + uid();
+        await db.insert('files', { id: fid, name: fid, mime, size: buf.length, isPublicAsset: true, data: buf.toString('base64') });
+        return '/api/media/' + fid;
+    }
+    if (v.startsWith('/') || /^https?:\/\//i.test(v)) return v.slice(0, 500);
+    return fallbackUrl || '';
+}
+
+function hasContentAccess(user, kind, doc) {
+    if (!doc) return false;
+    if (!user) return false;
+    if (user.role === 'admin' || user.role === 'teacher' || user.role === 'developer') return true;
+    const price = Math.max(0, Number(doc.price) || 0);
+    if (price === 0) return true;
+    if (kind === 'library') return Array.isArray(user.unlockedLibrary) && user.unlockedLibrary.includes(doc.id);
+    if (kind === 'series') return Array.isArray(user.unlockedSeries) && user.unlockedSeries.includes(doc.id);
+    return false;
+}
+
+async function getRazorpayCreds() {
+    const s = await getSiteSettings();
+    const keyId = (s.razorpayKeyId || process.env.RAZORPAY_KEY_ID || '').trim();
+    const keySecret = (s.razorpayKeySecret || process.env.RAZORPAY_KEY_SECRET || '').trim();
+    return { keyId, keySecret };
+}
 
 async function sendBrevoEmail({ to, subject, html }) {
     const key = BREVO_KEY();
@@ -117,7 +266,7 @@ async function sendBrevoEmail({ to, subject, html }) {
     }
 }
 
-function sendLoginAlertEmail(u, req, methodLabel) {
+function sendLoginAlertEmail(u, req, methodLabel, helpline) {
     if (!u || !u.email) return;
     const when = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
     const ip = (req.headers['x-forwarded-for'] || req.ip || '').toString().split(',')[0].trim();
@@ -131,7 +280,7 @@ function sendLoginAlertEmail(u, req, methodLabel) {
             <div><b>Time (IST):</b> ${when}</div>
             ${ip ? `<div><b>IP Address:</b> ${ip}</div>` : ''}
         </div>
-        <p style="font-size:12.5px;color:#94a3b8;margin-top:14px">यदि यह लॉगिन आपने नहीं किया है, तो तुरंत अपना पासवर्ड बदलें या ${DIRECTOR_SMS_PHONE} पर संपर्क करें।</p>
+        <p style="font-size:12.5px;color:#94a3b8;margin-top:14px">यदि यह लॉगिन आपने नहीं किया है, तो तुरंत पासवर्ड बदलें या ${helpline || DEFAULT_HELPLINE} पर संपर्क करें।</p>
     </div>`;
     sendBrevoEmail({ to: u.email, subject: '🔐 New Login Alert — BBCC SKILL HUB', html }).catch(() => {});
 }
@@ -146,14 +295,14 @@ async function sendOtpEmail(email, otp) {
     return sendBrevoEmail({ to: email, subject: `${otp} — BBCC Skill Hub Login OTP`, html });
 }
 
-async function sendSmsAlertToDirector(text) {
+async function sendSmsAlertToPhone(phone, text) {
     const fKey = (process.env.FAST2SMS_API_KEY || '').trim();
     if (!fKey) return false;
     try {
         const r = await fetch('https://www.fast2sms.com/dev/bulkV2', {
             method: 'POST',
             headers: { authorization: fKey, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ route: 'q', message: text.slice(0, 160), language: 'english', flash: 0, numbers: DIRECTOR_SMS_PHONE })
+            body: JSON.stringify({ route: 'q', message: text.slice(0, 160), language: 'english', flash: 0, numbers: digits(phone) || DEFAULT_HELPLINE })
         });
         return r.ok;
     } catch (e) {
@@ -204,26 +353,164 @@ async function buildStudent(b, existing) {
 const app = express();
 app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginOpenerPolicy: false, crossOriginResourcePolicy: false }));
-app.use(express.json({ limit: '11mb' }));
-const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false, message: { message: 'बहुत ज़्यादा कोशिशें, कुछ देर बाद प्रयास करें' } });
-app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false }));
+app.use(express.json({ limit: '15mb' }));
+const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, message: { message: 'बहुत ज़्यादा कोशिशें, कुछ देर बाद प्रयास करें' } });
+app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 400, standardHeaders: true, legacyHeaders: false }));
 
 app.get('/api/config', wrap(async (req, res) => {
-    const users = await db.all('users');
+    const [users, library, series, site, rzp] = await Promise.all([
+        db.all('users'), db.all('library'), db.all('series'), getSiteSettings(), getRazorpayCreds()
+    ]);
     const admins = users.some((u) => u.role === 'admin');
-    const library = await db.all('library');
+    const stCnt = sVal(site.statStudentsOverride, users.filter((u) => u.role === 'student').length);
+    const tcCnt = sVal(site.statTeachersOverride, users.filter((u) => u.role === 'teacher').length);
+    const lbCnt = sVal(site.statLibraryOverride, library.length + series.length);
     res.json({
         googleClientId: GOOGLE_CLIENT_ID,
         needSetup: !admins,
         otpEnabled: Boolean(BREVO_KEY()),
-        directorPhone: DIRECTOR_SMS_PHONE,
+        directorPhone: site.helpline || DEFAULT_HELPLINE,
+        razorpayConfigured: Boolean(rzp.keyId && rzp.keySecret),
+        site: publicSiteView(site),
         stats: {
-            students: users.filter((u) => u.role === 'student').length,
-            teachers: users.filter((u) => u.role === 'teacher').length,
+            students: stCnt,
+            teachers: tcCnt,
             developers: users.filter((u) => u.role === 'developer').length,
-            library: library.length
+            library: lbCnt
         }
     });
+}));
+function sVal(override, real) {
+    const t = String(override || '').trim();
+    return t ? t : real;
+}
+
+// Public media endpoint ONLY for public site branding/cover images (never private PDFs)
+app.get('/api/media/:id', wrap(async (req, res) => {
+    const f = await db.get('files', req.params.id);
+    if (!f || !f.isPublicAsset) return bad(res, 'Image not found', 404);
+    res.setHeader('Content-Type', f.mime);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(Buffer.from(f.data, 'base64'));
+}));
+
+// Public E-Library & Series Preview Catalog (strictly locked metadata only — no PDF URLs/tokens)
+app.get('/api/public/library', wrap(async (req, res) => {
+    const [items, seriesList] = await Promise.all([db.all('library'), db.all('series')]);
+    const books = items
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        .map((i) => ({
+            id: i.id, title: i.title, subject: i.subject || 'General', description: i.description || '',
+            price: Math.max(0, Number(i.price) || 0), coverUrl: i.coverUrl || '',
+            kind: i.kind, byName: i.byName, createdAt: i.createdAt
+        }));
+    const series = seriesList
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        .map((s) => ({
+            id: s.id, title: s.title, subject: s.subject || 'Series', description: s.description || '',
+            price: Math.max(0, Number(s.price) || 0), coverUrl: s.coverUrl || '',
+            byName: s.byName, createdAt: s.createdAt,
+            daysCount: Array.isArray(s.days) ? s.days.length : 0,
+            daysMeta: (Array.isArray(s.days) ? s.days : []).map((d) => ({ id: d.id, dayNo: d.dayNo, title: d.title, date: d.date || '' }))
+        }));
+    res.json({ books, series });
+}));
+
+// Admin Site Settings Management
+app.get('/api/settings', auth('admin'), wrap(async (req, res) => {
+    const s = await getSiteSettings();
+    res.json({
+        settings: {
+            ...publicSiteView(s),
+            razorpayKeyId: s.razorpayKeyId || '',
+            hasRazorpaySecret: Boolean((s.razorpayKeySecret || process.env.RAZORPAY_KEY_SECRET || '').trim())
+        }
+    });
+}));
+
+app.put('/api/settings', auth('admin'), wrap(async (req, res) => {
+    const cur = await getSiteSettings();
+    const b = req.body || {};
+
+    if (b.boardTitle !== undefined) cur.boardTitle = str(b.boardTitle, 80) || cur.boardTitle;
+    if (b.boardSubTitle !== undefined) cur.boardSubTitle = str(b.boardSubTitle, 100);
+    if (b.noticeText !== undefined) cur.noticeText = str(b.noticeText, 240);
+    if (b.helpline !== undefined) {
+        const hp = digits(b.helpline);
+        if (hp.length === 10) cur.helpline = hp;
+    }
+    if (b.statStudentsOverride !== undefined) cur.statStudentsOverride = str(String(b.statStudentsOverride), 20);
+    if (b.statTeachersOverride !== undefined) cur.statTeachersOverride = str(String(b.statTeachersOverride), 20);
+    if (b.statLibraryOverride !== undefined) cur.statLibraryOverride = str(String(b.statLibraryOverride), 20);
+
+    if (b.logoData !== undefined) {
+        cur.logoUrl = await saveImageAsset(b.logoData, cur.logoUrl);
+    } else if (b.logoUrl !== undefined) {
+        cur.logoUrl = await saveImageAsset(b.logoUrl, cur.logoUrl);
+    }
+
+    if (b.founder && typeof b.founder === 'object') {
+        const fPhoto = await saveImageAsset(b.founder.photoData || b.founder.photoUrl, cur.founder.photoUrl);
+        cur.founder = {
+            name: str(b.founder.name, 100) || cur.founder.name,
+            designation: str(b.founder.designation, 160),
+            address: str(b.founder.address, 200),
+            message: str(b.founder.message, 500),
+            photoUrl: fPhoto
+        };
+    }
+
+    if (Array.isArray(b.slides)) {
+        const cleanSlides = [];
+        for (const sl of b.slides.slice(0, 10)) {
+            if (!sl || typeof sl !== 'object') continue;
+            const img = await saveImageAsset(sl.imageData || sl.imageUrl, '/santosh_sir.jpeg');
+            cleanSlides.push({
+                id: str(sl.id, 40) || ('sl_' + uid()),
+                badge: str(sl.badge, 100),
+                title: str(sl.title, 160),
+                desc: str(sl.desc, 400),
+                ctaText: str(sl.ctaText, 50),
+                personName: str(sl.personName, 100),
+                personRole: str(sl.personRole, 120),
+                imageUrl: img
+            });
+        }
+        if (cleanSlides.length) cur.slides = cleanSlides;
+    }
+
+    if (Array.isArray(b.courses)) {
+        cur.courses = b.courses.slice(0, 20).map((c) => ({
+            id: str(c.id, 40) || ('c_' + uid()),
+            title: str(c.title, 140),
+            desc: str(c.desc, 400)
+        })).filter((c) => c.title);
+    }
+
+    if (Array.isArray(b.directors)) {
+        const cleanDirs = [];
+        for (const dr of b.directors.slice(0, 15)) {
+            if (!dr || !str(dr.name, 100)) continue;
+            const img = await saveImageAsset(dr.photoData || dr.photoUrl, '/santosh_sir.jpeg');
+            cleanDirs.push({
+                id: str(dr.id, 40) || ('dr_' + uid()),
+                name: str(dr.name, 100),
+                designation: str(dr.designation, 140) || 'Director',
+                address: str(dr.address, 180),
+                message: str(dr.message, 450),
+                photoUrl: img
+            });
+        }
+        cur.directors = cleanDirs;
+    }
+
+    if (b.razorpayKeyId !== undefined) cur.razorpayKeyId = str(b.razorpayKeyId, 120);
+    if (b.razorpayKeySecret !== undefined && str(b.razorpayKeySecret, 120)) {
+        cur.razorpayKeySecret = str(b.razorpayKeySecret, 120);
+    }
+
+    await db.update('settings', 'site', cur);
+    res.json({ ok: true, site: publicSiteView(cur) });
 }));
 
 // First admin (works only while no admin exists)
@@ -232,7 +519,7 @@ app.post('/api/setup', authLimit, wrap(async (req, res) => {
     const name = str(req.body.name, 80), username = str(req.body.username, 40).toLowerCase(), pw = String(req.body.password || '');
     if (name.length < 2 || !/^[a-z0-9_.]{3,40}$/.test(username)) return bad(res, 'नाम और username (अंग्रेज़ी अक्षर/अंक, कम से कम 3) लिखें');
     if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें');
-    const u = { id: uid(), role: 'admin', name, username, passHash: await hash(pw), status: 'active', createdAt: new Date().toISOString() };
+    const u = { id: uid(), role: 'admin', name, username, passHash: await hash(pw), status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString() };
     await db.insert('users', u);
     res.json({ token: sign(u), user: pub(u) });
 }));
@@ -243,8 +530,10 @@ app.post('/api/register', authLimit, wrap(async (req, res) => {
     const r = await buildStudent(req.body);
     if (r.error) return bad(res, r.error);
     const { seq, roll } = await nextRoll();
-    const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), status: 'active', createdAt: new Date().toISOString() }, r.data);
+    const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString() }, r.data);
     await db.insert('users', u);
+    const site = await getSiteSettings();
+    sendLoginAlertEmail(u, req, 'Student Registration', site.helpline);
     res.json({ token: sign(u), user: pub(u) });
 }));
 
@@ -254,11 +543,12 @@ app.post('/api/login', authLimit, wrap(async (req, res) => {
     if (!u && /^[\d\s+\-]{10,16}$/.test(id)) u = await db.findOne('users', { phone: digits(id) });
     if (!u || !u.passHash || !(await bcrypt.compare(pw, u.passHash))) return bad(res, 'ID या पासवर्ड गलत है', 401);
     if (u.status === 'inactive') return bad(res, 'आपका अकाउंट बंद है, Admin से संपर्क करें', 403);
-    sendLoginAlertEmail(u, req, 'Password Login');
+    const site = await getSiteSettings();
+    sendLoginAlertEmail(u, req, 'Password Login', site.helpline);
     res.json({ token: sign(u), user: pub(u) });
 }));
 
-// One-tap Google login: check existing student/user first; if new, require full student registration details.
+// One-tap Google login: check existing student first; if new, require full student registration details.
 app.post('/api/google', authLimit, wrap(async (req, res) => {
     if (!GOOGLE_CLIENT_ID) return bad(res, 'Google login चालू नहीं है, कृपया Email OTP से लॉगिन करें', 400);
     const cred = str(req.body.credential, 4000);
@@ -267,9 +557,10 @@ app.post('/api/google', authLimit, wrap(async (req, res) => {
     if (!r.ok || j.aud !== GOOGLE_CLIENT_ID || String(j.email_verified) !== 'true' || !j.email) return bad(res, 'Google login सफल नहीं हुआ', 401);
     const email = String(j.email).toLowerCase();
     const u = await db.findOne('users', { email });
+    const site = await getSiteSettings();
     if (u) {
         if (u.status === 'inactive') return bad(res, 'आपका अकाउंट बंद है, Admin से संपर्क करें', 403);
-        sendLoginAlertEmail(u, req, 'Google One-Tap');
+        sendLoginAlertEmail(u, req, 'Google One-Tap', site.helpline);
         return res.json({ token: sign(u), user: pub(u) });
     }
     const name = str(j.name || email.split('@')[0], 80);
@@ -298,9 +589,10 @@ app.post('/api/otp/verify', authLimit, wrap(async (req, res) => {
     if (!rec || rec.exp < Date.now() || rec.hash !== sha256(email + ':' + otp)) return bad(res, 'OTP गलत है या समय समाप्त हो गया है', 401);
     await db.remove('otps', email);
     const u = await db.findOne('users', { email });
+    const site = await getSiteSettings();
     if (u) {
         if (u.status === 'inactive') return bad(res, 'आपका अकाउंट बंद है, Admin से संपर्क करें', 403);
-        sendLoginAlertEmail(u, req, 'Email OTP');
+        sendLoginAlertEmail(u, req, 'Email OTP', site.helpline);
         return res.json({ token: sign(u), user: pub(u) });
     }
     const name = str(email.split('@')[0], 80);
@@ -308,7 +600,7 @@ app.post('/api/otp/verify', authLimit, wrap(async (req, res) => {
     res.json({ needsRegistration: true, authType: 'otp', googleUser: { email, name }, regToken });
 }));
 
-// Complete full student registration after Google One-Tap or Email OTP verification (email locked inside token)
+// Complete full student registration after Google One-Tap or Email OTP verification
 app.post('/api/register/verified', authLimit, wrap(async (req, res) => {
     let payload;
     try {
@@ -328,10 +620,11 @@ app.post('/api/register/verified', authLimit, wrap(async (req, res) => {
     const u = Object.assign({
         id: uid(), role: 'student', seq, roll,
         passHash: pw ? await hash(pw) : '',
-        status: 'active', createdAt: new Date().toISOString()
+        status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString()
     }, r.data);
     await db.insert('users', u);
-    sendLoginAlertEmail(u, req, (payload.authType === 'otp' ? 'Email OTP' : 'Google One-Tap') + ' (New Registration)');
+    const site = await getSiteSettings();
+    sendLoginAlertEmail(u, req, (payload.authType === 'otp' ? 'Email OTP' : 'Google One-Tap') + ' (New Registration)', site.helpline);
     res.json({ token: sign(u), user: pub(u) });
 }));
 
@@ -360,7 +653,7 @@ app.post('/api/me/password', auth(), wrap(async (req, res) => {
     res.json({ ok: true });
 }));
 
-// ---- students (admin: full control; teacher/developer: read only)
+// ---- students (admin: full control; teacher/developer: read only + teacher can grant library access)
 app.get('/api/students', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
     const list = (await db.all('users')).filter((u) => u.role === 'student').sort((a, b) => (b.seq || 0) - (a.seq || 0));
     res.json({ students: list.map(pub) });
@@ -372,7 +665,7 @@ app.post('/api/students', auth('admin'), wrap(async (req, res) => {
     const r = await buildStudent(req.body);
     if (r.error) return bad(res, r.error);
     const { seq, roll } = await nextRoll();
-    const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), status: 'active', createdAt: new Date().toISOString() }, r.data);
+    const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString() }, r.data);
     await db.insert('users', u);
     res.json({ student: pub(u) });
 }));
@@ -386,6 +679,16 @@ app.put('/api/students/:id', auth('admin'), wrap(async (req, res) => {
     const pw = String(req.body.password || '');
     if (pw) { if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें'); patch.passHash = await hash(pw); }
     await db.update('users', u.id, patch);
+    res.json({ student: pub(await db.get('users', u.id)) });
+}));
+
+// Admin & Teacher: Grant / Revoke Library Book or Series access for a student
+app.put('/api/students/:id/access', auth('admin', 'teacher'), wrap(async (req, res) => {
+    const u = await db.get('users', req.params.id);
+    if (!u || u.role !== 'student') return bad(res, 'Student नहीं मिला', 404);
+    const unlockedLibrary = Array.isArray(req.body.unlockedLibrary) ? req.body.unlockedLibrary.map((x) => String(x)) : (u.unlockedLibrary || []);
+    const unlockedSeries = Array.isArray(req.body.unlockedSeries) ? req.body.unlockedSeries.map((x) => String(x)) : (u.unlockedSeries || []);
+    await db.update('users', u.id, { unlockedLibrary, unlockedSeries });
     res.json({ student: pub(await db.get('users', u.id)) });
 }));
 
@@ -407,7 +710,7 @@ app.post('/api/staff', auth('admin'), wrap(async (req, res) => {
     if (name.length < 2 || !/^[a-z0-9_.]{3,40}$/.test(username)) return bad(res, 'नाम और username (अंग्रेज़ी अक्षर/अंक, कम से कम 3) लिखें');
     if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें');
     if (await db.findOne('users', { username })) return bad(res, 'यह username पहले से है');
-    const u = { id: uid(), role, name, username, passHash: await hash(pw), status: 'active', createdAt: new Date().toISOString() };
+    const u = { id: uid(), role, name, username, passHash: await hash(pw), status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString() };
     await db.insert('users', u);
     res.json({ staff: pub(u) });
 }));
@@ -434,10 +737,11 @@ app.delete('/api/staff/:id', auth('admin'), wrap(async (req, res) => {
 app.get('/api/stats', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
     const users = await db.all('users');
     const n = (r) => users.filter((u) => u.role === r).length;
-    res.json({ students: n('student'), teachers: n('teacher'), developers: n('developer'), library: (await db.all('library')).length, enquiries: (await db.all('enquiries')).length });
+    const lib = (await db.all('library')).length + (await db.all('series')).length;
+    res.json({ students: n('student'), teachers: n('teacher'), developers: n('developer'), library: lib, enquiries: (await db.all('enquiries')).length });
 }));
 
-// ---- public admission enquiry -> saves to DB + dispatches SMS/Alert for 9971095964
+// ---- public admission enquiry -> saves to DB + dispatches SMS/Alert
 app.post('/api/enquiry', authLimit, wrap(async (req, res) => {
     const name = str(req.body.name, 80);
     const phone = digits(req.body.phone);
@@ -446,15 +750,18 @@ app.post('/api/enquiry', authLimit, wrap(async (req, res) => {
     if (name.length < 2) return bad(res, 'कृपया अपना नाम लिखें');
     if (!/^\d{10}$/.test(phone)) return bad(res, 'कृपया 10 अंकों का सही मोबाइल नंबर लिखें');
 
+    const site = await getSiteSettings();
+    const targetPhone = site.helpline || DEFAULT_HELPLINE;
+
     const enq = {
         id: uid(), name, phone, studentClass: studentClass || 'General Inquiry',
-        message: message || 'Admission inquiry', targetPhone: DIRECTOR_SMS_PHONE,
+        message: message || 'Admission inquiry', targetPhone,
         createdAt: new Date().toISOString()
     };
     await db.insert('enquiries', enq);
 
     const smsBody = `BBCC New Enquiry\nName: ${name}\nMob: ${phone}\nClass/Course: ${enq.studentClass}${message ? '\nMsg: ' + message : ''}`;
-    const serverSmsSent = await sendSmsAlertToDirector(smsBody);
+    const serverSmsSent = await sendSmsAlertToPhone(targetPhone, smsBody);
     sendBrevoEmail({
         to: ADMIN_ALERT_EMAIL,
         subject: `📩 New BBCC Enquiry: ${name} (${phone})`,
@@ -462,14 +769,14 @@ app.post('/api/enquiry', authLimit, wrap(async (req, res) => {
             <h2 style="color:#f5c542;margin-top:0">📩 New Coaching Enquiry</h2>
             <p><b>Student Name:</b> ${name}</p><p><b>Mobile:</b> ${phone}</p>
             <p><b>Class/Course:</b> ${enq.studentClass}</p><p><b>Message:</b> ${enq.message}</p>
-            <p style="font-size:12px;color:#94a3b8">SMS Target: ${DIRECTOR_SMS_PHONE}</p></div>`
+            <p style="font-size:12px;color:#94a3b8">SMS Target: ${targetPhone}</p></div>`
     }).catch(() => {});
 
-    const smsUrl = `sms:+91${DIRECTOR_SMS_PHONE}?body=${encodeURIComponent(smsBody)}`;
-    const whatsappUrl = `https://wa.me/91${DIRECTOR_SMS_PHONE}?text=${encodeURIComponent(smsBody)}`;
+    const smsUrl = `sms:+91${targetPhone}?body=${encodeURIComponent(smsBody)}`;
+    const whatsappUrl = `https://wa.me/91${targetPhone}?text=${encodeURIComponent(smsBody)}`;
     res.json({
-        ok: true, enquiry: enq, smsTarget: DIRECTOR_SMS_PHONE, serverSmsSent, smsUrl, whatsappUrl,
-        message: `आपकी पूछताछ (${name}) सेव हो गई है और ${DIRECTOR_SMS_PHONE} पर SMS तैयार है!`
+        ok: true, enquiry: enq, smsTarget: targetPhone, serverSmsSent, smsUrl, whatsappUrl,
+        message: `आपकी पूछताछ (${name}) सेव हो गई है और ${targetPhone} पर SMS तैयार है!`
     });
 }));
 
@@ -483,25 +790,35 @@ app.delete('/api/enquiries/:id', auth('admin'), wrap(async (req, res) => {
     res.json({ ok: true });
 }));
 
-// ---- library: everyone logged in can read and add; admin can delete anything, others only their own
-const MIME_OK = {
-    'application/pdf': 1, 'image/png': 1, 'image/jpeg': 1, 'image/webp': 1, 'text/plain': 1,
-    'application/msword': 1, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 1,
-    'application/vnd.ms-powerpoint': 1, 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 1,
-    'application/vnd.ms-excel': 1, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 1
-};
-const MAX_FILE = 7 * 1024 * 1024;
-
+// ---- library (ONLY admin/teacher/developer can upload; students CANNOT upload)
 app.get('/api/library', auth(), wrap(async (req, res) => {
-    const items = (await db.all('library')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const all = (await db.all('library')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const items = all.map((it) => {
+        const unlocked = hasContentAccess(req.user, 'library', it);
+        const safe = {
+            id: it.id, title: it.title, subject: it.subject || 'General', description: it.description || '',
+            price: Math.max(0, Number(it.price) || 0), coverUrl: it.coverUrl || '',
+            kind: it.kind, fileName: it.fileName || '', mime: it.mime || '', size: it.size || 0,
+            byId: it.byId, byName: it.byName, byRole: it.byRole, createdAt: it.createdAt, unlocked
+        };
+        if (unlocked) {
+            if (it.fileId) safe.fileId = it.fileId;
+            if (it.url) safe.url = it.url;
+        }
+        return safe;
+    });
     res.json({ items });
 }));
 
-app.post('/api/library', auth(), wrap(async (req, res) => {
-    const title = str(req.body.title, 120), subject = str(req.body.subject, 60);
+app.post('/api/library', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+    const title = str(req.body.title, 120), subject = str(req.body.subject, 60), description = str(req.body.description, 350);
     if (title.length < 2) return bad(res, 'टाइटल लिखें');
+    const price = Math.max(0, Math.round(Number(req.body.price) || 0));
+    const coverUrl = await saveImageAsset(req.body.coverData || req.body.coverUrl, '');
+
     const item = {
-        id: uid(), title, subject, byId: req.user.id, byName: req.user.name, byRole: req.user.role,
+        id: uid(), title, subject, description, price, coverUrl,
+        byId: req.user.id, byName: req.user.name, byRole: req.user.role,
         createdAt: new Date().toISOString()
     };
     const f = req.body.file;
@@ -511,7 +828,7 @@ app.post('/api/library', auth(), wrap(async (req, res) => {
         const buf = Buffer.from(String(f.data), 'base64');
         if (!buf.length || buf.length > MAX_FILE) return bad(res, 'फ़ाइल 7 MB से छोटी होनी चाहिए');
         const fid = uid();
-        await db.insert('files', { id: fid, name: str(f.name, 120) || 'file', mime, size: buf.length, data: buf.toString('base64') });
+        await db.insert('files', { id: fid, name: str(f.name, 120) || 'file', mime, size: buf.length, isPublicAsset: false, data: buf.toString('base64') });
         Object.assign(item, { kind: 'file', fileId: fid, fileName: str(f.name, 120) || 'file', mime, size: buf.length });
     } else {
         const link = str(req.body.link, 500);
@@ -519,10 +836,10 @@ app.post('/api/library', auth(), wrap(async (req, res) => {
         Object.assign(item, { kind: 'link', url: link });
     }
     await db.insert('library', item);
-    res.json({ item });
+    res.json({ item: Object.assign({}, item, { unlocked: true }) });
 }));
 
-app.delete('/api/library/:id', auth(), wrap(async (req, res) => {
+app.delete('/api/library/:id', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
     const it = await db.get('library', req.params.id);
     if (!it) return bad(res, 'आइटम नहीं मिला', 404);
     if (req.user.role !== 'admin' && it.byId !== req.user.id) return bad(res, 'आप सिर्फ अपना डाला हुआ हटा सकते हैं', 403);
@@ -531,11 +848,114 @@ app.delete('/api/library/:id', auth(), wrap(async (req, res) => {
     res.json({ ok: true });
 }));
 
-// Short-lived signed link so the browser can open/download a file without exposing the login token
-app.get('/api/files/:id/link', auth(), (req, res) => {
-    const k = jwt.sign({ f: req.params.id }, JWT_SECRET, { expiresIn: '2m' });
-    res.json({ url: `/api/files/${req.params.id}?k=${k}` });
-});
+// ---- e-book series (Day-wise unlockable series by Admin/Teacher/Developer)
+app.get('/api/series', auth(), wrap(async (req, res) => {
+    const all = (await db.all('series')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const list = all.map((s) => {
+        const unlocked = hasContentAccess(req.user, 'series', s);
+        const days = (Array.isArray(s.days) ? s.days : []).map((d) => {
+            const out = { id: d.id, dayNo: d.dayNo, title: d.title, date: d.date || '', kind: d.kind, fileName: d.fileName || '', mime: d.mime || '' };
+            if (unlocked) {
+                if (d.fileId) out.fileId = d.fileId;
+                if (d.url) out.url = d.url;
+            }
+            return out;
+        });
+        return {
+            id: s.id, title: s.title, subject: s.subject || 'Series', description: s.description || '',
+            price: Math.max(0, Number(s.price) || 0), coverUrl: s.coverUrl || '',
+            byId: s.byId, byName: s.byName, byRole: s.byRole, createdAt: s.createdAt,
+            days, unlocked
+        };
+    });
+    res.json({ series: list });
+}));
+
+app.post('/api/series', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+    const title = str(req.body.title, 120), subject = str(req.body.subject, 60), description = str(req.body.description, 350);
+    if (title.length < 2) return bad(res, 'सीरीज़ का नाम लिखें');
+    const price = Math.max(0, Math.round(Number(req.body.price) || 0));
+    const coverUrl = await saveImageAsset(req.body.coverData || req.body.coverUrl, '');
+    const s = {
+        id: 'ser_' + uid(), title, subject: subject || 'E-Book Series', description, price, coverUrl,
+        days: [], byId: req.user.id, byName: req.user.name, byRole: req.user.role,
+        createdAt: new Date().toISOString()
+    };
+    await db.insert('series', s);
+    res.json({ series: Object.assign({}, s, { unlocked: true }) });
+}));
+
+app.post('/api/series/:id/days', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+    const s = await db.get('series', req.params.id);
+    if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
+    const title = str(req.body.title, 120);
+    if (title.length < 2) return bad(res, 'अध्याय / Day का नाम लिखें');
+    const days = Array.isArray(s.days) ? s.days.slice() : [];
+    const dayNo = Number(req.body.dayNo) || (days.length + 1);
+    const date = str(req.body.date, 30);
+    const dObj = { id: 'day_' + uid(), dayNo, title, date };
+
+    const f = req.body.file;
+    if (f && f.data) {
+        const mime = str(f.mime, 100);
+        if (!MIME_OK[mime]) return bad(res, 'यह फ़ाइल प्रकार अनुमत नहीं है');
+        const buf = Buffer.from(String(f.data), 'base64');
+        if (!buf.length || buf.length > MAX_FILE) return bad(res, 'फ़ाइल 7 MB से छोटी होनी चाहिए');
+        const fid = uid();
+        await db.insert('files', { id: fid, name: str(f.name, 120) || 'notes', mime, size: buf.length, isPublicAsset: false, data: buf.toString('base64') });
+        Object.assign(dObj, { kind: 'file', fileId: fid, fileName: str(f.name, 120) || 'notes', mime, size: buf.length });
+    } else {
+        const link = str(req.body.link, 500);
+        if (!/^https?:\/\/\S+$/i.test(link)) return bad(res, 'सही लिंक (https://...) डालें या फ़ाइल चुनें');
+        Object.assign(dObj, { kind: 'link', url: link });
+    }
+    days.push(dObj);
+    days.sort((a, b) => (a.dayNo || 0) - (b.dayNo || 0));
+    await db.update('series', s.id, { days });
+    res.json({ ok: true, day: dObj });
+}));
+
+app.delete('/api/series/:id/days/:dayId', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+    const s = await db.get('series', req.params.id);
+    if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
+    if (req.user.role !== 'admin' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ संपादित कर सकते हैं', 403);
+    const days = Array.isArray(s.days) ? s.days : [];
+    const target = days.find((d) => d.id === req.params.dayId);
+    if (target && target.fileId) await db.remove('files', target.fileId);
+    await db.update('series', s.id, { days: days.filter((d) => d.id !== req.params.dayId) });
+    res.json({ ok: true });
+}));
+
+app.delete('/api/series/:id', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+    const s = await db.get('series', req.params.id);
+    if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
+    if (req.user.role !== 'admin' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ हटा सकते हैं', 403);
+    for (const d of (Array.isArray(s.days) ? s.days : [])) {
+        if (d.fileId) await db.remove('files', d.fileId);
+    }
+    await db.remove('series', s.id);
+    res.json({ ok: true });
+}));
+
+// ---- protected file links (enforces Student Unlock / Payment / Access Grant)
+app.get('/api/files/:id/link', auth(), wrap(async (req, res) => {
+    const fid = req.params.id;
+    const f = await db.get('files', fid);
+    if (!f) return bad(res, 'File नहीं मिली', 404);
+    if (req.user.role === 'student') {
+        const libItem = await db.findOne('library', { fileId: fid });
+        let allowed = libItem ? hasContentAccess(req.user, 'library', libItem) : false;
+        if (!allowed) {
+            const allSeries = await db.all('series');
+            const ser = allSeries.find((s) => Array.isArray(s.days) && s.days.some((d) => d.fileId === fid));
+            if (ser && hasContentAccess(req.user, 'series', ser)) allowed = true;
+        }
+        if (!allowed) return bad(res, 'यह फ़ाइल लॉक्ड है! इसे पढ़ने के लिए पहले अनलॉक/भुगतान करें।', 403);
+    }
+    const k = jwt.sign({ f: fid }, JWT_SECRET, { expiresIn: '2m' });
+    res.json({ url: `/api/files/${fid}?k=${k}` });
+}));
+
 app.get('/api/files/:id', wrap(async (req, res) => {
     try { if (jwt.verify(String(req.query.k || ''), JWT_SECRET).f !== req.params.id) throw new Error('x'); }
     catch (e) { return bad(res, 'Link expired', 401); }
@@ -545,6 +965,81 @@ app.get('/api/files/:id', wrap(async (req, res) => {
     res.setHeader('Content-Type', f.mime);
     res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`);
     res.send(Buffer.from(f.data, 'base64'));
+}));
+
+// ---- Razorpay Payment to Unlock Book or E-Book Series
+app.post('/api/pay/order', auth(), wrap(async (req, res) => {
+    const kind = req.body.kind === 'series' ? 'series' : 'library';
+    const targetId = str(req.body.targetId, 80);
+    const doc = await db.get(kind, targetId);
+    if (!doc) return bad(res, 'बुक या सीरीज़ नहीं मिली', 404);
+
+    if (hasContentAccess(req.user, kind, doc)) {
+        return res.json({ alreadyUnlocked: true, user: pub(req.user) });
+    }
+    const price = Math.max(0, Math.round(Number(doc.price) || 0));
+    if (price === 0) {
+        return res.json({ alreadyUnlocked: true, user: pub(req.user) });
+    }
+
+    const { keyId, keySecret } = await getRazorpayCreds();
+    if (!keyId || !keySecret) {
+        return bad(res, 'ऑनलाइन भुगतान (Razorpay) अभी सेट नहीं है। Admin से संपर्क करके अनलॉक कराएं या Admin Settings में Razorpay Key डालें।', 503);
+    }
+
+    const amountPaise = price * 100;
+    const authHeader = 'Basic ' + Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+    const r = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            amount: amountPaise,
+            currency: 'INR',
+            receipt: ('bbcc_' + Date.now()).slice(0, 40),
+            notes: { userId: req.user.id, kind, targetId, title: (doc.title || '').slice(0, 60) }
+        })
+    });
+    const order = await r.json().catch(() => ({}));
+    if (!r.ok || !order.id) {
+        return bad(res, (order.error && order.error.description) || 'Razorpay ऑर्डर बनाने में समस्या आई', 502);
+    }
+
+    await db.insert('payments', {
+        id: order.id, userId: req.user.id, userName: req.user.name,
+        kind, targetId, title: doc.title, amount: price, status: 'created',
+        createdAt: new Date().toISOString()
+    });
+    res.json({ orderId: order.id, amount: amountPaise, price, currency: 'INR', keyId, title: doc.title });
+}));
+
+app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
+    const orderId = str(req.body.razorpay_order_id, 100);
+    const paymentId = str(req.body.razorpay_payment_id, 100);
+    const sig = str(req.body.razorpay_signature, 200);
+    if (!orderId || !paymentId || !sig) return bad(res, 'भुगतान विवरण अधूरा है');
+
+    const { keySecret } = await getRazorpayCreds();
+    if (!keySecret) return bad(res, 'Razorpay Secret कॉन्फ़िगर नहीं है', 503);
+
+    const expected = crypto.createHmac('sha256', keySecret).update(`${orderId}|${paymentId}`).digest('hex');
+    if (expected !== sig) return bad(res, 'भुगतान वेरीफिकेशन असफल रहा', 400);
+
+    const pay = await db.get('payments', orderId);
+    if (!pay || pay.userId !== req.user.id) return bad(res, 'ऑर्डर रिकॉर्ड नहीं मिला', 404);
+
+    await db.update('payments', orderId, { status: 'paid', paymentId, paidAt: new Date().toISOString() });
+
+    const u = await db.get('users', req.user.id);
+    if (pay.kind === 'series') {
+        const list = Array.isArray(u.unlockedSeries) ? u.unlockedSeries.slice() : [];
+        if (!list.includes(pay.targetId)) list.push(pay.targetId);
+        await db.update('users', u.id, { unlockedSeries: list });
+    } else {
+        const list = Array.isArray(u.unlockedLibrary) ? u.unlockedLibrary.slice() : [];
+        if (!list.includes(pay.targetId)) list.push(pay.targetId);
+        await db.update('users', u.id, { unlockedLibrary: list });
+    }
+    res.json({ ok: true, user: pub(await db.get('users', u.id)), message: 'भुगतान सफल! सामग्री अनलॉक हो गई है 🎉' });
 }));
 
 app.use('/api', (req, res) => bad(res, 'Not found', 404));
@@ -561,7 +1056,7 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
     await initDb();
     const u = process.env.ADMIN_USERNAME, p = process.env.ADMIN_PASSWORD;
     if (u && p && !(await db.all('users')).some((x) => x.role === 'admin')) {
-        await db.insert('users', { id: uid(), role: 'admin', name: 'Admin', username: u.toLowerCase(), passHash: await hash(p), status: 'active', createdAt: new Date().toISOString() });
+        await db.insert('users', { id: uid(), role: 'admin', name: 'Admin', username: u.toLowerCase(), passHash: await hash(p), status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString() });
         console.log('[setup] Admin created from ADMIN_USERNAME / ADMIN_PASSWORD');
     }
     app.listen(PORT, () => console.log('BBCC Hub running on port ' + PORT));

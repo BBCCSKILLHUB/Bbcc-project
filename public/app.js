@@ -2,7 +2,7 @@
 'use strict';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { token: null, user: null, cfg: {} };
+const S = { token: null, user: null, cfg: {}, pubLib: { books: [], series: [] }, pendingAction: null };
 try { S.token = localStorage.getItem('bbcc_t'); } catch (e) {}
 const ROLE = { admin: 'Admin', developer: 'Developer', teacher: 'Teacher', student: 'Student' };
 const T = [['dash', '🏠', 'Home'], ['students', '🎓', 'Students'], ['library', '📚', 'Library'], ['staff', '👥', 'Staff'], ['profile', '👤', 'Profile']];
@@ -45,16 +45,17 @@ async function api(path, o = {}) {
 let tt;
 function toast(msg, type = '') {
   const t = $('#toast'); t.textContent = msg; t.className = 'show ' + type;
-  clearTimeout(tt); tt = setTimeout(() => (t.className = ''), 3000);
+  clearTimeout(tt); tt = setTimeout(() => (t.className = ''), 3200);
   if (type === 'err' && navigator.vibrate) navigator.vibrate(60);
 }
 const fmt = (d) => { try { return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
 const init = (n) => esc((n || '?').trim().charAt(0).toUpperCase());
+const readB64 = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(file); });
 
-function sheet(html) {
+function sheet(html, center = false) {
   const ov = document.createElement('div');
-  ov.className = 'ov';
-  ov.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`;
+  ov.className = 'ov' + (center ? ' center' : '');
+  ov.innerHTML = `<div class="sheet">${center ? '' : '<div class="grab"></div>'}${html}</div>`;
   document.body.appendChild(ov);
   ov.close = () => { ov.classList.add('closing'); ov.firstChild.classList.add('closing'); setTimeout(() => ov.remove(), 220); };
   ov.addEventListener('click', (e) => { if (e.target === ov) ov.close(); });
@@ -64,7 +65,7 @@ function onForm(ov, fn) {
   const f = $('form', ov); if (!f) return;
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const b = $('button[type=submit], .btn:not([type=button])', f) || $('.btn', f);
+    const b = $('button[type=submit]', f) || $('.btn', f);
     if (b) b.disabled = true;
     try { await fn(Object.fromEntries(new FormData(f)), f); }
     catch (er) { toast(er.message, 'err'); }
@@ -79,8 +80,9 @@ document.addEventListener('click', (e) => {
   if (navigator.vibrate) navigator.vibrate(8);
 });
 function countUp(el, to) {
-  const t0 = performance.now(), dur = 800;
-  (function f(t) { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);
+  if (isNaN(Number(to))) { el.textContent = to; return; }
+  const t0 = performance.now(), dur = 750;
+  (function f(t) { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(Number(to) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);
 }
 const fld = (n, l, v = '', t = 'text', ex = '') => `<label>${l}</label><input name="${n}" type="${t}" value="${esc(v)}" ${ex}>`;
 function stuFields(s = {}, o = {}) {
@@ -96,12 +98,69 @@ function stuFields(s = {}, o = {}) {
 }
 const kv = (pairs) => `<div class="kv">${pairs.filter((p) => p[1]).map((p) => `<span>${p[0]}</span><span>${esc(p[1])}</span>`).join('')}</div>`;
 
+// ------------------------------------------------------------ Razorpay Loader & Payment Flow
+function loadRazorpaySdk() {
+  if (window.Razorpay) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    s.onload = () => res();
+    s.onerror = () => rej(new Error('Razorpay SDK लोड नहीं हो पाया'));
+    document.head.appendChild(s);
+  });
+}
+
+async function payAndUnlock(kind, item, onDone) {
+  try {
+    const ord = await api('/pay/order', { method: 'POST', body: { kind, targetId: item.id } });
+    if (ord.alreadyUnlocked) {
+      S.user = ord.user || S.user;
+      toast('यह पहले से अनलॉक है ✅', 'ok');
+      if (onDone) onDone();
+      return;
+    }
+    await loadRazorpaySdk();
+    const rz = new window.Razorpay({
+      key: ord.keyId,
+      amount: ord.amount,
+      currency: ord.currency || 'INR',
+      name: (S.cfg.site && S.cfg.site.boardTitle) || 'BBCC SKILL HUB',
+      description: `Unlock: ${ord.title}`,
+      order_id: ord.orderId,
+      prefill: {
+        name: S.user.name || '',
+        email: S.user.email || '',
+        contact: S.user.phone || ''
+      },
+      theme: { color: '#f5c542' },
+      handler: async function (resp) {
+        try {
+          const ver = await api('/pay/verify', { method: 'POST', body: resp });
+          if (ver.user) S.user = ver.user;
+          toast(ver.message || 'भुगतान सफल! सामग्री अनलॉक हो गई 🎉', 'ok');
+          if (onDone) onDone();
+        } catch (er) {
+          toast(er.message, 'err');
+        }
+      }
+    });
+    rz.open();
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
 // ------------------------------------------------------------ auth flow
 function loggedIn(r) {
   S.token = r.token; S.user = r.user;
   try { localStorage.setItem('bbcc_t', r.token); } catch (e) {}
   document.querySelectorAll('.ov').forEach((o) => o.remove());
-  shell(); location.hash = '#/dash'; go();
+  shell();
+  const next = S.pendingAction;
+  S.pendingAction = null;
+  if (next === 'library') location.hash = '#/library';
+  else location.hash = '#/dash';
+  go();
   toast('स्वागत है, ' + r.user.name.split(' ')[0] + ' 👋', 'ok');
 }
 function logout(expired) {
@@ -110,7 +169,7 @@ function logout(expired) {
   if (window.google && gsiReady) google.accounts.id.disableAutoSelect();
   location.hash = '';
   if (isAppMode()) home(true);
-  else websiteHome();
+  else websiteHome(false);
   if (expired) toast('Session खत्म हो गया, फिर से login करें', 'err');
 }
 function handleAuthResponse(res, currentSheet) {
@@ -147,13 +206,12 @@ function drawGbtn() {
   }
 }
 
-// Completed Google / OTP Email Verification -> Mandatory Full Student Registration Form
 function verifiedRegSheet(res) {
   const gUser = res.googleUser || {};
   const label = res.authType === 'otp' ? 'Email OTP Verified' : 'Google One-Tap Verified';
   const ov = sheet(`<h3>🎓 छात्र रजिस्ट्रेशन पूरा करें</h3>
     <div class="verified-pill"><span>✅ ${label}: <b>${esc(gUser.email)}</b></span><span>🔒 Locked</span></div>
-    <p class="mut">आपका अकाउंट अभी रजिस्टर नहीं है। कृपया आगे बढ़ने के लिए सभी जानकारी भरें:</p>
+    <p class="mut">आपका अकाउंट अभी डेटाबेस में रजिस्टर नहीं है। कृपया आगे बढ़ने के लिए सभी जानकारी भरें:</p>
     <form>${stuFields({ name: gUser.name || '', email: gUser.email || '' }, { lockEmail: true, reqAll: true, pw: 'otpOpt' })}
     <button type="submit" class="btn block">✅ रजिस्ट्रेशन पूरा करें</button></form>`);
   onForm(ov, async (d) => {
@@ -162,9 +220,10 @@ function verifiedRegSheet(res) {
   });
 }
 
-function loginSheet() {
+function loginSheet(titleNote = '') {
   loadGsi();
-  const ov = sheet(`<h3>🔐 Portal Login</h3><p class="mut">Google One-Tap, Email OTP या ID/पासवर्ड से लॉगिन करें</p>
+  const ov = sheet(`<h3>🔐 Portal Login</h3>
+    <p class="mut">${titleNote ? esc(titleNote) : 'Google One-Tap (तुरंत डेटा चेक), Email OTP या ID/पासवर्ड से लॉगिन करें'}</p>
     ${S.cfg.googleClientId ? '<div id="gbtn"></div><div class="divider">या</div>' : ''}
     <div class="auth-tabs">
       <button type="button" class="on" id="tabPwBtn">🔑 ID / पासवर्ड</button>
@@ -236,6 +295,7 @@ function loginSheet() {
   };
 
   $('[data-reg]', ov).onclick = (e) => { e.preventDefault(); ov.remove(); registerSheet(); };
+  if (gsiReady) google.accounts.id.prompt();
   setTimeout(drawGbtn, 50);
 }
 function registerSheet() {
@@ -253,14 +313,8 @@ function setupSheet() {
 function installGuideSheet() {
   sheet(`<h3>📲 BBCC Hub Android App इंस्टॉल करें</h3>
     <p class="mut">इंस्टॉल करने के बाद होम स्क्रीन से खोलने पर ऐप सीधे Full-Screen Login और Dashboard के साथ खुलेगा।</p>
-    <div class="card" style="--i:0">
-      <b>Android Chrome में:</b>
-      <p class="mut" style="margin:6px 0 0;line-height:1.6">1. ब्राउज़र के ऊपर दाईं ओर <b>⋮ (3 डॉट्स)</b> दबाएं<br>2. <b>Install app</b> या <b>Add to Home screen</b> चुनें<br>3. <b>Install</b> पर टैप करें</p>
-    </div>
-    <div class="card" style="--i:1">
-      <b>iPhone Safari में:</b>
-      <p class="mut" style="margin:6px 0 0;line-height:1.6">नीचे <b>Share (⬆️)</b> दबाकर <b>Add to Home Screen</b> चुनें</p>
-    </div>`);
+    <div class="card" style="--i:0"><b>Android Chrome में:</b><p class="mut" style="margin:6px 0 0;line-height:1.6">1. ब्राउज़र के ऊपर दाईं ओर <b>⋮ (3 डॉट्स)</b> दबाएं<br>2. <b>Install app</b> या <b>Add to Home screen</b> चुनें<br>3. <b>Install</b> पर टैप करें</p></div>
+    <div class="card" style="--i:1"><b>iPhone Safari में:</b><p class="mut" style="margin:6px 0 0;line-height:1.6">नीचे <b>Share (⬆️)</b> दबाकर <b>Add to Home Screen</b> चुनें</p></div>`);
 }
 async function handleInstallClick() {
   if (window.__bbccInstall && window.__bbccInstall.isReady()) {
@@ -271,31 +325,108 @@ async function handleInstallClick() {
   installGuideSheet();
 }
 
-// ------------------------------------------------------------ website index page (public visitors only — zero private docs)
-function websiteHome() {
+// ------------------------------------------------------------ Admission Enquiry Form & Popup
+function buildEnquiryFormHtml(smsNum, isModal = false) {
+  return `
+    ${isModal ? '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0;color:var(--blue)">📩 Admission Enquiry Form</h3><button type="button" class="pill-btn" data-close-enq>✕</button></div>' : ''}
+    <p class="mut" style="margin-top:0">अपनी जानकारी भरें — सीधे <b>${esc(smsNum)}</b> पर SMS हो जाएगी।</p>
+    <form class="enqFormEl">
+      <div class="enquiry-grid">
+        <div><label>छात्र / अभिभावक का नाम *</label><input name="name" required maxlength="80" placeholder="अपना पूरा नाम लिखें"></div>
+        <div><label>मोबाइल नंबर (10 अंकों का) *</label><input name="phone" type="tel" required inputmode="numeric" maxlength="10" pattern="\\d{10}" placeholder="10-digit mobile number"></div>
+      </div>
+      <label>Class / Course चुनें *</label>
+      <select name="studentClass" required>
+        <option value="Class 10th (Matric Board)">Class 10th (Matric Board)</option>
+        <option value="Class 12th (Intermediate)">Class 12th (Science / Arts / Commerce)</option>
+        <option value="Crash Course Batch">क्रैश कोर्स महासंग्राम बैच</option>
+        <option value="Class 1st to 9th Foundation">Class 1st to 9th Foundation (CBSE / BSEB)</option>
+        <option value="Computer Course (DCA / ADCA)">Computer Course (DCA / ADCA)</option>
+        <option value="General Admission Enquiry">अन्य / सामान्य जानकारी</option>
+      </select>
+      <label>आपका संदेश / सवाल (वैकल्पिक)</label>
+      <textarea name="message" rows="2" maxlength="350" placeholder="बैच का समय, फीस या एडमिशन की जानकारी पूछें..."></textarea>
+      <button type="submit" class="btn block">📩 Enquiry भेजें (Direct SMS: ${esc(smsNum)})</button>
+    </form>
+    <div class="enqResultEl" style="display:none;margin-top:14px;padding:14px;border-radius:14px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4)"></div>
+  `;
+}
+
+function bindEnquiryContainer(container, smsNum, ov) {
+  const form = $('.enqFormEl', container);
+  const resBox = $('.enqResultEl', container);
+  if (!form) return;
+  if (ov && $('[data-close-enq]', container)) {
+    $('[data-close-enq]', container).onclick = () => ov.close();
+  }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('button[type=submit]', form);
+    const oldTxt = btn.textContent;
+    btn.disabled = true; btn.textContent = 'भेजा जा रहा है...';
+    try {
+      const payload = Object.fromEntries(new FormData(form));
+      const res = await api('/enquiry', { method: 'POST', body: payload });
+      form.reset();
+      resBox.style.display = 'block';
+      resBox.innerHTML = `
+        <div style="font-weight:700;color:#6ee7b7;margin-bottom:8px">✅ ${esc(res.message)}</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <a href="${esc(res.smsUrl)}" class="btn green sm">📱 ${esc(res.smsTarget)} पर SMS खोलें</a>
+          <a href="${esc(res.whatsappUrl)}" target="_blank" rel="noopener" class="btn ghost sm">💬 WhatsApp</a>
+        </div>`;
+      toast(`Enquiry सेव हो गई! ${res.smsTarget} पर SMS तैयार है ✅`, 'ok');
+      if (!res.serverSmsSent && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
+        setTimeout(() => { window.location.href = res.smsUrl; }, 400);
+      }
+    } catch (er) {
+      toast(er.message, 'err');
+    } finally {
+      btn.disabled = false; btn.textContent = oldTxt;
+    }
+  });
+}
+
+function openEnquiryPopup() {
+  const site = S.cfg.site || {};
+  const smsNum = site.helpline || S.cfg.directorPhone || '9971095964';
+  const ov = sheet(buildEnquiryFormHtml(smsNum, true), true);
+  bindEnquiryContainer(ov, smsNum, ov);
+}
+
+// ------------------------------------------------------------ website index page (public visitors)
+async function websiteHome(autoPopup = true) {
   document.body.classList.add('site-mode');
   clearInterval(sliderTimer);
+  const site = S.cfg.site || {};
   const st = S.cfg.stats || { students: 0, teachers: 0, library: 0 };
   const loggedInName = S.user ? esc(S.user.name.split(' ')[0]) : '';
-  const smsNum = esc(S.cfg.directorPhone || '9971095964');
+  const smsNum = esc(site.helpline || S.cfg.directorPhone || '9971095964');
+  const slides = Array.isArray(site.slides) && site.slides.length ? site.slides : [];
+  const courses = Array.isArray(site.courses) ? site.courses : [];
+  const founder = site.founder || {};
+  const directors = Array.isArray(site.directors) ? site.directors : [];
+  const logoUrl = site.logoUrl || '/logo.png';
 
   app.innerHTML = `
-    <div class="site-notice">📢 Admissions Open 2026-27 • Bal Bharti Coaching Center (PTCC+BBCC), Chakdah Chowk, Madhubani • Direct Helpline: <a href="tel:${smsNum}" style="color:#fff">${smsNum}</a></div>
+    <div class="site-notice">${esc(site.noticeText || '📢 Admissions Open 2026-27 • Helpline: ' + smsNum)}</div>
     <header class="site-nav">
       <a href="/" class="site-nav-brand">
-        <img src="/logo.png" alt="BBCC Logo" onerror="this.src='/icons/icon-192.png'">
-        <div><b>BBCC SKILL HUB</b><small>Bal Bharti Coaching Center</small></div>
+        <img src="${esc(logoUrl)}" alt="BBCC Logo" onerror="this.src='/icons/icon-192.png'">
+        <div><b>${esc(site.boardTitle || 'BBCC SKILL HUB')}</b><small>${esc(site.boardSubTitle || 'Bal Bharti Coaching Center')}</small></div>
       </a>
       <nav class="site-links">
         <a href="#promotions">Promotions</a>
+        <a href="#elibrary">📚 E-Library</a>
         <a href="#courses">Courses</a>
         <a href="#director">Director</a>
-        <a href="#enquiry">Enquiry (SMS)</a>
+        <a href="#enquiry">Enquiry</a>
       </nav>
       <div class="site-actions">
-        <button class="btn ghost site-btn-sm" id="wInstallTop">📲 App Install</button>
+        <a href="#elibrary" class="btn ghost site-btn-sm">📚 E-Library</a>
+        <button class="btn ghost site-btn-sm" id="wInstallTop">📲 App</button>
         ${S.user
-          ? `<button class="btn site-btn-sm" id="wDash">📊 Dashboard (${loggedInName})</button><button class="btn red site-btn-sm" id="wLogout">Logout</button>`
+          ? `${S.user.role === 'admin' ? '<button class="pill-btn gear" id="wGearTop" title="Site Settings">⚙️</button>' : ''}<button class="btn site-btn-sm" id="wDash">📊 ${loggedInName}</button><button class="btn red site-btn-sm" id="wLogout">Logout</button>`
           : `<button class="btn ghost site-btn-sm" id="wRegTop">🎓 Register</button><button class="btn site-btn-sm" id="wLoginTop">🔐 Login</button>`}
       </div>
     </header>
@@ -306,165 +437,137 @@ function websiteHome() {
         <button class="slider-arrow prev" id="slidePrev" aria-label="Previous slide">‹</button>
         <button class="slider-arrow next" id="slideNext" aria-label="Next slide">›</button>
         <div class="promo-track" id="promoTrack">
-          <!-- Slide 1: Director Photo + Coaching Prachar -->
-          <div class="promo-slide">
-            <div>
-              <span class="slide-badge">🏛️ PTCC + BBCC • Chakdah Chowk, Madhubani</span>
-              <h1>Bal Bharti Coaching Center — बेहतर शिक्षा, उज्ज्वल भविष्य</h1>
-              <p class="lead">CBSE &amp; BSEB (Class 1st से 12th), 10th/12th Board क्रैश कोर्स महासंग्राम बैच, साप्ताहिक टेस्ट सीरीज़, और डिजिटल नोट्स के लिए मधुबनी का विश्वसनीय संस्थान।</p>
-              <div class="site-cta-row">
-                <button class="btn" id="wHeroReg">🎓 नया Student Admission</button>
-                <a class="btn ghost" href="#enquiry">📩 Direct Enquiry (${smsNum})</a>
+          ${slides.map((sl, idx) => `
+            <div class="promo-slide">
+              <div>
+                ${sl.badge ? `<span class="slide-badge">${esc(sl.badge)}</span>` : ''}
+                ${idx === 0 ? `<h1>${esc(sl.title)}</h1>` : `<h2>${esc(sl.title)}</h2>`}
+                <p class="lead">${esc(sl.desc)}</p>
+                <div class="site-cta-row">
+                  <button class="btn" data-slide-cta="${idx}">${esc(sl.ctaText || '🎓 Admission / Enquiry')}</button>
+                  <a class="btn ghost" href="#elibrary">📚 E-Library देखें</a>
+                </div>
+              </div>
+              <div class="slide-dir-wrap">
+                ${sl.personName
+                  ? `<img class="slide-dir-img" src="${esc(sl.imageUrl || '/santosh_sir.jpeg')}" alt="${esc(sl.personName)}" onerror="this.src='/icons/icon-192.png'">
+                     <h3 style="margin:12px 0 2px;color:var(--gold)">${esc(sl.personName)}</h3>
+                     ${sl.personRole ? `<span class="mut">${esc(sl.personRole)}</span>` : ''}
+                     <span class="tag" style="margin-top:6px;color:#fde68a;border-color:rgba(245,197,66,.4)">📞 Helpline: ${smsNum}</span>`
+                  : `<img class="slide-banner-img" src="${esc(sl.imageUrl || '/data/banners/bbcc_special_offer_banner.svg')}" alt="${esc(sl.title)}" onerror="this.src='/santosh_sir.jpeg'">`}
               </div>
             </div>
-            <div class="slide-dir-wrap">
-              <img class="slide-dir-img" src="/santosh_sir.jpeg" alt="Director Santosh Kumar" onerror="this.src='/icons/icon-192.png'">
-              <h3 style="margin:12px 0 2px;color:var(--gold)">श्री संतोष कुमार (Santosh Sir)</h3>
-              <span class="mut">Director &amp; Founder • BBCC Skill Hub</span>
-              <span class="tag" style="margin-top:6px;color:#fde68a;border-color:rgba(245,197,66,.4)">📞 Helpline: ${smsNum}</span>
-            </div>
-          </div>
-
-          <!-- Slide 2: Coaching Offer / Board Batch Promotion -->
-          <div class="promo-slide">
-            <div>
-              <span class="slide-badge">🔥 नामांकन प्रारंभ • 2026-27</span>
-              <h2>10th &amp; 12th Board Special + Crash Course Batch</h2>
-              <p class="lead">सभी विषयों के अनुभवी शिक्षकों द्वारा कॉन्सेप्ट क्लियरेंस, 3000+ ऑब्जेक्टिव व सब्जेक्टिव प्रश्न बैंक, और कमजोर छात्रों के लिए विशेष एक्स्ट्रा क्लास की व्यवस्था।</p>
-              <div class="site-cta-row">
-                <a class="btn" href="#enquiry">📞 सीट बुक करें (${smsNum})</a>
-                <button class="btn ghost" id="wSlideLogin">🔐 Student Portal Login</button>
-              </div>
-            </div>
-            <div class="slide-dir-wrap">
-              <img class="slide-banner-img" src="/data/banners/bbcc_special_offer_banner.svg" alt="BBCC Coaching Offer" onerror="this.src='/santosh_sir.jpeg'">
-            </div>
-          </div>
-
-          <!-- Slide 3: Campus Storefront & Digital Learning -->
-          <div class="promo-slide">
-            <div>
-              <span class="slide-badge">📚 Smart Classroom &amp; Digital E-Library</span>
-              <h2>आधुनिक पढ़ाई के साथ कंप्यूटर व स्किल ट्रेनिंग (ADCA / DCA)</h2>
-              <p class="lead">बोर्ड परीक्षा की तैयारी के साथ-साथ प्रैक्टिकल कंप्यूटर लैब, प्रिंटेड स्टडी मटेरियल, E-Library नोट्स और मोबाइल ऐप सपोर्ट — सब एक ही छत के नीचे।</p>
-              <div class="site-cta-row">
-                <button class="btn" id="wSlideInstall">📲 BBCC मोबाइल ऐप इंस्टॉल करें</button>
-              </div>
-            </div>
-            <div class="slide-dir-wrap">
-              <img class="slide-banner-img" src="/data/banners/ar_storefront_master.jpg" alt="BBCC Campus Banner" onerror="this.src='/santosh_sir.jpeg'">
-            </div>
-          </div>
+          `).join('')}
         </div>
         <div class="slider-dots" id="sliderDots">
-          <button class="on" data-idx="0" aria-label="Slide 1"></button>
-          <button data-idx="1" aria-label="Slide 2"></button>
-          <button data-idx="2" aria-label="Slide 3"></button>
+          ${slides.map((_, idx) => `<button class="${idx === 0 ? 'on' : ''}" data-idx="${idx}" aria-label="Slide ${idx + 1}"></button>`).join('')}
         </div>
       </section>
 
-      <!-- Live Public Campus Numbers -->
+      <!-- 2. EDITABLE STATS & HELPLINE BAR -->
       <div class="site-stats">
-        <div class="site-stat-box"><b>${st.students}</b><span>🎓 Registered Students</span></div>
-        <div class="site-stat-box"><b>${st.teachers}</b><span>👨‍🏫 Expert Faculty</span></div>
-        <div class="site-stat-box"><b>${st.library}</b><span>📚 E-Library Materials</span></div>
+        <div class="site-stat-box"><b>${esc(st.students)}</b><span>🎓 Registered Students</span></div>
+        <div class="site-stat-box"><b>${esc(st.teachers)}</b><span>👨‍🏫 Expert Faculty</span></div>
+        <div class="site-stat-box"><b>${esc(st.library)}</b><span>📚 E-Library Materials</span></div>
         <div class="site-stat-box"><b>${smsNum}</b><span>📞 Admission Helpline</span></div>
       </div>
 
-      <!-- 2. COURSES & PROGRAMS -->
-      <section class="site-sec" id="courses">
+      <!-- 3. PUBLIC E-LIBRARY & E-BOOK SERIES SHOWCASE (LOCKED FOR GUESTS — CLICK TO LOGIN/UNLOCK) -->
+      <section class="site-sec" id="elibrary">
         <div class="site-sec-head">
-          <h2>📘 हमारे प्रमुख बैच एवं कोर्सेस (Courses &amp; Facilities)</h2>
-          <p>स्कूल, बोर्ड परीक्षा और कंप्यूटर कौशल के लिए विशेष ऑफ़लाइन और डिजिटल बैच</p>
+          <div>
+            <h2>📚 Digital E-Library &amp; E-Book Series Vault</h2>
+            <p>सभी अध्ययन नोट्स, PDF बुक्स और Day-Wise सीरीज़ — खोलने या अनलॉक करने के लिए क्लिक करें 🔒</p>
+          </div>
+          ${S.user
+            ? `<button class="btn sm" id="wOpenFullLib">📚 अपनी Library खोलें</button>`
+            : `<button class="btn sm" id="wLibLoginBtn">🔐 Login कर अनलॉक करें</button>`}
         </div>
-        <div class="course-grid">
-          <div class="course-card">
-            <h3>📚 BSEB &amp; CBSE Foundation (Class 1st to 10th)</h3>
-            <p>गणित, विज्ञान, सामाजिक विज्ञान, हिंदी व अंग्रेजी की मजबूत नींव। हर सप्ताह टेस्ट और कमजोर छात्रों पर विशेष ध्यान।</p>
-          </div>
-          <div class="course-card">
-            <h3>🔬 11th &amp; 12th Board Special (Science, Arts &amp; Commerce)</h3>
-            <p>भौतिकी, रसायन, जीवविज्ञान, गणित और वाणिज्य की संपूर्ण तैयारी, बोर्ड मॉडल पेपर व प्रश्न बैंक हल सहित।</p>
-          </div>
-          <div class="course-card">
-            <h3>🚀 क्रैश कोर्स महासंग्राम बैच</h3>
-            <p>बोर्ड परीक्षा में कम समय में अधिकतम अंक प्राप्त करने के लिए तेज़ रिवीजन, 3000+ महत्वपूर्ण प्रश्न और हैंडरिटन नोट्स।</p>
-          </div>
-          <div class="course-card">
-            <h3>💻 कंप्यूटर कोर्स (DCA / ADCA) व Digital E-Library</h3>
-            <p>ऑफिशियल E-Library में PDF नोट्स व ऑनलाइन सामग्री की सुविधा तथा प्रैक्टिकल कंप्यूटर प्रशिक्षण।</p>
-          </div>
+        <div class="lib-pub-grid" id="pubLibGrid">
+          <div class="skel"></div><div class="skel"></div><div class="skel"></div>
         </div>
       </section>
 
-      <!-- 3. DIRECTOR MESSAGE -->
-      <section class="site-sec" id="director">
-        <div class="director-box">
+      <!-- 4. COURSES & FACILITIES -->
+      <section class="site-sec" id="courses">
+        <div class="site-sec-head">
           <div>
-            <img src="/santosh_sir.jpeg" alt="Santosh Kumar" onerror="this.src='/icons/icon-192.png'">
+            <h2>📘 हमारे प्रमुख बैच एवं कोर्सेस (Courses &amp; Facilities)</h2>
+            <p>स्कूल, बोर्ड परीक्षा और कंप्यूटर कौशल के लिए विशेष ऑफ़लाइन और डिजिटल बैच</p>
           </div>
+        </div>
+        <div class="course-grid">
+          ${courses.map((c) => `
+            <div class="course-card">
+              <h3>${esc(c.title)}</h3>
+              <p>${esc(c.desc)}</p>
+            </div>
+          `).join('')}
+        </div>
+      </section>
+
+      <!-- 5. FOUNDER & DIRECTORS DESK -->
+      <section class="site-sec" id="director">
+        <div class="site-sec-head">
+          <div>
+            <h2>🏛️ Founder &amp; Director Desk</h2>
+            <p>संस्थान का नेतृत्व एवं मार्गदर्शन</p>
+          </div>
+        </div>
+        <div class="director-box">
+          <div><img src="${esc(founder.photoUrl || '/santosh_sir.jpeg')}" alt="${esc(founder.name || 'Founder')}" onerror="this.src='/icons/icon-192.png'"></div>
           <div>
             <span class="slide-badge">🏛️ Founder &amp; Director Desk</span>
-            <h2 style="margin:0 0 4px;color:var(--gold)">श्री संतोष कुमार (Santosh Sir)</h2>
-            <p class="mut" style="margin:0 0 12px">Founder &amp; Managing Director • Bal Bharti Coaching Center (PTCC+BBCC), Chakdah Chowk, Madhubani</p>
-            <p style="margin:0 0 14px;line-height:1.65;color:#e2e8f0">“हमारा लक्ष्य हर गांव और शहर के विद्यार्थी तक गुणवत्तापूर्ण शिक्षा, सही मार्गदर्शन और आधुनिक डिजिटल अध्ययन सामग्री पहुंचाना है। मेहनत और अनुशासन से ही विद्यार्थी सफलता के शिखर पर पहुँचते हैं।”</p>
+            <h2 style="margin:0 0 4px;color:var(--gold)">${esc(founder.name || 'श्री संतोष कुमार (Santosh Sir)')}</h2>
+            <p class="mut" style="margin:0 0 12px">${esc(founder.designation || '')}</p>
+            <p style="margin:0 0 14px;line-height:1.65;color:#e2e8f0">“${esc(founder.message || '')}”</p>
             <div style="display:flex;gap:10px;flex-wrap:wrap">
-              <span class="tag">📍 Chakdah Chowk, DNY College Road, Madhubani</span>
+              ${founder.address ? `<span class="tag">📍 ${esc(founder.address)}</span>` : ''}
               <span class="tag">📞 ${smsNum}</span>
             </div>
           </div>
         </div>
+        ${directors.map((d) => `
+          <div class="director-box">
+            <div><img src="${esc(d.photoUrl || '/santosh_sir.jpeg')}" alt="${esc(d.name)}" onerror="this.src='/icons/icon-192.png'"></div>
+            <div>
+              <span class="slide-badge">👔 Director</span>
+              <h2 style="margin:0 0 4px;color:var(--blue)">${esc(d.name)}</h2>
+              <p class="mut" style="margin:0 0 10px">${esc(d.designation || 'Director')}</p>
+              ${d.message ? `<p style="margin:0 0 12px;line-height:1.6;color:#e2e8f0">“${esc(d.message)}”</p>` : ''}
+              ${d.address ? `<span class="tag">📍 ${esc(d.address)}</span>` : ''}
+            </div>
+          </div>
+        `).join('')}
       </section>
 
-      <!-- 4. DIRECT ENQUIRY FORM -> DIRECT SMS TO 9971095964 -->
+      <!-- 6. DIRECT ENQUIRY FORM -> DIRECT SMS -->
       <section class="site-sec" id="enquiry">
         <div class="enquiry-box">
-          <div class="site-sec-head" style="margin-bottom:14px">
-            <h2 style="color:var(--blue)">📩 Admission Enquiry Form (Direct SMS: ${smsNum})</h2>
-            <p>बैच, फीस या एडमिशन से जुड़ा कोई भी सवाल पूछें — आपकी जानकारी सीधे <b>${smsNum}</b> पर SMS हो जाएगी।</p>
-          </div>
-          <form id="publicEnquiryForm">
-            <div class="enquiry-grid">
-              <div>
-                <label>छात्र / अभिभावक का नाम *</label>
-                <input name="name" required maxlength="80" placeholder="अपना पूरा नाम लिखें">
-              </div>
-              <div>
-                <label>मोबाइल नंबर (10 अंकों का) *</label>
-                <input name="phone" type="tel" required inputmode="numeric" maxlength="10" pattern="\\d{10}" placeholder="10-digit mobile number">
-              </div>
+          <div class="site-sec-head" style="margin-bottom:10px">
+            <div>
+              <h2 style="color:var(--blue)">📩 Admission Enquiry Form (Direct SMS: ${smsNum})</h2>
             </div>
-            <label>Class / Course चुनें *</label>
-            <select name="studentClass" required>
-              <option value="Class 10th (Matric Board)">Class 10th (Matric Board)</option>
-              <option value="Class 12th (Intermediate)">Class 12th (Science / Arts / Commerce)</option>
-              <option value="Crash Course Batch">क्रैश कोर्स महासंग्राम बैच</option>
-              <option value="Class 1st to 9th Foundation">Class 1st to 9th Foundation (CBSE / BSEB)</option>
-              <option value="Computer Course (DCA / ADCA)">Computer Course (DCA / ADCA)</option>
-              <option value="General Admission Enquiry">अन्य / सामान्य जानकारी</option>
-            </select>
-            <label>आपका संदेश / सवाल (वैकल्पिक)</label>
-            <textarea name="message" rows="2" maxlength="350" placeholder="बैच का समय, फीस या एडमिशन की जानकारी पूछें..."></textarea>
-            <button type="submit" class="btn block" id="btnEnqSubmit">📩 Enquiry भेजें (Direct SMS to ${smsNum})</button>
-          </form>
-          <div id="enqResultBox" style="display:none;margin-top:14px;padding:14px;border-radius:14px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4)"></div>
+          </div>
+          <div id="inlineEnqWrap">${buildEnquiryFormHtml(smsNum, false)}</div>
         </div>
       </section>
 
       <footer class="site-foot">
-        <span>© ${new Date().getFullYear()} BBCC SKILL HUB — Bal Bharti Coaching Center, Chakdah Chowk, Madhubani (Bihar)</span>
+        <span>© ${new Date().getFullYear()} ${esc(site.boardTitle || 'BBCC SKILL HUB')} — ${esc(site.boardSubTitle || 'Bal Bharti Coaching Center')}</span>
         <div style="display:flex;gap:14px;flex-wrap:wrap">
           <a href="tel:${smsNum}">📞 ${smsNum}</a>
+          <a href="#elibrary">📚 E-Library</a>
           <a href="#" id="wFootLogin">Student Login</a>
-          <a href="#" id="wFootReg">Admission Form</a>
+          <a href="#" id="wFootEnq">📩 Enquiry Popup</a>
         </div>
       </footer>
     </main>
   `;
 
-  // Slider Logic
+  // Slider controls
   let curSlide = 0;
-  const totalSlides = 3;
+  const totalSlides = Math.max(1, slides.length);
   const track = $('#promoTrack');
   const dots = document.querySelectorAll('#sliderDots button');
   function goSlide(idx) {
@@ -475,66 +578,122 @@ function websiteHome() {
   $('#slidePrev').onclick = () => goSlide(curSlide - 1);
   $('#slideNext').onclick = () => goSlide(curSlide + 1);
   dots.forEach((d) => { d.onclick = () => goSlide(Number(d.dataset.idx)); });
-  sliderTimer = setInterval(() => goSlide(curSlide + 1), 4500);
+  document.querySelectorAll('[data-slide-cta]').forEach((b) => {
+    b.onclick = () => {
+      const i = Number(b.dataset.slideCta);
+      if (i === 0) registerSheet();
+      else if (i === 1) openEnquiryPopup();
+      else handleInstallClick();
+    };
+  });
+  if (totalSlides > 1) sliderTimer = setInterval(() => goSlide(curSlide + 1), 4500);
 
-  // Header & Slider Actions
+  // Header & Footer buttons
   $('#wInstallTop').onclick = handleInstallClick;
-  if ($('#wSlideInstall')) $('#wSlideInstall').onclick = handleInstallClick;
+  if ($('#wGearTop')) $('#wGearTop').onclick = () => { location.hash = '#/settings'; shell(); go(); };
   if ($('#wDash')) $('#wDash').onclick = () => { location.hash = '#/dash'; shell(); go(); };
   if ($('#wLogout')) $('#wLogout').onclick = () => logout();
-  if ($('#wLoginTop')) $('#wLoginTop').onclick = loginSheet;
-  if ($('#wSlideLogin')) $('#wSlideLogin').onclick = loginSheet;
+  if ($('#wLoginTop')) $('#wLoginTop').onclick = () => loginSheet();
   if ($('#wRegTop')) $('#wRegTop').onclick = registerSheet;
-  if ($('#wHeroReg')) $('#wHeroReg').onclick = registerSheet;
+  if ($('#wOpenFullLib')) $('#wOpenFullLib').onclick = () => { location.hash = '#/library'; shell(); go(); };
+  if ($('#wLibLoginBtn')) $('#wLibLoginBtn').onclick = () => { S.pendingAction = 'library'; loginSheet('E-Library खोलने के लिए लॉगिन करें'); };
   $('#wFootLogin').onclick = (e) => { e.preventDefault(); S.user ? (location.hash = '#/dash', shell(), go()) : loginSheet(); };
-  $('#wFootReg').onclick = (e) => { e.preventDefault(); registerSheet(); };
+  $('#wFootEnq').onclick = (e) => { e.preventDefault(); openEnquiryPopup(); };
 
-  // Public Enquiry Submit -> DB + Direct SMS to 9971095964
-  const enqForm = $('#publicEnquiryForm');
-  enqForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = $('#btnEnqSubmit');
-    const box = $('#enqResultBox');
-    btn.disabled = true; btn.textContent = 'भेजा जा रहा है...';
-    try {
-      const payload = Object.fromEntries(new FormData(enqForm));
-      const res = await api('/enquiry', { method: 'POST', body: payload });
-      enqForm.reset();
-      box.style.display = 'block';
-      box.innerHTML = `
-        <div style="font-weight:700;color:#6ee7b7;margin-bottom:8px">✅ ${esc(res.message)}</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <a href="${esc(res.smsUrl)}" class="btn green" style="padding:10px 14px;font-size:.86rem">📱 9971095964 पर SMS खोलें</a>
-          <a href="${esc(res.whatsappUrl)}" target="_blank" rel="noopener" class="btn ghost" style="padding:10px 14px;font-size:.86rem">💬 WhatsApp पर भेजें</a>
-        </div>`;
-      toast('Enquiry सेव हो गई! 9971095964 पर SMS तैयार है ✅', 'ok');
-      if (!res.serverSmsSent && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
-        setTimeout(() => { window.location.href = res.smsUrl; }, 450);
-      }
-    } catch (er) {
-      toast(er.message, 'err');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = `📩 Enquiry भेजें (Direct SMS to ${smsNum})`;
+  bindEnquiryContainer($('#inlineEnqWrap'), smsNum, null);
+  loadPublicLibraryGrid();
+
+  // Auto pop-up Enquiry Form on Website Open (once per session)
+  if (autoPopup && !S.user) {
+    let shown = false;
+    try { shown = sessionStorage.getItem('bbcc_enq_popup') === '1'; } catch (e) {}
+    if (!shown) {
+      try { sessionStorage.setItem('bbcc_enq_popup', '1'); } catch (e) {}
+      setTimeout(() => { if (!document.querySelector('.ov')) openEnquiryPopup(); }, 550);
     }
-  });
+  }
 
   loadGsi();
+}
+
+async function loadPublicLibraryGrid() {
+  const grid = $('#pubLibGrid');
+  if (!grid) return;
+  try {
+    const data = await api('/public/library');
+    S.pubLib = data;
+    const cards = [];
+    (data.series || []).forEach((s) => cards.push({ type: 'series', doc: s }));
+    (data.books || []).forEach((b) => cards.push({ type: 'library', doc: b }));
+
+    if (cards.length === 0) {
+      grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><big>📚</big>अभी E-Library में कोई बुक या सीरीज़ अपलोड नहीं की गई है।</div>';
+      return;
+    }
+
+    grid.innerHTML = cards.map(({ type, doc }) => {
+      const price = Number(doc.price) || 0;
+      const isFree = price <= 0;
+      const unlocked = S.user && (
+        S.user.role !== 'student' ||
+        isFree ||
+        (type === 'library' && (S.user.unlockedLibrary || []).includes(doc.id)) ||
+        (type === 'series' && (S.user.unlockedSeries || []).includes(doc.id))
+      );
+      const badge = unlocked
+        ? '<span class="tag open">🔓 Unlocked</span>'
+        : `<span class="tag lock">🔒 Locked${price > 0 ? ' • ₹' + price : ' • Login करें'}</span>`;
+      const icon = type === 'series' ? '🗂️' : '📕';
+      return `
+        <div class="lib-pub-card" data-pub-type="${type}" data-pub-id="${esc(doc.id)}">
+          <div class="lib-pub-top">
+            <div class="lib-pub-cover">${doc.coverUrl ? `<img src="${esc(doc.coverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:11px">` : icon}</div>
+            <div style="min-width:0;flex:1">
+              <div style="font-size:.72rem;color:var(--blue);font-weight:700;margin-bottom:3px">${type === 'series' ? `E-BOOK SERIES • ${doc.daysCount || 0} DAYS` : esc(doc.subject || 'PDF / E-BOOK')}</div>
+              <b style="display:block;font-size:.98rem;margin-bottom:4px">${esc(doc.title)}</b>
+              <div class="mut" style="font-size:.78rem;line-height:1.4">${esc(doc.description || 'खोलने के लिए क्लिक करें')}</div>
+            </div>
+          </div>
+          <div class="lib-pub-foot">
+            ${badge}
+            <span style="font-size:.8rem;color:var(--gold);font-weight:700">${unlocked ? 'पढ़ें ➔' : 'लॉगिन / अनलॉक ➔'}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    grid.querySelectorAll('.lib-pub-card').forEach((el) => {
+      el.onclick = () => {
+        if (!S.user) {
+          S.pendingAction = 'library';
+          loginSheet('यह E-Book / नोट्स पढ़ने के लिए पहले Login या रजिस्टर करें');
+          return;
+        }
+        location.hash = '#/library';
+        shell();
+        go();
+      };
+    });
+  } catch (e) {
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(e.message)}</div>`;
+  }
 }
 
 // ------------------------------------------------------------ app logged-out home (installed PWA)
 function home(forceLoginSheet = false) {
   clearInterval(sliderTimer);
   document.body.classList.remove('site-mode');
-  app.innerHTML = `<div class="hero"><img src="/icons/icon-192.png" alt="BBCC">
-    <h1>BBCC SKILL HUB</h1><p>Bal Bharti Coaching Center App</p><p class="mut">Admission • E-Library • Student Portal</p>
+  const site = S.cfg.site || {};
+  app.innerHTML = `<div class="hero"><img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="BBCC" onerror="this.src='/icons/icon-192.png'">
+    <h1>${esc(site.boardTitle || 'BBCC SKILL HUB')}</h1><p>${esc(site.boardSubTitle || 'Bal Bharti Coaching Center App')}</p><p class="mut">Admission • E-Library • Student Portal</p>
     <div class="acts"><button class="btn" id="bLogin">🔐 Login करें (Google / OTP / Password)</button><button class="btn ghost" id="bReg">🎓 नया Student Registration</button>
     ${S.cfg.needSetup ? '<button class="btn ghost" id="bSetup">🛡️ पहला Admin बनाएं</button>' : ''}</div>
     <div class="chips"><span>📚 E-Library</span><span>🎓 Roll No. Portal</span><span>📱 Mobile App</span></div></div>`;
-  $('#bLogin').onclick = loginSheet; $('#bReg').onclick = registerSheet;
+  $('#bLogin').onclick = () => loginSheet();
+  $('#bReg').onclick = registerSheet;
   if ($('#bSetup')) $('#bSetup').onclick = setupSheet;
   if (S.cfg.needSetup) setTimeout(setupSheet, 350);
-  else if (forceLoginSheet || isAppMode()) setTimeout(loginSheet, 250);
+  else if (forceLoginSheet || isAppMode()) setTimeout(() => loginSheet(), 250);
   loadGsi();
 }
 
@@ -543,21 +702,33 @@ function shell() {
   clearInterval(sliderTimer);
   document.body.classList.remove('site-mode');
   const r = S.user.role;
+  const site = S.cfg.site || {};
+  const gearBtn = r === 'admin' ? '<button class="pill-btn gear" id="adminGearBtn" title="Website & App Settings">⚙️ Settings</button>' : '';
   const webBack = isAppMode() ? '' : '<button class="pill-btn" id="backSiteBtn" title="Website Index">🌐 Site</button>';
-  app.innerHTML = `<header class="top"><div class="brand"><img src="/icons/icon-192.png" alt=""><b>BBCC Hub</b></div><div class="top-r">${webBack}<span class="pill r-${r}">${ROLE[r]}</span></div></header>
+  app.innerHTML = `<header class="top"><div class="brand"><img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="" onerror="this.src='/icons/icon-192.png'"><b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${gearBtn}${webBack}<span class="pill r-${r}">${ROLE[r]}</span></div></header>
     <main id="view"></main>
     <nav class="tabs">${NAV[r].map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>`;
   if ($('#backSiteBtn')) {
-    $('#backSiteBtn').onclick = () => { location.hash = ''; websiteHome(); };
+    $('#backSiteBtn').onclick = () => { location.hash = ''; websiteHome(false); };
+  }
+  if ($('#adminGearBtn')) {
+    $('#adminGearBtn').onclick = () => { location.hash = '#/settings'; go(); };
   }
 }
 function go() {
   if (!S.user) return;
   if (!isAppMode() && (!location.hash || location.hash === '#')) {
-    websiteHome();
+    websiteHome(false);
     return;
   }
   let k = location.hash.replace('#/', '') || 'dash';
+  if (k === 'settings' && S.user.role === 'admin') {
+    if (!$('#view')) shell();
+    document.querySelectorAll('.tabs a').forEach((a) => a.classList.remove('on'));
+    const v = $('#view'); v.scrollTop = 0;
+    vSettings(v);
+    return;
+  }
   if (!NAV[S.user.role].includes(k)) k = 'dash';
   if (!$('#view')) shell();
   document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
@@ -572,7 +743,14 @@ const skel = '<div class="skel"></div><div class="skel"></div><div class="skel">
 // ------------------------------------------------------------ views
 const stuRow = (s, i) => `<div class="row" data-s="${esc(s.id)}" style="--i:${i}"><div class="av">${init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${esc(s.course || 'Course नहीं भरा')} • ${esc(s.phone || '-')}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : `<span class="tag">${esc(s.roll)}</span>`}</div>`;
 const libIcon = (it) => it.kind === 'link' ? '🔗' : it.mime === 'application/pdf' ? '📕' : /^image/.test(it.mime || '') ? '🖼️' : '📄';
-const libRow = (it, i) => `<div class="row" data-l="${esc(it.id)}" style="--i:${i}"><div class="av" style="background:var(--card);color:inherit;font-size:1.4rem">${libIcon(it)}</div><div class="tx"><b>${esc(it.title)}</b><small>${esc(it.subject || 'General')} • ${esc(it.byName)} (${esc(ROLE[it.byRole] || '')}) • ${fmt(it.createdAt)}</small></div><span class="tag">खोलें</span></div>`;
+const libRow = (it, i) => {
+  const statusTag = it.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(it.price) || 0}</span>`;
+  return `<div class="row" data-l="${esc(it.id)}" style="--i:${i}"><div class="av" style="background:var(--card);color:inherit;font-size:1.4rem">${it.coverUrl ? `<img src="${esc(it.coverUrl)}" alt="">` : libIcon(it)}</div><div class="tx"><b>${esc(it.title)}</b><small>${esc(it.subject || 'General')} • ${esc(it.byName)} • ${fmt(it.createdAt)}</small></div>${statusTag}</div>`;
+};
+const seriesRow = (sr, i) => {
+  const statusTag = sr.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(sr.price) || 0}</span>`;
+  return `<div class="row" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.16);color:var(--blue);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '🗂️'}</div><div class="tx"><b>${esc(sr.title)}</b><small>${esc(sr.subject || 'Series')} • ${(sr.days || []).length} Days</small></div>${statusTag}</div>`;
+};
 const enqRow = (e, i) => `<div class="row" data-eq="${esc(e.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.18);color:var(--blue)">📩</div><div class="tx"><b>${esc(e.name)} • ${esc(e.phone)}</b><small>${esc(e.studentClass)} • ${esc(e.message)} • ${fmt(e.createdAt)}</small></div><span class="tag">SMS</span></div>`;
 
 async function vDash(v) {
@@ -580,28 +758,41 @@ async function vDash(v) {
   v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>${skel}</div>`;
   try {
     if (u.role === 'student') {
-      const lib = await api('/library');
+      const [lib, ser] = await Promise.all([api('/library'), api('/series')]);
+      const unlockedBooks = (lib.items || []).filter((i) => i.unlocked);
+      const unlockedSeries = (ser.series || []).filter((s) => s.unlocked);
+      const lockedCount = (lib.items || []).filter((i) => !i.unlocked).length + (ser.series || []).filter((s) => !s.unlocked).length;
+
       v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>
-        <div class="card" style="--i:1"><h3>मेरी जानकारी</h3>${kv([['Roll No.', u.roll], ['Course', u.course], ['Mobile', u.phone], ['Email', u.email], ['पिता', u.fatherName], ['पता', u.address]])}
-        ${!u.phone || !u.course ? '<p class="mut">⚠️ अपनी जानकारी पूरी करने के लिए Profile में जाएं।</p>' : ''}</div>
-        <div class="grid"><a class="stat" href="#/library" style="--i:2;text-decoration:none;color:inherit"><b data-n="${lib.items.length}">0</b><small>📚 Library में सामग्री</small></a>
-        <a class="stat" href="#/profile" style="--i:3;text-decoration:none;color:inherit"><b>👤</b><small>Profile देखें / बदलें</small></a></div></div>`;
+        <div class="card" style="--i:1"><h3>मेरी जानकारी</h3>${kv([['Roll No.', u.roll], ['Course', u.course], ['Mobile', u.phone], ['Email', u.email], ['पिता', u.fatherName], ['पता', u.address]])}</div>
+        <div class="grid"><a class="stat" href="#/library" style="--i:2;text-decoration:none;color:inherit"><b data-n="${unlockedBooks.length + unlockedSeries.length}">0</b><small>🔓 मेरी अनलॉक सामग्री</small></a>
+        <a class="stat" href="#/library" style="--i:3;text-decoration:none;color:inherit"><b data-n="${lockedCount}">0</b><small>🔒 अनलॉक के लिए उपलब्ध</small></a></div>
+        <h3 style="margin-top:18px">🔓 अनलॉक E-Books &amp; Series</h3>
+        ${unlockedSeries.map(seriesRow).join('')}${unlockedBooks.map(libRow).join('') || (!unlockedSeries.length ? '<div class="empty"><big>🔒</big>अभी कोई बुक/सीरीज़ अनलॉक नहीं है।<br>Library में जाकर अनलॉक करें या Admin/Teacher से एक्सेस लें।</div>' : '')}
+        </div>`;
+      bindRows(v, [], lib.items, [], ser.series);
     } else {
-      const [st, sl, lib, eq] = await Promise.all([api('/stats'), api('/students'), api('/library'), api('/enquiries').catch(() => ({ enquiries: [] }))]);
-      v.innerHTML = `<div class="page"><h2>Dashboard</h2>
+      const [st, sl, lib, eq, ser] = await Promise.all([
+        api('/stats'), api('/students'), api('/library'),
+        api('/enquiries').catch(() => ({ enquiries: [] })),
+        api('/series').catch(() => ({ series: [] }))
+      ]);
+      const gearCard = u.role === 'admin' ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>⚙️ Website &amp; App Settings</b><div class="mut">Logo, Slider, Helpline, Courses, Founder &amp; Razorpay बदलें</div></div><a href="#/settings" class="btn sm">खोलें ⚙️</a></div>` : '';
+      v.innerHTML = `<div class="page"><h2>Dashboard</h2>${gearCard}
         <div class="grid g4"><div class="stat" style="--i:1"><b data-n="${st.students}">0</b><small>🎓 Students</small></div><div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
-        <div class="stat" style="--i:3"><b data-n="${st.developers}">0</b><small>💻 Developers</small></div><div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 Library</small></div></div>
+        <div class="stat" style="--i:3"><b data-n="${st.developers}">0</b><small>💻 Developers</small></div><div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library</small></div></div>
         <h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}
         <h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}
-        <h3 style="margin-top:18px">Library में नया</h3>${lib.items.slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
-      bindRows(v, sl.students, lib.items, eq.enquiries);
+        <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
+      bindRows(v, sl.students, lib.items, eq.enquiries, ser.series || []);
     }
-    v.querySelectorAll('[data-n]').forEach((el) => countUp(el, +el.dataset.n));
+    v.querySelectorAll('[data-n]').forEach((el) => countUp(el, el.dataset.n));
   } catch (e) { v.innerHTML = `<div class="empty"><big>😕</big>${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">दोबारा कोशिश</button></div>`; }
 }
-function bindRows(v, students, items, enquiries = []) {
+function bindRows(v, students, items, enquiries = [], seriesList = []) {
   v.querySelectorAll('[data-s]').forEach((r) => (r.onclick = () => studentSheet(students.find((s) => s.id === r.dataset.s))));
   v.querySelectorAll('[data-l]').forEach((r) => (r.onclick = () => libSheet(items.find((i) => i.id === r.dataset.l))));
+  v.querySelectorAll('[data-sr]').forEach((r) => (r.onclick = () => seriesSheet(seriesList.find((s) => s.id === r.dataset.sr))));
   v.querySelectorAll('[data-eq]').forEach((r) => (r.onclick = () => enqSheet(enquiries.find((e) => e.id === r.dataset.eq))));
 }
 function enqSheet(e) {
@@ -614,10 +805,12 @@ function enqSheet(e) {
   };
 }
 
+// ------------------------------------------------------------ Students & Teacher/Admin Access Control
 async function vStudents(v) {
   const adm = S.user.role === 'admin';
+  const canGrant = adm || S.user.role === 'teacher';
   v = v || $('#view');
-  v.innerHTML = `<div class="page"><h2>Students</h2>${adm ? '' : '<p class="mut">👁️ आप सिर्फ देख सकते हैं, बदलाव सिर्फ Admin कर सकता है।</p>'}<div class="search"><input id="q" placeholder="🔍 नाम, मोबाइल, Roll No. या Course खोजें"></div><div id="list">${skel}</div></div>${adm ? '<button class="btn fab" id="add">＋</button>' : ''}`;
+  v.innerHTML = `<div class="page"><h2>Students</h2>${canGrant ? '<p class="mut">Student पर क्लिक करके E-Library / Series का Access दे सकते हैं।</p>' : '<p class="mut">👁️ सिर्फ देखने के लिए।</p>'}<div class="search"><input id="q" placeholder="🔍 नाम, मोबाइल, Roll No. या Course खोजें"></div><div id="list">${skel}</div></div>${adm ? '<button class="btn fab" id="add">＋</button>' : ''}`;
   let all = [];
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase();
@@ -636,9 +829,15 @@ async function vStudents(v) {
 function studentSheet(s) {
   if (!s) return;
   const adm = S.user.role === 'admin';
+  const canGrant = adm || S.user.role === 'teacher';
   const ov = sheet(`<h3>${esc(s.name)} <span class="tag">${esc(s.roll)}</span> ${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}</h3>
     ${kv([['Course', s.course], ['Mobile', s.phone], ['Email', s.email], ['पिता', s.fatherName], ['पता', s.address], ['Registered', fmt(s.createdAt)]])}
-    ${adm ? '<div class="two"><button class="btn ghost" data-e>✏️ Edit</button><button class="btn red" data-d>🗑️ Delete</button></div>' : '<p class="mut">👁️ सिर्फ देखने के लिए</p>'}`);
+    ${canGrant ? '<button class="btn block" style="margin-bottom:10px" data-acc>🔓 E-Library / Series Access दें</button>' : ''}
+    ${adm ? '<div class="two"><button class="btn ghost" data-e>✏️ Edit</button><button class="btn red" data-d>🗑️ Delete</button></div>' : ''}`);
+  if (canGrant) $('[data-acc]', ov).onclick = async () => {
+    ov.remove();
+    await grantAccessSheet(s);
+  };
   if (!adm) return;
   $('[data-d]', ov).onclick = async () => {
     if (!confirm(s.name + ' को हटाएं? यह वापस नहीं आएगा।')) return;
@@ -650,57 +849,476 @@ function studentSheet(s) {
     onForm(ev, async (d) => { await api('/students/' + s.id, { method: 'PUT', body: d }); ev.close(); toast('Save हो गया ✅', 'ok'); refresh(); });
   };
 }
+async function grantAccessSheet(s) {
+  const ov = sheet(`<h3>🔓 Access Manager — ${esc(s.name)}</h3><div class="skel"></div>`);
+  try {
+    const [lib, ser] = await Promise.all([api('/library'), api('/series')]);
+    const uLib = new Set(s.unlockedLibrary || []);
+    const uSer = new Set(s.unlockedSeries || []);
+    const books = (lib.items || []).filter((b) => (Number(b.price) || 0) > 0);
+    const series = (ser.series || []).filter((sr) => (Number(sr.price) || 0) > 0);
+
+    ov.firstChild.innerHTML = `<div class="grab"></div>
+      <h3>🔓 Access Manager — ${esc(s.name)} (${esc(s.roll)})</h3>
+      <p class="mut">जो चुनेंगे वह इस Student के Dashboard पर बिना पेमेंट अनलॉक दिखेगा (₹0 वाली किताबें अपने-आप अनलॉक रहती हैं):</p>
+      <form>
+        ${series.length ? '<h4>🗂️ Paid E-Book Series</h4>' + series.map((sr) => `<label class="chk-row"><input type="checkbox" name="sr" value="${esc(sr.id)}" ${uSer.has(sr.id) ? 'checked' : ''}><span><b>${esc(sr.title)}</b> (₹${sr.price})</span></label>`).join('') : ''}
+        ${books.length ? '<h4>📕 Paid E-Books &amp; PDFs</h4>' + books.map((b) => `<label class="chk-row"><input type="checkbox" name="bk" value="${esc(b.id)}" ${uLib.has(b.id) ? 'checked' : ''}><span><b>${esc(b.title)}</b> (₹${b.price})</span></label>`).join('') : ''}
+        ${!series.length && !books.length ? '<div class="empty"><big>📚</big>अभी कोई Paid Book या Series नहीं है।</div>' : '<button type="submit" class="btn block" style="margin-top:10px">💾 Access Save करें</button>'}
+      </form>`;
+
+    const f = $('form', ov);
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const unlockedSeries = Array.from(f.querySelectorAll('input[name="sr"]:checked')).map((c) => c.value);
+      const unlockedLibrary = Array.from(f.querySelectorAll('input[name="bk"]:checked')).map((c) => c.value);
+      await api(`/students/${s.id}/access`, { method: 'PUT', body: { unlockedLibrary, unlockedSeries } });
+      ov.close();
+      toast('Student का Access अपडेट हो गया ✅', 'ok');
+      refresh();
+    });
+  } catch (e) {
+    ov.close(); toast(e.message, 'err');
+  }
+}
 function refresh() { if (window.__reloadStudents && location.hash === '#/students') window.__reloadStudents(); else go(); }
 
+// ------------------------------------------------------------ E-Library & E-Book Series (Students CANNOT Upload)
 async function vLibrary(v) {
-  v.innerHTML = `<div class="page"><h2>📚 Library</h2><div class="search"><input id="q" placeholder="🔍 टाइटल या विषय खोजें"></div><div id="list">${skel}</div></div><button class="btn fab" id="add">＋</button>`;
-  let all = [];
+  const canUpload = S.user.role !== 'student';
+  v = v || $('#view');
+  v.innerHTML = `<div class="page"><h2>📚 Digital E-Library</h2>
+    <div class="auth-tabs" style="max-width:360px">
+      <button type="button" class="on" id="libTabBooks">📕 E-Books &amp; PDFs</button>
+      <button type="button" id="libTabSeries">🗂️ E-Book Series</button>
+    </div>
+    <div class="search"><input id="q" placeholder="🔍 नाम, विषय या लेखक खोजें"></div>
+    <div id="list">${skel}</div></div>${canUpload ? '<button class="btn fab" id="add">＋</button>' : ''}`;
+
+  let books = [], seriesList = [], activeTab = 'books';
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase();
-    const l = all.filter((i) => !q || (i.title + ' ' + i.subject + ' ' + i.byName).toLowerCase().includes(q));
-    $('#list').innerHTML = l.length ? l.map(libRow).join('') : '<div class="empty"><big>📚</big>अभी कुछ नहीं है।<br>＋ दबाकर पहला notes/लिंक जोड़ें।</div>';
-    bindRows($('#list'), [], all);
+    if (activeTab === 'books') {
+      const l = books.filter((i) => !q || (i.title + ' ' + i.subject + ' ' + i.byName).toLowerCase().includes(q));
+      $('#list').innerHTML = l.length ? l.map(libRow).join('') : `<div class="empty"><big>📕</big>अभी कोई बुक नहीं है।${canUpload ? '<br>＋ दबाकर नई E-Book / PDF डालें।' : ''}</div>`;
+      bindRows($('#list'), [], books, [], []);
+    } else {
+      const l = seriesList.filter((i) => !q || (i.title + ' ' + i.subject).toLowerCase().includes(q));
+      $('#list').innerHTML = l.length ? l.map(seriesRow).join('') : `<div class="empty"><big>🗂️</big>अभी कोई E-Book Series नहीं है।${canUpload ? '<br>＋ दबाकर नई Series बनाएं।' : ''}</div>`;
+      bindRows($('#list'), [], [], [], seriesList);
+    }
   };
-  const load = async () => { all = (await api('/library')).items; draw(); };
+  const load = async () => {
+    const [r1, r2] = await Promise.all([api('/library'), api('/series')]);
+    books = r1.items || []; seriesList = r2.series || [];
+    draw();
+  };
   window.__reloadLib = () => load().catch(() => {});
+  $('#libTabBooks').onclick = () => { activeTab = 'books'; $('#libTabBooks').classList.add('on'); $('#libTabSeries').classList.remove('on'); draw(); };
+  $('#libTabSeries').onclick = () => { activeTab = 'series'; $('#libTabSeries').classList.add('on'); $('#libTabBooks').classList.remove('on'); draw(); };
   try { await load(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   $('#q').oninput = draw;
-  $('#add').onclick = () => {
-    const ov = sheet(`<h3>＋ Library में जोड़ें</h3><form>${fld('title', 'टाइटल *', '', 'text', 'required maxlength="120"')}${fld('subject', 'विषय (जैसे Maths)', '', 'text', 'maxlength="60"')}
-      ${fld('link', 'लिंक (YouTube / Drive / Website)', '', 'url', 'placeholder="https://..."')}<div class="divider">या फ़ाइल चुनें</div>
-      <input name="f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx,.ppt,.pptx,.xls,.xlsx"><p class="mut" style="margin-top:-4px">PDF / फोटो / Word / PPT / Excel — 7 MB तक</p>
-      <button type="submit" class="btn block">Library में डालें</button></form>`);
-    onForm(ov, async (d, f) => {
-      const file = $('input[type=file]', f).files[0], body = { title: d.title, subject: d.subject };
-      if (file) {
-        if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
-        const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(file); });
-        body.file = { name: file.name, mime: file.type || 'application/octet-stream', data };
-      } else body.link = d.link;
-      await api('/library', { method: 'POST', body });
-      ov.close(); toast('Library में जुड़ गया ✅', 'ok'); window.__reloadLib();
+
+  if (canUpload) $('#add').onclick = () => {
+    const ov = sheet(`<h3>＋ E-Library में क्या जोड़ना है?</h3>
+      <div class="auth-tabs">
+        <button type="button" class="on" id="upTypeBook">📕 Single E-Book / PDF</button>
+        <button type="button" id="upTypeSeries">🗂️ नई E-Book Series</button>
+      </div>
+      <div id="upBookWrap">
+        <form id="upBookForm">
+          ${fld('title', 'बुक / नोट्स का नाम *', '', 'text', 'required maxlength="120"')}
+          ${fld('subject', 'विषय (जैसे Maths, Science)', '', 'text', 'maxlength="60"')}
+          ${fld('price', 'कीमत (₹) — 0 मतलब Free', '0', 'number', 'min="0" required')}
+          <label>संक्षिप्त विवरण (Description)</label><textarea name="description" rows="2" maxlength="350"></textarea>
+          <label>कवर फोटो (Cover Image - वैकल्पिक)</label><input name="cover" type="file" accept="image/png,image/jpeg,image/webp">
+          ${fld('link', 'लिंक (YouTube / Drive)', '', 'url', 'placeholder="https://..."')}
+          <div class="divider">या PDF / फ़ाइल चुनें</div>
+          <input name="f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx,.ppt,.pptx,.xls,.xlsx">
+          <p class="mut" style="margin-top:-4px">PDF / फोटो / Word — 7 MB तक</p>
+          <button type="submit" class="btn block">📕 Library में डालें</button>
+        </form>
+      </div>
+      <div id="upSeriesWrap" style="display:none">
+        <form id="upSeriesForm">
+          ${fld('title', 'सीरीज़ का नाम * (जैसे 10th Crash Course Series)', '', 'text', 'required maxlength="120"')}
+          ${fld('subject', 'विषय / कैटेगरी', 'Board Special Series', 'text', 'maxlength="60"')}
+          ${fld('price', 'पूरी सीरीज़ की कीमत (₹) — 0 मतलब Free', '99', 'number', 'min="0" required')}
+          <label>सीरीज़ विवरण</label><textarea name="description" rows="2" maxlength="350" placeholder="Day 1, Day 2 आदि डेली नोट्स के बारे में लिखें"></textarea>
+          <label>कवर थंबनेल फोटो (वैकल्पिक)</label><input name="cover" type="file" accept="image/png,image/jpeg,image/webp">
+          <button type="submit" class="btn block">🗂️ Series बनाएं (फिर Days जोड़ें)</button>
+        </form>
+      </div>`);
+
+    $('#upTypeBook', ov).onclick = () => { $('#upTypeBook', ov).classList.add('on'); $('#upTypeSeries', ov).classList.remove('on'); $('#upBookWrap', ov).style.display = 'block'; $('#upSeriesWrap', ov).style.display = 'none'; };
+    $('#upTypeSeries', ov).onclick = () => { $('#upTypeSeries', ov).classList.add('on'); $('#upTypeBook', ov).classList.remove('on'); $('#upSeriesWrap', ov).style.display = 'block'; $('#upBookWrap', ov).style.display = 'none'; };
+
+    const bf = $('#upBookForm', ov);
+    bf.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = $('button[type=submit]', bf); b.disabled = true;
+      try {
+        const d = Object.fromEntries(new FormData(bf));
+        const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
+        const cov = $('input[name="cover"]', bf).files[0];
+        if (cov) body.coverData = await readB64(cov);
+        const file = $('input[name="f"]', bf).files[0];
+        if (file) {
+          if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
+          const b64 = await readB64(file);
+          body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
+        } else body.link = d.link;
+        await api('/library', { method: 'POST', body });
+        ov.close(); toast('E-Book जुड़ गई ✅', 'ok'); window.__reloadLib();
+      } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
+    });
+
+    const sf = $('#upSeriesForm', ov);
+    sf.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = $('button[type=submit]', sf); b.disabled = true;
+      try {
+        const d = Object.fromEntries(new FormData(sf));
+        const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
+        const cov = $('input[name="cover"]', sf).files[0];
+        if (cov) body.coverData = await readB64(cov);
+        const res = await api('/series', { method: 'POST', body });
+        ov.close(); toast('Series बन गई ✅ अब इसमें Day 1, Day 2 जोड़ें', 'ok');
+        await load();
+        if (res.series) seriesSheet(Object.assign({}, res.series, { unlocked: true }));
+      } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
     });
   };
 }
+
 function libSheet(it) {
   if (!it) return;
-  const can = S.user.role === 'admin' || it.byId === S.user.id;
-  const ov = sheet(`<h3>${libIcon(it)} ${esc(it.title)}</h3>${kv([['विषय', it.subject], ['किसने डाला', it.byName + ' (' + (ROLE[it.byRole] || '') + ')'], ['तारीख', fmt(it.createdAt)], ['फ़ाइल', it.fileName], ['Size', it.size ? (it.size / 1048576).toFixed(2) + ' MB' : '']])}
-    <div class="${can ? 'two' : ''}"><button class="btn block" data-o>${it.kind === 'link' ? '🔗 लिंक खोलें' : '⬇️ खोलें / Download'}</button>${can ? '<button class="btn red" data-d>🗑️ हटाएं</button>' : ''}</div>`);
-  $('[data-o]', ov).onclick = async () => {
-    try {
-      const url = it.kind === 'link' ? it.url : (await api('/files/' + it.fileId + '/link')).url;
-      const w = window.open(url, '_blank', 'noopener'); if (!w) location.href = url;
-    } catch (e) { toast(e.message, 'err'); }
-  };
-  if (can) $('[data-d]', ov).onclick = async () => {
-    if (!confirm('इसे Library से हटाएं?')) return;
-    try { await api('/library/' + it.id, { method: 'DELETE' }); ov.close(); toast('हटा दिया गया', 'ok'); if (window.__reloadLib && location.hash === '#/library') window.__reloadLib(); else go(); } catch (e) { toast(e.message, 'err'); }
-  };
+  const canDelete = (S.user.role === 'admin') || (S.user.role !== 'student' && it.byId === S.user.id);
+  const ov = sheet(`<h3>${libIcon(it)} ${esc(it.title)}</h3>
+    ${it.coverUrl ? `<img src="${esc(it.coverUrl)}" style="width:100%;max-height:180px;object-fit:contain;border-radius:14px;margin-bottom:10px;background:rgba(0,0,0,.3)" alt="">` : ''}
+    ${it.description ? `<p class="mut">${esc(it.description)}</p>` : ''}
+    ${kv([['विषय', it.subject], ['कीमत', (Number(it.price) || 0) > 0 ? '₹' + it.price : 'Free'], ['स्थिति', it.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड'], ['किसने डाला', it.byName], ['तारीख', fmt(it.createdAt)], ['फ़ाइल', it.fileName]])}
+    <div class="${canDelete ? 'two' : ''}">
+      ${it.unlocked
+        ? `<button class="btn block" data-o>${it.kind === 'link' ? '🔗 लिंक खोलें' : '⬇️ खोलें / Download PDF'}</button>`
+        : `<button class="btn block" data-pay>💳 ₹${Number(it.price) || 0} पेमेंट कर अनलॉक करें</button>`}
+      ${canDelete ? '<button class="btn red" data-d>🗑️ हटाएं</button>' : ''}
+    </div>`);
+
+  if (it.unlocked && $('[data-o]', ov)) {
+    $('[data-o]', ov).onclick = async () => {
+      try {
+        const url = it.kind === 'link' ? it.url : (await api('/files/' + it.fileId + '/link')).url;
+        const w = window.open(url, '_blank', 'noopener'); if (!w) location.href = url;
+      } catch (e) { toast(e.message, 'err'); }
+    };
+  }
+  if (!it.unlocked && $('[data-pay]', ov)) {
+    $('[data-pay]', ov).onclick = () => payAndUnlock('library', it, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); });
+  }
+  if (canDelete && $('[data-d]', ov)) {
+    $('[data-d]', ov).onclick = async () => {
+      if (!confirm('इसे Library से हटाएं?')) return;
+      try { await api('/library/' + it.id, { method: 'DELETE' }); ov.close(); toast('हटा दिया गया', 'ok'); if (window.__reloadLib) window.__reloadLib(); else go(); } catch (e) { toast(e.message, 'err'); }
+    };
+  }
+}
+
+function seriesSheet(sr) {
+  if (!sr) return;
+  const canEdit = S.user.role !== 'student';
+  const canDelSeries = S.user.role === 'admin' || (canEdit && sr.byId === S.user.id);
+  const days = Array.isArray(sr.days) ? sr.days : [];
+  const ov = sheet(`<h3>🗂️ ${esc(sr.title)}</h3>
+    ${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" style="width:100%;max-height:170px;object-fit:contain;border-radius:14px;margin-bottom:10px;background:rgba(0,0,0,.3)" alt="">` : ''}
+    ${sr.description ? `<p class="mut">${esc(sr.description)}</p>` : ''}
+    ${kv([['विषय', sr.subject], ['कुल Days', String(days.length)], ['कीमत', (Number(sr.price) || 0) > 0 ? '₹' + sr.price : 'Free'], ['स्थिति', sr.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड']])}
+    ${!sr.unlocked ? `<button class="btn block" style="margin-bottom:12px" data-pay-sr>💳 ₹${Number(sr.price) || 0} देकर पूरी Series अनलॉक करें</button>` : ''}
+    <h4>📄 Series Chapters / Days</h4>
+    <div id="srDaysList">${days.length ? days.map((d) => `
+      <div class="row" style="cursor:default">
+        <div class="av" style="font-size:.82rem">Day ${esc(d.dayNo || 1)}</div>
+        <div class="tx"><b>${esc(d.title)}</b><small>${esc(d.date || '')} ${d.fileName ? '• ' + esc(d.fileName) : ''}</small></div>
+        ${sr.unlocked ? `<button class="btn sm" data-open-day="${esc(d.id)}">खोलें</button>` : '<span class="tag lock">🔒</span>'}
+        ${canDelSeries ? `<button class="btn red sm" data-del-day="${esc(d.id)}">🗑️</button>` : ''}
+      </div>`).join('') : '<div class="empty"><big>📄</big>अभी कोई Day नहीं जुड़ा है।</div>'}
+    </div>
+    ${canEdit ? `<div class="divider">नया Day / Note जोड़ें</div>
+      <form id="addDayForm">
+        <div class="two">${fld('dayNo', 'Day Number', String(days.length + 1), 'number', 'min="1" required')}${fld('date', 'तारीख', new Date().toISOString().slice(0, 10), 'date')}</div>
+        ${fld('title', 'Day का टॉपिक / नाम *', '', 'text', 'required maxlength="120"')}
+        ${fld('link', 'लिंक (वैकल्पिक)', '', 'url', 'placeholder="https://..."')}
+        <label>या PDF / फ़ाइल चुनें (7 MB तक)</label><input name="f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx">
+        <button type="submit" class="btn block">＋ Day जोड़ें</button>
+      </form>` : ''}
+    ${canDelSeries ? '<button class="btn red block" style="margin-top:12px" data-del-sr>🗑️ पूरी Series हटाएं</button>' : ''}`);
+
+  if (!sr.unlocked && $('[data-pay-sr]', ov)) {
+    $('[data-pay-sr]', ov).onclick = () => payAndUnlock('series', sr, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); });
+  }
+  ov.querySelectorAll('[data-open-day]').forEach((b) => {
+    b.onclick = async () => {
+      const d = days.find((x) => x.id === b.dataset.openDay);
+      if (!d) return;
+      try {
+        const url = d.kind === 'link' ? d.url : (await api('/files/' + d.fileId + '/link')).url;
+        const w = window.open(url, '_blank', 'noopener'); if (!w) location.href = url;
+      } catch (e) { toast(e.message, 'err'); }
+    };
+  });
+  ov.querySelectorAll('[data-del-day]').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('यह Day हटाएं?')) return;
+      try {
+        await api(`/series/${sr.id}/days/${b.dataset.delDay}`, { method: 'DELETE' });
+        ov.close(); toast('Day हटा दिया गया', 'ok');
+        if (window.__reloadLib) window.__reloadLib(); else go();
+      } catch (e) { toast(e.message, 'err'); }
+    };
+  });
+  if (canEdit && $('#addDayForm', ov)) {
+    const df = $('#addDayForm', ov);
+    df.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('button[type=submit]', df); btn.disabled = true;
+      try {
+        const d = Object.fromEntries(new FormData(df));
+        const body = { dayNo: Number(d.dayNo) || 1, title: d.title, date: d.date };
+        const file = $('input[name="f"]', df).files[0];
+        if (file) {
+          if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
+          const b64 = await readB64(file);
+          body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
+        } else body.link = d.link;
+        await api(`/series/${sr.id}/days`, { method: 'POST', body });
+        ov.close(); toast('Day जुड़ गया ✅', 'ok');
+        if (window.__reloadLib) window.__reloadLib(); else go();
+      } catch (er) { toast(er.message, 'err'); } finally { btn.disabled = false; }
+    });
+  }
+  if (canDelSeries && $('[data-del-sr]', ov)) {
+    $('[data-del-sr]', ov).onclick = async () => {
+      if (!confirm('पूरी Series हटाएं?')) return;
+      try {
+        await api('/series/' + sr.id, { method: 'DELETE' });
+        ov.close(); toast('Series हटा दी गई', 'ok');
+        if (window.__reloadLib) window.__reloadLib(); else go();
+      } catch (e) { toast(e.message, 'err'); }
+    };
+  }
+}
+
+// ------------------------------------------------------------ Admin Settings Gear Page (#/settings)
+async function vSettings(v) {
+  v.innerHTML = `<div class="page"><h2>⚙️ Website &amp; App Settings</h2>${skel}</div>`;
+  try {
+    const res = await api('/settings');
+    let st = JSON.parse(JSON.stringify(res.settings));
+
+    function renderSettings() {
+      v.innerHTML = `
+        <div class="page">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
+            <h2 style="margin:0">⚙️ Admin Site &amp; App Settings</h2>
+            <a href="#/dash" class="btn ghost sm">← Back</a>
+          </div>
+
+          <!-- 1. Branding, Logo, Helpline & Counters -->
+          <div class="set-box">
+            <h3>🎨 Logo, हेडर, Helpline व आँकड़े (Stats Override)</h3>
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
+              <img id="setLogoPrev" src="${esc(st.logoUrl || '/logo.png')}" style="width:58px;height:58px;border-radius:14px;object-fit:cover;border:1px solid var(--gold)" onerror="this.src='/icons/icon-192.png'">
+              <div style="flex:1">
+                <label>नया Logo चुनें (PNG/JPG)</label>
+                <input type="file" id="setLogoFile" accept="image/png,image/jpeg,image/webp,image/svg+xml">
+              </div>
+            </div>
+            <label>Board / Platform Name</label><input id="setTitle" value="${esc(st.boardTitle || '')}">
+            <label>Subtitle</label><input id="setSub" value="${esc(st.boardSubTitle || '')}">
+            <label>Top Notice पट्टी टेक्स्ट</label><input id="setNotice" value="${esc(st.noticeText || '')}">
+            <label>📞 Admission Helpline (10-digit SMS नंबर)</label><input id="setHelpline" type="tel" maxlength="10" value="${esc(st.helpline || '9971095964')}">
+            <div class="two">
+              <div><label>🎓 Registered Students (खाली = Auto)</label><input id="setStatStu" value="${esc(st.statStudentsOverride || '')}" placeholder="जैसे 500+ या खाली"></div>
+              <div><label>👨‍🏫 Expert Faculty (खाली = Auto)</label><input id="setStatTch" value="${esc(st.statTeachersOverride || '')}" placeholder="जैसे 15+ या खाली"></div>
+            </div>
+            <label>📚 E-Library Materials (खाली = Auto)</label><input id="setStatLib" value="${esc(st.statLibraryOverride || '')}" placeholder="जैसे 100+ या खाली">
+          </div>
+
+          <!-- 2. Promotional Slider Editor -->
+          <div class="set-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <h3 style="margin:0">🖼️ Index Page Slider (कहाँ क्या दिखेगा)</h3>
+              <button type="button" class="btn sm" id="btnAddSlide">＋ नई Slide</button>
+            </div>
+            ${st.slides.map((sl, i) => `
+              <div class="set-item" data-sl="${i}">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                  <b style="color:var(--gold)">Slide #${i + 1}</b>
+                  ${st.slides.length > 1 ? `<button type="button" class="btn red sm" data-del-sl="${i}">हटाएं</button>` : ''}
+                </div>
+                <label>Badge टेक्स्ट</label><input class="sl-badge" value="${esc(sl.badge || '')}">
+                <label>मुख्य Heading</label><input class="sl-title" value="${esc(sl.title || '')}">
+                <label>विवरण (Description)</label><textarea class="sl-desc" rows="2">${esc(sl.desc || '')}</textarea>
+                <div class="two">
+                  <div><label>Button टेक्स्ट</label><input class="sl-cta" value="${esc(sl.ctaText || '')}"></div>
+                  <div><label>Person नाम (Director Card के लिए)</label><input class="sl-pname" value="${esc(sl.personName || '')}"></div>
+                </div>
+                <label>Person पद / Role</label><input class="sl-prole" value="${esc(sl.personRole || '')}">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <img src="${esc(sl.imageUrl || '/santosh_sir.jpeg')}" style="width:52px;height:52px;border-radius:10px;object-fit:cover" onerror="this.src='/icons/icon-192.png'">
+                  <div style="flex:1"><label>Slide फोटो / बैनर बदलें</label><input type="file" class="sl-imgfile" accept="image/*"></div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- 3. Courses & Facilities Editor -->
+          <div class="set-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <h3 style="margin:0">📘 हमारे प्रमुख बैच एवं कोर्सेस</h3>
+              <button type="button" class="btn sm" id="btnAddCourse">＋ नया Course</button>
+            </div>
+            ${st.courses.map((c, i) => `
+              <div class="set-item" data-cr="${i}">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                  <b>Course #${i + 1}</b>
+                  <button type="button" class="btn red sm" data-del-cr="${i}">हटाएं</button>
+                </div>
+                <label>Course नाम</label><input class="cr-title" value="${esc(c.title || '')}">
+                <label>विवरण</label><textarea class="cr-desc" rows="2">${esc(c.desc || '')}</textarea>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- 4. Founder & Director Desk + Extra Directors -->
+          <div class="set-box">
+            <h3>🏛️ Founder &amp; Director Desk (Edit + Add Directors)</h3>
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
+              <img id="setFounderPrev" src="${esc(st.founder.photoUrl || '/santosh_sir.jpeg')}" style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid var(--gold)">
+              <div style="flex:1"><label>Founder फोटो बदलें</label><input type="file" id="setFounderFile" accept="image/*"></div>
+            </div>
+            <label>Founder नाम</label><input id="setFName" value="${esc(st.founder.name || '')}">
+            <label>पद (Designation)</label><input id="setFDesig" value="${esc(st.founder.designation || '')}">
+            <label>पता (Address)</label><input id="setFAddr" value="${esc(st.founder.address || '')}">
+            <label>Founder संदेश (Message)</label><textarea id="setFMsg" rows="2">${esc(st.founder.message || '')}</textarea>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px">
+              <b>👔 अतिरिक्त Directors (Add / Edit)</b>
+              <button type="button" class="btn sm" id="btnAddDir">＋ नया Director जोड़ें</button>
+            </div>
+            ${st.directors.map((d, i) => `
+              <div class="set-item" data-dr="${i}">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                  <b>Director #${i + 1}</b>
+                  <button type="button" class="btn red sm" data-del-dr="${i}">हटाएं</button>
+                </div>
+                <label>Director नाम</label><input class="dr-name" value="${esc(d.name || '')}">
+                <label>पद</label><input class="dr-desig" value="${esc(d.designation || '')}">
+                <label>पता / ब्रांच</label><input class="dr-addr" value="${esc(d.address || '')}">
+                <label>संदेश</label><textarea class="dr-msg" rows="2">${esc(d.message || '')}</textarea>
+                <div style="display:flex;align-items:center;gap:10px">
+                  <img src="${esc(d.photoUrl || '/santosh_sir.jpeg')}" style="width:48px;height:48px;border-radius:50%;object-fit:cover">
+                  <div style="flex:1"><label>Director फोटो</label><input type="file" class="dr-imgfile" accept="image/*"></div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- 5. Razorpay Payment Keys -->
+          <div class="set-box">
+            <h3>💳 Razorpay Payment Gateway (E-Library Unlock के लिए)</h3>
+            <p class="mut">Student paid बुक्स और सीरीज़ को अनलॉक करने के लिए अपने Razorpay API Key ID और Secret डालें। (${st.hasRazorpaySecret ? '✅ Secret Saved' : '⚠️ Secret Not Set'})</p>
+            <label>Razorpay Key ID (rzp_live_... या rzp_test_...)</label><input id="setRzpId" value="${esc(st.razorpayKeyId || '')}" placeholder="rzp_live_...">
+            <label>Razorpay Key Secret (सिर्फ बदलना हो तो भरें)</label><input id="setRzpSec" type="password" placeholder="नया Secret डालें">
+          </div>
+
+          <button type="button" class="btn block" id="btnSaveAllSettings" style="margin-bottom:24px">💾 सारी Settings Save करें</button>
+        </div>
+      `;
+
+      async function collectDraft() {
+        st.boardTitle = $('#setTitle').value;
+        st.boardSubTitle = $('#setSub').value;
+        st.noticeText = $('#setNotice').value;
+        st.helpline = $('#setHelpline').value;
+        st.statStudentsOverride = $('#setStatStu').value;
+        st.statTeachersOverride = $('#setStatTch').value;
+        st.statLibraryOverride = $('#setStatLib').value;
+        st.founder.name = $('#setFName').value;
+        st.founder.designation = $('#setFDesig').value;
+        st.founder.address = $('#setFAddr').value;
+        st.founder.message = $('#setFMsg').value;
+        st.razorpayKeyId = $('#setRzpId').value;
+        const sec = $('#setRzpSec').value; if (sec) st.razorpayKeySecret = sec;
+
+        const lf = $('#setLogoFile').files[0];
+        if (lf) st.logoData = await readB64(lf);
+        const ff = $('#setFounderFile').files[0];
+        if (ff) st.founder.photoData = await readB64(ff);
+
+        const slItems = v.querySelectorAll('[data-sl]');
+        for (let i = 0; i < slItems.length; i++) {
+          const el = slItems[i];
+          st.slides[i].badge = $('.sl-badge', el).value;
+          st.slides[i].title = $('.sl-title', el).value;
+          st.slides[i].desc = $('.sl-desc', el).value;
+          st.slides[i].ctaText = $('.sl-cta', el).value;
+          st.slides[i].personName = $('.sl-pname', el).value;
+          st.slides[i].personRole = $('.sl-prole', el).value;
+          const imgF = $('.sl-imgfile', el).files[0];
+          if (imgF) st.slides[i].imageData = await readB64(imgF);
+        }
+
+        const crItems = v.querySelectorAll('[data-cr]');
+        for (let i = 0; i < crItems.length; i++) {
+          const el = crItems[i];
+          st.courses[i].title = $('.cr-title', el).value;
+          st.courses[i].desc = $('.cr-desc', el).value;
+        }
+
+        const drItems = v.querySelectorAll('[data-dr]');
+        for (let i = 0; i < drItems.length; i++) {
+          const el = drItems[i];
+          st.directors[i].name = $('.dr-name', el).value;
+          st.directors[i].designation = $('.dr-desig', el).value;
+          st.directors[i].address = $('.dr-addr', el).value;
+          st.directors[i].message = $('.dr-msg', el).value;
+          const imgF = $('.dr-imgfile', el).files[0];
+          if (imgF) st.directors[i].photoData = await readB64(imgF);
+        }
+      }
+
+      $('#btnAddSlide').onclick = async () => { await collectDraft(); st.slides.push({ id: 'sl_' + Date.now(), badge: '🔥 Special Batch', title: 'नया प्रचार बैनर', desc: 'कोचिंग से जुड़ी नई जानकारी...', ctaText: '📞 अभी जुड़ें', personName: '', personRole: '', imageUrl: '/data/banners/ar_storefront_master.jpg' }); renderSettings(); };
+      v.querySelectorAll('[data-del-sl]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.slides.splice(Number(b.dataset.delSl), 1); renderSettings(); }; });
+      $('#btnAddCourse').onclick = async () => { await collectDraft(); st.courses.push({ id: 'c_' + Date.now(), title: '📘 नया कोर्स / बैच', desc: 'कोर्स की मुख्य विशेषताएं...' }); renderSettings(); };
+      v.querySelectorAll('[data-del-cr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.courses.splice(Number(b.dataset.delCr), 1); renderSettings(); }; });
+      $('#btnAddDir').onclick = async () => { await collectDraft(); st.directors.push({ id: 'dr_' + Date.now(), name: 'नए Director का नाम', designation: 'Director', address: 'Madhubani', message: '', photoUrl: '/santosh_sir.jpeg' }); renderSettings(); };
+      v.querySelectorAll('[data-del-dr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.directors.splice(Number(b.dataset.delDr), 1); renderSettings(); }; });
+
+      $('#btnSaveAllSettings').onclick = async () => {
+        const btn = $('#btnSaveAllSettings'); btn.disabled = true; btn.textContent = 'सेव हो रहा है...';
+        try {
+          await collectDraft();
+          const out = await api('/settings', { method: 'PUT', body: st });
+          S.cfg.site = out.site;
+          S.cfg = await api('/config');
+          toast('सारी Website/App Settings सेव हो गई हैं ✅', 'ok');
+          shell(); go();
+        } catch (er) {
+          toast(er.message, 'err');
+        } finally {
+          btn.disabled = false; btn.textContent = '💾 सारी Settings Save करें';
+        }
+      };
+    }
+    renderSettings();
+  } catch (e) {
+    v.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
 }
 
 async function vStaff(v) {
-  v.innerHTML = `<div class="page"><h2>👥 Teachers & Developers</h2><p class="mut">इन्हें सिर्फ Students देखने और Library में जोड़ने की अनुमति होती है।</p><div id="list">${skel}</div></div><button class="btn fab" id="add">＋</button>`;
+  v.innerHTML = `<div class="page"><h2>👥 Teachers & Developers</h2><p class="mut">Teachers छात्रों को E-Library एक्सेस दे सकते हैं व बुक्स डाल सकते हैं।</p><div id="list">${skel}</div></div><button class="btn fab" id="add">＋</button>`;
   let all = [];
   const draw = () => {
     $('#list').innerHTML = all.length ? all.map((s, i) => `<div class="row" data-st="${esc(s.id)}" style="--i:${i}"><div class="av">${init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>@${esc(s.username)}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}<span class="pill r-${s.role}">${ROLE[s.role]}</span></div>`).join('') : '<div class="empty"><big>👥</big>अभी कोई Teacher/Developer नहीं।<br>＋ दबाकर जोड़ें।</div>';
@@ -732,6 +1350,7 @@ function vProfile(v) {
   v.innerHTML = `<div class="page"><div class="card" style="text-align:center;--i:0"><div class="av row" style="margin:0 auto 10px;width:76px;height:76px;font-size:2rem;border-radius:24px;display:grid;place-items:center;padding:0;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800">${init(u.name)}</div>
     <h3 style="margin:0">${esc(u.name)}</h3><span class="pill r-${u.role}">${ROLE[u.role]}</span></div>
     <div class="card" style="--i:1">${kv([['Roll No.', u.roll], ['Username', u.username], ['Mobile', u.phone], ['Email', u.email], ['Course', u.course], ['पिता', u.fatherName], ['पता', u.address]])}</div>
+    ${u.role === 'admin' ? '<a href="#/settings" class="btn block" style="margin-bottom:10px">⚙️ Website &amp; App Settings खोलें</a>' : ''}
     <button class="btn ghost block" id="pe" style="margin-bottom:10px">✏️ जानकारी बदलें</button><button class="btn ghost block" id="pp" style="margin-bottom:10px">🔑 पासवर्ड बदलें</button><button class="btn red block" id="po">🚪 Logout</button></div>`;
   $('#po').onclick = () => logout();
   $('#pe').onclick = () => {
@@ -754,7 +1373,7 @@ function vProfile(v) {
     catch (e) { if (e.status === 401) { S.token = null; try { localStorage.removeItem('bbcc_t'); } catch (x) {} } else toast(e.message, 'err'); }
   }
 
-  const wantsPortalRoute = /^#\/(dash|students|library|staff|profile)/.test(location.hash);
+  const wantsPortalRoute = /^#\/(dash|students|library|staff|profile|settings)/.test(location.hash);
 
   if (appMode) {
     if (S.user) { shell(); go(); } else home(true);
@@ -762,7 +1381,7 @@ function vProfile(v) {
   } else {
     const s = $('#splash'); if (s) s.remove();
     if (S.user && wantsPortalRoute) { shell(); go(); }
-    else websiteHome();
+    else websiteHome(true);
   }
 })();
 })();
