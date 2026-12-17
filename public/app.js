@@ -153,18 +153,150 @@ async function payAndUnlock(kind, item, onDone) {
   }
 }
 
+// ------------------------------------------------------------ In-App Document & PDF Viewer (opens inside App, never jumps out)
+let pdfJsPromise = null;
+function ensurePdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (pdfJsPromise) return pdfJsPromise;
+  pdfJsPromise = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.onload = () => {
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        res(window.pdfjsLib);
+      } else rej(new Error('PDF renderer unavailable'));
+    };
+    s.onerror = () => rej(new Error('PDF renderer load failed'));
+    document.head.appendChild(s);
+  });
+  return pdfJsPromise;
+}
+
+function toEmbedLink(url) {
+  try {
+    const u = new URL(url);
+    if (u.hostname.includes('youtube.com') && u.searchParams.get('v')) {
+      return 'https://www.youtube.com/embed/' + encodeURIComponent(u.searchParams.get('v'));
+    }
+    if (u.hostname === 'youtu.be' && u.pathname.length > 1) {
+      return 'https://www.youtube.com/embed/' + encodeURIComponent(u.pathname.slice(1));
+    }
+    const gMatch = /\/file\/d\/([^/]+)/.exec(u.pathname);
+    if (u.hostname.includes('drive.google.com') && gMatch) {
+      return `https://drive.google.com/file/d/${gMatch[1]}/preview`;
+    }
+  } catch (e) {}
+  return url;
+}
+
+async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '' }) {
+  const ov = document.createElement('div');
+  ov.className = 'doc-viewer-ov';
+  const isPdf = mime === 'application/pdf' || /\.pdf$/i.test(fileName) || /\.pdf($|\?)/i.test(url);
+  const isImg = /^image\//i.test(mime) || /\.(png|jpe?g|webp|gif)($|\?)/i.test(fileName);
+  const isTxt = mime === 'text/plain' || /\.txt$/i.test(fileName);
+
+  let scale = 1.2;
+  let pdfDoc = null;
+  let renderVersion = 0;
+
+  ov.innerHTML = `
+    <div class="doc-viewer-bar">
+      <div class="doc-viewer-title">📖 ${esc(title || fileName || 'Document')}</div>
+      <div class="doc-viewer-acts">
+        ${isPdf ? '<button type="button" class="pill-btn" id="dvZoomOut">－</button><button type="button" class="pill-btn" id="dvZoomIn">＋</button>' : ''}
+        <a href="${esc(url)}" download="${esc(fileName || 'document')}" class="pill-btn" style="text-decoration:none">⬇️ Save</a>
+        <button type="button" class="pill-btn" style="border-color:var(--bad);color:#fca5a5" id="dvClose">✕ बंद करें</button>
+      </div>
+    </div>
+    <div class="doc-viewer-body" id="dvBody">
+      <div class="mut" style="padding:30px">⏳ डॉक्यूमेंट ऐप में खुल रहा है...</div>
+    </div>
+  `;
+  document.body.appendChild(ov);
+  const body = $('#dvBody', ov);
+  $('#dvClose', ov).onclick = () => { renderVersion++; ov.remove(); };
+
+  if (kind === 'link') {
+    const embedUrl = toEmbedLink(url);
+    body.innerHTML = `<iframe src="${esc(embedUrl)}" allow="autoplay; fullscreen"></iframe>
+      <a href="${esc(url)}" target="_blank" rel="noopener" class="btn ghost sm">↗ यदि फ्रेम लोड न हो तो यहाँ से खोलें</a>`;
+    return;
+  }
+
+  if (isImg) {
+    body.innerHTML = `<img src="${esc(url)}" alt="${esc(title)}" style="max-width:100%;max-height:85dvh;object-fit:contain;border-radius:12px">`;
+    return;
+  }
+
+  if (isTxt) {
+    try {
+      const txt = await (await fetch(url)).text();
+      body.innerHTML = `<pre style="width:100%;max-width:860px;white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.06);padding:16px;border-radius:14px;color:#e2e8f0;line-height:1.6">${esc(txt)}</pre>`;
+    } catch (e) {
+      body.innerHTML = `<iframe src="${esc(url)}"></iframe>`;
+    }
+    return;
+  }
+
+  if (isPdf) {
+    async function renderPdfPages() {
+      const myVer = ++renderVersion;
+      if (!pdfDoc) return;
+      body.innerHTML = `<div class="mut" style="font-size:.78rem">कुल पेज: ${pdfDoc.numPages} • Zoom: ${Math.round(scale * 100)}%</div>`;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const fitScale = Math.max(0.6, ((body.clientWidth - 28) / 600) * scale);
+      for (let i = 1; i <= pdfDoc.numPages; i++) {
+        if (myVer !== renderVersion) return;
+        const page = await pdfDoc.getPage(i);
+        const vp = page.getViewport({ scale: fitScale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(vp.width * dpr);
+        canvas.height = Math.floor(vp.height * dpr);
+        canvas.style.width = Math.floor(vp.width) + 'px';
+        canvas.style.height = Math.floor(vp.height) + 'px';
+        body.appendChild(canvas);
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      }
+    }
+    try {
+      const [lib, resp] = await Promise.all([ensurePdfJs(), fetch(url)]);
+      if (!resp.ok) throw new Error('PDF fetch failed');
+      const buf = await resp.arrayBuffer();
+      pdfDoc = await lib.getDocument({ data: buf }).promise;
+      await renderPdfPages();
+      $('#dvZoomIn', ov).onclick = () => { scale = Math.min(2.4, scale + 0.25); renderPdfPages(); };
+      $('#dvZoomOut', ov).onclick = () => { scale = Math.max(0.65, scale - 0.25); renderPdfPages(); };
+    } catch (e) {
+      body.innerHTML = `<iframe src="${esc(url)}#toolbar=0"></iframe>`;
+    }
+    return;
+  }
+
+  // Fallback for Word/PPT/Excel
+  body.innerHTML = `<div class="card" style="max-width:460px;text-align:center;margin-top:30px">
+    <h3>📄 ${esc(fileName || title)}</h3>
+    <p class="mut">यह फ़ाइल प्रकार सीधे ब्राउज़र में प्रीव्यू नहीं होता। आप इसे नीचे से खोल/सेव कर सकते हैं।</p>
+    <a href="${esc(url)}" download="${esc(fileName || 'file')}" class="btn block">⬇️ फ़ाइल खोलें / Download</a>
+  </div>`;
+}
+
 // ------------------------------------------------------------ auth flow
 function loggedIn(r) {
   S.token = r.token; S.user = r.user;
   try { localStorage.setItem('bbcc_t', r.token); } catch (e) {}
-  document.querySelectorAll('.ov').forEach((o) => o.remove());
+  document.querySelectorAll('.ov, .doc-viewer-ov').forEach((o) => o.remove());
   shell();
   const next = S.pendingAction;
   S.pendingAction = null;
   if (next === 'library') location.hash = '#/library';
   else location.hash = '#/dash';
   go();
-  toast('स्वागत है, ' + r.user.name.split(' ')[0] + ' 👋', 'ok');
+  const rIcons = { admin: '🛡️ Admin', teacher: '👨‍🏫 Teacher', developer: '💻 Developer', student: '🎓 Student' };
+  toast(`स्वागत है, ${r.user.name.split(' ')[0]} (${rIcons[r.user.role] || r.user.role}) 👋`, 'ok');
 }
 function logout(expired) {
   S.token = null; S.user = null;
@@ -223,10 +355,34 @@ function verifiedRegSheet(res) {
   });
 }
 
-function loginSheet(titleNote = '') {
-  loadGsi();
-  const ov = sheet(`<h3>🔐 Portal Login</h3>
-    <p class="mut">${titleNote ? esc(titleNote) : 'Google One-Tap (तुरंत डेटा चेक), Email OTP या ID/पासवर्ड से लॉगिन करें'}</p>
+function attachRoleDetector(inputEl, pillEl) {
+  if (!inputEl || !pillEl) return;
+  let tm = null;
+  inputEl.addEventListener('input', () => {
+    clearTimeout(tm);
+    const val = (inputEl.value || '').trim();
+    if (!val.includes('@') || !/^\S+@\S+\.\S+$/.test(val)) {
+      pillEl.classList.remove('show');
+      pillEl.textContent = '';
+      return;
+    }
+    tm = setTimeout(async () => {
+      try {
+        const res = await api('/auth/identify', { method: 'POST', body: { email: val } });
+        if (res && res.valid && res.label) {
+          pillEl.textContent = res.label;
+          pillEl.classList.add('show');
+        } else {
+          pillEl.classList.remove('show');
+        }
+      } catch (e) {}
+    }, 300);
+  });
+}
+
+function buildLoginMarkup(titleNote = '') {
+  return `<h3>🔐 Portal Login</h3>
+    <p class="mut">${titleNote ? esc(titleNote) : 'अपनी Email डालते ही पहचान हो जाएगी कि आप Admin, Teacher, Developer या Student हैं।'}</p>
     ${S.cfg.googleClientId ? '<div id="gbtn"></div><div class="divider">या</div>' : ''}
     <div class="auth-tabs">
       <button type="button" class="on" id="tabPwBtn">🔑 ID / पासवर्ड</button>
@@ -234,7 +390,8 @@ function loginSheet(titleNote = '') {
     </div>
     <div id="pwLoginPane">
       <form id="pwLoginForm">
-        <label>Mobile / Email / Username</label><input name="id" required autocomplete="username" placeholder="मोबाइल, Email या Username">
+        <label>Email / Mobile / Username</label><input name="id" id="pwIdInp" required autocomplete="username" placeholder="अपना Email, मोबाइल या Username">
+        <div class="role-detect-pill" id="pwRolePill"></div>
         <label>पासवर्ड</label><input name="password" type="password" required autocomplete="current-password" placeholder="अपना पासवर्ड डालें">
         <button type="submit" class="btn block">Login करें</button>
       </form>
@@ -243,6 +400,7 @@ function loginSheet(titleNote = '') {
       <div id="otpStep1">
         <label>आपका Gmail / Email *</label>
         <input id="otpEmailInp" type="email" placeholder="example@gmail.com">
+        <div class="role-detect-pill" id="otpRolePill"></div>
         <button type="button" class="btn block" id="btnSendOtp">📩 Email पर OTP भेजें</button>
       </div>
       <div id="otpStep2" style="display:none;margin-top:10px">
@@ -253,53 +411,68 @@ function loginSheet(titleNote = '') {
         <button type="button" class="btn ghost block" style="margin-top:8px" id="btnOtpBack">Email बदलें</button>
       </div>
     </div>
-    <p class="mut" style="text-align:center;margin-bottom:0;margin-top:12px">नए छात्र हैं? <a href="#" data-reg>Student Registration करें</a></p>`);
+    <p class="mut" style="text-align:center;margin-bottom:0;margin-top:12px">नए छात्र हैं? <a href="#" data-reg>Student Registration करें</a></p>`;
+}
 
-  const pwF = $('#pwLoginForm', ov);
+function wireLoginEvents(root, closeCurrent = null) {
+  attachRoleDetector($('#pwIdInp', root), $('#pwRolePill', root));
+  attachRoleDetector($('#otpEmailInp', root), $('#otpRolePill', root));
+
+  const pwF = $('#pwLoginForm', root);
   pwF.addEventListener('submit', async (e) => {
     e.preventDefault();
     const b = $('button[type=submit]', pwF); if (b) b.disabled = true;
     try {
       const d = Object.fromEntries(new FormData(pwF));
-      handleAuthResponse(await api('/login', { method: 'POST', body: { id: d.id, password: d.password } }), ov);
+      handleAuthResponse(await api('/login', { method: 'POST', body: { id: d.id, password: d.password } }), closeCurrent);
     } catch (er) { toast(er.message, 'err'); }
     finally { if (b) b.disabled = false; }
   });
 
-  const tPw = $('#tabPwBtn', ov), tOtp = $('#tabOtpBtn', ov), pPw = $('#pwLoginPane', ov), pOtp = $('#otpLoginPane', ov);
+  const tPw = $('#tabPwBtn', root), tOtp = $('#tabOtpBtn', root), pPw = $('#pwLoginPane', root), pOtp = $('#otpLoginPane', root);
   tPw.onclick = () => { tPw.classList.add('on'); tOtp.classList.remove('on'); pPw.style.display = 'block'; pOtp.style.display = 'none'; };
   tOtp.onclick = () => { tOtp.classList.add('on'); tPw.classList.remove('on'); pOtp.style.display = 'block'; pPw.style.display = 'none'; };
 
   let activeOtpEmail = '';
-  $('#btnSendOtp', ov).onclick = async () => {
-    const email = ($('#otpEmailInp', ov).value || '').trim().toLowerCase();
+  $('#btnSendOtp', root).onclick = async () => {
+    const email = ($('#otpEmailInp', root).value || '').trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(email)) return toast('सही Email पता लिखें', 'err');
-    const b = $('#btnSendOtp', ov); b.disabled = true; b.textContent = 'भेजा जा रहा है...';
+    const b = $('#btnSendOtp', root); b.disabled = true; b.textContent = 'भेजा जा रहा है...';
     try {
       const r = await api('/otp/send', { method: 'POST', body: { email } });
       activeOtpEmail = email;
-      $('#otpStep1', ov).style.display = 'none';
-      $('#otpStep2', ov).style.display = 'block';
-      $('#otpSentBadge', ov).textContent = '📩 OTP भेजा गया: ' + email;
+      $('#otpStep1', root).style.display = 'none';
+      $('#otpStep2', root).style.display = 'block';
+      $('#otpSentBadge', root).textContent = '📩 OTP भेजा गया: ' + email;
       toast(r.message || 'OTP भेज दिया गया ✅', 'ok');
     } catch (er) { toast(er.message, 'err'); }
     finally { b.disabled = false; b.textContent = '📩 Email पर OTP भेजें'; }
   };
-  $('#btnOtpBack', ov).onclick = () => { $('#otpStep2', ov).style.display = 'none'; $('#otpStep1', ov).style.display = 'block'; };
-  $('#btnVerifyOtp', ov).onclick = async () => {
-    const otp = ($('#otpCodeInp', ov).value || '').trim();
+  $('#btnOtpBack', root).onclick = () => { $('#otpStep2', root).style.display = 'none'; $('#otpStep1', root).style.display = 'block'; };
+  $('#btnVerifyOtp', root).onclick = async () => {
+    const otp = ($('#otpCodeInp', root).value || '').trim();
     if (!/^\d{4,8}$/.test(otp)) return toast('सही OTP कोड डालें', 'err');
-    const b = $('#btnVerifyOtp', ov); b.disabled = true; b.textContent = 'जाँच हो रही है...';
+    const b = $('#btnVerifyOtp', root); b.disabled = true; b.textContent = 'जाँच हो रही है...';
     try {
       const r = await api('/otp/verify', { method: 'POST', body: { email: activeOtpEmail, otp } });
-      handleAuthResponse(r, ov);
+      handleAuthResponse(r, closeCurrent);
     } catch (er) { toast(er.message, 'err'); }
     finally { b.disabled = false; b.textContent = '✅ OTP वेरीफाई करें'; }
   };
 
-  $('[data-reg]', ov).onclick = (e) => { e.preventDefault(); ov.remove(); registerSheet(); };
+  $('[data-reg]', root).onclick = (e) => {
+    e.preventDefault();
+    if (closeCurrent) closeCurrent.remove();
+    registerSheet();
+  };
   if (gsiReady) google.accounts.id.prompt();
   setTimeout(drawGbtn, 50);
+}
+
+function loginSheet(titleNote = '') {
+  loadGsi();
+  const ov = sheet(buildLoginMarkup(titleNote));
+  wireLoginEvents(ov, ov);
 }
 function registerSheet() {
   const ov = sheet(`<h3>🎓 Student Registration</h3><p class="mut">अपनी जानकारी भरें, आपका Roll No. अपने-आप बन जाएगा।</p><form>${stuFields({}, { pw: 'req', reqAll: true })}<button type="submit" class="btn block">Register करें</button></form>
@@ -682,22 +855,28 @@ async function loadPublicLibraryGrid() {
   }
 }
 
-// ------------------------------------------------------------ app logged-out home (installed PWA)
-function home(forceLoginSheet = false) {
+// ------------------------------------------------------------ app logged-out home (installed PWA: auto full-screen Web App Login)
+function home() {
   clearInterval(sliderTimer);
   document.body.classList.remove('site-mode');
   const site = S.cfg.site || {};
-  app.innerHTML = `<div class="hero"><img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="BBCC" onerror="this.src='/icons/icon-192.png'">
-    <h1>${esc(site.boardTitle || 'BBCC SKILL HUB')}</h1><p>${esc(site.boardSubTitle || 'Bal Bharti Coaching Center App')}</p><p class="mut">Admission • E-Library • Student Portal</p>
-    <div class="acts"><button class="btn" id="bLogin">🔐 Login करें (Google / OTP / Password)</button><button class="btn ghost" id="bReg">🎓 नया Student Registration</button>
-    ${S.cfg.needSetup ? '<button class="btn ghost" id="bSetup">🛡️ पहला Admin बनाएं</button>' : ''}</div>
-    <div class="chips"><span>📚 E-Library</span><span>🎓 Roll No. Portal</span><span>📱 Mobile App</span></div></div>`;
-  $('#bLogin').onclick = () => loginSheet();
-  $('#bReg').onclick = registerSheet;
-  if ($('#bSetup')) $('#bSetup').onclick = setupSheet;
-  if (S.cfg.needSetup) setTimeout(setupSheet, 350);
-  else if (forceLoginSheet || isAppMode()) setTimeout(() => loginSheet(), 250);
+  app.innerHTML = `<div class="app-auth-screen">
+    <div style="text-align:center;margin-bottom:16px">
+      <img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="BBCC" style="width:76px;height:76px;border-radius:22px;box-shadow:0 10px 30px rgba(245,197,66,.3)" onerror="this.src='/icons/icon-192.png'">
+      <h2 style="margin:10px 0 2px;color:var(--gold)">${esc(site.boardTitle || 'BBCC SKILL HUB')}</h2>
+      <p class="mut" style="margin:0">${esc(site.boardSubTitle || 'Bal Bharti Coaching Center App')}</p>
+    </div>
+    <div class="app-auth-card" id="appLoginCard">
+      ${buildLoginMarkup()}
+      ${S.cfg.needSetup ? '<button type="button" class="btn ghost block" id="bSetup" style="margin-top:12px">🛡️ पहला Admin बनाएं</button>' : ''}
+    </div>
+    <button type="button" class="pill-btn" id="appWebToggle" style="margin-top:14px">🌐 Coaching Website देखें</button>
+  </div>`;
   loadGsi();
+  wireLoginEvents($('#appLoginCard'), null);
+  if ($('#bSetup')) $('#bSetup').onclick = setupSheet;
+  $('#appWebToggle').onclick = () => websiteHome(false);
+  if (S.cfg.needSetup) setTimeout(setupSheet, 350);
 }
 
 // ------------------------------------------------------------ logged-in shell & router
@@ -707,7 +886,7 @@ function shell() {
   const r = S.user.role;
   const site = S.cfg.site || {};
   const gearBtn = r === 'admin' ? '<button class="pill-btn gear" id="adminGearBtn" title="Website & App Settings">⚙️ Settings</button>' : '';
-  const webBack = isAppMode() ? '' : '<button class="pill-btn" id="backSiteBtn" title="Website Index">🌐 Site</button>';
+  const webBack = '<button class="pill-btn" id="backSiteBtn" title="Website Index">🌐 Site</button>';
   app.innerHTML = `<header class="top"><div class="brand"><img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="" onerror="this.src='/icons/icon-192.png'"><b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${gearBtn}${webBack}<span class="pill r-${r}">${ROLE[r]}</span></div></header>
     <main id="view"></main>
     <nav class="tabs">${NAV[r].map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>`;
@@ -1101,7 +1280,8 @@ function libSheet(it) {
     $('[data-o]', ov).onclick = async () => {
       try {
         const url = it.kind === 'link' ? it.url : (await api('/files/' + it.fileId + '/link')).url;
-        const w = window.open(url, '_blank', 'noopener'); if (!w) location.href = url;
+        ov.close();
+        openInAppDoc({ url, title: it.title, mime: it.mime || '', kind: it.kind, fileName: it.fileName || '' });
       } catch (e) { toast(e.message, 'err'); }
     };
   }
@@ -1212,7 +1392,8 @@ function seriesSheet(sr) {
       if (!d) return;
       try {
         const url = d.kind === 'link' ? d.url : (await api('/files/' + d.fileId + '/link')).url;
-        const w = window.open(url, '_blank', 'noopener'); if (!w) location.href = url;
+        ov.close();
+        openInAppDoc({ url, title: `Day ${d.dayNo || 1}: ${d.title}`, mime: d.mime || '', kind: d.kind, fileName: d.fileName || '' });
       } catch (e) { toast(e.message, 'err'); }
     };
   });
@@ -1521,8 +1702,8 @@ function vProfile(v) {
   const wantsPortalRoute = /^#\/(dash|students|library|staff|profile|settings)/.test(location.hash);
 
   if (appMode) {
-    if (S.user) { shell(); go(); } else home(true);
-    setTimeout(() => { const s = $('#splash'); if (s) { s.classList.add('out'); setTimeout(() => s.remove(), 600); } }, Math.max(0, 900 - (Date.now() - t0)));
+    if (S.user) { shell(); go(); } else home();
+    setTimeout(() => { const s = $('#splash'); if (s) { s.classList.add('out'); setTimeout(() => s.remove(), 500); } }, Math.max(0, 650 - (Date.now() - t0)));
   } else {
     const s = $('#splash'); if (s) s.remove();
     if (S.user && wantsPortalRoute) { shell(); go(); }

@@ -24,7 +24,24 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_OAUT
 const DEFAULT_HELPLINE = '9971095964';
 const BREVO_KEY = () => (process.env.EMAIL_API_KEY || process.env.BREVO_API_KEY || '').trim().replace(/[\r\n\t'"`]/g, '');
 const SENDER_EMAIL = (process.env.EMAIL_USER || 'balbharticoching.center@gmail.com').trim();
-const ADMIN_ALERT_EMAIL = (process.env.ADMIN_EMAIL || 'sky140052@gmail.com').trim();
+const parseEmailList = (v) => String(v || '').split(',').map((s) => s.trim().toLowerCase()).filter((s) => /^\S+@\S+\.\S+$/.test(s));
+const ADMIN_EMAILS = (() => {
+    const list = parseEmailList(process.env.ADMIN_EMAIL);
+    if (!list.length) list.push('sky140052@gmail.com');
+    return list;
+})();
+const TEACHER_EMAILS = parseEmailList(process.env.TEACHER_EMAILS);
+const DEVELOPER_EMAILS = parseEmailList(process.env.DEVELOPER_EMAILS);
+const ADMIN_ALERT_EMAIL = ADMIN_EMAILS[0];
+
+function envRoleForEmail(email) {
+    const em = String(email || '').trim().toLowerCase();
+    if (!em) return '';
+    if (ADMIN_EMAILS.includes(em)) return 'admin';
+    if (DEVELOPER_EMAILS.includes(em)) return 'developer';
+    if (TEACHER_EMAILS.includes(em)) return 'teacher';
+    return '';
+}
 
 // ---------------------------------------------------------------- storage
 const FILE = path.join(__dirname, 'data', 'db.json');
@@ -526,18 +543,85 @@ app.post('/api/register', authLimit, wrap(async (req, res) => {
     res.json({ token: sign(u), user: pub(u) });
 }));
 
+async function resolveUserOnVerifiedEmail(email, nameHint) {
+    const em = String(email || '').trim().toLowerCase();
+    const envRole = envRoleForEmail(em);
+    let u = await db.findOne('users', { email: em });
+
+    if (envRole) {
+        if (u) {
+            if (u.role !== envRole) {
+                await db.update('users', u.id, { role: envRole, status: 'active' });
+                u = await db.get('users', u.id);
+            }
+            return u;
+        }
+        // Attach ADMIN_EMAIL to existing env-bootstrapped admin if it has no email yet
+        if (envRole === 'admin') {
+            const existingAdm = (await db.all('users')).find((x) => x.role === 'admin' && !x.email);
+            if (existingAdm) {
+                await db.update('users', existingAdm.id, { email: em });
+                return await db.get('users', existingAdm.id);
+            }
+        }
+        const unameBase = em.split('@')[0].replace(/[^a-z0-9_.]/g, '').slice(0, 20) || envRole;
+        const uname = (await db.findOne('users', { username: unameBase })) ? `${unameBase}_${crypto.randomInt(100, 999)}` : unameBase;
+        u = {
+            id: uid(), role: envRole,
+            name: str(nameHint || (envRole === 'admin' ? 'Admin' : unameBase), 80),
+            username: uname, email: em, passHash: '', status: 'active',
+            unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString()
+        };
+        await db.insert('users', u);
+        return u;
+    }
+
+    return u || null;
+}
+
+app.post('/api/auth/identify', authLimit, wrap(async (req, res) => {
+    const raw = str(req.body.email || req.body.id, 120).toLowerCase();
+    if (!raw || !raw.includes('@') || !/^\S+@\S+\.\S+$/.test(raw)) {
+        return res.json({ valid: false });
+    }
+    const envRole = envRoleForEmail(raw);
+    const u = await db.findOne('users', { email: raw });
+    const role = envRole || (u ? u.role : '');
+    const labels = {
+        admin: '🛡️ Admin Account (पूर्ण नियंत्रण)',
+        teacher: '👨‍🏫 Teacher Account',
+        developer: '💻 Developer Account',
+        student: '🎓 Student Account'
+    };
+    res.json({
+        valid: true,
+        exists: Boolean(role),
+        role: role || 'new_student',
+        label: role ? (labels[role] || role) : '🆕 नया Student — लॉगिन/वेरीफाई कर रजिस्टर करें'
+    });
+}));
+
 app.post('/api/login', authLimit, wrap(async (req, res) => {
     const id = str(req.body.id, 120).toLowerCase(), pw = String(req.body.password || '');
     let u = await db.findOne('users', { username: id }) || await db.findOne('users', { email: id });
     if (!u && /^[\d\s+\-]{10,16}$/.test(id)) u = await db.findOne('users', { phone: digits(id) });
-    if (!u || !u.passHash || !(await bcrypt.compare(pw, u.passHash))) return bad(res, 'ID या पासवर्ड गलत है', 401);
+    if (!u && envRoleForEmail(id) === 'admin' && process.env.ADMIN_PASSWORD && pw === process.env.ADMIN_PASSWORD) {
+        u = await resolveUserOnVerifiedEmail(id, 'Admin');
+    } else {
+        if (!u || !u.passHash || !(await bcrypt.compare(pw, u.passHash))) return bad(res, 'ID या पासवर्ड गलत है', 401);
+    }
     if (u.status === 'inactive') return bad(res, 'आपका अकाउंट बंद है, Admin से संपर्क करें', 403);
+    const envRole = u.email ? envRoleForEmail(u.email) : '';
+    if (envRole && u.role !== envRole) {
+        await db.update('users', u.id, { role: envRole });
+        u = await db.get('users', u.id);
+    }
     const site = await getSiteSettings();
     sendLoginAlertEmail(u, req, 'Password Login', site.helpline);
     res.json({ token: sign(u), user: pub(u) });
 }));
 
-// One-tap Google login: check existing student first; if new, require full student registration details.
+// One-tap Google login: detects role from email (env Admin / DB Teacher / Developer / Student); prompts full registration only for new students.
 app.post('/api/google', authLimit, wrap(async (req, res) => {
     if (!GOOGLE_CLIENT_ID) return bad(res, 'Google login चालू नहीं है, कृपया Email OTP से लॉगिन करें', 400);
     const cred = str(req.body.credential, 4000);
@@ -545,14 +629,14 @@ app.post('/api/google', authLimit, wrap(async (req, res) => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.aud !== GOOGLE_CLIENT_ID || String(j.email_verified) !== 'true' || !j.email) return bad(res, 'Google login सफल नहीं हुआ', 401);
     const email = String(j.email).toLowerCase();
-    const u = await db.findOne('users', { email });
+    const name = str(j.name || email.split('@')[0], 80);
+    const u = await resolveUserOnVerifiedEmail(email, name);
     const site = await getSiteSettings();
     if (u) {
         if (u.status === 'inactive') return bad(res, 'आपका अकाउंट बंद है, Admin से संपर्क करें', 403);
         sendLoginAlertEmail(u, req, 'Google One-Tap', site.helpline);
         return res.json({ token: sign(u), user: pub(u) });
     }
-    const name = str(j.name || email.split('@')[0], 80);
     const regToken = jwt.sign({ purpose: 'verified_reg', authType: 'google', email, name }, JWT_SECRET, { expiresIn: '20m' });
     res.json({ needsRegistration: true, authType: 'google', googleUser: { email, name }, regToken });
 }));
@@ -577,14 +661,14 @@ app.post('/api/otp/verify', authLimit, wrap(async (req, res) => {
     const rec = await db.get('otps', email);
     if (!rec || rec.exp < Date.now() || rec.hash !== sha256(email + ':' + otp)) return bad(res, 'OTP गलत है या समय समाप्त हो गया है', 401);
     await db.remove('otps', email);
-    const u = await db.findOne('users', { email });
+    const name = str(email.split('@')[0], 80);
+    const u = await resolveUserOnVerifiedEmail(email, name);
     const site = await getSiteSettings();
     if (u) {
         if (u.status === 'inactive') return bad(res, 'आपका अकाउंट बंद है, Admin से संपर्क करें', 403);
         sendLoginAlertEmail(u, req, 'Email OTP', site.helpline);
         return res.json({ token: sign(u), user: pub(u) });
     }
-    const name = str(email.split('@')[0], 80);
     const regToken = jwt.sign({ purpose: 'verified_reg', authType: 'otp', email, name }, JWT_SECRET, { expiresIn: '20m' });
     res.json({ needsRegistration: true, authType: 'otp', googleUser: { email, name }, regToken });
 }));
@@ -1218,8 +1302,8 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
     await initDb();
     const u = process.env.ADMIN_USERNAME, p = process.env.ADMIN_PASSWORD;
     if (u && p && !(await db.all('users')).some((x) => x.role === 'admin')) {
-        await db.insert('users', { id: uid(), role: 'admin', name: 'Admin', username: u.toLowerCase(), passHash: await hash(p), status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString() });
-        console.log('[setup] Admin created from ADMIN_USERNAME / ADMIN_PASSWORD');
+        await db.insert('users', { id: uid(), role: 'admin', name: 'Admin', username: u.toLowerCase(), email: ADMIN_ALERT_EMAIL, passHash: await hash(p), status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString() });
+        console.log('[setup] Admin created from ADMIN_USERNAME / ADMIN_PASSWORD + ADMIN_EMAIL');
     }
     app.listen(PORT, () => console.log('BBCC Hub running on port ' + PORT));
 })().catch((e) => { console.error('Startup failed:', e.message); process.exit(1); });
