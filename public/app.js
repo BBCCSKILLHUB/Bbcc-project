@@ -2466,8 +2466,51 @@ function vProfile(v) {
   const wantsPortalRoute = /^#\/(dash|students|library|staff|profile|settings)/.test(location.hash);
 
   if (appMode) {
+    const sp = $('#splash');
+    const site = (S.cfg && S.cfg.site) || {};
+    const leaders = [];
+    if (site.founder && (site.founder.name || site.founder.photoUrl)) {
+      leaders.push({ name: site.founder.name || 'श्री संतोष कुमार (Santosh Sir)', role: site.founder.designation || 'Founder & Director', photoUrl: site.founder.photoUrl || '/santosh_sir.jpeg' });
+    }
+    if (Array.isArray(site.directors)) {
+      site.directors.forEach((d) => {
+        if (d && (d.name || d.photoUrl)) leaders.push({ name: d.name || 'Director', role: d.designation || 'Director', photoUrl: d.photoUrl || '/santosh_sir.jpeg' });
+      });
+    }
+    if (!leaders.length) {
+      leaders.push({ name: 'श्री संतोष कुमार (Santosh Sir)', role: 'Founder & Managing Director', photoUrl: '/santosh_sir.jpeg' });
+    }
+    if (sp) {
+      sp.innerHTML = `
+        <img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="BBCC" onerror="this.src='/icons/icon-192.png'">
+        <h1>${esc(site.boardTitle || 'BBCC SKILL HUB')}</h1>
+        <p>${esc(site.boardSubTitle || 'Bal Bharti Coaching Center')}</p>
+        <div class="splash-dir-reel">
+          <div class="splash-dir-track" id="spTrack">
+            ${leaders.map((ld) => `
+              <div class="splash-dir-card">
+                <img src="${esc(ld.photoUrl)}" alt="${esc(ld.name)}" onerror="this.src='/icons/icon-192.png'">
+                <b>${esc(ld.name)}</b>
+                <small>${esc(ld.role)}</small>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="bar"><span></span></div>`;
+      if (leaders.length > 1) {
+        let sIdx = 0;
+        const stepMs = Math.max(600, Math.floor(2700 / leaders.length));
+        const spTm = setInterval(() => {
+          const tr = $('#spTrack', sp);
+          if (!tr) { clearInterval(spTm); return; }
+          sIdx = (sIdx + 1) % leaders.length;
+          tr.style.transform = `translateX(-${sIdx * 100}%)`;
+        }, stepMs);
+        setTimeout(() => clearInterval(spTm), 3000);
+      }
+    }
     if (S.user) { shell(); go(); } else home();
-    setTimeout(() => { const s = $('#splash'); if (s) { s.classList.add('out'); setTimeout(() => s.remove(), 500); } }, Math.max(0, 650 - (Date.now() - t0)));
+    setTimeout(() => { if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); } }, Math.max(0, 3000 - (Date.now() - t0)));
   } else {
     const s = $('#splash'); if (s) s.remove();
     if (S.user && wantsPortalRoute) { shell(); go(); }

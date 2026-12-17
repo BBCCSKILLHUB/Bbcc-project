@@ -3,8 +3,27 @@
   'use strict';
 
   if ('serviceWorker' in navigator) {
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloadedForSw = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || reloadedForSw) return;
+      try {
+        var last = Number(sessionStorage.getItem('bbcc_sw_reloaded_at') || 0);
+        if (Date.now() - last < 5000) return;
+        sessionStorage.setItem('bbcc_sw_reloaded_at', String(Date.now()));
+      } catch (e) {}
+      reloadedForSw = true;
+      window.location.reload();
+    });
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function () {});
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        try { reg.update(); } catch (e) {}
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') {
+            try { reg.update(); } catch (e) {}
+          }
+        });
+      }).catch(function () {});
     });
   }
 
