@@ -323,45 +323,74 @@ async function callGeminiIfConfigured(ctx) {
   const key = cleanKey(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
   if (!key) return { ok: false, err: 'unset' };
   const { sysPrompt, userPrompt } = buildBhartiContext(ctx);
-  const models = [(process.env.GEMINI_MODEL || '').trim(), 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-flash'].filter(Boolean);
-  let lastErr = '';
-  for (const model of models) {
+  let models = [(process.env.GEMINI_MODEL || '').trim(), 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'].filter(Boolean);
+  const errs = [];
+
+  const tryModel = async (model) => {
     try {
+      const genCfg = { temperature: 0.45, maxOutputTokens: 1200 };
+      if (model.includes('2.5')) genCfg.thinkingConfig = { thinkingBudget: 0 };
       const resp = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'User-Agent': 'BBCC-Skill-Hub/1.0' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: sysPrompt }] },
           contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-          generationConfig: { temperature: 0.45, maxOutputTokens: 600 }
+          generationConfig: genCfg
         })
       });
       if (!resp.ok) {
         const errBody = await resp.json().catch(() => ({}));
-        lastErr = `${model}:${resp.status}:${(errBody?.error?.message || '').slice(0, 80)}`;
-        console.warn('[bharti gemini]', lastErr);
-        continue;
+        errs.push(`${model}:${resp.status}:${(errBody?.error?.message || '').slice(0, 70)}`);
+        return null;
       }
       const data = await resp.json();
-      const out = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      if (!out.trim()) { lastErr = `${model}:empty`; continue; }
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const out = parts.filter((p) => !p.thought && p.text).map((p) => p.text).join('\n').trim();
+      if (!out) { errs.push(`${model}:empty`); return null; }
       const shouldEscalate = out.includes('[ESCALATE]');
       return { ok: true, text: out.replace(/\[ESCALATE\]/g, '').trim(), escalated: shouldEscalate, provider: 'gemini', model };
     } catch (e) {
-      lastErr = `${model}:${e.message}`;
-      console.warn('[bharti gemini]', lastErr);
+      errs.push(`${model}:${e.message}`);
+      return null;
     }
+  };
+
+  for (const m of models) {
+    const res = await tryModel(m);
+    if (res) return res;
   }
-  return { ok: false, err: lastErr || 'failed' };
+
+  // Fallback: discover live generateContent models for this API key
+  try {
+    const mr = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, { method: 'GET' }, 8000);
+    if (mr.ok) {
+      const md = await mr.json();
+      const dyn = (md.models || [])
+        .filter((x) => Array.isArray(x.supportedGenerationMethods) && x.supportedGenerationMethods.includes('generateContent'))
+        .map((x) => String(x.name || '').replace(/^models\//, ''))
+        .filter((n) => n && /flash|pro|gemma/i.test(n) && !models.includes(n))
+        .slice(0, 3);
+      for (const m of dyn) {
+        const res = await tryModel(m);
+        if (res) return res;
+      }
+    } else {
+      errs.push(`listModels:${mr.status}`);
+    }
+  } catch (e) { errs.push(`listModels:${e.message}`); }
+
+  return { ok: false, err: errs.join(' | ') || 'failed' };
 }
 
 async function callGroqIfConfigured(ctx) {
   const key = cleanKey(process.env.GROQ_API_KEY);
   if (!key) return { ok: false, err: 'unset' };
   const { sysPrompt, userPrompt } = buildBhartiContext(ctx);
-  const models = [(process.env.GROQ_MODEL || '').trim(), 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'llama3-70b-8192', 'gemma2-9b-it'].filter(Boolean);
-  let lastErr = '';
-  for (const model of models) {
+  let models = [(process.env.GROQ_MODEL || '').trim(), 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b', 'qwen/qwen3-32b'].filter(Boolean);
+  const errs = [];
+
+  const tryGroqModel = async (model) => {
     try {
       const resp = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
@@ -378,26 +407,51 @@ async function callGroqIfConfigured(ctx) {
             { role: 'user', content: userPrompt }
           ],
           temperature: 0.45,
-          max_tokens: 600
+          max_tokens: 900
         })
       });
       if (!resp.ok) {
         const errBody = await resp.json().catch(() => ({}));
-        lastErr = `${model}:${resp.status}:${(errBody?.error?.message || '').slice(0, 80)}`;
-        console.warn('[bharti groq]', lastErr);
-        continue;
+        errs.push(`${model}:${resp.status}:${(errBody?.error?.message || '').slice(0, 70)}`);
+        return null;
       }
       const data = await resp.json();
       const out = data?.choices?.[0]?.message?.content || '';
-      if (!out.trim()) { lastErr = `${model}:empty`; continue; }
+      if (!out.trim()) { errs.push(`${model}:empty`); return null; }
       const shouldEscalate = out.includes('[ESCALATE]');
       return { ok: true, text: out.replace(/\[ESCALATE\]/g, '').trim(), escalated: shouldEscalate, provider: 'groq', model };
     } catch (e) {
-      lastErr = `${model}:${e.message}`;
-      console.warn('[bharti groq]', lastErr);
+      errs.push(`${model}:${e.message}`);
+      return null;
     }
+  };
+
+  for (const m of models) {
+    const res = await tryGroqModel(m);
+    if (res) return res;
   }
-  return { ok: false, err: lastErr || 'failed' };
+
+  // Fallback: fetch active chat models from Groq /v1/models
+  try {
+    const mr = await fetchWithTimeout('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: 'Bearer ' + key, 'User-Agent': 'Mozilla/5.0 BBCCSkillHub/1.0' }
+    }, 8000);
+    if (mr.ok) {
+      const md = await mr.json();
+      const dyn = (md.data || [])
+        .map((x) => x.id)
+        .filter((id) => id && !/whisper|guard|tts|playai|orpheus/i.test(id) && !models.includes(id))
+        .slice(0, 3);
+      for (const m of dyn) {
+        const res = await tryGroqModel(m);
+        if (res) return res;
+      }
+    } else {
+      errs.push(`groqModels:${mr.status}`);
+    }
+  } catch (e) { errs.push(`groqModels:${e.message}`); }
+
+  return { ok: false, err: errs.join(' | ') || 'failed' };
 }
 
 function getAiCapabilities() {
