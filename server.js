@@ -138,8 +138,19 @@ const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 40, standardHeade
 app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 
 app.get('/api/config', wrap(async (req, res) => {
-    const admins = (await db.all('users')).some((u) => u.role === 'admin');
-    res.json({ googleClientId: GOOGLE_CLIENT_ID, needSetup: !admins });
+    const users = await db.all('users');
+    const admins = users.some((u) => u.role === 'admin');
+    const library = await db.all('library');
+    res.json({
+        googleClientId: GOOGLE_CLIENT_ID,
+        needSetup: !admins,
+        stats: {
+            students: users.filter((u) => u.role === 'student').length,
+            teachers: users.filter((u) => u.role === 'teacher').length,
+            developers: users.filter((u) => u.role === 'developer').length,
+            library: library.length
+        }
+    });
 }));
 
 // First admin (works only while no admin exists)
@@ -364,6 +375,7 @@ app.use(express.static(path.join(__dirname, 'public'), {
     extensions: ['html'],
     setHeaders: (res, p) => { if (/\.(html|js|css|json)$/.test(p)) res.setHeader('Cache-Control', 'no-cache'); else res.setHeader('Cache-Control', 'public, max-age=86400'); }
 }));
+app.get('/app', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 (async () => {

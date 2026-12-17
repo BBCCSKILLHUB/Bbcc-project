@@ -1,4 +1,4 @@
-/* BBCC SKILL HUB — PWA bootstrap: service worker, install button, native-app feel */
+/* BBCC SKILL HUB — PWA bootstrap: service worker, install helper, standalone detection */
 (function () {
   'use strict';
 
@@ -8,10 +8,23 @@
     });
   }
 
-  var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  function isAppMode() {
+    try {
+      var q = new URLSearchParams(window.location.search);
+      if (q.get('source') === 'pwa' || q.get('app') === '1') return true;
+      if (window.location.pathname === '/app') return true;
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+      if (window.navigator.standalone === true) return true;
+      if (document.referrer && document.referrer.indexOf('android-app://') === 0) return true;
+    } catch (e) {}
+    return false;
+  }
 
-  // Native-app feel when launched from the home screen
+  var standalone = isAppMode();
+  window.__isBbccAppMode = standalone;
+
   if (standalone) {
+    document.documentElement.classList.add('app-mode');
     var st = document.createElement('style');
     st.textContent =
       'html,body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}' +
@@ -21,16 +34,38 @@
     return;
   }
 
-  // Install button (Android / Chrome / Edge)
+  // Install prompt capture for website + floating banner
   var deferred = null;
   var dismissed = false;
   try { dismissed = localStorage.getItem('bbcc_install_dismissed') === '1'; } catch (e) {}
 
+  function removeBanner() {
+    var old = document.getElementById('bbccInstallBar');
+    if (old) old.remove();
+  }
+
+  window.__bbccInstall = {
+    isReady: function () { return !!deferred; },
+    promptInstall: function () {
+      if (!deferred) return Promise.resolve(false);
+      var d = deferred;
+      deferred = null;
+      removeBanner();
+      return d.prompt().then(function () {
+        return d.userChoice.then(function (res) {
+          return res && res.outcome === 'accepted';
+        });
+      }).catch(function () { return false; });
+    }
+  };
+
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     deferred = e;
-    if (dismissed) return;
+    window.dispatchEvent(new CustomEvent('bbcc:installready'));
+    if (dismissed || document.getElementById('bbccInstallBar')) return;
     var bar = document.createElement('div');
+    bar.id = 'bbccInstallBar';
     bar.setAttribute('style',
       'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;' +
       'display:flex;align-items:center;gap:10px;background:#0b1220;border:1px solid #f5c542;color:#f1f5f9;' +
@@ -38,23 +73,21 @@
     bar.innerHTML =
       '<img src="/icons/icon-192.png" alt="" style="width:40px;height:40px;border-radius:10px">' +
       '<div style="flex:1;font-size:.9rem;line-height:1.25"><b>BBCC Hub ऐप इंस्टॉल करें</b><br>' +
-      '<span style="color:#94a3b8;font-size:.78rem">फुल-स्क्रीन ऐप की तरह चलाएं</span></div>' +
+      '<span style="color:#94a3b8;font-size:.78rem">ऐप खोलते ही सीधा Login व Full-Screen Mode मिलेगा</span></div>' +
       '<button id="bbccInstallBtn" style="background:#f5c542;color:#1a1200;border:0;border-radius:10px;padding:9px 14px;font-weight:700">Install</button>' +
       '<button id="bbccInstallX" aria-label="Close" style="background:none;border:0;color:#94a3b8;font-size:1.2rem;padding:4px 6px">✕</button>';
     document.body.appendChild(bar);
     document.getElementById('bbccInstallBtn').onclick = function () {
-      bar.remove();
-      deferred.prompt();
-      deferred.userChoice.finally(function () { deferred = null; });
+      window.__bbccInstall.promptInstall();
     };
     document.getElementById('bbccInstallX').onclick = function () {
       bar.remove();
-      try { localStorage.setItem('bbcc_install_dismissed', '1'); } catch (e) {}
+      try { localStorage.setItem('bbcc_install_dismissed', '1'); } catch (ex) {}
     };
   });
 
   window.addEventListener('appinstalled', function () {
-    var b = document.getElementById('bbccInstallBtn');
-    if (b && b.parentNode) b.parentNode.remove();
+    deferred = null;
+    removeBanner();
   });
 })();

@@ -15,6 +15,17 @@ const NAV = {
 const app = $('#app');
 let gsiReady = false;
 
+function isAppMode() {
+  if (window.__isBbccAppMode) return true;
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get('source') === 'pwa' || q.get('app') === '1' || location.pathname === '/app') return true;
+    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    if (window.navigator.standalone === true) return true;
+  } catch (e) {}
+  return false;
+}
+
 // ------------------------------------------------------------ helpers
 async function api(path, o = {}) {
   const h = { 'Content-Type': 'application/json' };
@@ -94,7 +105,9 @@ function logout(expired) {
   S.token = null; S.user = null;
   try { localStorage.removeItem('bbcc_t'); } catch (e) {}
   if (window.google && gsiReady) google.accounts.id.disableAutoSelect();
-  location.hash = ''; home();
+  location.hash = '';
+  if (isAppMode()) home(true);
+  else websiteHome();
   if (expired) toast('Session खत्म हो गया, फिर से login करें', 'err');
 }
 function onGoogle(resp) {
@@ -108,7 +121,8 @@ function loadGsi() {
   s.onload = () => {
     google.accounts.id.initialize({ client_id: S.cfg.googleClientId, callback: onGoogle, cancel_on_tap_outside: false });
     gsiReady = true;
-    if (!S.user) { google.accounts.id.prompt(); drawGbtn(); }
+    if (!S.user && isAppMode()) { google.accounts.id.prompt(); drawGbtn(); }
+    else drawGbtn();
   };
   document.head.appendChild(s);
 }
@@ -118,6 +132,7 @@ function drawGbtn() {
 }
 
 function loginSheet() {
+  loadGsi();
   const ov = sheet(`<h3>🔐 Login</h3><p class="mut">Student, Teacher, Developer या Admin</p>
     ${S.cfg.googleClientId ? '<div id="gbtn"></div><div class="divider">या</div>' : ''}
     <form><label>Mobile / Email / Username</label><input name="id" required autocomplete="username">
@@ -140,30 +155,201 @@ function setupSheet() {
     ${fld('password', 'पासवर्ड * (कम से कम 6 अक्षर)', '', 'password', 'required minlength="6"')}<button class="btn block">Admin बनाएं</button></form>`);
   onForm(ov, async (d) => loggedIn(await api('/setup', { method: 'POST', body: d })));
 }
+function installGuideSheet() {
+  sheet(`<h3>📲 BBCC Hub Android App इंस्टॉल करें</h3>
+    <p class="mut">ऐप इंस्टॉल करने के बाद खोलते ही सीधा Login और Full-Screen Android App UI मिलेगा।</p>
+    <div class="card" style="--i:0">
+      <b>Android Chrome में तरीका:</b>
+      <p class="mut" style="margin:6px 0 0;line-height:1.6">1. ब्राउज़र के ऊपर दाईं ओर <b>⋮ (3 डॉट्स)</b> दबाएं<br>2. <b>Install app</b> या <b>Add to Home screen</b> चुनें<br>3. <b>Install</b> पर टैप करें — होम स्क्रीन पर आइकन बन जाएगा</p>
+    </div>
+    <div class="card" style="--i:1">
+      <b>iPhone (Safari) में तरीका:</b>
+      <p class="mut" style="margin:6px 0 0;line-height:1.6">नीचे <b>Share (⬆️)</b> दबाकर <b>Add to Home Screen</b> चुनें</p>
+    </div>
+    <a class="btn block" href="/app">📱 App Mode अभी Preview करें</a>`);
+}
+async function handleInstallClick() {
+  if (window.__bbccInstall && window.__bbccInstall.isReady()) {
+    const ok = await window.__bbccInstall.promptInstall();
+    if (ok) toast('BBCC Hub App इंस्टॉल हो रहा है 🎉', 'ok');
+    return;
+  }
+  installGuideSheet();
+}
 
-// ------------------------------------------------------------ logged-out home
-function home() {
+// ------------------------------------------------------------ website index page (normal browser)
+function websiteHome() {
+  document.body.classList.add('site-mode');
+  const st = S.cfg.stats || { students: 0, teachers: 0, developers: 0, library: 0 };
+  const loggedInName = S.user ? esc(S.user.name.split(' ')[0]) : '';
+  app.innerHTML = `
+    <header class="site-nav">
+      <a href="/" class="site-nav-brand">
+        <img src="/icons/icon-192.png" alt="BBCC Logo">
+        <div><b>BBCC SKILL HUB</b><small>Bal Bharti Coaching Center</small></div>
+      </a>
+      <nav class="site-links">
+        <a href="#features">Features</a>
+        <a href="#app-install">Android App</a>
+        <a href="#roles">Roles</a>
+      </nav>
+      <div class="site-actions">
+        <button class="btn ghost site-btn-sm" id="wInstallTop">📲 App Install</button>
+        ${S.user
+          ? `<button class="btn site-btn-sm" id="wDash">📊 Dashboard (${loggedInName})</button><button class="btn red site-btn-sm" id="wLogout">Logout</button>`
+          : `<button class="btn ghost site-btn-sm" id="wRegTop">🎓 Register</button><button class="btn site-btn-sm" id="wLoginTop">🔐 Login</button>`}
+      </div>
+    </header>
+
+    <main class="site-wrap">
+      <section class="site-hero">
+        <div>
+          <span class="site-badge">🏛️ Bal Bharti Coaching Center • Official Digital Portal</span>
+          <h1>Smart Coaching, Digital Library &amp; Student Management</h1>
+          <p class="lead">BBCC Skill Hub की आधिकारिक वेबसाइट पर आपका स्वागत है। यहाँ से नए छात्र अपना ऑनलाइन रजिस्ट्रेशन कर सकते हैं, E-Library से स्टडी मटेरियल पढ़ सकते हैं, और Android App इंस्टॉल करके सीधा लॉगिन डैशबोर्ड चला सकते हैं।</p>
+          <div class="site-cta-row">
+            <button class="btn" id="wInstallHero">📲 Android App इंस्टॉल करें</button>
+            ${S.user
+              ? `<button class="btn ghost" id="wDashHero">📊 मेरा डैशबोर्ड खोलें</button>`
+              : `<button class="btn ghost" id="wLoginHero">🔐 Portal Login</button><button class="btn ghost" id="wRegHero">🎓 Student Registration</button>`}
+            ${S.cfg.needSetup ? '<button class="btn ghost" id="wSetupHero">🛡️ पहला Admin बनाएं</button>' : ''}
+          </div>
+          <div class="site-stats">
+            <div class="site-stat-box"><b>${st.students}</b><span>🎓 Registered Students</span></div>
+            <div class="site-stat-box"><b>${st.teachers}</b><span>👨‍🏫 Active Teachers</span></div>
+            <div class="site-stat-box"><b>${st.library}</b><span>📚 E-Library Notes</span></div>
+            <div class="site-stat-box"><b>4 Roles</b><span>🛡️ Admin • Teacher • Dev • Student</span></div>
+          </div>
+        </div>
+        <div class="phone-preview">
+          <div class="phone-notch"></div>
+          <div class="phone-screen">
+            <img src="/icons/icon-192.png" alt="BBCC App">
+            <h3 style="margin:0 0 4px;color:var(--gold)">BBCC Hub App</h3>
+            <p class="mut" style="font-size:.78rem;margin:0 0 14px">App खोलते ही सीधा Login &amp; Native Android Dashboard</p>
+            <div style="display:grid;gap:8px;text-align:left;font-size:.8rem">
+              <div style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.06)">🔐 Direct Login Screen</div>
+              <div style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.06)">📚 PDF, फोटो व Link Library</div>
+              <div style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.06)">🎓 Auto Roll No. (BBCC0001)</div>
+            </div>
+            <a class="btn block" href="/app" style="margin-top:14px;padding:10px;font-size:.84rem">📱 App View देखें</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="site-sec" id="roles">
+        <div class="site-sec-head">
+          <h2>📋 किस काम का क्या फीचर है? (Complete Role Guide)</h2>
+          <p>वेबसाइट और Android App दोनों में हर यूज़र रोल के लिए सुरक्षित सुविधाएं</p>
+        </div>
+        <div class="feat-grid" id="features">
+          <div class="feat-card">
+            <h3>🎓 Student Features</h3>
+            <ul>
+              <li>नया Student रजिस्ट्रेशन और ऑटोमेटिक Roll Number (जैसे BBCC0001)</li>
+              <li>Google One-Tap या मोबाइल / Email + पासवर्ड से तुरंत लॉगिन</li>
+              <li>E-Library में PDF, फोटो, Word/PPT व लिंक पढ़ना और खुद के नोट्स अपलोड करना</li>
+              <li>अपनी Profile (नाम, कोर्स, पिता का नाम, पता) व पासवर्ड अपडेट करना</li>
+            </ul>
+          </div>
+          <div class="feat-card">
+            <h3>👨‍🏫 Teacher &amp; 💻 Developer Features</h3>
+            <ul>
+              <li>सभी रजिस्टर्ड Students की लिस्ट खोजना और देखना (Read-Only सुरक्षा)</li>
+              <li>लाइव कुल Students, Teachers और Library मटेरियल के आँकड़े देखना</li>
+              <li>E-Library में नए अध्ययन नोट्स, PDF (7 MB तक) और वीडियो लिंक जोड़ना</li>
+              <li>अपने डाले हुए Library आइटम्स को मैनेज और डिलीट करना</li>
+            </ul>
+          </div>
+          <div class="feat-card">
+            <h3>🛡️ Admin / Director Control</h3>
+            <ul>
+              <li>नए Student जोड़ना, एडिट करना, ब्लॉक/एक्टिव करना या डिलीट करना</li>
+              <li>Teachers और Developers के अकाउंट बनाना, पासवर्ड बदलना व स्टेटस कंट्रोल करना</li>
+              <li>पूरी E-Library मॉडरेशन — किसी भी फ़ाइल या लिंक को हटाने का अधिकार</li>
+              <li>इंस्टीट्यूट के रियल-टाइम डैशबोर्ड पर सभी डेटा का पूरा नियंत्रण</li>
+            </ul>
+          </div>
+          <div class="feat-card">
+            <h3>📱 Android App &amp; Website Split</h3>
+            <ul>
+              <li>ब्राउज़र (Website) में खोलने पर यह पूरा इन्फॉर्मेशन Index Page दिखता है</li>
+              <li>App इंस्टॉल करके होम स्क्रीन से खोलने पर सीधा Login और Native App खुलता है</li>
+              <li>Bottom Tab Bar, Swipe-friendly Bottom Sheets, और Ripple Touch Effects</li>
+              <li>इंटरनेट न होने पर भी कस्टम Offline Page और PWA Cache सपोर्ट</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="site-banner" id="app-install">
+        <div>
+          <h3 style="margin:0 0 6px;color:var(--gold);font-size:1.2rem">📱 मोबाइल में Android App की तरह चलाएं</h3>
+          <p class="mut" style="margin:0">वेबसाइट पर जानकारी देखें और App इंस्टॉल करके रोज़ाना 1-टैप में सीधा Login &amp; Library खोलें।</p>
+        </div>
+        <button class="btn" id="wInstallBanner">📲 अभी Install करें</button>
+      </section>
+
+      <footer class="site-foot">
+        <span>© ${new Date().getFullYear()} BBCC SKILL HUB — Bal Bharti Coaching Center</span>
+        <div style="display:flex;gap:14px;flex-wrap:wrap">
+          <a href="/app">Open App Mode</a>
+          <a href="#" id="wFootLogin">Login</a>
+          <a href="#" id="wFootReg">Student Register</a>
+        </div>
+      </footer>
+    </main>
+  `;
+
+  $('#wInstallTop').onclick = handleInstallClick;
+  $('#wInstallHero').onclick = handleInstallClick;
+  $('#wInstallBanner').onclick = handleInstallClick;
+  if ($('#wDash')) $('#wDash').onclick = () => { location.hash = '#/dash'; shell(); go(); };
+  if ($('#wDashHero')) $('#wDashHero').onclick = () => { location.hash = '#/dash'; shell(); go(); };
+  if ($('#wLogout')) $('#wLogout').onclick = () => logout();
+  if ($('#wLoginTop')) $('#wLoginTop').onclick = loginSheet;
+  if ($('#wLoginHero')) $('#wLoginHero').onclick = loginSheet;
+  if ($('#wRegTop')) $('#wRegTop').onclick = registerSheet;
+  if ($('#wRegHero')) $('#wRegHero').onclick = registerSheet;
+  if ($('#wSetupHero')) $('#wSetupHero').onclick = setupSheet;
+  $('#wFootLogin').onclick = (e) => { e.preventDefault(); S.user ? (location.hash = '#/dash', shell(), go()) : loginSheet(); };
+  $('#wFootReg').onclick = (e) => { e.preventDefault(); registerSheet(); };
+  loadGsi();
+}
+
+// ------------------------------------------------------------ app logged-out home (installed PWA)
+function home(forceLoginSheet = false) {
+  document.body.classList.remove('site-mode');
   app.innerHTML = `<div class="hero"><img src="/icons/icon-192.png" alt="BBCC">
-    <h1>BBCC SKILL HUB</h1><p>Coaching Management System</p><p class="mut">Admission • Library • Students • Teachers</p>
+    <h1>BBCC SKILL HUB</h1><p>Coaching Management App</p><p class="mut">Admission • Library • Students • Teachers</p>
     <div class="acts"><button class="btn" id="bLogin">🔐 Login करें</button><button class="btn ghost" id="bReg">🎓 नया Student Registration</button>
     ${S.cfg.needSetup ? '<button class="btn ghost" id="bSetup">🛡️ पहला Admin बनाएं</button>' : ''}</div>
-    <div class="chips"><span>📚 Free Library</span><span>🎓 Easy Admission</span><span>📱 App जैसा</span></div></div>`;
+    <div class="chips"><span>📚 Free Library</span><span>🎓 Easy Admission</span><span>📱 Native App</span></div></div>`;
   $('#bLogin').onclick = loginSheet; $('#bReg').onclick = registerSheet;
   if ($('#bSetup')) $('#bSetup').onclick = setupSheet;
-  if (S.cfg.needSetup) setTimeout(setupSheet, 700);
-  else if (!S.cfg.googleClientId && !sessionStorage.getItem('bbcc_shown')) { try { sessionStorage.setItem('bbcc_shown', '1'); } catch (e) {} setTimeout(loginSheet, 900); }
-  loadGsi(); if (gsiReady) google.accounts.id.prompt();
+  if (S.cfg.needSetup) setTimeout(setupSheet, 350);
+  else if (forceLoginSheet || isAppMode()) setTimeout(loginSheet, 250);
+  loadGsi();
 }
 
 // ------------------------------------------------------------ logged-in shell & router
 function shell() {
+  document.body.classList.remove('site-mode');
   const r = S.user.role;
-  app.innerHTML = `<header class="top"><div class="brand"><img src="/icons/icon-192.png" alt=""><b>BBCC Hub</b></div><span class="pill r-${r}">${ROLE[r]}</span></header>
+  const webBack = isAppMode() ? '' : '<button class="pill-btn" id="backSiteBtn" title="Website Index">🌐 Site</button>';
+  app.innerHTML = `<header class="top"><div class="brand"><img src="/icons/icon-192.png" alt=""><b>BBCC Hub</b></div><div class="top-r">${webBack}<span class="pill r-${r}">${ROLE[r]}</span></div></header>
     <main id="view"></main>
     <nav class="tabs">${NAV[r].map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>`;
+  if ($('#backSiteBtn')) {
+    $('#backSiteBtn').onclick = () => { location.hash = ''; websiteHome(); };
+  }
 }
 function go() {
   if (!S.user) return;
+  if (!isAppMode() && (!location.hash || location.hash === '#')) {
+    websiteHome();
+    return;
+  }
   let k = location.hash.replace('#/', '') || 'dash';
   if (!NAV[S.user.role].includes(k)) k = 'dash';
   if (!$('#view')) shell();
@@ -171,7 +357,9 @@ function go() {
   const v = $('#view'); v.scrollTop = 0;
   ({ dash: vDash, students: vStudents, library: vLibrary, staff: vStaff, profile: vProfile })[k](v);
 }
-window.addEventListener('hashchange', go);
+window.addEventListener('hashchange', () => {
+  if (S.user) go();
+});
 const skel = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
 
 // ------------------------------------------------------------ views
@@ -340,12 +528,22 @@ function vProfile(v) {
 // ------------------------------------------------------------ boot
 (async function boot() {
   const t0 = Date.now();
+  const appMode = isAppMode();
   try { S.cfg = await api('/config'); } catch (e) { S.cfg = {}; }
   if (S.token) {
     try { S.user = (await api('/me')).user; }
     catch (e) { if (e.status === 401) { S.token = null; try { localStorage.removeItem('bbcc_t'); } catch (x) {} } else toast(e.message, 'err'); }
   }
-  if (S.user) { shell(); go(); } else home();
-  setTimeout(() => { const s = $('#splash'); s.classList.add('out'); setTimeout(() => s.remove(), 600); }, Math.max(0, 1300 - (Date.now() - t0)));
+
+  const wantsPortalRoute = /^#\/(dash|students|library|staff|profile)/.test(location.hash);
+
+  if (appMode) {
+    if (S.user) { shell(); go(); } else home(true);
+    setTimeout(() => { const s = $('#splash'); if (s) { s.classList.add('out'); setTimeout(() => s.remove(), 600); } }, Math.max(0, 900 - (Date.now() - t0)));
+  } else {
+    const s = $('#splash'); if (s) s.remove();
+    if (S.user && wantsPortalRoute) { shell(); go(); }
+    else websiteHome();
+  }
 })();
 })();

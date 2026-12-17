@@ -2,9 +2,9 @@
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>BBCC Skill Hub — Coaching Management</title>
-<meta name="description" content="BBCC Skill Hub: Student admission, library and coaching management system">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BBCC SKILL HUB — Coaching Management &amp; Digital Portal</title>
+<meta name="description" content="BBCC Skill Hub: Bal Bharti Coaching Center digital learning portal, student admission, E-Library, and installable Android app.">
 <meta name="theme-color" content="#050b18">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icons/icon-192.png">
@@ -13,12 +13,24 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BBCC Hub">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search);
+    var app = q.get('source') === 'pwa' || q.get('app') === '1' || location.pathname === '/app' ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true ||
+      (document.referrer && document.referrer.indexOf('android-app://') === 0);
+    document.documentElement.classList.add(app ? 'app-mode' : 'web-mode');
+  } catch (e) {}
+})();
+</script>
 <link rel="stylesheet" href="/app.css">
 <script src="/pwa.js" defer></script>
 </head>
 <body>
 <div class="bg"><i></i><i></i><i></i></div>
-<div id="splash"><img src="/icons/icon-192.png" alt=""><h1>BBCC SKILL HUB</h1><p>Coaching Management System</p><div class="bar"><span></span></div></div>
+<div id="splash"><img src="/icons/icon-192.png" alt="BBCC"><h1>BBCC SKILL HUB</h1><p>Coaching Management App</p><div class="bar"><span></span></div></div>
 <div id="app"></div>
 <div id="toast" role="status"></div>
 <script src="/app.js" defer></script>
