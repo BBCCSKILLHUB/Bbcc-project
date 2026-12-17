@@ -271,10 +271,7 @@ function isProblemOrEscalation(text) {
   return /(problem|issue|dikkat|samasya|error|help|complaint|shikayat|unlock nahi|payment kat|fee|block|नहीं खुल|समस्या|दिक्कत|शिकायत|मदद|फीस|कॉल|whatsapp)/i.test(t);
 }
 
-async function callGeminiIfConfigured({ message, user, site, history, matchedBooks, learnedMatches, isIndex }) {
-  const key = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
-  if (!key) return null;
-
+function buildBhartiContext({ message, user, site, history, matchedBooks, learnedMatches, isIndex }) {
   const coursesTxt = (site.courses || []).map((c) => `- ${c.title}: ${c.desc}`).join('\n');
   const slidesTxt = (site.slides || []).map((s) => `- ${s.title}: ${s.desc}`).join('\n');
   const founder = site.founder || {};
@@ -306,14 +303,22 @@ async function callGeminiIfConfigured({ message, user, site, history, matchedBoo
 
 E-Library PDF / Notes से प्राप्त अंश:\n${booksTxt}`;
 
+  const userPrompt = `${histTxt ? 'पिछली बातचीत:\n' + histTxt + '\n\n' : ''}नया संदेश: ${message}`;
+  return { sysPrompt, userPrompt };
+}
+
+async function callGeminiIfConfigured(ctx) {
+  const key = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (!key) return null;
+  const { sysPrompt, userPrompt } = buildBhartiContext(ctx);
   try {
     const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: sysPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: `${histTxt ? 'पिछली बातचीत:\n' + histTxt + '\n\n' : ''}नया संदेश: ${message}` }] }],
-        generationConfig: { temperature: 0.45, maxOutputTokens: 550 }
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        generationConfig: { temperature: 0.45, maxOutputTokens: 600 }
       })
     });
     if (!resp.ok) return null;
@@ -321,10 +326,51 @@ E-Library PDF / Notes से प्राप्त अंश:\n${booksTxt}`;
     const out = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     if (!out.trim()) return null;
     const shouldEscalate = out.includes('[ESCALATE]');
-    return { text: out.replace(/\[ESCALATE\]/g, '').trim(), escalated: shouldEscalate };
+    return { text: out.replace(/\[ESCALATE\]/g, '').trim(), escalated: shouldEscalate, provider: 'gemini' };
   } catch (e) {
     return null;
   }
+}
+
+async function callGroqIfConfigured(ctx) {
+  const key = (process.env.GROQ_API_KEY || '').trim();
+  if (!key) return null;
+  const { sysPrompt, userPrompt } = buildBhartiContext(ctx);
+  const models = [(process.env.GROQ_MODEL || '').trim(), 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'].filter(Boolean);
+  for (const model of models) {
+    try {
+      const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + key,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: sysPrompt },
+            { role: 'user', content: userPrompt }
+          ],
+          temperature: 0.45,
+          max_tokens: 600
+        })
+      });
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      const out = data?.choices?.[0]?.message?.content || '';
+      if (!out.trim()) continue;
+      const shouldEscalate = out.includes('[ESCALATE]');
+      return { text: out.replace(/\[ESCALATE\]/g, '').trim(), escalated: shouldEscalate, provider: 'groq' };
+    } catch (e) { /* try next Groq model */ }
+  }
+  return null;
+}
+
+function getAiCapabilities() {
+  return {
+    gemini: Boolean((process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim()),
+    groq: Boolean((process.env.GROQ_API_KEY || '').trim())
+  };
 }
 
 async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeriesCount, history, db, hasContentAccess, uid }) {
@@ -340,8 +386,10 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
     findLearnedMatches({ query: msg, db })
   ]);
 
-  // 2. Try Gemini API first if GEMINI_API_KEY is available
-  const aiOut = await callGeminiIfConfigured({ message: msg, user, site, history, matchedBooks, learnedMatches, isIndex });
+  // 2. Try Gemini API first, then Groq API if configured
+  const ctx = { message: msg, user, site, history, matchedBooks, learnedMatches, isIndex };
+  let aiOut = await callGeminiIfConfigured(ctx);
+  if (!aiOut) aiOut = await callGroqIfConfigured(ctx);
   if (aiOut) {
     const escFlag = aiOut.escalated || isProblemOrEscalation(msg);
     if (!escFlag && msg.length >= 6) {
@@ -350,6 +398,7 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
     return {
       text: aiOut.text,
       escalated: escFlag,
+      provider: aiOut.provider,
       matchedBooks: matchedBooks.map((b) => ({ title: b.title, subject: b.subject, unlocked: b.unlocked, price: b.price }))
     };
   }
@@ -411,5 +460,6 @@ module.exports = {
   extractTextFromFileBuffer,
   generateBhartiReply,
   recordLearnedMemory,
-  detectLiveStaffRequest
+  detectLiveStaffRequest,
+  getAiCapabilities
 };

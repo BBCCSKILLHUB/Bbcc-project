@@ -1379,6 +1379,179 @@ app.post('/api/admin/db-clear', auth('admin'), wrap(async (req, res) => {
     res.json({ ok: true, cleared, message: `चयनित डेटाबेस साफ कर दिया गया (${cleared} रिकॉर्ड हटाए गए)` });
 }));
 
+function sanitizeDbDocForView(doc) {
+    if (!doc || typeof doc !== 'object') return doc;
+    const copy = Object.assign({}, doc);
+    if (typeof copy.data === 'string' && copy.data.length > 256) {
+        copy._dataBytes = Buffer.byteLength(copy.data, 'base64');
+        copy.data = '__KEEP_BINARY__';
+    }
+    if (typeof copy.extractedText === 'string' && copy.extractedText.length > 800) {
+        copy.extractedText = copy.extractedText.slice(0, 800) + '...';
+    }
+    if (typeof copy.passHash === 'string' && copy.passHash) {
+        copy.passHash = '__KEEP_PASSHASH__';
+    }
+    return copy;
+}
+
+function docLabelAndMeta(doc, colName) {
+    const title = doc.name || doc.title || doc.subject || doc.userName || doc.email || doc.roll || doc.id || 'Record';
+    const subParts = [];
+    if (doc.role) subParts.push(doc.role);
+    if (doc.roll) subParts.push(doc.roll);
+    if (doc.email && doc.email !== title) subParts.push(doc.email);
+    if (doc.phone) subParts.push(doc.phone);
+    if (doc.status) subParts.push(doc.status);
+    if (doc.amount !== undefined) subParts.push('₹' + doc.amount);
+    if (colName === 'files' && doc.mime) subParts.push(doc.mime);
+    const rawStr = JSON.stringify(doc);
+    return {
+        id: doc.id || doc._id || '',
+        label: String(title).slice(0, 90),
+        sub: subParts.join(' • ').slice(0, 120),
+        date: doc.updatedAt || doc.paidAt || doc.createdAt || '',
+        bytes: Buffer.byteLength(rawStr, 'utf8'),
+        doc: sanitizeDbDocForView(doc)
+    };
+}
+
+app.get('/api/admin/db-docs', auth('admin'), wrap(async (req, res) => {
+    const dbTarget = ['mongodb', 'json', 'astra'].includes(req.query.dbTarget) ? req.query.dbTarget : (mongo ? 'mongodb' : 'json');
+    const colName = str(req.query.col, 60);
+    if (!colName || (!COLS.includes(colName) && dbTarget !== 'astra')) return bad(res, 'सही Collection चुनें');
+
+    let rawDocs = [];
+    if (dbTarget === 'mongodb') {
+        if (!mongo) return bad(res, 'MongoDB कनेक्ट नहीं है', 400);
+        rawDocs = await col(colName).find({}, NOID).limit(200).toArray();
+    } else if (dbTarget === 'json') {
+        let jObj = mem;
+        if (mongo && fs.existsSync(FILE)) {
+            try { jObj = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { jObj = {}; }
+        }
+        rawDocs = Array.isArray(jObj[colName]) ? jObj[colName].slice(0, 200) : [];
+    } else if (dbTarget === 'astra') {
+        const astra = await getAstraConfig();
+        if (!astra.configured) return bad(res, 'Astra DB कॉन्फ़िगर नहीं है', 400);
+        const r = await fetch(`${astra.endpoint}/api/json/v1/${astra.keyspace}/${encodeURIComponent(colName)}`, {
+            method: 'POST',
+            headers: { Token: astra.token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ find: { options: { limit: 100 } } })
+        });
+        const d = await r.json().catch(() => ({}));
+        rawDocs = (d.data && Array.isArray(d.data.documents)) ? d.data.documents : [];
+    }
+
+    const docs = rawDocs.map((d) => docLabelAndMeta(d, colName));
+    res.json({ ok: true, dbTarget, col: colName, docs });
+}));
+
+app.put('/api/admin/db-doc/:dbTarget/:col/:id', auth('admin'), wrap(async (req, res) => {
+    const { dbTarget, col: colName, id } = req.params;
+    if (!['mongodb', 'json', 'astra'].includes(dbTarget)) return bad(res, 'अमान्य Database');
+    if (!COLS.includes(colName) && dbTarget !== 'astra') return bad(res, 'अमान्य Collection');
+    const incoming = req.body && req.body.doc;
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return bad(res, 'सही JSON ऑब्जेक्ट दें');
+
+    if (colName === 'users' && id === req.user.id) {
+        if (incoming.role !== 'admin' || incoming.status === 'inactive') {
+            return bad(res, 'सुरक्षा: आप अपना वर्तमान Admin अकाउंट डिमोट या ब्लॉक नहीं कर सकते', 403);
+        }
+    }
+
+    const mergeExisting = (orig, nextDoc) => {
+        const cleaned = Object.assign({}, nextDoc);
+        delete cleaned._id;
+        delete cleaned._dataBytes;
+        cleaned.id = orig.id || id;
+        if (cleaned.data === '__KEEP_BINARY__' || (orig.data && !cleaned.data)) cleaned.data = orig.data;
+        if (cleaned.passHash === '__KEEP_PASSHASH__' || (orig.passHash && !cleaned.passHash)) cleaned.passHash = orig.passHash;
+        return cleaned;
+    };
+
+    if (dbTarget === 'mongodb') {
+        if (!mongo) return bad(res, 'MongoDB कनेक्ट नहीं है', 400);
+        const orig = await col(colName).findOne({ id }, NOID);
+        if (!orig) return bad(res, 'डॉक्यूमेंट नहीं मिला', 404);
+        const merged = mergeExisting(orig, incoming);
+        await col(colName).replaceOne({ id }, merged);
+        return res.json({ ok: true, item: docLabelAndMeta(merged, colName) });
+    }
+
+    if (dbTarget === 'json') {
+        let jObj = mem;
+        if (mongo && fs.existsSync(FILE)) {
+            try { jObj = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { jObj = {}; }
+        }
+        const arr = Array.isArray(jObj[colName]) ? jObj[colName] : [];
+        const idx = arr.findIndex((x) => x.id === id);
+        if (idx === -1) return bad(res, 'डॉक्यूमेंट नहीं मिला', 404);
+        const merged = mergeExisting(arr[idx], incoming);
+        arr[idx] = merged;
+        if (mongo) {
+            if (fs.existsSync(FILE)) fs.writeFileSync(FILE, JSON.stringify(jObj));
+        } else {
+            persist();
+        }
+        return res.json({ ok: true, item: docLabelAndMeta(merged, colName) });
+    }
+
+    const astra = await getAstraConfig();
+    if (!astra.configured) return bad(res, 'Astra DB कॉन्फ़िगर नहीं है', 400);
+    const cleanAstra = Object.assign({}, incoming);
+    delete cleanAstra._dataBytes;
+    const filter = cleanAstra._id ? { _id: cleanAstra._id } : { id };
+    const r = await fetch(`${astra.endpoint}/api/json/v1/${astra.keyspace}/${encodeURIComponent(colName)}`, {
+        method: 'POST',
+        headers: { Token: astra.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ findOneAndReplace: { filter, replacement: cleanAstra, options: { returnDocument: 'after' } } })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return bad(res, 'Astra DB अपडेट त्रुटि', 502);
+    res.json({ ok: true, item: docLabelAndMeta((d.data && d.data.document) || cleanAstra, colName) });
+}));
+
+app.delete('/api/admin/db-doc/:dbTarget/:col/:id', auth('admin'), wrap(async (req, res) => {
+    const { dbTarget, col: colName, id } = req.params;
+    if (!['mongodb', 'json', 'astra'].includes(dbTarget)) return bad(res, 'अमान्य Database');
+    if (!COLS.includes(colName) && dbTarget !== 'astra') return bad(res, 'अमान्य Collection');
+    if (colName === 'users' && id === req.user.id) {
+        return bad(res, 'सुरक्षा: आपका वर्तमान Admin अकाउंट डिलीट नहीं किया जा सकता', 403);
+    }
+
+    if (dbTarget === 'mongodb') {
+        if (!mongo) return bad(res, 'MongoDB कनेक्ट नहीं है', 400);
+        await col(colName).deleteOne({ id });
+        return res.json({ ok: true });
+    }
+
+    if (dbTarget === 'json') {
+        let jObj = mem;
+        if (mongo && fs.existsSync(FILE)) {
+            try { jObj = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { jObj = {}; }
+        }
+        if (Array.isArray(jObj[colName])) {
+            jObj[colName] = jObj[colName].filter((x) => x.id !== id);
+        }
+        if (mongo) {
+            if (fs.existsSync(FILE)) fs.writeFileSync(FILE, JSON.stringify(jObj));
+        } else {
+            persist();
+        }
+        return res.json({ ok: true });
+    }
+
+    const astra = await getAstraConfig();
+    if (!astra.configured) return bad(res, 'Astra DB कॉन्फ़िगर नहीं है', 400);
+    await fetch(`${astra.endpoint}/api/json/v1/${astra.keyspace}/${encodeURIComponent(colName)}`, {
+        method: 'POST',
+        headers: { Token: astra.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deleteOne: { filter: { $or: [{ id }, { _id: id }] } } })
+    });
+    res.json({ ok: true });
+}));
+
 // ---- Razorpay Payment to Unlock Book / E-Book Series / Offline Coaching Due Fee (env credentials only)
 app.post('/api/pay/order', auth(), wrap(async (req, res) => {
     const kind = req.body.kind === 'series' ? 'series' : (req.body.kind === 'due_fee' ? 'due_fee' : 'library');
@@ -1554,7 +1727,8 @@ app.get('/api/bharti/init', wrap(async (req, res) => {
         teachers,
         helpline: site.helpline || DEFAULT_HELPLINE,
         boardTitle: site.boardTitle || 'BBCC SKILL HUB',
-        learnedCount: mems.length
+        learnedCount: mems.length,
+        aiEngine: bharti.getAiCapabilities()
     });
 }));
 
@@ -1711,6 +1885,7 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
             sender: 'bharti',
             senderName: 'BHARTI AI (Director Desk)',
             text: aiRes.text,
+            provider: aiRes.provider || 'local',
             matchedBooks: aiRes.matchedBooks || [],
             escalated: Boolean(aiRes.escalated),
             ...(aiRes.escalated ? { whatsappUrl, smsUrl } : {}),

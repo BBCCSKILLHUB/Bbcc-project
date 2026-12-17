@@ -691,7 +691,7 @@ async function websiteHome(autoPopup = true) {
         <a href="#enquiry">Enquiry</a>
       </nav>
       <div class="site-actions">
-        <button class="btn sm" id="wBhartiTop">🤖 BHARTI AI</button>
+        <button class="btn site-btn-sm" id="wBhartiTop" style="padding-left:6px"><img src="/bharti-avatar.jpg" alt="BHARTI" style="width:22px;height:22px;border-radius:50%;object-fit:cover;border:1px solid #1a1200"> BHARTI AI</button>
         <a href="#elibrary" class="btn ghost site-btn-sm">📚 E-Library</a>
         <button class="btn ghost site-btn-sm" id="wInstallTop">📲 App</button>
         ${S.user
@@ -1110,7 +1110,7 @@ function ensureBhartiFab(show = true) {
     btn.id = 'bhartiFab';
     btn.type = 'button';
     btn.className = 'bharti-fab';
-    btn.innerHTML = '<span>🤖</span><span>BHARTI AI</span>';
+    btn.innerHTML = '<img src="/bharti-avatar.jpg" alt="BHARTI" onerror="this.style.display=\'none\'"><span>BHARTI AI</span>';
     btn.onclick = () => openBhartiChat();
     document.body.appendChild(btn);
   }
@@ -1125,7 +1125,7 @@ async function openBhartiChat() {
     <div class="bharti-win">
       <div class="bh-head">
         <div style="display:flex;align-items:center;gap:10px;min-width:0">
-          <div class="bh-av">🤖</div>
+          <div class="bh-av"><img src="/bharti-avatar.jpg" alt="BHARTI" onerror="this.parentNode.textContent='🤖'"></div>
           <div style="min-width:0">
             <b style="display:block;font-size:.98rem;color:var(--gold)">BHARTI AI • Director Desk</b>
             <span class="bh-status" id="bhStatusPill">🟢 Director Guide Active</span>
@@ -1147,7 +1147,7 @@ async function openBhartiChat() {
   `;
   document.body.appendChild(ov);
 
-  let state = { thread: null, teachers: [], helpline: '9971095964', pollTm: null };
+  let state = { thread: null, teachers: [], helpline: '9971095964', aiEngine: {}, pollTm: null };
   const closeOv = () => { clearInterval(state.pollTm); ov.remove(); };
   $('#bhCloseBtn', ov).onclick = closeOv;
   ov.addEventListener('click', (e) => { if (e.target === ov) closeOv(); });
@@ -1155,6 +1155,8 @@ async function openBhartiChat() {
   function renderStatusAndChips() {
     const t = state.thread || {};
     const pill = $('#bhStatusPill', ov);
+    const eng = state.aiEngine || {};
+    const engTag = (eng.gemini && eng.groq) ? 'Gemini+Groq AI' : (eng.gemini ? 'Gemini AI' : (eng.groq ? 'Groq AI' : 'Director AI'));
     if (t.mode === 'waiting_staff') {
       pill.className = 'bh-status wait live-pulse';
       pill.textContent = `⏳ ${t.targetStaffName || 'Teacher/Admin'} लाइन में हैं...`;
@@ -1163,7 +1165,7 @@ async function openBhartiChat() {
       pill.textContent = `🟢 Live Connected: ${t.targetStaffName || 'Staff'}`;
     } else {
       pill.className = 'bh-status';
-      pill.textContent = S.user ? '🟢 Director AI + PDF Study Guide' : '🟢 Director AI Guide Active';
+      pill.textContent = S.user ? `🟢 ${engTag} + PDF Study Guide` : `🟢 ${engTag} • Director Desk`;
     }
 
     const qb = $('#bhQuickBar', ov);
@@ -1295,6 +1297,7 @@ async function openBhartiChat() {
     state.thread = initData.thread;
     state.teachers = initData.teachers || [];
     state.helpline = initData.helpline || '9971095964';
+    state.aiEngine = initData.aiEngine || {};
     renderThread();
     setupLivePoll();
   } catch (e) {
@@ -1443,10 +1446,13 @@ async function vDash(v) {
         </div>
 
         <div class="card" style="border-color:rgba(245,197,66,.5);background:linear-gradient(135deg,rgba(245,197,66,.12),rgba(56,189,248,.12),rgba(11,20,40,.94));margin-bottom:14px;--i:0">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-            <div>
-              <h3 style="margin:0 0 3px;color:var(--gold)">🤖 BHARTI AI — पढ़ाई, PDF &amp; लाइव Teacher/Admin चैट</h3>
-              <div class="mut" style="font-size:.82rem">अपलोड बुक्स/PDF से टॉपिक पूछें या यहीं सीधे Teacher व Admin से बात करें</div>
+          <div style="display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
+              <img src="/bharti-avatar.jpg" alt="BHARTI" style="width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);flex:none" onerror="this.style.display='none'">
+              <div style="min-width:0">
+                <h3 style="margin:0 0 2px;color:var(--gold)">BHARTI AI — पढ़ाई, PDF &amp; लाइव Teacher/Admin चैट</h3>
+                <div class="mut" style="font-size:.8rem">अपलोड बुक्स/PDF से टॉपिक पूछें या यहीं सीधे Teacher व Admin से बात करें</div>
+              </div>
             </div>
             <button type="button" class="btn sm" id="btnStuBharti">💬 BHARTI खोलें</button>
           </div>
@@ -2173,6 +2179,83 @@ async function vSettings(v) {
         }
       };
 
+      async function openDbDocEditorModal(dbTarget, dbLabel, colName, item, reloadFolder) {
+        const ov = sheet(`
+          <h3>📄 ${esc(item.label)} <span class="tag">${esc(colName)}</span></h3>
+          <p class="mut" style="margin-bottom:8px">Database: <b>${esc(dbLabel)}</b> • ID: <code>${esc(item.id)}</code></p>
+          <label>JSON रिकॉर्ड देखें / एडिट करें:</label>
+          <textarea class="db-json-ta" id="dbJsonArea" rows="13">${esc(JSON.stringify(item.doc, null, 2))}</textarea>
+          <div class="two">
+            <button type="button" class="btn" id="dbDocSave">💾 Save Edit</button>
+            <button type="button" class="btn red" id="dbDocDel">🗑️ Delete File</button>
+          </div>
+        `);
+        $('#dbDocSave', ov).onclick = async () => {
+          let parsed;
+          try { parsed = JSON.parse($('#dbJsonArea', ov).value); } catch (e) { return toast('JSON सिंटैक्स गलत है: ' + e.message, 'err'); }
+          const b = $('#dbDocSave', ov); b.disabled = true;
+          try {
+            await api(`/admin/db-doc/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, { method: 'PUT', body: { doc: parsed } });
+            ov.close(); toast('डेटा सफलतापूर्वक एडिट हो गया ✅', 'ok');
+            if (reloadFolder) reloadFolder();
+            loadDbStats();
+          } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
+        };
+        $('#dbDocDel', ov).onclick = async () => {
+          if (!confirm(`क्या आप वाकई "${item.label}" (${item.id}) को ${colName} से हटाना चाहते हैं?`)) return;
+          try {
+            await api(`/admin/db-doc/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+            ov.close(); toast('रिकॉर्ड डिलीट हो गया 🗑️', 'ok');
+            if (reloadFolder) reloadFolder();
+            loadDbStats();
+          } catch (er) { toast(er.message, 'err'); }
+        };
+      }
+
+      async function openDbFolderModal(dbTarget, dbLabel, colName) {
+        const ov = sheet(`<h3>📁 ${esc(colName)} <span class="tag">${esc(dbLabel)}</span></h3><div id="dbFolderBody">${skel}</div>`);
+        async function reloadFolder() {
+          const body = $('#dbFolderBody', ov);
+          if (!body) return;
+          try {
+            const res = await api(`/admin/db-docs?dbTarget=${encodeURIComponent(dbTarget)}&col=${encodeURIComponent(colName)}`);
+            const docs = res.docs || [];
+            body.innerHTML = `
+              <div class="file-explorer-head"><span>📁 / ${esc(dbTarget)} / ${esc(colName)}</span><span>${docs.length} फ़ाइलें</span></div>
+              <div class="search"><input id="dbSearchInp" placeholder="🔍 इस फ़ोल्डर में नाम, ईमेल या ID खोजें"></div>
+              <div id="dbFilesList"></div>`;
+            const drawList = () => {
+              const q = ($('#dbSearchInp', body).value || '').trim().toLowerCase();
+              const filtered = docs.filter((d) => !q || `${d.label} ${d.sub} ${d.id}`.toLowerCase().includes(q));
+              $('#dbFilesList', body).innerHTML = filtered.length ? filtered.map((d) => `
+                <div class="file-card" style="cursor:pointer" data-doc-id="${esc(d.id)}">
+                  <div class="file-card-ic">📄</div>
+                  <div class="file-card-meta">
+                    <b>${esc(d.label)}</b>
+                    <div class="file-card-sub">
+                      <span class="file-ext">${fmtBytes(d.bytes)}</span>
+                      ${d.sub ? `<span>${esc(d.sub)}</span>` : ''}
+                      ${d.date ? `<span>📅 ${esc(fmt(d.date))}</span>` : ''}
+                    </div>
+                  </div>
+                  <span class="btn ghost sm">✏️ Edit / Del</span>
+                </div>`).join('') : '<div class="empty"><big>📂</big>यह फ़ोल्डर खाली है</div>';
+              body.querySelectorAll('[data-doc-id]').forEach((el) => {
+                el.onclick = () => {
+                  const item = docs.find((x) => x.id === el.dataset.docId);
+                  if (item) openDbDocEditorModal(dbTarget, dbLabel, colName, item, reloadFolder);
+                };
+              });
+            };
+            $('#dbSearchInp', body).oninput = drawList;
+            drawList();
+          } catch (er) {
+            body.innerHTML = `<div class="empty">${esc(er.message)}</div>`;
+          }
+        }
+        reloadFolder();
+      }
+
       async function loadDbStats() {
         const box = $('#dbStatsBox', v);
         if (!box) return;
@@ -2180,14 +2263,14 @@ async function vSettings(v) {
           const data = await api('/admin/db-stats');
           const dbs = data.databases || [];
           const colNames = ['enquiries', 'complaints', 'payments', 'otps', 'library', 'series', 'files', 'bharti_chats', 'bharti_memory', 'users', 'settings'];
-          box.innerHTML = dbs.map((dbItem) => `
+          box.innerHTML = '<p class="mut" style="margin:0 0 10px">किसी भी 📁 Collection बटन पर क्लिक करके अंदर की सभी फ़ाइलें (रिकॉर्ड) देखें, Edit या Delete करें:</p>' + dbs.map((dbItem) => `
             <div class="db-box">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
                 <b>${esc(dbItem.name)}</b>
                 <span class="tag ${dbItem.active ? 'open' : 'off'}">${dbItem.active ? '🟢 Connected / Active' : '⚪ Inactive'}</span>
               </div>
               <div class="mut" style="font-size:.82rem;margin-top:4px">कुल डेटा: <b style="color:var(--gold)">${dbItem.totalRecords} रिकॉर्ड</b> • अनुमानित साइज़: <b style="color:var(--blue)">${fmtBytes(dbItem.totalBytes)}</b></div>
-              ${dbItem.collections && dbItem.collections.length ? `<div class="db-col-grid">${dbItem.collections.map((c) => `<div class="db-col-chip"><span>${esc(c.name)}</span><b>${c.count} (${fmtBytes(c.bytes)})</b></div>`).join('')}</div>` : ''}
+              ${dbItem.collections && dbItem.collections.length ? `<div class="db-col-grid">${dbItem.collections.map((c) => `<button type="button" class="db-col-chip clickable" data-open-col="${esc(c.name)}" data-open-db="${esc(dbItem.id)}" data-open-lbl="${esc(dbItem.name)}"><span>📁 ${esc(c.name)}</span><b>${c.count} (${fmtBytes(c.bytes)}) ➔</b></button>`).join('')}</div>` : ''}
             </div>
           `).join('') + `
             <div class="divider">डेटा खाली करें (Select Collections to Clear)</div>
@@ -2202,6 +2285,9 @@ async function vSettings(v) {
             <p class="mut" style="font-size:.76rem;margin-bottom:10px">🛡️ सुरक्षा: आपका वर्तमान Admin लॉगिन अकाउंट कभी डिलीट नहीं होगा।</p>
             <button type="button" class="btn red block" id="btnRunDbClear">🗑️ चयनित डेटाबेस डेटा खाली करें</button>
           `;
+          box.querySelectorAll('[data-open-col]').forEach((btn) => {
+            btn.onclick = () => openDbFolderModal(btn.dataset.openDb, btn.dataset.openLbl, btn.dataset.openCol);
+          });
           $('#btnRunDbClear', box).onclick = async () => {
             const dbTarget = $('#dbClearTarget', box).value;
             const collections = Array.from(box.querySelectorAll('.db-chk-col:checked')).map((c) => c.value);
