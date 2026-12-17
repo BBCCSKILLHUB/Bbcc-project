@@ -13,6 +13,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const bharti = require('./bharti-engine');
 
 const PORT = process.env.PORT || 5000;
 let JWT_SECRET = process.env.JWT_SECRET;
@@ -45,8 +46,8 @@ function envRoleForEmail(email) {
 
 // ---------------------------------------------------------------- storage
 const FILE = path.join(__dirname, 'data', 'db.json');
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [] };
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [] };
 let mongo = null;
 let saveTimer = null;
 
@@ -1020,7 +1021,8 @@ app.post('/api/library', auth('admin', 'teacher', 'developer'), wrap(async (req,
         const buf = Buffer.from(String(f.data), 'base64');
         if (!buf.length || buf.length > MAX_FILE) return bad(res, 'फ़ाइल 7 MB से छोटी होनी चाहिए');
         const fid = uid();
-        await db.insert('files', { id: fid, name: str(f.name, 120) || 'file', mime, size: buf.length, isPublicAsset: false, data: buf.toString('base64') });
+        const extractedText = bharti.extractTextFromFileBuffer(buf, mime, str(f.name, 120));
+        await db.insert('files', { id: fid, name: str(f.name, 120) || 'file', mime, size: buf.length, isPublicAsset: false, extractedText, data: buf.toString('base64') });
         Object.assign(item, { kind: 'file', fileId: fid, fileName: str(f.name, 120) || 'file', mime, size: buf.length });
     } else {
         const link = str(req.body.link, 500);
@@ -1115,7 +1117,8 @@ app.put('/api/series/:id/days/:dayId', auth('admin', 'teacher', 'developer'), wr
         if (!buf.length || buf.length > MAX_FILE) return bad(res, 'फ़ाइल 7 MB से छोटी होनी चाहिए');
         if (cur.fileId) await db.remove('files', cur.fileId).catch(() => {});
         const fid = uid();
-        await db.insert('files', { id: fid, name: str(f.name, 120) || 'notes', mime, size: buf.length, isPublicAsset: false, data: buf.toString('base64') });
+        const extractedText = bharti.extractTextFromFileBuffer(buf, mime, str(f.name, 120));
+        await db.insert('files', { id: fid, name: str(f.name, 120) || 'notes', mime, size: buf.length, isPublicAsset: false, extractedText, data: buf.toString('base64') });
         cur.kind = 'file'; cur.fileId = fid; cur.fileName = str(f.name, 120) || 'notes'; cur.mime = mime; cur.size = buf.length;
         delete cur.url;
     } else if (req.body.link && /^https?:\/\/\S+$/i.test(str(req.body.link, 500))) {
@@ -1147,7 +1150,8 @@ app.post('/api/series/:id/days', auth('admin', 'teacher', 'developer'), wrap(asy
         const buf = Buffer.from(String(f.data), 'base64');
         if (!buf.length || buf.length > MAX_FILE) return bad(res, 'फ़ाइल 7 MB से छोटी होनी चाहिए');
         const fid = uid();
-        await db.insert('files', { id: fid, name: str(f.name, 120) || 'notes', mime, size: buf.length, isPublicAsset: false, data: buf.toString('base64') });
+        const extractedText = bharti.extractTextFromFileBuffer(buf, mime, str(f.name, 120));
+        await db.insert('files', { id: fid, name: str(f.name, 120) || 'notes', mime, size: buf.length, isPublicAsset: false, extractedText, data: buf.toString('base64') });
         Object.assign(dObj, { kind: 'file', fileId: fid, fileName: str(f.name, 120) || 'notes', mime, size: buf.length });
     } else {
         const link = str(req.body.link, 500);
@@ -1480,6 +1484,324 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
         await db.update('users', u.id, { unlockedLibrary: list, autoNotices });
     }
     res.json({ ok: true, user: pub(await db.get('users', u.id)), message: msg });
+}));
+
+// ---- BHARTI AI Assistant (Index Director Persona + Student Study PDF Reader + Live Teacher/Admin Chat)
+async function optionalUser(req) {
+    try {
+        const h = req.headers.authorization || '';
+        if (!h.startsWith('Bearer ')) return null;
+        const d = jwt.verify(h.slice(7), JWT_SECRET);
+        const u = await db.get('users', d.id);
+        return (u && u.status !== 'inactive') ? u : null;
+    } catch (e) { return null; }
+}
+
+async function getOrCreateBhartiThread(user, sessionKey, guestInfo = {}) {
+    const sk = str(sessionKey, 80) || ('sk_' + uid());
+    const all = await db.all('bharti_chats');
+    let thread = null;
+    if (user) {
+        thread = all
+            .filter((t) => t.userId === user.id)
+            .sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)))[0] || null;
+    } else {
+        thread = all.find((t) => t.sessionKey === sk && !t.userId) || null;
+    }
+    if (!thread) {
+        const now = new Date().toISOString();
+        thread = {
+            id: 'bchat_' + uid(),
+            userId: user ? user.id : '',
+            sessionKey: sk,
+            userName: user ? user.name : str(guestInfo.name, 80),
+            userPhone: user ? (user.phone || '') : digits(guestInfo.phone),
+            userEmail: user ? (user.email || '') : str(guestInfo.email, 120).toLowerCase(),
+            userRoll: user ? (user.roll || '') : '',
+            mode: 'ai',
+            targetRole: '',
+            targetStaffId: '',
+            targetStaffName: '',
+            staffOnlineNotified: false,
+            messages: [],
+            createdAt: now,
+            updatedAt: now
+        };
+        await db.insert('bharti_chats', thread);
+    } else if (!user && (guestInfo.name || guestInfo.phone || guestInfo.email)) {
+        const patch = {};
+        if (guestInfo.name) patch.userName = str(guestInfo.name, 80);
+        if (guestInfo.phone) patch.userPhone = digits(guestInfo.phone);
+        if (guestInfo.email) patch.userEmail = str(guestInfo.email, 120).toLowerCase();
+        if (Object.keys(patch).length) {
+            await db.update('bharti_chats', thread.id, patch);
+            Object.assign(thread, patch);
+        }
+    }
+    return thread;
+}
+
+app.get('/api/bharti/init', wrap(async (req, res) => {
+    const user = await optionalUser(req);
+    const sk = str(req.query.sessionKey, 80) || ('sk_' + uid());
+    const [site, users, mems] = await Promise.all([getSiteSettings(), db.all('users'), db.all('bharti_memory')]);
+    const thread = await getOrCreateBhartiThread(user, sk);
+    const teachers = users
+        .filter((u) => (u.role === 'teacher' || u.role === 'admin') && u.status !== 'inactive')
+        .map((u) => ({ id: u.id, name: u.name, role: u.role, photoUrl: u.photoUrl || '' }));
+    res.json({
+        thread,
+        teachers,
+        helpline: site.helpline || DEFAULT_HELPLINE,
+        boardTitle: site.boardTitle || 'BBCC SKILL HUB',
+        learnedCount: mems.length
+    });
+}));
+
+app.get('/api/bharti/thread/:id', wrap(async (req, res) => {
+    const user = await optionalUser(req);
+    const sk = str(req.query.sessionKey, 80);
+    const thread = await db.get('bharti_chats', req.params.id);
+    if (!thread) return bad(res, 'चैट नहीं मिली', 404);
+    const isStaff = user && (user.role === 'admin' || user.role === 'teacher' || user.role === 'developer');
+    const isOwner = (user && thread.userId === user.id) || (!thread.userId && sk && thread.sessionKey === sk);
+    if (!isStaff && !isOwner) return bad(res, 'अनुमति नहीं है', 403);
+    res.json({ thread });
+}));
+
+app.post('/api/bharti/mode', wrap(async (req, res) => {
+    const user = await optionalUser(req);
+    const sk = str(req.body.sessionKey, 80);
+    const thread = await db.get('bharti_chats', str(req.body.threadId, 80));
+    if (!thread) return bad(res, 'चैट नहीं मिली', 404);
+    const isStaff = user && (user.role === 'admin' || user.role === 'teacher');
+    const isOwner = (user && thread.userId === user.id) || (!thread.userId && sk && thread.sessionKey === sk);
+    if (!isStaff && !isOwner) return bad(res, 'अनुमति नहीं है', 403);
+    const nextMode = req.body.mode === 'ai' ? 'ai' : 'closed';
+    const patch = { mode: nextMode, updatedAt: new Date().toISOString() };
+    if (nextMode === 'ai') {
+        patch.targetRole = '';
+        patch.targetStaffId = '';
+        patch.targetStaffName = '';
+        patch.staffOnlineNotified = false;
+    }
+    await db.update('bharti_chats', thread.id, patch);
+    res.json({ ok: true, thread: await db.get('bharti_chats', thread.id) });
+}));
+
+app.post('/api/bharti/chat', wrap(async (req, res) => {
+    const user = await optionalUser(req);
+    const msg = str(req.body.message, 800);
+    const connectRole = req.body.connectRole === 'admin' ? 'admin' : (req.body.connectRole === 'teacher' ? 'teacher' : '');
+    const connectStaffId = str(req.body.connectStaffId, 60);
+    if (!msg && !connectRole) return bad(res, 'कृपया अपना संदेश लिखें');
+
+    const site = await getSiteSettings();
+    const helpline = site.helpline || DEFAULT_HELPLINE;
+    const guestInfo = { name: req.body.guestName, phone: req.body.guestPhone, email: req.body.guestEmail };
+    const thread = await getOrCreateBhartiThread(user, req.body.sessionKey, guestInfo);
+    const messages = Array.isArray(thread.messages) ? thread.messages.slice() : [];
+    const now = new Date().toISOString();
+
+    const userText = msg || (connectRole === 'admin' ? 'मुझे Admin / Director से लाइव बात करनी है' : 'मुझे Teacher से लाइव बात करनी है');
+    const userMsg = {
+        id: 'bm_' + uid(),
+        sender: 'user',
+        senderName: user ? user.name : (thread.userName || 'Visitor'),
+        text: userText,
+        createdAt: now
+    };
+    messages.push(userMsg);
+
+    const detectedRole = connectRole || bharti.detectLiveStaffRequest(userText);
+    const whatsappBody = `BBCC Bharti Help\nFrom: ${user ? `${user.name} (${user.roll || user.phone})` : (thread.userName || 'Website Visitor')} ${thread.userPhone ? '(' + thread.userPhone + ')' : ''}\nMsg: ${userText}`;
+    const whatsappUrl = `https://wa.me/91${helpline}?text=${encodeURIComponent(whatsappBody)}`;
+    const smsUrl = `sms:+91${helpline}?body=${encodeURIComponent(whatsappBody)}`;
+
+    let replyMsg = null;
+    const patch = { updatedAt: now };
+
+    // 1. Live Handoff to Teacher or Admin
+    if (detectedRole) {
+        if (!user) {
+            replyMsg = {
+                id: 'bm_' + uid(),
+                sender: 'bharti',
+                senderName: 'BHARTI AI (Director Desk)',
+                text: `आप सीधे **${detectedRole === 'admin' ? 'Admin / Director' : 'Teacher'}** से बात करना चाहते हैं! इसके लिए कृपया **Portal Login / Register** करें ताकि वे यहीं चैट में आपसे जुड़ सकें — या तुरंत नीचे **💬 WhatsApp SMS** बटन से **${helpline}** पर संदेश भेजें (मैंने Admin को ईमेल सूचना भी भेज दी है)।`,
+                whatsappUrl,
+                smsUrl,
+                escalated: true,
+                createdAt: new Date().toISOString()
+            };
+            sendBrevoEmail({
+                to: ADMIN_ALERT_EMAIL,
+                subject: `💬 Visitor Wants Live Chat (${detectedRole}): ${thread.userName || 'Guest'}`,
+                html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px"><h2 style="color:#f5c542;margin-top:0">💬 Index Visitor Requested ${detectedRole.toUpperCase()} Chat</h2><p><b>Visitor:</b> ${thread.userName || 'Anonymous'} (${thread.userPhone || '-'})</p><p><b>Message:</b> ${userText}</p></div>`
+            }).catch(() => {});
+        } else {
+            let targetStaff = connectStaffId ? await db.get('users', connectStaffId) : null;
+            if (!targetStaff && detectedRole === 'admin') {
+                targetStaff = (await db.all('users')).find((x) => x.role === 'admin' && x.status !== 'inactive') || null;
+            }
+            const targetEmail = (targetStaff && targetStaff.email) ? targetStaff.email : ADMIN_ALERT_EMAIL;
+            const targetName = targetStaff ? targetStaff.name : (detectedRole === 'admin' ? 'Admin / Director' : 'Subject Teacher');
+
+            patch.mode = 'waiting_staff';
+            patch.targetRole = detectedRole;
+            patch.targetStaffId = targetStaff ? targetStaff.id : '';
+            patch.targetStaffName = targetName;
+            patch.staffOnlineNotified = false;
+
+            const notifyList = [targetEmail];
+            if (detectedRole === 'teacher' && ADMIN_ALERT_EMAIL && targetEmail !== ADMIN_ALERT_EMAIL) notifyList.push(ADMIN_ALERT_EMAIL);
+            for (const mailTo of notifyList) {
+                sendBrevoEmail({
+                    to: mailTo,
+                    subject: `🔔 Live Chat Request from ${user.name} (${user.roll || 'Student'}) — BBCC BHARTI`,
+                    html: `<div style="font-family:system-ui,sans-serif;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #38bdf8">
+                        <h2 style="color:#38bdf8;margin-top:0">💬 छात्र आपसे Bharti Live Chat में बात करना चाहता है</h2>
+                        <p><b>Student:</b> ${user.name} (${user.roll || '-'}) &bull; <b>Mobile:</b> ${user.phone || '-'}</p>
+                        <p><b>Requested:</b> ${targetName} (${detectedRole})</p>
+                        <p style="background:rgba(255,255,255,0.06);padding:12px;border-radius:10px"><b>संदेश:</b> ${userText}</p>
+                        <p style="color:#f5c542">कृपया अभी BBCC Portal Dashboard खोलें — वहाँ ऊपर ही <b>"Live Chat Requests"</b> दिखेगा। जैसे ही आप जवाब देंगे, छात्र को भी Email चला जाएगा!</p>
+                    </div>`
+                }).catch(() => {});
+            }
+
+            replyMsg = {
+                id: 'bm_' + uid(),
+                sender: 'bharti',
+                senderName: 'BHARTI AI (Line Connected)',
+                text: `📞 मैंने **${targetName}** को **ईमेल अलर्ट** भेज दिया है और आपको लाइव लाइन पर जोड़ दिया है!\nजैसे ही ${detectedRole === 'admin' ? 'Admin / Director' : 'Teacher'} ऑनलाइन आएंगे, **यहीं इसी चैट में** आपको जवाब देंगे और आपके ईमेल (${user.email || 'रजिस्टर्ड ईमेल'}) पर भी सूचना आ जाएगी।`,
+                whatsappUrl,
+                smsUrl,
+                escalated: true,
+                createdAt: new Date().toISOString()
+            };
+        }
+    } else if (thread.mode === 'waiting_staff' || thread.mode === 'live_connected') {
+        // Already in live queue/chat — let staff reply directly without overwriting conversation
+        if (thread.mode === 'waiting_staff') {
+            replyMsg = {
+                id: 'bm_' + uid(),
+                sender: 'bharti',
+                senderName: 'BHARTI AI',
+                text: `⏳ आपका संदेश लाइव लाइन में जोड़ दिया गया है। **${thread.targetStaffName || (thread.targetRole === 'admin' ? 'Admin' : 'Teacher')}** के आते ही यहीं जवाब व ईमेल सूचना मिलेगी।`,
+                whatsappUrl,
+                createdAt: new Date().toISOString()
+            };
+        }
+    } else {
+        // Normal BHARTI AI + Study PDF Reader + Learned Memory
+        const [books, seriesList] = await Promise.all([db.all('library'), db.all('series')]);
+        const aiRes = await bharti.generateBhartiReply({
+            message: userText,
+            user,
+            site,
+            pubBooksCount: books.length,
+            pubSeriesCount: seriesList.length,
+            history: messages.slice(-10),
+            db,
+            hasContentAccess,
+            uid
+        });
+        replyMsg = {
+            id: 'bm_' + uid(),
+            sender: 'bharti',
+            senderName: 'BHARTI AI (Director Desk)',
+            text: aiRes.text,
+            matchedBooks: aiRes.matchedBooks || [],
+            escalated: Boolean(aiRes.escalated),
+            ...(aiRes.escalated ? { whatsappUrl, smsUrl } : {}),
+            createdAt: new Date().toISOString()
+        };
+        if (aiRes.escalated) {
+            sendBrevoEmail({
+                to: ADMIN_ALERT_EMAIL,
+                subject: `🤖 Bharti AI Alert (${user ? user.name : (thread.userName || 'Visitor')}): Admin Attention Needed`,
+                html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px;border:1px solid #f59e0b">
+                    <h2 style="color:#f5c542;margin-top:0">🤖 Bharti AI — Admin Email Escalation</h2>
+                    <p><b>User:</b> ${user ? `${user.name} (${user.roll || user.role})` : `${thread.userName || 'Website Visitor'} (${thread.userPhone || '-'})`}</p>
+                    <p><b>Question/Problem:</b> ${userText}</p>
+                    <p><b>Bharti Reply:</b> ${aiRes.text}</p>
+                    <p style="font-size:12px;color:#94a3b8">Visitor/Student को WhatsApp (${helpline}) का सीधा बटन भी दे दिया गया है।</p>
+                </div>`
+            }).catch(() => {});
+        }
+    }
+
+    if (replyMsg) messages.push(replyMsg);
+    patch.messages = messages.slice(-80);
+    await db.update('bharti_chats', thread.id, patch);
+    const updated = await db.get('bharti_chats', thread.id);
+    res.json({ ok: true, thread: updated, replyMsg, whatsappUrl, smsUrl });
+}));
+
+app.get('/api/bharti/live-requests', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+    const all = await db.all('bharti_chats');
+    const list = all
+        .filter((t) => t.mode === 'waiting_staff' || t.mode === 'live_connected')
+        .filter((t) => {
+            if (req.user.role === 'admin') return true;
+            if (t.targetStaffId && t.targetStaffId === req.user.id) return true;
+            return t.targetRole === 'teacher' && !t.targetStaffId;
+        })
+        .sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
+    res.json({ requests: list });
+}));
+
+app.post('/api/bharti/thread/:id/reply', auth('admin', 'teacher'), wrap(async (req, res) => {
+    const thread = await db.get('bharti_chats', req.params.id);
+    if (!thread) return bad(res, 'चैट नहीं मिली', 404);
+    const text = str(req.body.text, 1000);
+    if (text.length < 1) return bad(res, 'जवाब लिखें');
+
+    const messages = Array.isArray(thread.messages) ? thread.messages.slice() : [];
+    const now = new Date().toISOString();
+    const staffMsg = {
+        id: 'bm_' + uid(),
+        sender: req.user.role === 'admin' ? 'admin' : 'teacher',
+        senderName: `${req.user.name} (${req.user.role === 'admin' ? 'Admin/Director' : 'Teacher'})`,
+        text,
+        createdAt: now
+    };
+    messages.push(staffMsg);
+
+    const firstOnlineReply = !thread.staffOnlineNotified;
+    await db.update('bharti_chats', thread.id, {
+        mode: 'live_connected',
+        targetStaffId: thread.targetStaffId || req.user.id,
+        targetStaffName: thread.targetStaffName || req.user.name,
+        staffOnlineNotified: true,
+        messages: messages.slice(-80),
+        updatedAt: now
+    });
+
+    // Notify Student by Email as soon as Teacher/Admin comes online & replies!
+    const student = thread.userId ? await db.get('users', thread.userId) : null;
+    const stuEmail = (student && student.email) || thread.userEmail;
+    if (firstOnlineReply && stuEmail) {
+        sendBrevoEmail({
+            to: stuEmail,
+            subject: `🟢 ${req.user.name} अभी ऑनलाइन आ गए हैं — BBCC Bharti Live Chat`,
+            html: `<div style="font-family:system-ui,sans-serif;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #34d399">
+                <h2 style="color:#34d399;margin-top:0">💬 ${req.user.name} ऑनलाइन आ गए हैं!</h2>
+                <p>नमस्ते <b>${(student && student.name) || thread.userName || 'Student'}</b>,</p>
+                <p>आपकी <b>Bharti Live Chat</b> में ${req.user.role === 'admin' ? 'Admin / Director' : 'Teacher'} ने जवाब भेजा है:</p>
+                <p style="background:rgba(255,255,255,0.08);padding:12px;border-radius:10px;color:#fde68a">“${text}”</p>
+                <p>अभी BBCC पोर्टल / ऐप खोलकर Bharti Chat में आगे बात करें।</p>
+            </div>`
+        }).catch(() => {});
+    }
+
+    // Train Bharti AI automatically from the last student question + staff reply!
+    const lastUserMsg = messages.slice(0, -1).reverse().find((m) => m.sender === 'user');
+    if (lastUserMsg && lastUserMsg.text) {
+        await bharti.recordLearnedMemory({ db, uid, question: lastUserMsg.text, answer: text, source: 'staff_reply' });
+    }
+
+    res.json({ ok: true, thread: await db.get('bharti_chats', thread.id), staffMsg });
 }));
 
 app.use('/api', (req, res) => bad(res, 'Not found', 404));

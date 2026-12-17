@@ -691,6 +691,7 @@ async function websiteHome(autoPopup = true) {
         <a href="#enquiry">Enquiry</a>
       </nav>
       <div class="site-actions">
+        <button class="btn sm" id="wBhartiTop">🤖 BHARTI AI</button>
         <a href="#elibrary" class="btn ghost site-btn-sm">📚 E-Library</a>
         <button class="btn ghost site-btn-sm" id="wInstallTop">📲 App</button>
         ${S.user
@@ -860,6 +861,7 @@ async function websiteHome(autoPopup = true) {
   if (totalSlides > 1) sliderTimer = setInterval(() => goSlide(curSlide + 1), 4500);
 
   // Header & Footer buttons
+  $('#wBhartiTop').onclick = () => openBhartiChat();
   $('#wInstallTop').onclick = handleInstallClick;
   if ($('#wGearTop')) $('#wGearTop').onclick = () => { location.hash = '#/settings'; shell(); go(); };
   if ($('#wDash')) $('#wDash').onclick = () => { location.hash = '#/dash'; shell(); go(); };
@@ -874,6 +876,7 @@ async function websiteHome(autoPopup = true) {
 
   bindEnquiryContainer($('#inlineEnqWrap'), smsNum, null);
   loadPublicLibraryGrid();
+  ensureBhartiFab(true);
 
   // Auto pop-up Enquiry Form on Website Open (once per session)
   if (autoPopup && !S.user) {
@@ -981,6 +984,7 @@ async function loadPublicLibraryGrid() {
 // ------------------------------------------------------------ app logged-out home (installed PWA: auto full-screen Web App Login)
 function home() {
   clearInterval(sliderTimer);
+  ensureBhartiFab(false);
   document.body.classList.remove('site-mode');
   const site = S.cfg.site || {};
   app.innerHTML = `<div class="app-auth-screen">
@@ -1019,6 +1023,7 @@ function shell() {
   if ($('#adminGearBtn')) {
     $('#adminGearBtn').onclick = () => { location.hash = '#/settings'; go(); };
   }
+  ensureBhartiFab(!S.user || S.user.role === 'student');
 }
 function go() {
   if (!S.user) return;
@@ -1066,17 +1071,321 @@ function openStudentHelpSheet() {
   const waMsg = encodeURIComponent(`नमस्ते BBCC Skill Hub Team,${S.user ? ' मैं ' + S.user.name + (S.user.roll ? ' (' + S.user.roll + ')' : '') : ''} मुझे सहायता चाहिए।`);
   const ov = sheet(`<h3>🆘 Help &amp; Support Center</h3>
     <p class="mut">किसी भी समस्या, फीस, नोट्स या सहायता के लिए नीचे विकल्प चुनें:</p>
+    <button type="button" class="btn block" id="hlpBharti" style="margin-bottom:10px">🤖 BHARTI AI / Teacher व Admin लाइव चैट</button>
     <div class="help-fab-strip">
       <button type="button" class="help-ic-btn" id="hlpComplaint"><span style="font-size:1.5rem">📝</span>शिकायत दर्ज करें</button>
       <a class="help-ic-btn" href="tel:${esc(hp)}"><span style="font-size:1.5rem">📞</span>सीधी Call करें</a>
       <a class="help-ic-btn" href="https://wa.me/91${esc(hp)}?text=${waMsg}" target="_blank" rel="noopener"><span style="font-size:1.5rem">💬</span>WhatsApp चैट</a>
     </div>
     <p class="mut" style="margin:12px 0 0;text-align:center">हेल्पलाइन नंबर: <b style="color:var(--gold)">${esc(hp)}</b></p>`);
+  $('#hlpBharti', ov).onclick = () => { ov.remove(); openBhartiChat(); };
   $('#hlpComplaint', ov).onclick = () => {
     ov.remove();
     if (S.user) openComplaintModal();
     else { S.pendingAction = 'help'; loginSheet('शिकायत दर्ज करने के लिए पहले Login करें'); }
   };
+}
+
+// ------------------------------------------------------------ BHARTI AI & Live Director/Teacher Chat
+function getBhartiSessionKey() {
+  try {
+    let k = localStorage.getItem('bbcc_bharti_sk');
+    if (!k) { k = 'sk_' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('bbcc_bharti_sk', k); }
+    return k;
+  } catch (e) { return 'sk_guest'; }
+}
+
+function formatBhartiText(t) {
+  return esc(t || '')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/\*([^*]+)\*/g, '<i>$1</i>')
+    .replace(/\n/g, '<br>');
+}
+
+function ensureBhartiFab(show = true) {
+  let btn = $('#bhartiFab');
+  if (!show) { if (btn) btn.remove(); return; }
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.id = 'bhartiFab';
+    btn.type = 'button';
+    btn.className = 'bharti-fab';
+    btn.innerHTML = '<span>🤖</span><span>BHARTI AI</span>';
+    btn.onclick = () => openBhartiChat();
+    document.body.appendChild(btn);
+  }
+}
+
+async function openBhartiChat() {
+  if ($('.bharti-ov')) return;
+  const sk = getBhartiSessionKey();
+  const ov = document.createElement('div');
+  ov.className = 'bharti-ov';
+  ov.innerHTML = `
+    <div class="bharti-win">
+      <div class="bh-head">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <div class="bh-av">🤖</div>
+          <div style="min-width:0">
+            <b style="display:block;font-size:.98rem;color:var(--gold)">BHARTI AI • Director Desk</b>
+            <span class="bh-status" id="bhStatusPill">🟢 Director Guide Active</span>
+          </div>
+        </div>
+        <button type="button" class="pill-btn" id="bhCloseBtn">✕ बंद</button>
+      </div>
+      ${!S.user ? `<div class="bh-guest-bar">
+        <input id="bhGuestName" placeholder="आपका नाम (वैकल्पिक)" value="${esc((() => { try { return localStorage.getItem('bbcc_gn') || ''; } catch (e) { return ''; } })())}">
+        <input id="bhGuestPhone" type="tel" maxlength="10" placeholder="मोबाइल (10 अंक)" value="${esc((() => { try { return localStorage.getItem('bbcc_gp') || ''; } catch (e) { return ''; } })())}">
+      </div>` : ''}
+      <div class="bh-quick" id="bhQuickBar"></div>
+      <div class="bh-body" id="bhBody"><div class="skel"></div></div>
+      <form class="bh-foot" id="bhForm">
+        <input id="bhInput" placeholder="BHARTI से कुछ भी पूछें (पढ़ाई, PDF, कोर्स या मदद)..." autocomplete="off">
+        <button type="submit" class="btn sm" id="bhSendBtn">भेजें ➤</button>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(ov);
+
+  let state = { thread: null, teachers: [], helpline: '9971095964', pollTm: null };
+  const closeOv = () => { clearInterval(state.pollTm); ov.remove(); };
+  $('#bhCloseBtn', ov).onclick = closeOv;
+  ov.addEventListener('click', (e) => { if (e.target === ov) closeOv(); });
+
+  function renderStatusAndChips() {
+    const t = state.thread || {};
+    const pill = $('#bhStatusPill', ov);
+    if (t.mode === 'waiting_staff') {
+      pill.className = 'bh-status wait live-pulse';
+      pill.textContent = `⏳ ${t.targetStaffName || 'Teacher/Admin'} लाइन में हैं...`;
+    } else if (t.mode === 'live_connected') {
+      pill.className = 'bh-status';
+      pill.textContent = `🟢 Live Connected: ${t.targetStaffName || 'Staff'}`;
+    } else {
+      pill.className = 'bh-status';
+      pill.textContent = S.user ? '🟢 Director AI + PDF Study Guide' : '🟢 Director AI Guide Active';
+    }
+
+    const qb = $('#bhQuickBar', ov);
+    const waDirect = `https://wa.me/91${state.helpline}?text=${encodeURIComponent('नमस्ते BBCC Skill Hub Team, मुझे सहायता चाहिए।')}`;
+    if (S.user) {
+      qb.innerHTML = `
+        <button type="button" class="bh-chip gold" data-act="connect-teacher">👨‍🏫 Teacher से बात</button>
+        <button type="button" class="bh-chip gold" data-act="connect-admin">🛡️ Admin से बात</button>
+        <button type="button" class="bh-chip" data-q="मेरी अपलोड PDF बुक से महत्वपूर्ण टॉपिक समझाएं">📖 PDF Study</button>
+        <a class="bh-chip" href="${esc(waDirect)}" target="_blank" rel="noopener" style="text-decoration:none">💬 WhatsApp</a>
+        ${(t.mode === 'waiting_staff' || t.mode === 'live_connected') ? '<button type="button" class="bh-chip" data-act="back-ai">🤖 वापस AI Mode</button>' : ''}
+      `;
+    } else {
+      qb.innerHTML = `
+        <button type="button" class="bh-chip" data-q="कोचिंग के सभी Courses व बैच की जानकारी दें">📚 Courses</button>
+        <button type="button" class="bh-chip" data-q="Director Santosh Sir और पते के बारे में बताएं">🏛️ Director</button>
+        <button type="button" class="bh-chip" data-q="नया Admission और रजिस्ट्रेशन कैसे करें?">🎓 Admission</button>
+        <button type="button" class="bh-chip gold" data-q="मुझे Teacher या Admin से बात करनी है">👨‍🏫 Teacher/Admin</button>
+        <a class="bh-chip" href="${esc(waDirect)}" target="_blank" rel="noopener" style="text-decoration:none">💬 WhatsApp</a>
+      `;
+    }
+    qb.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => sendChat({ message: b.dataset.q }); });
+    const cTch = $('[data-act="connect-teacher"]', qb);
+    if (cTch) cTch.onclick = openTeacherPickerOrConnect;
+    const cAdm = $('[data-act="connect-admin"]', qb);
+    if (cAdm) cAdm.onclick = () => sendChat({ connectRole: 'admin', message: 'कृपया मुझे Admin / Director से लाइव चैट में जोड़ें।' });
+    const bAi = $('[data-act="back-ai"]', qb);
+    if (bAi) bAi.onclick = async () => {
+      try {
+        const r = await api('/bharti/mode', { method: 'POST', body: { threadId: state.thread.id, sessionKey: sk, mode: 'ai' } });
+        state.thread = r.thread;
+        renderThread();
+        toast('BHARTI AI मोड वापस चालू हो गया 🤖', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+    };
+  }
+
+  function openTeacherPickerOrConnect() {
+    const tchs = (state.teachers || []).filter((x) => x.role === 'teacher');
+    if (!tchs.length) {
+      sendChat({ connectRole: 'teacher', message: 'कृपया मुझे Teacher से लाइव चैट में जोड़ें।' });
+      return;
+    }
+    const pk = sheet(`<h3>👨‍🏫 किस Teacher से बात करनी है?</h3>
+      <p class="mut">चुनते ही उन Teacher को ईमेल अलर्ट जाएगा और वे यहीं चैट में जुड़ जाएंगे:</p>
+      <button type="button" class="btn block" data-tid="" style="margin-bottom:8px">👨‍🏫 किसी भी उपलब्ध Teacher से जोड़ें</button>
+      ${tchs.map((t) => `<button type="button" class="btn ghost block" data-tid="${esc(t.id)}" style="margin-bottom:8px">👨‍🏫 ${esc(t.name)}</button>`).join('')}`);
+    pk.querySelectorAll('[data-tid]').forEach((b) => {
+      b.onclick = () => {
+        const tid = b.dataset.tid;
+        pk.close();
+        sendChat({ connectRole: 'teacher', connectStaffId: tid, message: 'कृपया मुझे Teacher से लाइव चैट में जोड़ें।' });
+      };
+    });
+  }
+
+  function renderThread() {
+    const body = $('#bhBody', ov);
+    const msgs = (state.thread && Array.isArray(state.thread.messages)) ? state.thread.messages : [];
+    const hp = state.helpline || '9971095964';
+    const welcome = S.user
+      ? `नमस्ते **${S.user.name}**! मैं **BHARTI** (Director Desk AI) हूँ।\nआप मुझसे अपनी पढ़ाई (अपलोड की हुई E-Library PDF/Books से टॉपिक), कोर्स या समस्या पूछ सकते हैं — या ऊपर बटन से सीधे **Teacher / Admin** को इसी चैट में बुला सकते हैं।`
+      : `नमस्ते! **BBCC SKILL HUB (bbcc skill hub.com)** में आपका स्वागत है। 🙏\nमैं **BHARTI** हूँ — Director के मार्गदर्शन की तरह आपकी पूरी सहायता के लिए। हमारे कोर्स, फीस, E-Library या Admission के बारे में कुछ भी पूछें!`;
+
+    const allMsgs = [{ sender: 'bharti', senderName: 'BHARTI AI (Director Desk)', text: welcome }, ...msgs];
+    body.innerHTML = allMsgs.map((m) => `
+      <div class="bh-msg ${esc(m.sender || 'bharti')}">
+        <span class="bh-sender">${esc(m.senderName || (m.sender === 'user' ? 'आप' : 'BHARTI'))}</span>
+        <div>${formatBhartiText(m.text)}</div>
+        ${Array.isArray(m.matchedBooks) && m.matchedBooks.length ? `<div class="bh-books">${m.matchedBooks.map((b) => `<span class="tag ${b.unlocked ? 'open' : 'lock'}">📕 ${esc(b.title)}</span>`).join('')}</div>` : ''}
+        ${m.whatsappUrl || m.smsUrl ? `<div class="bh-actions">
+          ${m.whatsappUrl ? `<a class="btn green sm" href="${esc(m.whatsappUrl)}" target="_blank" rel="noopener">💬 WhatsApp पर भेजें</a>` : ''}
+          ${m.smsUrl ? `<a class="btn ghost sm" href="${esc(m.smsUrl)}">📱 Direct SMS (${esc(hp)})</a>` : ''}
+        </div>` : ''}
+      </div>
+    `).join('');
+    body.scrollTop = body.scrollHeight;
+    renderStatusAndChips();
+  }
+
+  async function sendChat({ message, connectRole = '', connectStaffId = '' }) {
+    const inp = $('#bhInput', ov);
+    const btn = $('#bhSendBtn', ov);
+    const guestName = $('#bhGuestName', ov) ? $('#bhGuestName', ov).value.trim() : '';
+    const guestPhone = $('#bhGuestPhone', ov) ? $('#bhGuestPhone', ov).value.trim() : '';
+    try {
+      if (guestName) localStorage.setItem('bbcc_gn', guestName);
+      if (guestPhone) localStorage.setItem('bbcc_gp', guestPhone);
+    } catch (e) {}
+
+    btn.disabled = true;
+    try {
+      const r = await api('/bharti/chat', {
+        method: 'POST',
+        body: { sessionKey: sk, message, guestName, guestPhone, connectRole, connectStaffId }
+      });
+      state.thread = r.thread;
+      if (inp && !connectRole) inp.value = '';
+      renderThread();
+      setupLivePoll();
+    } catch (e) { toast(e.message, 'err'); }
+    finally { btn.disabled = false; }
+  }
+
+  function setupLivePoll() {
+    clearInterval(state.pollTm);
+    if (!state.thread || !['waiting_staff', 'live_connected'].includes(state.thread.mode)) return;
+    state.pollTm = setInterval(async () => {
+      if (!document.body.contains(ov)) { clearInterval(state.pollTm); return; }
+      try {
+        const r = await api(`/bharti/thread/${state.thread.id}?sessionKey=${encodeURIComponent(sk)}`);
+        if (r.thread && r.thread.messages.length !== (state.thread.messages || []).length || r.thread.mode !== state.thread.mode) {
+          state.thread = r.thread;
+          renderThread();
+        }
+      } catch (e) {}
+    }, 3500);
+  }
+
+  $('#bhForm', ov).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const txt = ($('#bhInput', ov).value || '').trim();
+    if (!txt) return;
+    sendChat({ message: txt });
+  });
+
+  try {
+    const initData = await api(`/bharti/init?sessionKey=${encodeURIComponent(sk)}`);
+    state.thread = initData.thread;
+    state.teachers = initData.teachers || [];
+    state.helpline = initData.helpline || '9971095964';
+    renderThread();
+    setupLivePoll();
+  } catch (e) {
+    $('#bhBody', ov).innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+
+function openStaffLiveChatSheet(initialThread) {
+  if (!initialThread) return;
+  let cur = initialThread;
+  const ov = document.createElement('div');
+  ov.className = 'bharti-ov';
+  ov.innerHTML = `
+    <div class="bharti-win">
+      <div class="bh-head">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <div class="bh-av">💬</div>
+          <div style="min-width:0">
+            <b style="display:block;font-size:.96rem;color:var(--gold)">${esc(cur.userName || 'Student')} ${cur.userRoll ? '(' + esc(cur.userRoll) + ')' : ''}</b>
+            <span class="bh-status" id="stChatBadge">${cur.mode === 'live_connected' ? '🟢 Live Connected' : '⏳ Waiting for Reply'}</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="pill-btn" id="stDoneBtn">✅ End Chat</button>
+          <button type="button" class="pill-btn" id="stCloseBtn">✕</button>
+        </div>
+      </div>
+      <div class="bh-body" id="stChatBody"></div>
+      <form class="bh-foot" id="stChatForm">
+        <input id="stReplyInp" placeholder="Student को लाइव जवाब लिखें (पहली बार Email भी जाएगा)..." required autocomplete="off">
+        <button type="submit" class="btn sm" id="stSendBtn">जवाब भेजें ➤</button>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(ov);
+
+  let pollTm = null;
+  const closeOv = () => { clearInterval(pollTm); ov.remove(); if (location.hash === '#/dash') go(); };
+  $('#stCloseBtn', ov).onclick = closeOv;
+  ov.addEventListener('click', (e) => { if (e.target === ov) closeOv(); });
+
+  function draw() {
+    const body = $('#stChatBody', ov);
+    const badge = $('#stChatBadge', ov);
+    badge.className = cur.mode === 'live_connected' ? 'bh-status' : 'bh-status wait';
+    badge.textContent = cur.mode === 'live_connected' ? '🟢 Live Connected' : '⏳ Waiting for Reply';
+    body.innerHTML = (cur.messages || []).map((m) => `
+      <div class="bh-msg ${esc(m.sender === 'user' ? 'user' : (m.sender || 'bharti'))}">
+        <span class="bh-sender">${esc(m.senderName || m.sender)}</span>
+        <div>${formatBhartiText(m.text)}</div>
+      </div>
+    `).join('') || '<div class="empty">कोई संदेश नहीं</div>';
+    body.scrollTop = body.scrollHeight;
+  }
+
+  $('#stChatForm', ov).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const inp = $('#stReplyInp', ov);
+    const btn = $('#stSendBtn', ov);
+    const text = (inp.value || '').trim();
+    if (!text) return;
+    btn.disabled = true;
+    try {
+      const r = await api(`/bharti/thread/${cur.id}/reply`, { method: 'POST', body: { text } });
+      cur = r.thread;
+      inp.value = '';
+      draw();
+      toast('जवाब भेज दिया गया ✅ (Student को सूचना भेजी गई)', 'ok');
+    } catch (er) { toast(er.message, 'err'); }
+    finally { btn.disabled = false; }
+  });
+
+  $('#stDoneBtn', ov).onclick = async () => {
+    try {
+      await api('/bharti/mode', { method: 'POST', body: { threadId: cur.id, mode: 'ai' } });
+      toast('लाइव चैट बंद होकर AI मोड पर लौट आई ✅', 'ok');
+      closeOv();
+    } catch (er) { toast(er.message, 'err'); }
+  };
+
+  draw();
+  pollTm = setInterval(async () => {
+    if (!document.body.contains(ov)) { clearInterval(pollTm); return; }
+    try {
+      const r = await api(`/bharti/thread/${cur.id}`);
+      if (r.thread && (r.thread.messages || []).length !== (cur.messages || []).length) {
+        cur = r.thread;
+        draw();
+      }
+    } catch (e) {}
+  }, 3500);
 }
 
 function openComplaintModal() {
@@ -1131,6 +1440,16 @@ async function vDash(v) {
           <div class="av" style="width:48px;height:48px;border-radius:16px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800;overflow:hidden">${u.photoUrl ? `<img src="${esc(u.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(u.name)}</div>
           <div style="flex:1;min-width:0"><h2 style="margin:0">नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2><small class="mut">${esc(u.roll || 'Student')} • ${esc(u.course || 'BBCC')}</small></div>
           <button type="button" class="btn sm" id="btnQuickHelp">🆘 Help</button>
+        </div>
+
+        <div class="card" style="border-color:rgba(245,197,66,.5);background:linear-gradient(135deg,rgba(245,197,66,.12),rgba(56,189,248,.12),rgba(11,20,40,.94));margin-bottom:14px;--i:0">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <h3 style="margin:0 0 3px;color:var(--gold)">🤖 BHARTI AI — पढ़ाई, PDF &amp; लाइव Teacher/Admin चैट</h3>
+              <div class="mut" style="font-size:.82rem">अपलोड बुक्स/PDF से टॉपिक पूछें या यहीं सीधे Teacher व Admin से बात करें</div>
+            </div>
+            <button type="button" class="btn sm" id="btnStuBharti">💬 BHARTI खोलें</button>
+          </div>
         </div>
 
         ${allSeries.length ? `<div class="magic-banner" id="stuMagicBanner">
@@ -1189,24 +1508,38 @@ async function vDash(v) {
         </div>
         </div>`;
       if ($('#btnPayDueFee')) $('#btnPayDueFee').onclick = () => payAndUnlock('due_fee', null, () => go());
+      if ($('#btnStuBharti')) $('#btnStuBharti').onclick = () => openBhartiChat();
       if ($('#btnQuickHelp')) $('#btnQuickHelp').onclick = openStudentHelpSheet;
       if ($('#btnOpenHelp')) $('#btnOpenHelp').onclick = openStudentHelpSheet;
       if ($('#btnDirectCmp')) $('#btnDirectCmp').onclick = openComplaintModal;
       if ($('#stuMagicBanner')) $('#stuMagicBanner').onclick = () => { location.hash = '#/library'; go(); };
       bindRows(v, [], lib.items, [], allSeries, myCmps);
     } else {
-      const [st, sl, lib, eq, ser, cmp, payRes] = await Promise.all([
+      const [st, sl, lib, eq, ser, cmp, payRes, liveRes] = await Promise.all([
         api('/stats'), api('/students'), api('/library'),
         api('/enquiries').catch(() => ({ enquiries: [] })),
         api('/series').catch(() => ({ series: [] })),
         u.role === 'admin' ? api('/complaints').catch(() => ({ complaints: [] })) : Promise.resolve({ complaints: [] }),
-        u.role === 'admin' ? api('/payments').catch(() => ({ payments: [] })) : Promise.resolve({ payments: [] })
+        u.role === 'admin' ? api('/payments').catch(() => ({ payments: [] })) : Promise.resolve({ payments: [] }),
+        (u.role === 'admin' || u.role === 'teacher') ? api('/bharti/live-requests').catch(() => ({ requests: [] })) : Promise.resolve({ requests: [] })
       ]);
       const gearCard = u.role === 'admin' ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>⚙️ Website &amp; App Settings</b><div class="mut">Logo, Slider, Helpline, Database Storage व Founder बदलें</div></div><a href="#/settings" class="btn sm">खोलें ⚙️</a></div>` : '';
       const cmps = cmp.complaints || [];
       const pays = payRes.payments || [];
+      const liveReqs = liveRes.requests || [];
       const totalPaidAmt = pays.filter((p) => p.status === 'paid').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
       v.innerHTML = `<div class="page"><h2>Dashboard</h2>${gearCard}
+        ${liveReqs.length ? `<div class="card" style="border-color:rgba(56,189,248,.65);background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(11,20,40,.94));--i:0">
+          <h3 style="color:var(--blue);margin-bottom:8px">💬 Live Chat Requests — कोई आपसे बात करना चाहता है (${liveReqs.length})</h3>
+          ${liveReqs.map((lr, idx) => {
+            const lastMsg = (lr.messages || []).slice(-1)[0];
+            return `<div class="row" data-bh-req="${esc(lr.id)}" style="--i:${idx};border-color:${lr.mode === 'waiting_staff' ? 'rgba(245,197,66,.55)' : 'rgba(52,211,153,.45)'}">
+              <div class="av" style="background:rgba(56,189,248,.2);color:var(--blue)">${lr.mode === 'waiting_staff' ? '🔔' : '💬'}</div>
+              <div class="tx"><b>${esc(lr.userName || 'Student')} ${lr.userRoll ? '(' + esc(lr.userRoll) + ')' : ''}</b><small>${lastMsg ? esc(lastMsg.text) : 'Live chat request'}</small></div>
+              <span class="tag ${lr.mode === 'live_connected' ? 'open' : 'lock'}">${lr.mode === 'live_connected' ? '🟢 Connected' : '⏳ Reply करें'}</span>
+            </div>`;
+          }).join('')}
+        </div>` : ''}
         <div class="grid g4"><div class="stat" style="--i:1"><b data-n="${st.students}">0</b><small>🎓 Students</small></div><div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
         <div class="stat" style="--i:3"><b data-n="${st.developers}">0</b><small>💻 Developers</small></div><div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library</small></div></div>
         ${u.role === 'admin' ? `<h3 style="margin-top:18px">💳 सभी Online Transactions (${pays.filter((p) => p.status === 'paid').length} Paid • कुल ₹${totalPaidAmt})</h3>${pays.slice(0, 12).map(payRow).join('') || '<div class="empty"><big>💳</big>अभी कोई ऑनलाइन लेन-देन नहीं हुआ है</div>'}` : ''}
@@ -1214,6 +1547,7 @@ async function vDash(v) {
         <h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}
         <h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
+      v.querySelectorAll('[data-bh-req]').forEach((r) => (r.onclick = () => openStaffLiveChatSheet(liveReqs.find((x) => x.id === r.dataset.bhReq))));
       bindRows(v, sl.students, lib.items, eq.enquiries, ser.series || [], cmps);
     }
     v.querySelectorAll('[data-n]').forEach((el) => countUp(el, el.dataset.n));
@@ -1845,7 +2179,7 @@ async function vSettings(v) {
         try {
           const data = await api('/admin/db-stats');
           const dbs = data.databases || [];
-          const colNames = ['enquiries', 'complaints', 'payments', 'otps', 'library', 'series', 'files', 'users', 'settings'];
+          const colNames = ['enquiries', 'complaints', 'payments', 'otps', 'library', 'series', 'files', 'bharti_chats', 'bharti_memory', 'users', 'settings'];
           box.innerHTML = dbs.map((dbItem) => `
             <div class="db-box">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
