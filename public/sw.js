@@ -1,5 +1,5 @@
 // BBCC SKILL HUB — Service Worker: app-shell caching, offline fallback, push notifications
-const CACHE = 'bbcc-shell-v3';
+const CACHE = 'bbcc-shell-v4';
 const PRECACHE = ['/offline', '/icons/icon-192.png', '/icons/icon-512.png', '/manifest.json'];
 
 self.addEventListener('install', (e) => {

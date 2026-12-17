@@ -1,24 +1,21 @@
 {
   "name": "bbcc-skill-hub",
-  "version": "2.1.0",
-  "description": "BBCC Skill Hub - Advanced Academic Platform & Digital Institute Network",
+  "version": "4.0.0",
+  "description": "BBCC Skill Hub - Coaching Management System (students, staff, library)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
-    "@datastax/astra-db-ts": "^2.3.0",
     "bcryptjs": "^2.4.3",
-    "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
-    "express-mongo-sanitize": "^2.2.0",
     "express-rate-limit": "^8.7.1",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^7.5.0",
-    "nodemailer": "^10.1.7",
-    "razorpay": "^2.9.8",
-    "web-push": "^3.6.7"
+    "mongoose": "^7.5.0"
   }
 }

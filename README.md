@@ -1,73 +1,31 @@
-# 🏛️ BBCC SKILL HUB (v3.0 Next-Gen)
+# BBCC SKILL HUB — Coaching Management System
 
-Central Academic Board & Digital Institute Network Platform.
+Installable web app (PWA) for a coaching institute. Works in the browser and, once installed, feels like a native Android app.
 
----
+## Roles
+| Role | Can do |
+|------|--------|
+| **Student** | Self-register, see own profile, read the library, add to the library |
+| **Teacher** | See all students (read-only), read and add to the library |
+| **Developer** | See all students (read-only), read and add to the library |
+| **Admin** | Everything: view, add, edit, delete students; create/disable teachers and developers; manage the whole library |
 
-## 🚀 Features
+Library: everyone can add notes (link or file up to 7 MB); each person can delete their own, Admin can delete any.
 
-- **Master Academic Portal (`/`):**
-  - Celestial Obsidian Gold & Aurora UI
-  - Partner Coaching Institutes Network with direct 1-click visit
-  - E-Library Vault (Strictly 3D Realistic Academic Textbook Covers — Zero raw PDF preview)
-  - In-App `#docCheckoutDock` with direct Razorpay UPI / Cards / NetBanking payments
-  - Direct file download after payment completion
-  - Institute Affiliation Desk (Online application form)
+## Deploy on Render
+- Build command: `npm install` — Start command: `npm start`
+- Environment variables:
+  - `MONGO_URI` — MongoDB Atlas connection string (**required for permanent data**)
+  - `JWT_SECRET` — any long random text (keeps people logged in)
+  - `GOOGLE_CLIENT_ID` — optional, turns on Google One Tap login on the home page
+  - `ADMIN_USERNAME` + `ADMIN_PASSWORD` — optional, creates the first admin automatically
 
-- **Dedicated Institute Microsite (`/institute/:id` or `/center/:id`):**
-  - Dynamic branding (Logo, Director photo, Address, Socials)
-  - Prominent **`[🏠 BBCC Main Board Portal]`** return button on desktop and persistent mobile bottom dock
-  - Certified teaching faculty showcase
-  - Institute study notes direct downloads
-  - Student admission inquiry desk
+If no admin exists, the home page shows **"पहला Admin बनाएं"** so you can create one once.
 
-- **Institute Director Studio (`/director`):**
-  - Faculty management
-  - Study notes publishing
-  - Admission inquiries inbox
-  - Center profile & contacts
-  - **Automated Suspension Lockout & Instant Online Unblock:** 100% automated unblocking via Razorpay without manual admin review!
+Without `MONGO_URI` data is saved in `data/db.json`, which Render wipes on every deploy.
 
-- **Super Admin Command Console (`/admin`):**
-  - **Razorpay Gateway Settings:** Enter Key ID & Key Secret, live connection test
-  - Institute management (register, suspend with dues, unblock)
-  - E-Library notes publisher (set prices in ₹)
-  - Payment transactions & revenue ledger
-  - Affiliation applications desk
-
-- **Unified Portal Sign In (`/login`):**
-  - Multi-role switcher for Directors and Super Admin
-
----
-
-## 🛠️ Tech Stack & Deployment
-
-- **Backend:** Node.js, Express.js
-- **Database:** MongoDB Atlas (Mongoose ODM)
-- **Payment Gateway:** Razorpay Standard Checkout SDK
-- **Authentication:** JWT (JSON Web Tokens) & bcryptjs
-- **Cloud Hosting:** 100% compatible with Render (`PORT = process.env.PORT || 5000`)
-
----
-
-## 📦 Environment Variables
-
-```env
-PORT=5000
-MONGO_URI=mongodb+srv://<username>:<password>@cluster.mongodb.net/bbcc_portal
-JWT_SECRET=your_secret_jwt_key
-RAZORPAY_KEY_ID=rzp_live_your_key_id
-RAZORPAY_KEY_SECRET=your_razorpay_secret
-```
-
----
-
-## 🏃 Run Locally
-
+## Run locally
 ```bash
 npm install
-npm start
+npm start     # http://localhost:5000
 ```
-
-Visit: `http://localhost:5000`
-Super Admin Default Login: `admin` / `admin123`
