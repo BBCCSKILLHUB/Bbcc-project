@@ -22,7 +22,7 @@ const STOP_WORDS = new Set([
 function tokenize(text) {
   return String(text || '')
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
     .split(/\s+/)
     .map((w) => w.trim())
     .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
@@ -268,13 +268,29 @@ function detectLiveStaffRequest(text) {
 
 function isProblemOrEscalation(text) {
   const t = String(text || '').toLowerCase();
-  return /(problem|issue|dikkat|samasya|error|help|complaint|shikayat|unlock nahi|payment kat|fee|block|नहीं खुल|समस्या|दिक्कत|शिकायत|मदद|फीस|कॉल|whatsapp)/i.test(t);
+  return /(problem|issue|dikkat|samasya|error|help|complaint|shikayat|unlock nahi|payment kat|fee|block|नहीं खुल|समस्या|दिक्कत|शिकायत|मदद|फीस)/i.test(t);
+}
+
+function searchCustomPromptKnowledge(customPrompt, tokens) {
+  const text = String(customPrompt || '').trim();
+  if (!text) return '';
+  if (!tokens.length) return text.slice(0, 420);
+  const lines = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  let bestLine = '', bestScore = 0;
+  for (const ln of lines) {
+    const low = ln.toLowerCase();
+    let score = 0;
+    for (const tk of tokens) { if (low.includes(tk)) score++; }
+    if (score > bestScore) { bestScore = score; bestLine = ln; }
+  }
+  return bestScore > 0 ? bestLine.slice(0, 500) : '';
 }
 
 function buildBhartiContext({ message, user, site, history, matchedBooks, learnedMatches, isIndex }) {
   const coursesTxt = (site.courses || []).map((c) => `- ${c.title}: ${c.desc}`).join('\n');
   const slidesTxt = (site.slides || []).map((s) => `- ${s.title}: ${s.desc}`).join('\n');
   const founder = site.founder || {};
+  const customPrompt = String(site.bhartiCustomPrompt || '').trim();
   const booksTxt = matchedBooks.length
     ? matchedBooks.map((b) => `• ${b.title} (${b.subject}) [${b.unlocked ? 'Unlocked' : 'Locked ₹' + b.price}]: ${b.snippet || b.description || ''}`).join('\n')
     : 'कोई विशिष्ट PDF मैच नहीं मिला।';
@@ -286,19 +302,21 @@ function buildBhartiContext({ message, user, site, history, matchedBooks, learne
   const sysPrompt = `आप "BHARTI" (भारती AI) हैं — Bal Bharti Coaching Center (bbcc skill hub.com), Chakdah Chowk, Madhubani के सम्मानजनक Director (श्री संतोष कुमार / Santosh Sir) के रूप में बात करने वाली AI Assistant।
 आपका व्यवहार:
 1. हमेशा विनम्र, आत्मविश्वास से भरी, प्रेरणादायक और बहुत छोटा, सटीक व साफ जवाब (अधिकतम 2 से 4 छोटी पंक्तियों में, बिना लंबी भूमिका के) हिंदी/Hinglish में दें — जब तक यूज़र खुद "विस्तार से बताएं" न कहे।
-2. यदि यह ${isIndex ? 'Website Index (नए विज़िटर)' : `Student Dashboard (छात्र: ${user.name}, Roll: ${user.roll}, Course: ${user.course})`} है:
-   - संस्थान की पूरी जानकारी (Courses, ADCA/DCA, 1st-12th BSEB/CBSE, Board Crash Course, E-Library, E-Book Series, Helpline: ${site.helpline}) संक्षेप में दें।
+2. कभी भी किसी का व्यक्तिगत मोबाइल नंबर या WhatsApp लिंक साझा न करें — सहायता के लिए केवल यहीं ऑनलाइन चैट से Admin / Director को जोड़ें।
+3. यदि यह ${isIndex ? 'Website Index (नए विज़िटर)' : `Student Dashboard (छात्र: ${user.name}, Roll: ${user.roll}, Course: ${user.course})`} है:
+   - संस्थान की पूरी जानकारी (Courses, ADCA/DCA, 1st-12th BSEB/CBSE, Board Crash Course, E-Library, E-Book Series) संक्षेप में दें।
    - यदि छात्र पढ़ाई या किसी विषय का प्रश्न पूछे और नीचे PDF/Book एक्सट्रैक्ट दिया है, तो उसी किताब का नाम बताकर संक्षिप्त व स्पष्ट उत्तर दें।
-   - यदि आपको किसी निजी रिकॉर्ड, अनअपलोडेड सिलेबस, शिकायत या तकनीकी समस्या का सटीक उत्तर नहीं पता हो, तो संक्षेप में बताएं कि आप यह संदेश Admin तक पहुँचा रही हैं और जवाब के बिल्कुल अंत में टोकन [ESCALATE] लिखें।
+   - यदि नीचे "Admin द्वारा जोड़ी गई विशेष जानकारी" में सवाल का उत्तर है, तो उसी से सटीक उत्तर दें।
+   - यदि आपको किसी निजी रिकॉर्ड, अनअपलोडेड सिलेबस, शिकायत या तकनीकी समस्या का सटीक उत्तर नहीं पता हो, तो संक्षेप में बताएं कि आप Admin व Director को इस ऑनलाइन चैट में Active कर रही हैं व ईमेल भेज रही हैं, और जवाब के बिल्कुल अंत में टोकन [ESCALATE] लिखें।
 
 संस्थान की जानकारी:
 - नाम: ${site.boardTitle} (${site.boardSubTitle})
-- हेल्पलाइन: ${site.helpline}
 - Founder & Director: ${founder.name} (${founder.designation}) — ${founder.address}
 - संदेश: ${founder.message}
 - कोर्सेस:\n${coursesTxt}
 - मुख्य प्रचार:\n${slidesTxt}
 
+${customPrompt ? `Admin द्वारा जोड़ी गई विशेष जानकारी (Custom Prompt / Memory):\n${customPrompt}\n` : ''}
 पूर्व अनुभव से सीखी जानकारी:\n${memTxt}
 
 E-Library PDF / Notes से प्राप्त अंश:\n${booksTxt}`;
@@ -462,11 +480,11 @@ function getAiCapabilities() {
 }
 
 async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeriesCount, history, db, hasContentAccess, uid }) {
-  const isIndex = !user;
   const msg = String(message || '').trim();
   const low = msg.toLowerCase();
-  const helpline = site.helpline || '9971095964';
   const founder = site.founder || {};
+  const tokens = tokenize(msg);
+  const customHit = searchCustomPromptKnowledge(site.bhartiCustomPrompt, tokens);
 
   // 1. Search Library/PDF content + Learned FAQ memory
   const [matchedBooks, learnedMatches] = await Promise.all([
@@ -475,7 +493,7 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
   ]);
 
   // 2. Try Gemini API first, then Groq API if configured
-  const ctx = { message: msg, user, site, history, matchedBooks, learnedMatches, isIndex };
+  const ctx = { message: msg, user, site, history, matchedBooks, learnedMatches, isIndex: !user };
   const gemRes = await callGeminiIfConfigured(ctx);
   let aiOut = gemRes.ok ? gemRes : null;
   let groqRes = null;
@@ -503,39 +521,37 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
 
   if (/^(hi|hello|hey|namaste|pranam|नमस्ते|प्रणाम|सलाम|hlo|good\s*(morning|evening|afternoon))/i.test(low)) {
     reply = user
-      ? `नमस्ते **${user.name}** जी! मैं **BHARTI** (Bal Bharti Coaching Center की Director Assistant) बोल रही हूँ। 🙏\nआपकी पढ़ाई (${user.course || 'BBCC'}) या किसी भी विषय, E-Library PDF या कोचिंग सहायता के लिए मैं हमेशा आपके साथ हूँ। बताइए आज किस विषय में मदद करूँ? (यदि आप चाहें तो यहीं से सीधे **Teacher या Admin** से भी बात कर सकते हैं।)`
-      : `नमस्ते! **${site.boardTitle || 'BBCC SKILL HUB'} (bbcc skill hub.com)** में आपका हार्दिक स्वागत है। 🙏\nमैं **BHARTI** हूँ — यहाँ संस्थान के Director (${founder.name || 'Santosh Sir'}) के मार्गदर्शन के साथ आपकी हर मदद के लिए मौजूद हूँ।\nआप हमारे **Courses (Class 1st–12th, Crash Course, ADCA/DCA)**, **Digital E-Library / E-Book Series**, **Admission** या **फीस** के बारे में कुछ भी पूछ सकते हैं!`;
+      ? `नमस्ते **${user.name}** जी! मैं **BHARTI** (Bal Bharti Coaching Center की Director Assistant) बोल रही हूँ। 🙏\nआप अपनी पढ़ाई, E-Library PDF या किसी भी मदद के लिए पूछ सकते हैं — जरूरत पड़ने पर मैं यहीं **Admin / Director या Teacher** को ऑनलाइन चैट में जोड़ दूँगी।`
+      : `नमस्ते! **${site.boardTitle || 'BBCC SKILL HUB'}** में आपका स्वागत है। 🙏\nमैं **BHARTI** हूँ — आप हमारे **Courses**, **Digital E-Library**, या **Admission** के बारे में पूछें। किसी भी विशेष मदद के लिए मैं यहीं **Admin / Director** को लाइव चैट में एक्टिव कर दूँगी!`;
   } else if (matchedBooks.length > 0 && matchedBooks.some((b) => b.snippet)) {
     const top = matchedBooks.find((b) => b.snippet);
-    reply = `📚 आपकी अपलोड की गई किताब **"${top.title}"** (${top.subject}) से यह जानकारी मिली है:\n\n> ${top.snippet}\n\nयदि इस टॉपिक को और विस्तार से समझना हो या कोई कठिन सवाल पूछना हो, तो बताइए — या नीचे **"👨‍🏫 Teacher से बात करें"** दबाकर सीधे सर को लाइन पर ले सकते हैं।`;
+    reply = `📚 आपकी अपलोड की गई किताब **"${top.title}"** (${top.subject}) से जानकारी:\n\n> ${top.snippet}\n\nऔर समझना हो तो पूछें या **"👨‍🏫 Teacher से बात"** चुनें।`;
   } else if (matchedBooks.length > 0 && !matchedBooks[0].unlocked) {
     const top = matchedBooks[0];
-    reply = `🔒 आपके प्रश्न से संबंधित मटेरियल **"${top.title}"** (${top.subject}) हमारी E-Library में उपलब्ध है (कीमत: ₹${top.price})।\n${user ? 'आप अपने **Library टैब** में जाकर इसे अनलॉक कर सकते हैं, जिसके बाद मैं उस PDF के अंदर से पूरा टॉपिक समझा सकूँगी!' : 'कृपया पहले लॉगिन/रजिस्टर करें ताकि आप यह E-Book अनलॉक करके पढ़ सकें।'}`;
+    reply = `🔒 **"${top.title}"** (${top.subject}) E-Library में उपलब्ध है (कीमत: ₹${top.price})।\n${user ? '**Library टैब** से अनलॉक करने के बाद मैं इस PDF से पूरा टॉपिक समझा सकूँगी।' : 'कृपया Login कर इस E-Book को अनलॉक करें।'}`;
+  } else if (customHit) {
+    reply = `📋 संस्थान जानकारी के अनुसार:\n\n${customHit}\n\nऔर कोई जानकारी चाहिए तो निसंकोच पूछें!`;
   } else if (learnedMatches.length > 0 && !isProblemOrEscalation(low)) {
-    reply = `💡 हमारे अनुभवी मार्गदर्शन के अनुसार:\n\n${learnedMatches[0].answer}\n\nक्या यह जानकारी आपके लिए उपयोगी रही? और कोई सवाल हो तो निसंकोच पूछें!`;
+    reply = `💡 हमारे मार्गदर्शन के अनुसार:\n\n${learnedMatches[0].answer}`;
   } else if (/(course|batch|class|adca|dca|tally|crash|पढ़ाई|कोर्स|बैच|कंप्यूटर|10th|12th|syllabus)/i.test(low)) {
-    const list = (site.courses || []).map((c, i) => `${i + 1}. **${c.title}** — ${c.desc}`).join('\n');
-    reply = `हमारे संस्थान में ऑफ़लाइन स्मार्ट क्लास के साथ डिजिटल E-Library की पूरी व्यवस्था है:\n\n${list}\n\nनया बैच ज्वाइन करने के लिए आप अभी **Registration** कर सकते हैं या डायरेक्ट **${helpline}** पर संपर्क कर सकते हैं।`;
+    const list = (site.courses || []).slice(0, 4).map((c, i) => `${i + 1}. **${c.title}** — ${c.desc}`).join('\n');
+    reply = `हमारे संस्थान के मुख्य बैच व कोर्सेस:\n${list}\n\nआप अभी पोर्टल से **Registration / Admission** कर सकते हैं।`;
   } else if (/(director|founder|santosh|संतोष|मालिक|address|पता|कहाँ|location|chakdah|madhubani)/i.test(low)) {
-    reply = `🏛️ **${site.boardTitle || 'BBCC SKILL HUB'}** के संस्थापक व निर्देशक **${founder.name || 'श्री संतोष कुमार (Santosh Sir)'}** हैं।\n📍 पता: **${founder.address || 'Chakdah Chowk, DNY College Road, Madhubani'}**\n📞 सीधी हेल्पलाइन: **${helpline}**\n\nसर का संदेश है: *"${founder.message || 'मेहनत और अनुशासन से ही हर विद्यार्थी शिखर पर पहुँचता है।'}"*`;
+    reply = `🏛️ **${site.boardTitle || 'BBCC SKILL HUB'}** के संस्थापक व निर्देशक **${founder.name || 'श्री संतोष कुमार (Santosh Sir)'}** हैं।\n📍 पता: **${founder.address || 'Chakdah Chowk, DNY College Road, Madhubani'}**`;
   } else if (/(admission|register|join|नामान्कन|दाखिला|एडमिशन|roll|id)/i.test(low)) {
-    reply = `🎓 **नया Admission / रजिस्ट्रेशन प्रक्रिया बहुत सरल है:**\n1. ऊपर **Register** या Login में **Google One-Tap / Email OTP** से अपनी Gmail वेरीफाई करें।\n2. अपना नाम, पिता का नाम, मोबाइल नंबर, कोर्स और फोटो अपलोड करें।\n3. तुरंत आपका **Auto Roll Number (जैसे BBCC0001)** तैयार हो जाएगा और आपको **E-Library व E-Book Series** का एक्सेस मिल जाएगा!\nआप चाहें तो नीचे WhatsApp बटन से सीधे **${helpline}** पर भी एडमिशन संदेश भेज सकते हैं।`;
+    reply = `🎓 **Admission प्रक्रिया:** Login/Register में Gmail वेरीफाई कर विवरण भरें — आपका **Roll No.** व E-Library एक्सेस तुरंत चालू हो जाएगा। कोई खास जानकारी चाहिए तो मैंने **Admin / Director** को चैट में एक्टिव कर दिया है।`;
     escalated = true;
   } else if (/(library|book|series|pdf|नोट्स|किताब|सीरीज़)/i.test(low)) {
-    reply = `📚 अभी हमारे पोर्टल पर **${pubBooksCount} E-Books/Notes** और **${pubSeriesCount} Live E-Book Series** उपलब्ध हैं।\n${user ? 'आप **Library** टैब में जाकर अपनी अनलॉक की हुई किताबें ऐप के अंदर सुरक्षित रूप से पढ़ सकते हैं और कोई टॉपिक पूछें तो मैं खुद PDF से पढ़कर समझाऊँगी!' : 'गेस्ट व्यू में ये लॉक दिखती हैं — पढ़ने या खरीदने के लिए कृपया लॉगिन करें।'}`;
+    reply = `📚 पोर्टल पर **${pubBooksCount} E-Books** व **${pubSeriesCount} E-Book Series** उपलब्ध हैं। अनलॉक की हुई किताबें ऐप के अंदर सुरक्षित खुलती हैं।`;
   } else if (/(fee|fees|pay|payment|razorpay|paisa|फीस|पैसा|बकाया|charge|रुपये)/i.test(low)) {
     if (user && Number(user.offlineDueFee) > 0) {
-      reply = `💰 आपके खाते में **₹${user.offlineDueFee}** ऑफ़लाइन कोचिंग बकाया फीस दर्ज है${user.offlineDueNote ? ' (' + user.offlineDueNote + ')' : ''}। आप अपने **Home Dashboard** से सीधे Razorpay द्वारा ऑनलाइन जमा कर सकते हैं — पेमेंट होते ही आपको ऑटो-नोटिस रसीद मिल जाएगी।`;
+      reply = `💰 आपके खाते में **₹${user.offlineDueFee}** बकाया फीस दर्ज है। आप **Dashboard / Payments** टैब से सीधे ऑनलाइन जमा कर सकते हैं।`;
     } else {
-      reply = `💰 कोर्स की फीस बैच व क्लास के अनुसार तय होती है। छात्र अपनी बकाया फीस और Paid E-Books को सीधे पोर्टल पर **Razorpay** से सुरक्षित जमा कर सकते हैं। किसी विशेष छूट या फीस पूछताछ के लिए मैं Admin को सूचना भेज रही हूँ — आप नीचे WhatsApp बटन से सीधे बात कर सकते हैं।`;
+      reply = `💰 फीस विवरण के लिए मैंने **Admin / Director** को ईमेल अलर्ट भेजकर उन्हें इस **ऑनलाइन चैट में Active** कर दिया है — वे अभी यहीं जवाब देंगे।`;
       escalated = true;
     }
-  } else if (isProblemOrEscalation(low)) {
-    reply = `😟 आपकी समस्या हमारे लिए बहुत महत्वपूर्ण है। मैंने आपकी यह बात तुरंत **Admin के Email** पर भेज दी है।\nताकि आपको तुरंत समाधान मिले, नीचे दिए गए **💬 WhatsApp SMS बटन** से आप सीधे **${helpline}** पर मैसेज भेज सकते हैं${user ? ' या ऊपर/नीचे **Teacher/Admin Live Chat** बटन दबाकर यहीं लाइन पर जुड़ सकते हैं' : ''}।`;
-    escalated = true;
   } else {
-    // Unknown / detailed query — Director response + Escalate to Admin Email + WhatsApp SMS
-    reply = `🙏 धन्यवाद! आपने बहुत अच्छा सवाल पूछा है: *"${msg.slice(0, 100)}"*\n\nफिलहाल मेरे पास इस विषय की सटीक जानकारी${user ? ' (या आपकी अनलॉक PDF बुक्स में इसका सीधा विवरण)' : ''} उपलब्ध नहीं है। इसलिए **मैंने यह सवाल तुरंत Admin / Director के Email पर भेज दिया है**, और मैं भविष्य के लिए इस बातचीत से सीख भी रही हूँ।\n\nतुरंत जवाब पाने के लिए कृपया नीचे **💬 WhatsApp पर भेजें** बटन दबाएं${user ? ' या **"👨‍🏫 Teacher / 🛡️ Admin से बात करें"** चुनें' : ''}।`;
+    reply = `🙏 आपके सवाल **"${msg.slice(0, 80)}"** का सटीक उत्तर देने के लिए मैंने **Admin व Director** को ईमेल भेज दिया है और उन्हें इस **ऑनलाइन चैट में Active** कर दिया है।\nवे लाइव आते ही **यहीं इसी चैट में** आपसे बात करेंगे!`;
     escalated = true;
   }
 

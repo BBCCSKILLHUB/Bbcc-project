@@ -4,17 +4,48 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const S = { token: null, user: null, cfg: {}, pubLib: { books: [], series: [] }, pendingAction: null };
 try { S.token = localStorage.getItem('bbcc_t'); } catch (e) {}
-const ROLE = { admin: 'Admin', developer: 'Developer', teacher: 'Teacher', student: 'Student' };
-const T = [['dash', '🏠', 'Home'], ['students', '🎓', 'Students'], ['library', '📚', 'Library'], ['staff', '👥', 'Staff'], ['profile', '👤', 'Profile']];
-const NAV = {
-  admin: ['dash', 'students', 'library', 'staff', 'profile'],
-  teacher: ['dash', 'students', 'library', 'profile'],
-  developer: ['dash', 'students', 'library', 'profile'],
-  student: ['dash', 'library', 'profile']
-};
+const ROLE = { admin: 'Admin', director: 'Director', teacher: 'Teacher', student: 'Student' };
+const DIRECTOR_PERMS = [
+  ['students_view', '🎓 Students देखें'],
+  ['students_manage', '✏️ Students जोड़ें/Edit/Block/Notice/Fee'],
+  ['library_manage', '📚 E-Library & Series जोड़ें/Edit'],
+  ['access_grant', '🔓 E-Book/Series Access दें'],
+  ['enquiries', '📩 Enquiries देखें/हटाएं'],
+  ['complaints', '🆘 शिकायतें देखें व हल करें'],
+  ['bharti_chat', '🤖 BHARTI लाइव चैट जवाब दें'],
+  ['teachers_manage', '👨‍🏫 Teachers जोड़ें/मैनेज करें'],
+  ['payments_view', '💳 Student Transactions देखें'],
+  ['settings_site', '⚙️ Website/App & BHARTI Prompt Setting'],
+  ['database_manage', '🗄️ Database Explorer / Clear']
+];
+const hasPerm = (k) => Boolean(S.user && (S.user.role === 'admin' || (S.user.role === 'director' && S.user.permissions && S.user.permissions[k] === true)));
+const hasAnyMenuPerm = () => Boolean(S.user && (S.user.role === 'admin' || (S.user.role === 'director' && (hasPerm('settings_site') || hasPerm('teachers_manage') || hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant') || hasPerm('complaints') || hasPerm('database_manage')))));
+const T = [
+  ['dash', '🏠', 'Home'],
+  ['students', '🎓', 'Students'],
+  ['library', '📚', 'Library'],
+  ['payments', '💳', 'Payments'],
+  ['menu', '☰', 'Menu'],
+  ['profile', '👤', 'Profile']
+];
+function getNavKeys(u) {
+  if (!u) return [];
+  if (u.role === 'admin') return ['dash', 'students', 'library', 'menu', 'profile'];
+  if (u.role === 'director') {
+    const keys = ['dash'];
+    if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant')) keys.push('students');
+    keys.push('library');
+    if (hasAnyMenuPerm()) keys.push('menu');
+    keys.push('profile');
+    return keys;
+  }
+  if (u.role === 'teacher') return ['dash', 'students', 'library', 'profile'];
+  return ['dash', 'library', 'payments', 'profile'];
+}
 const app = $('#app');
 let gsiReady = false;
 let sliderTimer = null;
+let menuActiveTab = 'setting';
 
 function isAppMode() {
   if (window.__isBbccAppMode) return true;
@@ -386,7 +417,7 @@ function loggedIn(r) {
   if (next === 'library') location.hash = '#/library';
   else location.hash = '#/dash';
   go();
-  const rIcons = { admin: '🛡️ Admin', teacher: '👨‍🏫 Teacher', developer: '💻 Developer', student: '🎓 Student' };
+  const rIcons = { admin: '🛡️ Admin', director: '👔 Director', teacher: '👨‍🏫 Teacher', student: '🎓 Student' };
   toast(`स्वागत है, ${r.user.name.split(' ')[0]} (${rIcons[r.user.role] || r.user.role}) 👋`, 'ok');
 }
 function logout(expired) {
@@ -473,7 +504,7 @@ function attachRoleDetector(inputEl, pillEl) {
 
 function buildLoginMarkup(titleNote = '') {
   return `<h3>🔐 Portal Login</h3>
-    <p class="mut">${titleNote ? esc(titleNote) : 'अपनी Email डालते ही पहचान हो जाएगी कि आप Admin, Teacher, Developer या Student हैं।'}</p>
+    <p class="mut">${titleNote ? esc(titleNote) : 'अपनी Email डालते ही पहचान हो जाएगी कि आप Admin, Director, Teacher या Student हैं।'}</p>
     ${S.cfg.googleClientId ? '<div id="gbtn"></div><div class="divider">या</div>' : ''}
     <div class="auth-tabs">
       <button type="button" class="on" id="tabPwBtn">🔑 ID / पासवर्ड</button>
@@ -593,10 +624,10 @@ async function handleInstallClick() {
 }
 
 // ------------------------------------------------------------ Admission Enquiry Form & Popup
-function buildEnquiryFormHtml(smsNum, isModal = false) {
+function buildEnquiryFormHtml(isModal = false) {
   return `
     ${isModal ? '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0;color:var(--blue)">📩 Admission Enquiry Form</h3><button type="button" class="pill-btn" data-close-enq>✕</button></div>' : ''}
-    <p class="mut" style="margin-top:0">अपनी जानकारी भरें — सीधे <b>${esc(smsNum)}</b> पर SMS हो जाएगी।</p>
+    <p class="mut" style="margin-top:0">अपनी जानकारी भरें — सीधे Admin व Director डेस्क पर सुरक्षित संदेश पहुँच जाएगा।</p>
     <form class="enqFormEl">
       <div class="enquiry-grid">
         <div><label>छात्र / अभिभावक का नाम *</label><input name="name" required maxlength="80" placeholder="अपना पूरा नाम लिखें"></div>
@@ -613,13 +644,13 @@ function buildEnquiryFormHtml(smsNum, isModal = false) {
       </select>
       <label>आपका संदेश / सवाल (वैकल्पिक)</label>
       <textarea name="message" rows="2" maxlength="350" placeholder="बैच का समय, फीस या एडमिशन की जानकारी पूछें..."></textarea>
-      <button type="submit" class="btn block">📩 Enquiry भेजें (Direct SMS: ${esc(smsNum)})</button>
+      <button type="submit" class="btn block">📩 Enquiry भेजें</button>
     </form>
     <div class="enqResultEl" style="display:none;margin-top:14px;padding:14px;border-radius:14px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4)"></div>
   `;
 }
 
-function bindEnquiryContainer(container, smsNum, ov) {
+function bindEnquiryContainer(container, ov) {
   const form = $('.enqFormEl', container);
   const resBox = $('.enqResultEl', container);
   if (!form) return;
@@ -636,16 +667,10 @@ function bindEnquiryContainer(container, smsNum, ov) {
       const res = await api('/enquiry', { method: 'POST', body: payload });
       form.reset();
       resBox.style.display = 'block';
-      resBox.innerHTML = `
-        <div style="font-weight:700;color:#6ee7b7;margin-bottom:8px">✅ ${esc(res.message)}</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <a href="${esc(res.smsUrl)}" class="btn green sm">📱 ${esc(res.smsTarget)} पर SMS खोलें</a>
-          <a href="${esc(res.whatsappUrl)}" target="_blank" rel="noopener" class="btn ghost sm">💬 WhatsApp</a>
-        </div>`;
-      toast(`Enquiry सेव हो गई! ${res.smsTarget} पर SMS तैयार है ✅`, 'ok');
-      if (!res.serverSmsSent && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
-        setTimeout(() => { window.location.href = res.smsUrl; }, 400);
-      }
+      resBox.innerHTML = `<div style="font-weight:700;color:#6ee7b7">✅ ${esc(res.message)}</div>
+        <div style="margin-top:8px"><button type="button" class="btn sm" data-open-bh-enq>🤖 BHARTI AI से तुरंत बात करें</button></div>`;
+      if ($('[data-open-bh-enq]', resBox)) $('[data-open-bh-enq]', resBox).onclick = () => openBhartiChat();
+      toast('Enquiry सेव हो गई ✅', 'ok');
     } catch (er) {
       toast(er.message, 'err');
     } finally {
@@ -655,10 +680,8 @@ function bindEnquiryContainer(container, smsNum, ov) {
 }
 
 function openEnquiryPopup() {
-  const site = S.cfg.site || {};
-  const smsNum = site.helpline || S.cfg.directorPhone || '9971095964';
-  const ov = sheet(buildEnquiryFormHtml(smsNum, true), true);
-  bindEnquiryContainer(ov, smsNum, ov);
+  const ov = sheet(buildEnquiryFormHtml(true), true);
+  bindEnquiryContainer(ov, ov);
 }
 
 // ------------------------------------------------------------ website index page (public visitors)
@@ -669,7 +692,6 @@ async function websiteHome(autoPopup = true) {
   const site = S.cfg.site || {};
   const st = S.cfg.stats || { students: 0, teachers: 0, library: 0 };
   const loggedInName = S.user ? esc(S.user.name.split(' ')[0]) : '';
-  const smsNum = esc(site.helpline || S.cfg.directorPhone || '9971095964');
   const slides = Array.isArray(site.slides) && site.slides.length ? site.slides : [];
   const courses = Array.isArray(site.courses) ? site.courses : [];
   const founder = site.founder || {};
@@ -677,7 +699,7 @@ async function websiteHome(autoPopup = true) {
   const logoUrl = site.logoUrl || '/logo.png';
 
   app.innerHTML = `
-    <div class="site-notice">${esc(site.noticeText || '📢 Admissions Open 2026-27 • Helpline: ' + smsNum)}</div>
+    <div class="site-notice">${esc(site.noticeText || '📢 Admissions Open 2026-27 • Help Desk: BHARTI AI Chat')}</div>
     <header class="site-nav">
       <a href="/" class="site-nav-brand">
         <img src="${esc(logoUrl)}" alt="BBCC Logo" onerror="this.src='/icons/icon-192.png'">
@@ -695,7 +717,7 @@ async function websiteHome(autoPopup = true) {
         <a href="#elibrary" class="btn ghost site-btn-sm">📚 E-Library</a>
         <button class="btn ghost site-btn-sm" id="wInstallTop">📲 App</button>
         ${S.user
-          ? `${S.user.role === 'admin' ? '<button class="pill-btn gear" id="wGearTop" title="Site Settings">⚙️</button>' : ''}<button class="btn site-btn-sm" id="wDash">📊 ${loggedInName}</button><button class="btn red site-btn-sm" id="wLogout">Logout</button>`
+          ? `${hasAnyMenuPerm() ? '<button class="pill-btn gear" id="wGearTop" title="Menu">☰ Menu</button>' : ''}<button class="btn site-btn-sm" id="wDash">📊 ${loggedInName}</button><button class="btn red site-btn-sm" id="wLogout">Logout</button>`
           : `<button class="btn ghost site-btn-sm" id="wRegTop">🎓 Register</button><button class="btn site-btn-sm" id="wLoginTop">🔐 Login</button>`}
       </div>
     </header>
@@ -721,8 +743,7 @@ async function websiteHome(autoPopup = true) {
                 ${sl.personName
                   ? `<img class="slide-dir-img" src="${esc(sl.imageUrl || '/santosh_sir.jpeg')}" alt="${esc(sl.personName)}" onerror="this.src='/icons/icon-192.png'">
                      <h3 style="margin:12px 0 2px;color:var(--gold)">${esc(sl.personName)}</h3>
-                     ${sl.personRole ? `<span class="mut">${esc(sl.personRole)}</span>` : ''}
-                     <span class="tag" style="margin-top:6px;color:#fde68a;border-color:rgba(245,197,66,.4)">📞 Helpline: ${smsNum}</span>`
+                     ${sl.personRole ? `<span class="mut">${esc(sl.personRole)}</span>` : ''}`
                   : `<img class="slide-banner-img" src="${esc(sl.imageUrl || '/data/banners/bbcc_special_offer_banner.svg')}" alt="${esc(sl.title)}" onerror="this.src='/santosh_sir.jpeg'">`}
               </div>
             </div>
@@ -733,12 +754,12 @@ async function websiteHome(autoPopup = true) {
         </div>
       </section>
 
-      <!-- 2. EDITABLE STATS & HELPLINE BAR -->
+      <!-- 2. EDITABLE STATS & LIVE HELP BAR -->
       <div class="site-stats">
         <div class="site-stat-box"><b>${esc(st.students)}</b><span>🎓 Registered Students</span></div>
         <div class="site-stat-box"><b>${esc(st.teachers)}</b><span>👨‍🏫 Expert Faculty</span></div>
         <div class="site-stat-box"><b>${esc(st.library)}</b><span>📚 E-Library Materials</span></div>
-        <div class="site-stat-box"><b>${smsNum}</b><span>📞 Admission Helpline</span></div>
+        <div class="site-stat-box" id="wStatBharti" style="cursor:pointer;border-color:rgba(245,197,66,.45)"><b>🤖 BHARTI</b><span>💬 Live Help &amp; Chat</span></div>
       </div>
 
       <!-- 3. PUBLIC E-LIBRARY & E-BOOK SERIES SHOWCASE (LOCKED FOR GUESTS — CLICK TO LOGIN/UNLOCK) -->
@@ -793,7 +814,6 @@ async function websiteHome(autoPopup = true) {
             <p style="margin:0 0 14px;line-height:1.65;color:#e2e8f0">“${esc(founder.message || '')}”</p>
             <div style="display:flex;gap:10px;flex-wrap:wrap">
               ${founder.address ? `<span class="tag">📍 ${esc(founder.address)}</span>` : ''}
-              <span class="tag">📞 ${smsNum}</span>
             </div>
           </div>
         </div>
@@ -811,24 +831,22 @@ async function websiteHome(autoPopup = true) {
         `).join('')}
       </section>
 
-      <!-- 6. DIRECT ENQUIRY FORM -> DIRECT SMS -->
+      <!-- 6. DIRECT ENQUIRY FORM -->
       <section class="site-sec" id="enquiry">
         <div class="enquiry-box">
           <div class="site-sec-head" style="margin-bottom:10px">
             <div>
-              <h2 style="color:var(--blue)">📩 Admission Enquiry Form (Direct SMS: ${smsNum})</h2>
+              <h2 style="color:var(--blue)">📩 Admission Enquiry Form (Admin / Director Desk)</h2>
             </div>
           </div>
-          <div id="inlineEnqWrap">${buildEnquiryFormHtml(smsNum, false)}</div>
+          <div id="inlineEnqWrap">${buildEnquiryFormHtml(false)}</div>
         </div>
       </section>
 
       <footer class="site-foot">
         <span>© ${new Date().getFullYear()} bbcc skill hub.com • ${esc(site.boardTitle || 'BBCC SKILL HUB')} — ${esc(site.boardSubTitle || 'Bal Bharti Coaching Center')} (Director &amp; Admin)</span>
         <div class="site-foot-icons">
-          <a class="foot-ic-link" href="tel:${smsNum}">📞 Call (${smsNum})</a>
-          <a class="foot-ic-link" href="https://wa.me/91${smsNum}" target="_blank" rel="noopener">💬 WhatsApp</a>
-          <a class="foot-ic-link" href="#" id="wFootHelp">🆘 Help / शिकायत</a>
+          <a class="foot-ic-link" href="#" id="wFootHelp">🤖 Help (BHARTI Chat)</a>
           <a class="foot-ic-link" href="#elibrary">📚 E-Library</a>
           <a class="foot-ic-link" href="#" id="wFootLogin">🔐 Login</a>
           <a class="foot-ic-link" href="#" id="wFootEnq">📩 Enquiry</a>
@@ -862,8 +880,9 @@ async function websiteHome(autoPopup = true) {
 
   // Header & Footer buttons
   $('#wBhartiTop').onclick = () => openBhartiChat();
+  if ($('#wStatBharti')) $('#wStatBharti').onclick = () => openBhartiChat();
   $('#wInstallTop').onclick = handleInstallClick;
-  if ($('#wGearTop')) $('#wGearTop').onclick = () => { location.hash = '#/settings'; shell(); go(); };
+  if ($('#wGearTop')) $('#wGearTop').onclick = () => { location.hash = '#/menu'; shell(); go(); };
   if ($('#wDash')) $('#wDash').onclick = () => { location.hash = '#/dash'; shell(); go(); };
   if ($('#wLogout')) $('#wLogout').onclick = () => logout();
   if ($('#wLoginTop')) $('#wLoginTop').onclick = () => loginSheet();
@@ -872,9 +891,9 @@ async function websiteHome(autoPopup = true) {
   if ($('#wLibLoginBtn')) $('#wLibLoginBtn').onclick = () => { S.pendingAction = 'library'; loginSheet('E-Library खोलने के लिए लॉगिन करें'); };
   $('#wFootLogin').onclick = (e) => { e.preventDefault(); S.user ? (location.hash = '#/dash', shell(), go()) : loginSheet(); };
   $('#wFootEnq').onclick = (e) => { e.preventDefault(); openEnquiryPopup(); };
-  if ($('#wFootHelp')) $('#wFootHelp').onclick = (e) => { e.preventDefault(); openStudentHelpSheet(); };
+  if ($('#wFootHelp')) $('#wFootHelp').onclick = (e) => { e.preventDefault(); openBhartiChat(); };
 
-  bindEnquiryContainer($('#inlineEnqWrap'), smsNum, null);
+  bindEnquiryContainer($('#inlineEnqWrap'), null);
   loadPublicLibraryGrid();
   ensureBhartiFab(true);
 
@@ -1012,16 +1031,17 @@ function shell() {
   document.body.classList.remove('site-mode');
   const r = S.user.role;
   const site = S.cfg.site || {};
-  const gearBtn = r === 'admin' ? '<button class="pill-btn gear" id="adminGearBtn" title="Website & App Settings">⚙️ Settings</button>' : '';
+  const navKeys = getNavKeys(S.user);
+  const menuBtn = hasAnyMenuPerm() ? '<button class="pill-btn gear" id="adminMenuBtn" title="System Menu">☰ Menu</button>' : '';
   const webBack = '<button class="pill-btn" id="backSiteBtn" title="Website Index">🌐 Site</button>';
-  app.innerHTML = `<header class="top"><div class="brand"><img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="" onerror="this.src='/icons/icon-192.png'"><b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${gearBtn}${webBack}<span class="pill r-${r}">${ROLE[r]}</span></div></header>
+  app.innerHTML = `<header class="top"><div class="brand"><img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="" onerror="this.src='/icons/icon-192.png'"><b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${menuBtn}${webBack}<span class="pill r-${r}">${ROLE[r] || r}</span></div></header>
     <main id="view"></main>
-    <nav class="tabs">${NAV[r].map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>`;
+    <nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>`;
   if ($('#backSiteBtn')) {
     $('#backSiteBtn').onclick = () => { location.hash = ''; websiteHome(false); };
   }
-  if ($('#adminGearBtn')) {
-    $('#adminGearBtn').onclick = () => { location.hash = '#/settings'; go(); };
+  if ($('#adminMenuBtn')) {
+    $('#adminMenuBtn').onclick = () => { location.hash = '#/menu'; go(); };
   }
   ensureBhartiFab(!S.user || S.user.role === 'student');
 }
@@ -1032,18 +1052,20 @@ function go() {
     return;
   }
   let k = location.hash.replace('#/', '') || 'dash';
-  if (k === 'settings' && S.user.role === 'admin') {
-    if (!$('#view')) shell();
-    document.querySelectorAll('.tabs a').forEach((a) => a.classList.remove('on'));
-    const v = $('#view'); v.scrollTop = 0;
-    vSettings(v);
-    return;
+  if (k === 'settings' || k === 'staff') {
+    if (k === 'staff') menuActiveTab = S.user.role === 'admin' ? 'director' : 'teacher';
+    else menuActiveTab = 'setting';
+    k = 'menu';
   }
-  if (!NAV[S.user.role].includes(k)) k = 'dash';
+  const navKeys = getNavKeys(S.user);
+  const allowedExtra = ['payments'];
+  if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
+  if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
   if (!$('#view')) shell();
   document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
   const v = $('#view'); v.scrollTop = 0;
-  ({ dash: vDash, students: vStudents, library: vLibrary, staff: vStaff, profile: vProfile })[k](v);
+  window.__reloadActiveView = null;
+  ({ dash: vDash, students: vStudents, library: vLibrary, payments: vPayments, menu: vMenu, profile: vProfile })[k](v);
 }
 window.addEventListener('hashchange', () => {
   if (S.user) go();
@@ -1066,24 +1088,7 @@ const cmpRow = (c, i) => `<div class="row" data-cmp="${esc(c.id)}" style="--i:${
 const payRow = (p, i) => `<div class="row" style="cursor:default;--i:${i}"><div class="av" style="background:${p.status === 'paid' ? 'rgba(52,211,153,.18);color:var(--ok)' : 'rgba(245,197,66,.16);color:var(--gold)'}">${p.status === 'paid' ? '✅' : '⏳'}</div><div class="tx"><b>${esc(p.userName || 'Student')} • ₹${esc(p.amount)}</b><small>${esc(p.title || p.kind)}${p.paymentId ? ' • ' + esc(p.paymentId) : ''} • ${fmt(p.paidAt || p.createdAt)}</small></div><span class="tag ${p.status === 'paid' ? 'open' : 'lock'}">${p.status === 'paid' ? 'Paid' : 'Pending'}</span></div>`;
 
 function openStudentHelpSheet() {
-  const site = S.cfg.site || {};
-  const hp = site.helpline || S.cfg.directorPhone || '9971095964';
-  const waMsg = encodeURIComponent(`नमस्ते BBCC Skill Hub Team,${S.user ? ' मैं ' + S.user.name + (S.user.roll ? ' (' + S.user.roll + ')' : '') : ''} मुझे सहायता चाहिए।`);
-  const ov = sheet(`<h3>🆘 Help &amp; Support Center</h3>
-    <p class="mut">किसी भी समस्या, फीस, नोट्स या सहायता के लिए नीचे विकल्प चुनें:</p>
-    <button type="button" class="btn block" id="hlpBharti" style="margin-bottom:10px">🤖 BHARTI AI / Teacher व Admin लाइव चैट</button>
-    <div class="help-fab-strip">
-      <button type="button" class="help-ic-btn" id="hlpComplaint"><span style="font-size:1.5rem">📝</span>शिकायत दर्ज करें</button>
-      <a class="help-ic-btn" href="tel:${esc(hp)}"><span style="font-size:1.5rem">📞</span>सीधी Call करें</a>
-      <a class="help-ic-btn" href="https://wa.me/91${esc(hp)}?text=${waMsg}" target="_blank" rel="noopener"><span style="font-size:1.5rem">💬</span>WhatsApp चैट</a>
-    </div>
-    <p class="mut" style="margin:12px 0 0;text-align:center">हेल्पलाइन नंबर: <b style="color:var(--gold)">${esc(hp)}</b></p>`);
-  $('#hlpBharti', ov).onclick = () => { ov.remove(); openBhartiChat(); };
-  $('#hlpComplaint', ov).onclick = () => {
-    ov.remove();
-    if (S.user) openComplaintModal();
-    else { S.pendingAction = 'help'; loginSheet('शिकायत दर्ज करने के लिए पहले Login करें'); }
-  };
+  openBhartiChat();
 }
 
 // ------------------------------------------------------------ BHARTI AI & Live Director/Teacher Chat
@@ -1147,9 +1152,9 @@ async function openBhartiChat() {
   `;
   document.body.appendChild(ov);
 
-  let state = { thread: null, teachers: [], helpline: '9971095964', aiEngine: {}, pollTm: null, typing: false, animateMsgId: '', typedText: '' };
+  let state = { thread: null, teachers: [], aiEngine: {}, pollTm: null, typing: false, animateMsgId: '', typedText: '' };
   let typeTimer = null;
-  const closeOv = () => { clearInterval(state.pollTm); clearInterval(typeTimer); ov.remove(); };
+  const closeOv = () => { clearInterval(state.pollTm); clearInterval(typeTimer); window.__reloadActiveBharti = null; ov.remove(); };
   $('#bhCloseBtn', ov).onclick = closeOv;
   ov.addEventListener('click', (e) => { if (e.target === ov) closeOv(); });
 
@@ -1158,23 +1163,21 @@ async function openBhartiChat() {
     const pill = $('#bhStatusPill', ov);
     if (t.mode === 'waiting_staff') {
       pill.className = 'bh-status wait live-pulse';
-      pill.textContent = `⏳ ${t.targetStaffName || 'Teacher/Admin'} लाइन में हैं...`;
+      pill.textContent = `⏳ ${t.targetStaffName || 'Admin / Director'} ऑनलाइन हो रहे हैं...`;
     } else if (t.mode === 'live_connected') {
       pill.className = 'bh-status';
-      pill.textContent = `🟢 Live Connected: ${t.targetStaffName || 'Staff'}`;
+      pill.textContent = `🟢 Live Connected: ${t.targetStaffName || 'Admin / Director'}`;
     } else {
       pill.className = 'bh-status';
-      pill.textContent = '🟢 BHARTI Live';
+      pill.textContent = '🟢 BHARTI Live • 24h Auto-Clear';
     }
 
     const qb = $('#bhQuickBar', ov);
-    const waDirect = `https://wa.me/91${state.helpline}?text=${encodeURIComponent('नमस्ते BBCC Skill Hub Team, मुझे सहायता चाहिए।')}`;
     if (S.user) {
       qb.innerHTML = `
         <button type="button" class="bh-chip gold" data-act="connect-teacher">👨‍🏫 Teacher से बात</button>
-        <button type="button" class="bh-chip gold" data-act="connect-admin">🛡️ Admin से बात</button>
+        <button type="button" class="bh-chip gold" data-act="connect-admin">🛡️ Admin / Director से बात</button>
         <button type="button" class="bh-chip" data-q="मेरी अपलोड PDF बुक से महत्वपूर्ण टॉपिक समझाएं">📖 PDF Study</button>
-        <a class="bh-chip" href="${esc(waDirect)}" target="_blank" rel="noopener" style="text-decoration:none">💬 WhatsApp</a>
         ${(t.mode === 'waiting_staff' || t.mode === 'live_connected') ? '<button type="button" class="bh-chip" data-act="back-ai">🤖 वापस AI Mode</button>' : ''}
       `;
     } else {
@@ -1182,15 +1185,15 @@ async function openBhartiChat() {
         <button type="button" class="bh-chip" data-q="कोचिंग के सभी Courses व बैच की जानकारी दें">📚 Courses</button>
         <button type="button" class="bh-chip" data-q="Director Santosh Sir और पते के बारे में बताएं">🏛️ Director</button>
         <button type="button" class="bh-chip" data-q="नया Admission और रजिस्ट्रेशन कैसे करें?">🎓 Admission</button>
-        <button type="button" class="bh-chip gold" data-q="मुझे Teacher या Admin से बात करनी है">👨‍🏫 Teacher/Admin</button>
-        <a class="bh-chip" href="${esc(waDirect)}" target="_blank" rel="noopener" style="text-decoration:none">💬 WhatsApp</a>
+        <button type="button" class="bh-chip gold" data-act="connect-admin">🛡️ Admin / Director Live Chat</button>
+        ${(t.mode === 'waiting_staff' || t.mode === 'live_connected') ? '<button type="button" class="bh-chip" data-act="back-ai">🤖 वापस AI Mode</button>' : ''}
       `;
     }
     qb.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => sendChat({ message: b.dataset.q }); });
     const cTch = $('[data-act="connect-teacher"]', qb);
     if (cTch) cTch.onclick = openTeacherPickerOrConnect;
     const cAdm = $('[data-act="connect-admin"]', qb);
-    if (cAdm) cAdm.onclick = () => sendChat({ connectRole: 'admin', message: 'कृपया मुझे Admin / Director से लाइव चैट में जोड़ें।' });
+    if (cAdm) cAdm.onclick = () => sendChat({ connectRole: 'admin', message: 'कृपया Admin / Director को ऑनलाइन चैट में Active करें।' });
     const bAi = $('[data-act="back-ai"]', qb);
     if (bAi) bAi.onclick = async () => {
       try {
@@ -1224,10 +1227,9 @@ async function openBhartiChat() {
   function renderThread() {
     const body = $('#bhBody', ov);
     const msgs = (state.thread && Array.isArray(state.thread.messages)) ? state.thread.messages : [];
-    const hp = state.helpline || '9971095964';
     const welcome = S.user
-      ? `नमस्ते **${S.user.name}**! मैं **BHARTI** (Director Desk AI) हूँ।\nआप मुझसे अपनी पढ़ाई (अपलोड की हुई E-Library PDF/Books से टॉपिक), कोर्स या समस्या पूछ सकते हैं — या ऊपर बटन से सीधे **Teacher / Admin** को इसी चैट में बुला सकते हैं।`
-      : `नमस्ते! **BBCC SKILL HUB (bbcc skill hub.com)** में आपका स्वागत है। 🙏\nमैं **BHARTI** हूँ — Director के मार्गदर्शन की तरह आपकी पूरी सहायता के लिए। हमारे कोर्स, फीस, E-Library या Admission के बारे में कुछ भी पूछें!`;
+      ? `नमस्ते **${S.user.name}**! मैं **BHARTI** (Director Desk AI Help) हूँ।\nआप मुझसे पढ़ाई, PDF बुक्स या कोई भी मदद पूछ सकते हैं — और यदि कोई समस्या हो तो मैं तुरंत **Admin / Director** को यहीं ऑनलाइन चैट में Active कर दूँगी! *(चैट हिस्ट्री 24 घंटे बाद स्वतः हट जाती है)*`
+      : `नमस्ते! **BBCC SKILL HUB (bbcc skill hub.com)** में आपका स्वागत है। 🙏\nमैं **BHARTI Help Desk** हूँ — कोर्स, फीस या एडमिशन के बारे में पूछें। जरूरत पड़ने पर मैं यहीं **Admin / Director** को लाइव चैट में जोड़ दूँगी! *(चैट हिस्ट्री 24 घंटे बाद स्वतः हट जाती है)*`;
 
     const allMsgs = [{ sender: 'bharti', senderName: 'BHARTI AI (Director Desk)', text: welcome }, ...msgs];
     const htmlParts = allMsgs.map((m) => {
@@ -1237,10 +1239,6 @@ async function openBhartiChat() {
         <span class="bh-sender">${esc(m.senderName || (m.sender === 'user' ? 'आप' : 'BHARTI'))}</span>
         <div class="bh-msg-txt">${formatBhartiText(displayTxt)}</div>
         ${Array.isArray(m.matchedBooks) && m.matchedBooks.length ? `<div class="bh-books">${m.matchedBooks.map((b) => `<span class="tag ${b.unlocked ? 'open' : 'lock'}">📕 ${esc(b.title)}</span>`).join('')}</div>` : ''}
-        ${m.whatsappUrl || m.smsUrl ? `<div class="bh-actions">
-          ${m.whatsappUrl ? `<a class="btn green sm" href="${esc(m.whatsappUrl)}" target="_blank" rel="noopener">💬 WhatsApp पर भेजें</a>` : ''}
-          ${m.smsUrl ? `<a class="btn ghost sm" href="${esc(m.smsUrl)}">📱 Direct SMS (${esc(hp)})</a>` : ''}
-        </div>` : ''}
       </div>`;
     });
     if (state.typing) {
@@ -1262,11 +1260,12 @@ async function openBhartiChat() {
     renderThread();
     let idx = 0;
     const step = Math.max(2, Math.ceil(full.length / 55));
+    const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(msgObj.id) : String(msgObj.id).replace(/[^a-zA-Z0-9_-]/g, '\\$&');
     typeTimer = setInterval(() => {
       if (!document.body.contains(ov)) { clearInterval(typeTimer); return; }
       idx = Math.min(full.length, idx + step);
       state.typedText = full.slice(0, idx);
-      const node = ov.querySelector(`[data-msg-id="${CSS.escape(msgObj.id)}"] .bh-msg-txt`);
+      const node = ov.querySelector(`[data-msg-id="${safeId}"] .bh-msg-txt`);
       const bodyEl = $('#bhBody', ov);
       if (node) node.innerHTML = formatBhartiText(state.typedText);
       if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
@@ -1276,6 +1275,18 @@ async function openBhartiChat() {
       }
     }, 18);
   }
+
+  async function refreshActiveThread() {
+    if (!document.body.contains(ov) || !state.thread) return;
+    try {
+      const r = await api(`/bharti/thread/${state.thread.id}?sessionKey=${encodeURIComponent(sk)}`);
+      if (r.thread && ((r.thread.messages || []).length !== (state.thread.messages || []).length || r.thread.mode !== state.thread.mode)) {
+        state.thread = r.thread;
+        renderThread();
+      }
+    } catch (e) {}
+  }
+  window.__reloadActiveBharti = refreshActiveThread;
 
   async function sendChat({ message, connectRole = '', connectStaffId = '' }) {
     const inp = $('#bhInput', ov);
@@ -1317,16 +1328,7 @@ async function openBhartiChat() {
   function setupLivePoll() {
     clearInterval(state.pollTm);
     if (!state.thread || !['waiting_staff', 'live_connected'].includes(state.thread.mode)) return;
-    state.pollTm = setInterval(async () => {
-      if (!document.body.contains(ov)) { clearInterval(state.pollTm); return; }
-      try {
-        const r = await api(`/bharti/thread/${state.thread.id}?sessionKey=${encodeURIComponent(sk)}`);
-        if (r.thread && r.thread.messages.length !== (state.thread.messages || []).length || r.thread.mode !== state.thread.mode) {
-          state.thread = r.thread;
-          renderThread();
-        }
-      } catch (e) {}
-    }, 3500);
+    state.pollTm = setInterval(refreshActiveThread, 4000);
   }
 
   $('#bhForm', ov).addEventListener('submit', (e) => {
@@ -1340,7 +1342,6 @@ async function openBhartiChat() {
     const initData = await api(`/bharti/init?sessionKey=${encodeURIComponent(sk)}`);
     state.thread = initData.thread;
     state.teachers = initData.teachers || [];
-    state.helpline = initData.helpline || '9971095964';
     state.aiEngine = initData.aiEngine || {};
     renderThread();
     setupLivePoll();
@@ -1423,16 +1424,18 @@ function openStaffLiveChatSheet(initialThread) {
   };
 
   draw();
-  pollTm = setInterval(async () => {
+  const pollStaffThread = async () => {
     if (!document.body.contains(ov)) { clearInterval(pollTm); return; }
     try {
       const r = await api(`/bharti/thread/${cur.id}`);
-      if (r.thread && (r.thread.messages || []).length !== (cur.messages || []).length) {
+      if (r.thread && ((r.thread.messages || []).length !== (cur.messages || []).length || r.thread.mode !== cur.mode)) {
         cur = r.thread;
         draw();
       }
     } catch (e) {}
-  }, 3500);
+  };
+  window.__reloadActiveBharti = pollStaffThread;
+  pollTm = setInterval(pollStaffThread, 4000);
 }
 
 function openComplaintModal() {
@@ -1450,7 +1453,7 @@ function openComplaintModal() {
 
 function complaintSheet(c) {
   if (!c) return;
-  const adm = S.user.role === 'admin';
+  const adm = hasPerm('complaints');
   const ov = sheet(`<h3>🆘 ${esc(c.subject)}</h3>
     ${kv([['Student', c.studentName + (c.roll ? ' (' + c.roll + ')' : '')], ['Mobile', c.phone], ['Email', c.email], ['स्थिति', c.status === 'resolved' ? '✅ Resolved' : '⏳ Open'], ['तारीख', fmt(c.createdAt)]])}
     <div class="card" style="margin:8px 0"><b>समस्या:</b><p class="mut" style="margin:6px 0 0;color:#e2e8f0">${esc(c.message)}</p></div>
@@ -1470,23 +1473,21 @@ function complaintSheet(c) {
 async function vDash(v) {
   const u = S.user;
   v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>${skel}</div>`;
-  try {
+  const loadDash = async () => {
     if (u.role === 'student') {
-      const [lib, ser, cmp] = await Promise.all([api('/library'), api('/series'), api('/complaints').catch(() => ({ complaints: [] }))]);
+      const [lib, ser] = await Promise.all([api('/library'), api('/series')]);
       const allSeries = ser.series || [];
       const unlockedBooks = (lib.items || []).filter((i) => i.unlocked);
       const unlockedSeries = allSeries.filter((s) => s.unlocked);
       const lockedCount = (lib.items || []).filter((i) => !i.unlocked).length + allSeries.filter((s) => !s.unlocked).length;
-      const due = Math.max(0, Number(u.offlineDueFee) || 0);
-      const myCmps = cmp.complaints || [];
-      const autoNotices = Array.isArray(u.autoNotices) ? u.autoNotices : [];
-      const hp = (S.cfg.site && S.cfg.site.helpline) || S.cfg.directorPhone || '9971095964';
+      const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
+      const autoNotices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
 
       v.innerHTML = `<div class="page">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
-          <div class="av" style="width:48px;height:48px;border-radius:16px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800;overflow:hidden">${u.photoUrl ? `<img src="${esc(u.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(u.name)}</div>
-          <div style="flex:1;min-width:0"><h2 style="margin:0">नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2><small class="mut">${esc(u.roll || 'Student')} • ${esc(u.course || 'BBCC')}</small></div>
-          <button type="button" class="btn sm" id="btnQuickHelp">🆘 Help</button>
+          <div class="av" style="width:48px;height:48px;border-radius:16px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800;overflow:hidden">${S.user.photoUrl ? `<img src="${esc(S.user.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(S.user.name)}</div>
+          <div style="flex:1;min-width:0"><h2 style="margin:0">नमस्ते, ${esc(S.user.name.split(' ')[0])} 👋</h2><small class="mut">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</small></div>
+          <button type="button" class="btn sm" id="btnQuickHelp">🤖 Help</button>
         </div>
 
         <div class="card" style="border-color:rgba(245,197,66,.5);background:linear-gradient(135deg,rgba(245,197,66,.12),rgba(56,189,248,.12),rgba(11,20,40,.94));margin-bottom:14px;--i:0">
@@ -1494,8 +1495,8 @@ async function vDash(v) {
             <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
               <img src="/bharti-avatar.jpg" alt="BHARTI" style="width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);flex:none" onerror="this.style.display='none'">
               <div style="min-width:0">
-                <h3 style="margin:0 0 2px;color:var(--gold)">BHARTI AI — पढ़ाई, PDF &amp; लाइव Teacher/Admin चैट</h3>
-                <div class="mut" style="font-size:.8rem">अपलोड बुक्स/PDF से टॉपिक पूछें या यहीं सीधे Teacher व Admin से बात करें</div>
+                <h3 style="margin:0 0 2px;color:var(--gold)">BHARTI AI Help Desk — पढ़ाई व लाइव चैट</h3>
+                <div class="mut" style="font-size:.8rem">अपलोड PDF बुक्स से सवाल पूछें या समस्या होने पर यहीं Admin / Director व Teacher से बात करें</div>
               </div>
             </div>
             <button type="button" class="btn sm" id="btnStuBharti">💬 BHARTI खोलें</button>
@@ -1512,18 +1513,19 @@ async function vDash(v) {
         </div>` : ''}
 
         ${autoNotices.length ? `<div class="card" style="border-color:rgba(52,211,153,.55);background:linear-gradient(135deg,rgba(16,185,129,.16),rgba(11,20,40,.92));--i:0">
-          <h3 style="color:#6ee7b7;margin-bottom:8px">🧾 ऑनलाइन पेमेंट ऑटो-नोटिस (Payment Verified)</h3>
-          ${autoNotices.slice(0, 3).map((n) => `
-            <div style="padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.22);border:1px solid rgba(52,211,153,.28);margin-bottom:6px;font-size:.85rem">
-              <b>✅ ₹${esc(n.amount)} पेमेंट सफल — ${esc(n.title)}</b>
-              <div class="mut" style="font-size:.76rem">Payment ID: ${esc(n.paymentId || '-')} • ${fmt(n.createdAt)}</div>
-            </div>
-          `).join('')}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+            <h3 style="color:#6ee7b7;margin:0">🧾 लेटेस्ट पेमेंट ऑटो-नोटिस</h3>
+            <a href="#/payments" class="btn ghost sm">💳 सभी देखें ➔</a>
+          </div>
+          <div style="padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.22);border:1px solid rgba(52,211,153,.28);font-size:.85rem">
+            <b>✅ ₹${esc(autoNotices[0].amount)} पेमेंट सफल — ${esc(autoNotices[0].title)}</b>
+            <div class="mut" style="font-size:.76rem">Payment ID: ${esc(autoNotices[0].paymentId || '-')} • ${fmt(autoNotices[0].createdAt)}</div>
+          </div>
         </div>` : ''}
 
-        ${u.specialNotice ? `<div class="card" style="border-color:rgba(245,197,66,.55);background:linear-gradient(135deg,rgba(245,197,66,.15),rgba(11,20,40,.9));--i:0">
-          <h3 style="color:var(--gold);margin-bottom:6px">📢 Admin का विशेष नोटिस</h3>
-          <p style="margin:0;line-height:1.55;color:#fef3c7">${esc(u.specialNotice)}</p>
+        ${S.user.specialNotice ? `<div class="card" style="border-color:rgba(245,197,66,.55);background:linear-gradient(135deg,rgba(245,197,66,.15),rgba(11,20,40,.9));--i:0">
+          <h3 style="color:var(--gold);margin-bottom:6px">📢 Admin / Director का विशेष नोटिस</h3>
+          <p style="margin:0;line-height:1.55;color:#fef3c7">${esc(S.user.specialNotice)}</p>
         </div>` : ''}
 
         <div class="card" style="border-color:${due > 0 ? 'rgba(248,113,113,.5)' : 'rgba(52,211,153,.4)'};--i:1">
@@ -1531,77 +1533,129 @@ async function vDash(v) {
             <div>
               <h3 style="margin:0 0 4px">💰 ऑफ़लाइन कोचिंग बकाया फीस</h3>
               <div style="font-size:1.35rem;font-weight:800;color:${due > 0 ? '#fca5a5' : 'var(--ok)'}">₹${due} ${due === 0 ? '<span style="font-size:.82rem;font-weight:600">✅ कोई बकाया नहीं</span>' : ''}</div>
-              ${u.offlineDueNote ? `<div class="mut">${esc(u.offlineDueNote)}</div>` : ''}
+              ${S.user.offlineDueNote ? `<div class="mut">${esc(S.user.offlineDueNote)}</div>` : ''}
             </div>
-            ${due > 0 ? `<button type="button" class="btn sm" id="btnPayDueFee">💳 ₹${due} अभी जमा करें</button>` : ''}
+            ${due > 0 ? `<button type="button" class="btn sm" id="btnPayDueFee">💳 ₹${due} अभी जमा करें</button>` : '<a href="#/payments" class="btn ghost sm">💳 Payments टैब</a>'}
           </div>
         </div>
 
-        <div class="card" style="--i:2"><h3>मेरी जानकारी</h3>${kv([['Roll No.', u.roll], ['Course', u.course], ['Mobile', u.phone], ['Email', u.email], ['पिता', u.fatherName], ['पता', u.address]])}</div>
+        <div class="card" style="--i:2"><h3>मेरी जानकारी</h3>${kv([['Roll No.', S.user.roll], ['Course', S.user.course], ['Mobile', S.user.phone], ['Email', S.user.email], ['पिता', S.user.fatherName], ['पता', S.user.address]])}</div>
         <div class="grid"><a class="stat" href="#/library" style="--i:3;text-decoration:none;color:inherit"><b data-n="${unlockedBooks.length + unlockedSeries.length}">0</b><small>🔓 मेरी अनलॉक सामग्री</small></a>
         <a class="stat" href="#/library" style="--i:4;text-decoration:none;color:inherit"><b data-n="${lockedCount}">0</b><small>🔒 अनलॉक के लिए उपलब्ध</small></a></div>
 
         <h3 style="margin-top:18px">🔓 अनलॉक E-Books &amp; Series</h3>
-        ${unlockedSeries.map(seriesRow).join('')}${unlockedBooks.map(libRow).join('') || (!unlockedSeries.length ? '<div class="empty"><big>🔒</big>अभी कोई बुक/सीरीज़ अनलॉक नहीं है।<br>Library में जाकर अनलॉक करें या Admin/Teacher से एक्सेस लें।</div>' : '')}
+        ${unlockedSeries.map(seriesRow).join('')}${unlockedBooks.map(libRow).join('') || (!unlockedSeries.length ? '<div class="empty"><big>🔒</big>अभी कोई बुक/सीरीज़ अनलॉक नहीं है।<br>Library में जाकर अनलॉक करें।</div>' : '')}
 
-        <div class="card" style="margin-top:18px;border-color:rgba(56,189,248,.35)">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
-            <h3 style="margin:0;color:var(--blue)">🆘 मदद, कॉल व शिकायत (Help Desk)</h3>
-            <button type="button" class="btn sm" id="btnOpenHelp">🆘 Help विकल्प</button>
+        <div class="card" style="margin-top:18px;border-color:rgba(56,189,248,.35);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div>
+            <h3 style="margin:0;color:var(--blue)">🤖 Help Center (सिर्फ BHARTI AI Chat)</h3>
+            <div class="mut" style="font-size:.8rem">सहायता न मिलने पर BHARTI यहीं Admin / Director को लाइव चैट में Active कर देगी</div>
           </div>
-          <div class="help-fab-strip" style="margin-bottom:10px">
-            <button type="button" class="help-ic-btn" id="btnDirectCmp"><span>📝</span>शिकायत लिखें</button>
-            <a class="help-ic-btn" href="tel:${esc(hp)}"><span>📞</span>सीधी Call</a>
-            <a class="help-ic-btn" href="https://wa.me/91${esc(hp)}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>
-          </div>
-          ${myCmps.length ? myCmps.slice(0, 5).map(cmpRow).join('') : '<p class="mut" style="margin:0">कोई भी समस्या हो तो ऊपर बटन दबाएं।</p>'}
+          <button type="button" class="btn sm" id="btnOpenHelp">🤖 BHARTI Help</button>
         </div>
-        </div>`;
+      </div>`;
       if ($('#btnPayDueFee')) $('#btnPayDueFee').onclick = () => payAndUnlock('due_fee', null, () => go());
       if ($('#btnStuBharti')) $('#btnStuBharti').onclick = () => openBhartiChat();
-      if ($('#btnQuickHelp')) $('#btnQuickHelp').onclick = openStudentHelpSheet;
-      if ($('#btnOpenHelp')) $('#btnOpenHelp').onclick = openStudentHelpSheet;
-      if ($('#btnDirectCmp')) $('#btnDirectCmp').onclick = openComplaintModal;
+      if ($('#btnQuickHelp')) $('#btnQuickHelp').onclick = () => openBhartiChat();
+      if ($('#btnOpenHelp')) $('#btnOpenHelp').onclick = () => openBhartiChat();
       if ($('#stuMagicBanner')) $('#stuMagicBanner').onclick = () => { location.hash = '#/library'; go(); };
-      bindRows(v, [], lib.items, [], allSeries, myCmps);
+      bindRows(v, [], lib.items, [], allSeries, []);
     } else {
-      const [st, sl, lib, eq, ser, cmp, payRes, liveRes] = await Promise.all([
-        api('/stats'), api('/students'), api('/library'),
-        api('/enquiries').catch(() => ({ enquiries: [] })),
+      const canStu = u.role === 'admin' || u.role === 'teacher' || hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant');
+      const canEnq = u.role === 'admin' || u.role === 'teacher' || hasPerm('enquiries');
+      const canCmp = hasPerm('complaints');
+      const canChat = u.role === 'admin' || u.role === 'teacher' || hasPerm('bharti_chat');
+      const [st, sl, lib, eq, ser, cmp, liveRes, staffRes] = await Promise.all([
+        api('/stats'),
+        canStu ? api('/students').catch(() => ({ students: [] })) : Promise.resolve({ students: [] }),
+        api('/library'),
+        canEnq ? api('/enquiries').catch(() => ({ enquiries: [] })) : Promise.resolve({ enquiries: [] }),
         api('/series').catch(() => ({ series: [] })),
-        u.role === 'admin' ? api('/complaints').catch(() => ({ complaints: [] })) : Promise.resolve({ complaints: [] }),
-        u.role === 'admin' ? api('/payments').catch(() => ({ payments: [] })) : Promise.resolve({ payments: [] }),
-        (u.role === 'admin' || u.role === 'teacher') ? api('/bharti/live-requests').catch(() => ({ requests: [] })) : Promise.resolve({ requests: [] })
+        canCmp ? api('/complaints').catch(() => ({ complaints: [] })) : Promise.resolve({ complaints: [] }),
+        canChat ? api('/bharti/live-requests').catch(() => ({ requests: [] })) : Promise.resolve({ requests: [] }),
+        u.role === 'admin' ? api('/staff').catch(() => ({ staff: [] })) : Promise.resolve({ staff: [] })
       ]);
-      const gearCard = u.role === 'admin' ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>⚙️ Website &amp; App Settings</b><div class="mut">Logo, Slider, Helpline, Database Storage व Founder बदलें</div></div><a href="#/settings" class="btn sm">खोलें ⚙️</a></div>` : '';
+      const menuCard = hasAnyMenuPerm() ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</b><div class="mut">सभी सेटिंग्स, Director Access, BHARTI Prompt और Database यहाँ खोलें</div></div><a href="#/menu" class="btn sm">☰ Menu</a></div>` : '';
       const cmps = cmp.complaints || [];
-      const pays = payRes.payments || [];
       const liveReqs = liveRes.requests || [];
-      const totalPaidAmt = pays.filter((p) => p.status === 'paid').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-      v.innerHTML = `<div class="page"><h2>Dashboard</h2>${gearCard}
+      const dirUsers = (staffRes.staff || []).filter((x) => x.role === 'director');
+      const dirDashCard = u.role === 'admin' ? `<div class="card" style="border-color:rgba(196,163,255,.45);--i:0">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+          <div><b style="color:#c4a3ff">👔 Director Access Control (${dirUsers.length} Directors)</b><div class="mut" style="font-size:.78rem">किसे कौन-सा Feature इस्तेमाल करने की अनुमति है — यहाँ से चुनें</div></div>
+          <button type="button" class="btn sm" id="dashOpenDirMenu">👔 Director Setting</button>
+        </div>
+        ${dirUsers.length ? dirUsers.map((dr) => {
+          const onCount = Object.values(dr.permissions || {}).filter(Boolean).length;
+          return `<div class="row" data-dash-dir="${esc(dr.id)}" style="margin-bottom:6px">
+            <div class="av">${dr.photoUrl ? `<img src="${esc(dr.photoUrl)}" alt="">` : init(dr.name)}</div>
+            <div class="tx"><b>${esc(dr.name)}</b><small>${esc(dr.email || '@' + dr.username)} • ${onCount} Features Allowed</small></div>
+            <span class="tag ${dr.status === 'inactive' ? 'off' : 'open'}">${dr.status === 'inactive' ? 'बंद' : 'Active'}</span>
+          </div>`;
+        }).join('') : '<div class="mut">अभी कोई Director अकाउंट नहीं बना है — Menu → Director Setting में जोड़ें।</div>'}
+      </div>` : '';
+
+      v.innerHTML = `<div class="page"><h2>Dashboard <span class="live-dot">● Live Sync</span></h2>${menuCard}${dirDashCard}
         ${liveReqs.length ? `<div class="card" style="border-color:rgba(56,189,248,.65);background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(11,20,40,.94));--i:0">
           <h3 style="color:var(--blue);margin-bottom:8px">💬 Live Chat Requests — कोई आपसे बात करना चाहता है (${liveReqs.length})</h3>
           ${liveReqs.map((lr, idx) => {
             const lastMsg = (lr.messages || []).slice(-1)[0];
             return `<div class="row" data-bh-req="${esc(lr.id)}" style="--i:${idx};border-color:${lr.mode === 'waiting_staff' ? 'rgba(245,197,66,.55)' : 'rgba(52,211,153,.45)'}">
               <div class="av" style="background:rgba(56,189,248,.2);color:var(--blue)">${lr.mode === 'waiting_staff' ? '🔔' : '💬'}</div>
-              <div class="tx"><b>${esc(lr.userName || 'Student')} ${lr.userRoll ? '(' + esc(lr.userRoll) + ')' : ''}</b><small>${lastMsg ? esc(lastMsg.text) : 'Live chat request'}</small></div>
+              <div class="tx"><b>${esc(lr.userName || 'Visitor/Student')} ${lr.userRoll ? '(' + esc(lr.userRoll) + ')' : ''}</b><small>${lastMsg ? esc(lastMsg.text) : 'Live chat request'}</small></div>
               <span class="tag ${lr.mode === 'live_connected' ? 'open' : 'lock'}">${lr.mode === 'live_connected' ? '🟢 Connected' : '⏳ Reply करें'}</span>
             </div>`;
           }).join('')}
         </div>` : ''}
         <div class="grid g4"><div class="stat" style="--i:1"><b data-n="${st.students}">0</b><small>🎓 Students</small></div><div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
-        <div class="stat" style="--i:3"><b data-n="${st.developers}">0</b><small>💻 Developers</small></div><div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library</small></div></div>
-        ${u.role === 'admin' ? `<h3 style="margin-top:18px">💳 सभी Online Transactions (${pays.filter((p) => p.status === 'paid').length} Paid • कुल ₹${totalPaidAmt})</h3>${pays.slice(0, 12).map(payRow).join('') || '<div class="empty"><big>💳</big>अभी कोई ऑनलाइन लेन-देन नहीं हुआ है</div>'}` : ''}
-        ${u.role === 'admin' ? `<h3 style="margin-top:18px">🆘 छात्र शिकायतें / मदद (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.slice(0, 6).map(cmpRow).join('') || '<div class="empty"><big>✅</big>कोई नई शिकायत नहीं है</div>'}` : ''}
-        <h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}
-        <h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}
+        <div class="stat" style="--i:3"><b data-n="${st.directors || 0}">0</b><small>👔 Directors</small></div><div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library</small></div></div>
+        ${canCmp ? `<h3 style="margin-top:18px">🆘 छात्र शिकायतें (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.slice(0, 6).map(cmpRow).join('') || '<div class="empty"><big>✅</big>कोई नई शिकायत नहीं है</div>'}` : ''}
+        ${canEnq ? `<h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}` : ''}
+        ${canStu ? `<h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}` : ''}
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
+      if ($('#dashOpenDirMenu')) $('#dashOpenDirMenu').onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
+      v.querySelectorAll('[data-dash-dir]').forEach((el) => {
+        el.onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
+      });
       v.querySelectorAll('[data-bh-req]').forEach((r) => (r.onclick = () => openStaffLiveChatSheet(liveReqs.find((x) => x.id === r.dataset.bhReq))));
       bindRows(v, sl.students, lib.items, eq.enquiries, ser.series || [], cmps);
     }
     v.querySelectorAll('[data-n]').forEach((el) => countUp(el, el.dataset.n));
+  };
+  try {
+    await loadDash();
+    window.__reloadActiveView = () => loadDash().catch(() => {});
   } catch (e) { v.innerHTML = `<div class="empty"><big>😕</big>${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">दोबारा कोशिश</button></div>`; }
+}
+
+async function vPayments(v) {
+  v = v || $('#view');
+  v.innerHTML = `<div class="page"><h2>💳 मेरी Transactions (Payment History) <span class="live-dot">● Live</span></h2>${skel}</div>`;
+  const loadPay = async () => {
+    const res = await api('/payments/my');
+    const pays = res.payments || [];
+    const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
+    const totalPaid = pays.filter((p) => p.status === 'paid').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const notices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
+    v.innerHTML = `<div class="page">
+      <h2>💳 मेरी Transactions (Payment History)</h2>
+      ${due > 0 ? `<div class="card" style="border-color:rgba(248,113,113,.5);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div><b>💰 बकाया ऑफ़लाइन फीस: ₹${due}</b>${S.user.offlineDueNote ? `<div class="mut">${esc(S.user.offlineDueNote)}</div>` : ''}</div>
+        <button type="button" class="btn sm" id="btnTabPayDue">💳 ₹${due} Pay करें</button>
+      </div>` : ''}
+      <div class="grid" style="margin-bottom:14px">
+        <div class="stat"><b style="font-size:1.45rem">${pays.filter((p) => p.status === 'paid').length}</b><small>✅ सफल पेमेंट</small></div>
+        <div class="stat"><b style="font-size:1.45rem">₹${totalPaid}</b><small>💰 कुल भुगतान</small></div>
+      </div>
+      ${notices.length ? `<div class="card" style="border-color:rgba(52,211,153,.45)"><h3>🧾 Verified Payment Notices</h3>${notices.slice(0, 6).map((n) => `<div style="padding:7px 9px;border-radius:10px;background:rgba(0,0,0,.22);margin-bottom:6px;font-size:.83rem"><b>✅ ₹${esc(n.amount)} — ${esc(n.title)}</b><div class="mut" style="font-size:.74rem">Payment ID: ${esc(n.paymentId || '-')} • ${fmt(n.createdAt)}</div></div>`).join('')}</div>` : ''}
+      <h3>📜 सिर्फ आपके द्वारा किए गए लेन-देन (${pays.length})</h3>
+      ${pays.length ? pays.map(payRow).join('') : '<div class="empty"><big>💳</big>आपने अभी तक कोई ऑनलाइन पेमेंट नहीं किया है।</div>'}
+    </div>`;
+    if ($('#btnTabPayDue')) $('#btnTabPayDue').onclick = () => payAndUnlock('due_fee', null, () => loadPay());
+  };
+  try {
+    await loadPay();
+    window.__reloadActiveView = () => loadPay().catch(() => {});
+  } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 function bindRows(v, students, items, enquiries = [], seriesList = [], complaints = []) {
   v.querySelectorAll('[data-s]').forEach((r) => (r.onclick = () => studentSheet(students.find((s) => s.id === r.dataset.s))));
@@ -1612,7 +1666,7 @@ function bindRows(v, students, items, enquiries = [], seriesList = [], complaint
 }
 function enqSheet(e) {
   if (!e) return;
-  const adm = S.user.role === 'admin';
+  const adm = hasPerm('enquiries');
   const ov = sheet(`<h3>📩 Enquiry — ${esc(e.name)}</h3>${kv([['मोबाइल', e.phone], ['Course', e.studentClass], ['संदेश', e.message], ['तारीख', fmt(e.createdAt)]])}
     <div class="${adm ? 'two' : ''}"><a class="btn block" href="tel:${esc(e.phone)}">📞 कॉल करें</a>${adm ? '<button class="btn red" data-deq>🗑️ हटाएं</button>' : ''}</div>`);
   if (adm) $('[data-deq]', ov).onclick = async () => {
@@ -1622,10 +1676,10 @@ function enqSheet(e) {
 
 // ------------------------------------------------------------ Students & Teacher/Admin Access Control
 async function vStudents(v) {
-  const adm = S.user.role === 'admin';
-  const canGrant = adm || S.user.role === 'teacher';
+  const canManage = hasPerm('students_manage');
+  const canGrant = hasPerm('access_grant') || S.user.role === 'teacher';
   v = v || $('#view');
-  v.innerHTML = `<div class="page"><h2>Students</h2>${canGrant ? '<p class="mut">Student पर क्लिक करके E-Library / Series का Access दे सकते हैं।</p>' : '<p class="mut">👁️ सिर्फ देखने के लिए।</p>'}<div class="search"><input id="q" placeholder="🔍 नाम, मोबाइल, Roll No. या Course खोजें"></div><div id="list">${skel}</div></div>${adm ? '<button class="btn fab" id="add">＋</button>' : ''}`;
+  v.innerHTML = `<div class="page"><h2>Students <span class="live-dot">● Live</span></h2>${canGrant ? '<p class="mut">Student पर क्लिक करके E-Library / Series का Access या Notice / Due Fee सेट कर सकते हैं।</p>' : '<p class="mut">👁️ सिर्फ देखने के लिए।</p>'}<div class="search"><input id="q" placeholder="🔍 नाम, मोबाइल, Roll No. या Course खोजें"></div><div id="list">${skel}</div></div>${canManage ? '<button class="btn fab" id="add">＋</button>' : ''}`;
   let all = [];
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase();
@@ -1635,25 +1689,38 @@ async function vStudents(v) {
   };
   try { all = (await api('/students')).students; draw(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   $('#q').oninput = draw;
-  window.__reloadStudents = () => api('/students').then((r) => { all = r.students; draw(); });
-  if (adm) $('#add').onclick = () => {
+  const reload = () => api('/students').then((r) => { all = r.students; draw(); });
+  window.__reloadStudents = reload;
+  window.__reloadActiveView = () => reload().catch(() => {});
+  if (canManage) $('#add').onclick = () => {
     const ov = sheet(`<h3>＋ नया Student जोड़ें</h3><form>${stuFields({}, { pw: 'req' })}<button type="submit" class="btn block">Save करें</button></form>`);
-    onForm(ov, async (d) => { await api('/students', { method: 'POST', body: d }); ov.close(); toast('Student जुड़ गया ✅', 'ok'); window.__reloadStudents(); });
+    onForm(ov, async (d) => { await api('/students', { method: 'POST', body: d }); ov.close(); toast('Student जुड़ गया ✅', 'ok'); reload(); });
   };
 }
 function studentSheet(s) {
   if (!s) return;
-  const adm = S.user.role === 'admin';
-  const canGrant = adm || S.user.role === 'teacher';
+  const adm = hasPerm('students_manage');
+  const canGrant = hasPerm('access_grant') || S.user.role === 'teacher';
+  const canPayView = hasPerm('payments_view');
   const isBlk = s.status === 'inactive';
   const ov = sheet(`<h3>${esc(s.name)} <span class="tag">${esc(s.roll)}</span> ${isBlk ? '<span class="tag off">बंद / Blocked</span>' : ''}</h3>
     ${kv([['Course', s.course], ['Mobile', s.phone], ['Email', s.email], ['पिता', s.fatherName], ['पता', s.address], ['बकाया फीस', '₹' + (Number(s.offlineDueFee) || 0) + (s.offlineDueNote ? ' (' + s.offlineDueNote + ')' : '')], ['विशेष नोटिस', s.specialNotice], ['Registered', fmt(s.createdAt)]])}
-    ${canGrant ? '<button class="btn block" style="margin-bottom:10px" data-acc>🔓 E-Library / Series Access दें</button>' : ''}
+    ${canGrant ? '<button class="btn block" style="margin-bottom:8px" data-acc>🔓 E-Library / Series Access दें</button>' : ''}
+    ${canPayView ? '<button class="btn ghost block" style="margin-bottom:8px" data-spay>💳 इस Student के Transactions देखें</button>' : ''}
     ${adm ? `<div class="two" style="margin-bottom:10px"><button class="btn ghost" data-meta>📢 Notice / Due Fee</button><button class="btn ${isBlk ? 'green' : 'red'}" data-blk>${isBlk ? '✅ Unblock करें' : '🚫 Block करें'}</button></div>
       <div class="two"><button class="btn ghost" data-e>✏️ Edit</button><button class="btn red" data-d>🗑️ Delete</button></div>` : ''}`);
   if (canGrant) $('[data-acc]', ov).onclick = async () => {
     ov.remove();
     await grantAccessSheet(s);
+  };
+  if (canPayView && $('[data-spay]', ov)) $('[data-spay]', ov).onclick = async () => {
+    ov.remove();
+    const pv = sheet(`<h3>💳 Transactions — ${esc(s.name)} (${esc(s.roll)})</h3><div id="stuPayBox">${skel}</div>`);
+    try {
+      const r = await api('/payments?userId=' + encodeURIComponent(s.id));
+      const list = r.payments || [];
+      $('#stuPayBox', pv).innerHTML = list.length ? list.map(payRow).join('') : '<div class="empty"><big>💳</big>इस Student ने अभी कोई पेमेंट नहीं किया है।</div>';
+    } catch (e) { $('#stuPayBox', pv).innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   };
   if (!adm) return;
   $('[data-meta]', ov).onclick = () => {
@@ -1723,7 +1790,7 @@ function refresh() { if (window.__reloadStudents && location.hash === '#/student
 
 // ------------------------------------------------------------ E-Library & E-Book Series (Students CANNOT Upload)
 async function vLibrary(v) {
-  const canUpload = S.user.role !== 'student';
+  const canUpload = S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('library_manage');
   v = v || $('#view');
   v.innerHTML = `<div class="page"><h2>📚 Digital E-Library</h2>
     <div class="auth-tabs" style="max-width:360px">
@@ -1752,6 +1819,7 @@ async function vLibrary(v) {
     draw();
   };
   window.__reloadLib = () => load().catch(() => {});
+  window.__reloadActiveView = () => load().catch(() => {});
   $('#libTabBooks').onclick = () => { activeTab = 'books'; $('#libTabBooks').classList.add('on'); $('#libTabSeries').classList.remove('on'); draw(); };
   $('#libTabSeries').onclick = () => { activeTab = 'series'; $('#libTabSeries').classList.add('on'); $('#libTabBooks').classList.remove('on'); draw(); };
   try { await load(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
@@ -1831,7 +1899,7 @@ async function vLibrary(v) {
 
 function libSheet(it) {
   if (!it) return;
-  const canDelete = (S.user.role === 'admin') || (S.user.role !== 'student' && it.byId === S.user.id);
+  const canDelete = S.user.role === 'admin' || (hasPerm('library_manage') && (S.user.role === 'director' || it.byId === S.user.id)) || (S.user.role === 'teacher' && it.byId === S.user.id);
   const ov = sheet(`<h3>${libIcon(it)} ${esc(it.title)}</h3>
     ${it.coverUrl ? `<img src="${esc(it.coverUrl)}" style="width:100%;max-height:180px;object-fit:contain;border-radius:14px;margin-bottom:10px;background:rgba(0,0,0,.3)" alt="">` : ''}
     ${it.description ? `<p class="mut">${esc(it.description)}</p>` : ''}
@@ -1865,8 +1933,8 @@ function libSheet(it) {
 
 function seriesSheet(sr) {
   if (!sr) return;
-  const canEdit = S.user.role !== 'student';
-  const canDelSeries = S.user.role === 'admin' || (canEdit && sr.byId === S.user.id);
+  const canEdit = S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('library_manage');
+  const canDelSeries = S.user.role === 'admin' || (hasPerm('library_manage') && (S.user.role === 'director' || sr.byId === S.user.id)) || (S.user.role === 'teacher' && sr.byId === S.user.id);
   const days = Array.isArray(sr.days) ? sr.days : [];
   const ov = sheet(`<h3>🗂️ ${esc(sr.title)}</h3>
     ${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" style="width:100%;max-height:170px;object-fit:contain;border-radius:14px;margin-bottom:10px;background:rgba(0,0,0,.3)" alt="">` : ''}
@@ -2021,24 +2089,92 @@ function seriesSheet(sr) {
   }
 }
 
-// ------------------------------------------------------------ Admin Settings Gear Page (#/settings)
-async function vSettings(v) {
-  v.innerHTML = `<div class="page"><h2>⚙️ Website &amp; App Settings</h2>${skel}</div>`;
-  try {
-    const res = await api('/settings');
-    let st = JSON.parse(JSON.stringify(res.settings));
+// ------------------------------------------------------------ Unified System Menu (#/menu)
+// Sections: Setting (Site + BHARTI Prompt/Memory), Director Setting (Role + Permissions), Teacher Setting, Student Setting, Database Setting
+async function vMenu(v) {
+  v = v || $('#view');
+  const tabs = [];
+  if (hasPerm('settings_site')) tabs.push(['setting', '⚙️ Setting']);
+  if (S.user.role === 'admin') tabs.push(['director', '👔 Director Setting']);
+  if (hasPerm('teachers_manage')) tabs.push(['teacher', '👨‍🏫 Teacher Setting']);
+  if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant') || hasPerm('complaints')) {
+    tabs.push(['student', '🎓 Student Setting']);
+  }
+  if (hasPerm('database_manage')) tabs.push(['database', '🗄️ Database Setting']);
+  if (!tabs.length) {
+    v.innerHTML = `<div class="page"><div class="empty"><big>🔒</big>इस Menu का कोई अनुभाग आपके लिए चालू नहीं है।</div></div>`;
+    return;
+  }
+  if (!tabs.some((t) => t[0] === menuActiveTab)) menuActiveTab = tabs[0][0];
 
-    function renderSettings() {
-      v.innerHTML = `
-        <div class="page">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
-            <h2 style="margin:0">⚙️ Admin Site &amp; App Settings</h2>
-            <a href="#/dash" class="btn ghost sm">← Back</a>
+  v.innerHTML = `
+    <div class="page">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
+        <h2 style="margin:0">☰ System Menu <span class="live-dot">● Live Sync</span></h2>
+        <a href="#/dash" class="btn ghost sm">← Dashboard</a>
+      </div>
+      <div class="menu-subtabs" id="menuSubTabs">
+        ${tabs.map((t) => `<button type="button" class="menu-tab${menuActiveTab === t[0] ? ' on' : ''}" data-mtab="${esc(t[0])}">${t[1]}</button>`).join('')}
+      </div>
+      <div id="menuBody">${skel}</div>
+    </div>`;
+
+  const body = $('#menuBody', v);
+  v.querySelectorAll('[data-mtab]').forEach((b) => {
+    b.onclick = () => {
+      menuActiveTab = b.dataset.mtab;
+      v.querySelectorAll('[data-mtab]').forEach((x) => x.classList.toggle('on', x.dataset.mtab === menuActiveTab));
+      renderMenuTab();
+    };
+  });
+
+  async function renderMenuTab() {
+    window.__reloadActiveView = null;
+    if (menuActiveTab === 'setting') return renderSettingSection(body);
+    if (menuActiveTab === 'director') return renderStaffSection(body, 'director');
+    if (menuActiveTab === 'teacher') return renderStaffSection(body, 'teacher');
+    if (menuActiveTab === 'student') return renderStudentMenuSection(body);
+    if (menuActiveTab === 'database') return renderDatabaseSection(body);
+  }
+
+  // ---- 1. SETTING SECTION (Site Settings + BHARTI AI Prompt & Memory)
+  async function renderSettingSection(box) {
+    box.innerHTML = skel;
+    try {
+      const [res, memRes] = await Promise.all([api('/settings'), api('/bharti/memory').catch(() => ({ items: [] }))]);
+      let st = JSON.parse(JSON.stringify(res.settings));
+      let memories = memRes.items || [];
+
+      function paintSettings() {
+        box.innerHTML = `
+          <div class="set-box" style="border-color:rgba(245,197,66,.5)">
+            <h3>🤖 BHARTI AI Prompt, Custom Knowledge व Memory</h3>
+            <p class="mut" style="margin:0 0 8px">यहाँ संस्थान की जितनी भी जानकारी, फीस, बैच टाइमिंग, नियम या खास बातें लिखेंगे — BHARTI सीधे अपनी मेमोरी में याद रखकर वही जवाब देगी!</p>
+            <label>🧠 BHARTI Custom Prompt / Knowledge Base (अधिकतम 8000 अक्षर)</label>
+            <textarea id="setBhartiPrompt" rows="5" maxlength="8000" placeholder="उदाहरण: Class 10th बैच सुबह 6 से 8 और शाम 3 से 5 बजे चलता है। मासिक फीस ₹500 है...">${esc(st.bhartiCustomPrompt || '')}</textarea>
+            <button type="button" class="btn sm" id="btnSaveBhartiOnly">💾 BHARTI Prompt Save करें</button>
+
+            <div class="divider">BHARTI Q&amp;A Memory (${memories.length} Saved)</div>
+            <div class="two" style="margin-bottom:8px">
+              <input id="memQInp" placeholder="सवाल (जैसे: ADCA की फीस कितनी है?)" style="margin:0">
+              <input id="memAInp" placeholder="सही जवाब जो BHARTI बताए..." style="margin:0">
+            </div>
+            <button type="button" class="btn ghost sm" id="btnAddMem" style="margin-bottom:10px">＋ BHARTI Memory में जोड़ें</button>
+            <div id="bhMemList" style="max-height:220px;overflow:auto">
+              ${memories.length ? memories.slice(0, 30).map((m) => `
+                <div class="set-item" style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                  <div style="min-width:0;flex:1">
+                    <b style="font-size:.82rem;color:var(--gold)">Q: ${esc(m.question)}</b>
+                    <div class="mut" style="font-size:.77rem;margin-top:2px">A: ${esc(m.answer)}</div>
+                  </div>
+                  <button type="button" class="btn red sm" data-del-mem="${esc(m.id)}">🗑️</button>
+                </div>
+              `).join('') : '<div class="mut">अभी कोई कस्टम Q&amp;A मेमोरी सेव नहीं है।</div>'}
+            </div>
           </div>
 
-          <!-- 1. Branding, Logo, Helpline & Counters -->
           <div class="set-box">
-            <h3>🎨 Logo, हेडर, Helpline व आँकड़े (Stats Override)</h3>
+            <h3>🎨 Logo, हेडर व आँकड़े (Stats Override)</h3>
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
               <img id="setLogoPrev" src="${esc(st.logoUrl || '/logo.png')}" style="width:58px;height:58px;border-radius:14px;object-fit:cover;border:1px solid var(--gold)" onerror="this.src='/icons/icon-192.png'">
               <div style="flex:1">
@@ -2049,7 +2185,6 @@ async function vSettings(v) {
             <label>Board / Platform Name</label><input id="setTitle" value="${esc(st.boardTitle || '')}">
             <label>Subtitle</label><input id="setSub" value="${esc(st.boardSubTitle || '')}">
             <label>Top Notice पट्टी टेक्स्ट</label><input id="setNotice" value="${esc(st.noticeText || '')}">
-            <label>📞 Admission Helpline (10-digit SMS नंबर)</label><input id="setHelpline" type="tel" maxlength="10" value="${esc(st.helpline || '9971095964')}">
             <div class="two">
               <div><label>🎓 Registered Students (खाली = Auto)</label><input id="setStatStu" value="${esc(st.statStudentsOverride || '')}" placeholder="जैसे 500+ या खाली"></div>
               <div><label>👨‍🏫 Expert Faculty (खाली = Auto)</label><input id="setStatTch" value="${esc(st.statTeachersOverride || '')}" placeholder="जैसे 15+ या खाली"></div>
@@ -2057,10 +2192,9 @@ async function vSettings(v) {
             <label>📚 E-Library Materials (खाली = Auto)</label><input id="setStatLib" value="${esc(st.statLibraryOverride || '')}" placeholder="जैसे 100+ या खाली">
           </div>
 
-          <!-- 2. Promotional Slider Editor -->
           <div class="set-box">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-              <h3 style="margin:0">🖼️ Index Page Slider (कहाँ क्या दिखेगा)</h3>
+              <h3 style="margin:0">🖼️ Index Page Slider</h3>
               <button type="button" class="btn sm" id="btnAddSlide">＋ नई Slide</button>
             </div>
             ${st.slides.map((sl, i) => `
@@ -2074,7 +2208,7 @@ async function vSettings(v) {
                 <label>विवरण (Description)</label><textarea class="sl-desc" rows="2">${esc(sl.desc || '')}</textarea>
                 <div class="two">
                   <div><label>Button टेक्स्ट</label><input class="sl-cta" value="${esc(sl.ctaText || '')}"></div>
-                  <div><label>Person नाम (Director Card के लिए)</label><input class="sl-pname" value="${esc(sl.personName || '')}"></div>
+                  <div><label>Person नाम (Director Card)</label><input class="sl-pname" value="${esc(sl.personName || '')}"></div>
                 </div>
                 <label>Person पद / Role</label><input class="sl-prole" value="${esc(sl.personRole || '')}">
                 <div style="display:flex;align-items:center;gap:10px">
@@ -2085,7 +2219,6 @@ async function vSettings(v) {
             `).join('')}
           </div>
 
-          <!-- 3. Courses & Facilities Editor -->
           <div class="set-box">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
               <h3 style="margin:0">📘 हमारे प्रमुख बैच एवं कोर्सेस</h3>
@@ -2103,9 +2236,8 @@ async function vSettings(v) {
             `).join('')}
           </div>
 
-          <!-- 4. Founder & Director Desk + Extra Directors -->
           <div class="set-box">
-            <h3>🏛️ Founder &amp; Director Desk (Edit + Add Directors)</h3>
+            <h3>🏛️ Founder &amp; Public Director Showcase</h3>
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
               <img id="setFounderPrev" src="${esc(st.founder.photoUrl || '/santosh_sir.jpeg')}" style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid var(--gold)">
               <div style="flex:1"><label>Founder फोटो बदलें</label><input type="file" id="setFounderFile" accept="image/*"></div>
@@ -2116,13 +2248,13 @@ async function vSettings(v) {
             <label>Founder संदेश (Message)</label><textarea id="setFMsg" rows="2">${esc(st.founder.message || '')}</textarea>
 
             <div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px">
-              <b>👔 अतिरिक्त Directors (Add / Edit)</b>
-              <button type="button" class="btn sm" id="btnAddDir">＋ नया Director जोड़ें</button>
+              <b>👔 Index Showcase Directors (फोटो + परिचय)</b>
+              <button type="button" class="btn sm" id="btnAddDir">＋ नया Showcase जोड़ें</button>
             </div>
             ${st.directors.map((d, i) => `
               <div class="set-item" data-dr="${i}">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-                  <b>Director #${i + 1}</b>
+                  <b>Showcase Director #${i + 1}</b>
                   <button type="button" class="btn red sm" data-del-dr="${i}">हटाएं</button>
                 </div>
                 <label>Director नाम</label><input class="dr-name" value="${esc(d.name || '')}">
@@ -2138,319 +2270,493 @@ async function vSettings(v) {
           </div>
 
           <button type="button" class="btn block" id="btnSaveAllSettings" style="margin-bottom:20px">💾 सारी Settings Save करें</button>
+        `;
 
-          <!-- 5. Dual Database Storage Inspector & Cleaner -->
-          <div class="set-box" style="border-color:rgba(248,113,113,.38)">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-              <h3 style="margin:0;color:#fca5a5">🗄️ Database Storage &amp; Cleanup (कितना डेटा भरा है / खाली करें)</h3>
-              <button type="button" class="btn ghost sm" id="btnRefreshDbStats">🔄 Refresh</button>
-            </div>
-            <div id="dbStatsBox"><div class="skel"></div></div>
-          </div>
-        </div>
-      `;
+        async function collectDraft() {
+          st.bhartiCustomPrompt = $('#setBhartiPrompt', box).value;
+          st.boardTitle = $('#setTitle', box).value;
+          st.boardSubTitle = $('#setSub', box).value;
+          st.noticeText = $('#setNotice', box).value;
+          st.statStudentsOverride = $('#setStatStu', box).value;
+          st.statTeachersOverride = $('#setStatTch', box).value;
+          st.statLibraryOverride = $('#setStatLib', box).value;
+          st.founder.name = $('#setFName', box).value;
+          st.founder.designation = $('#setFDesig', box).value;
+          st.founder.address = $('#setFAddr', box).value;
+          st.founder.message = $('#setFMsg', box).value;
 
-      async function collectDraft() {
-        st.boardTitle = $('#setTitle').value;
-        st.boardSubTitle = $('#setSub').value;
-        st.noticeText = $('#setNotice').value;
-        st.helpline = $('#setHelpline').value;
-        st.statStudentsOverride = $('#setStatStu').value;
-        st.statTeachersOverride = $('#setStatTch').value;
-        st.statLibraryOverride = $('#setStatLib').value;
-        st.founder.name = $('#setFName').value;
-        st.founder.designation = $('#setFDesig').value;
-        st.founder.address = $('#setFAddr').value;
-        st.founder.message = $('#setFMsg').value;
+          const lf = $('#setLogoFile', box).files[0];
+          if (lf) st.logoData = await readB64(lf);
+          const ff = $('#setFounderFile', box).files[0];
+          if (ff) st.founder.photoData = await readB64(ff);
 
-        const lf = $('#setLogoFile').files[0];
-        if (lf) st.logoData = await readB64(lf);
-        const ff = $('#setFounderFile').files[0];
-        if (ff) st.founder.photoData = await readB64(ff);
+          const slItems = box.querySelectorAll('[data-sl]');
+          for (let i = 0; i < slItems.length; i++) {
+            const el = slItems[i];
+            st.slides[i].badge = $('.sl-badge', el).value;
+            st.slides[i].title = $('.sl-title', el).value;
+            st.slides[i].desc = $('.sl-desc', el).value;
+            st.slides[i].ctaText = $('.sl-cta', el).value;
+            st.slides[i].personName = $('.sl-pname', el).value;
+            st.slides[i].personRole = $('.sl-prole', el).value;
+            const imgF = $('.sl-imgfile', el).files[0];
+            if (imgF) st.slides[i].imageData = await readB64(imgF);
+          }
 
-        const slItems = v.querySelectorAll('[data-sl]');
-        for (let i = 0; i < slItems.length; i++) {
-          const el = slItems[i];
-          st.slides[i].badge = $('.sl-badge', el).value;
-          st.slides[i].title = $('.sl-title', el).value;
-          st.slides[i].desc = $('.sl-desc', el).value;
-          st.slides[i].ctaText = $('.sl-cta', el).value;
-          st.slides[i].personName = $('.sl-pname', el).value;
-          st.slides[i].personRole = $('.sl-prole', el).value;
-          const imgF = $('.sl-imgfile', el).files[0];
-          if (imgF) st.slides[i].imageData = await readB64(imgF);
-        }
+          const crItems = box.querySelectorAll('[data-cr]');
+          for (let i = 0; i < crItems.length; i++) {
+            const el = crItems[i];
+            st.courses[i].title = $('.cr-title', el).value;
+            st.courses[i].desc = $('.cr-desc', el).value;
+          }
 
-        const crItems = v.querySelectorAll('[data-cr]');
-        for (let i = 0; i < crItems.length; i++) {
-          const el = crItems[i];
-          st.courses[i].title = $('.cr-title', el).value;
-          st.courses[i].desc = $('.cr-desc', el).value;
-        }
-
-        const drItems = v.querySelectorAll('[data-dr]');
-        for (let i = 0; i < drItems.length; i++) {
-          const el = drItems[i];
-          st.directors[i].name = $('.dr-name', el).value;
-          st.directors[i].designation = $('.dr-desig', el).value;
-          st.directors[i].address = $('.dr-addr', el).value;
-          st.directors[i].message = $('.dr-msg', el).value;
-          const imgF = $('.dr-imgfile', el).files[0];
-          if (imgF) st.directors[i].photoData = await readB64(imgF);
-        }
-      }
-
-      $('#btnAddSlide').onclick = async () => { await collectDraft(); st.slides.push({ id: 'sl_' + Date.now(), badge: '🔥 Special Batch', title: 'नया प्रचार बैनर', desc: 'कोचिंग से जुड़ी नई जानकारी...', ctaText: '📞 अभी जुड़ें', personName: '', personRole: '', imageUrl: '/data/banners/ar_storefront_master.jpg' }); renderSettings(); };
-      v.querySelectorAll('[data-del-sl]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.slides.splice(Number(b.dataset.delSl), 1); renderSettings(); }; });
-      $('#btnAddCourse').onclick = async () => { await collectDraft(); st.courses.push({ id: 'c_' + Date.now(), title: '📘 नया कोर्स / बैच', desc: 'कोर्स की मुख्य विशेषताएं...' }); renderSettings(); };
-      v.querySelectorAll('[data-del-cr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.courses.splice(Number(b.dataset.delCr), 1); renderSettings(); }; });
-      $('#btnAddDir').onclick = async () => { await collectDraft(); st.directors.push({ id: 'dr_' + Date.now(), name: 'नए Director का नाम', designation: 'Director', address: 'Madhubani', message: '', photoUrl: '/santosh_sir.jpeg' }); renderSettings(); };
-      v.querySelectorAll('[data-del-dr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.directors.splice(Number(b.dataset.delDr), 1); renderSettings(); }; });
-
-      $('#btnSaveAllSettings').onclick = async () => {
-        const btn = $('#btnSaveAllSettings'); btn.disabled = true; btn.textContent = 'सेव हो रहा है...';
-        try {
-          await collectDraft();
-          const out = await api('/settings', { method: 'PUT', body: st });
-          S.cfg.site = out.site;
-          S.cfg = await api('/config');
-          toast('सारी Website/App Settings सेव हो गई हैं ✅', 'ok');
-          shell(); go();
-        } catch (er) {
-          toast(er.message, 'err');
-        } finally {
-          btn.disabled = false; btn.textContent = '💾 सारी Settings Save करें';
-        }
-      };
-
-      async function openDbDocEditorModal(dbTarget, dbLabel, colName, item, reloadFolder) {
-        const doc = item.doc || {};
-        const imgUrl = doc.photoUrl || doc.coverUrl || doc.imageUrl || '';
-        const hasPreviewTarget = item.hasBinary || doc.fileId || imgUrl;
-        const ov = sheet(`
-          <h3>${item.mime === 'application/pdf' ? '📕' : (item.fileType === 'image' ? '🖼️' : '📄')} ${esc(item.label)} <span class="tag">${esc(colName)}</span></h3>
-          <p class="mut" style="margin-bottom:8px">Database: <b>${esc(dbLabel)}</b> • ID: <code>${esc(item.id)}</code>${item.mime ? ` • टाइप: <b>${esc(item.mime)}</b>` : ''}</p>
-          ${hasPreviewTarget ? `<div class="db-preview-box" id="dbPreviewBox"><div class="mut">⏳ फ़ाइल प्रीव्यू लोड हो रहा है...</div></div>` : ''}
-          <label>JSON रिकॉर्ड देखें / एडिट करें:</label>
-          <textarea class="db-json-ta" id="dbJsonArea" rows="11">${esc(JSON.stringify(doc, null, 2))}</textarea>
-          <div class="two">
-            <button type="button" class="btn" id="dbDocSave">💾 Save Edit</button>
-            <button type="button" class="btn red" id="dbDocDel">🗑️ Delete File</button>
-          </div>
-        `);
-
-        if (hasPreviewTarget) {
-          const pv = $('#dbPreviewBox', ov);
-          if (imgUrl && !item.hasBinary && !doc.fileId) {
-            pv.innerHTML = `<div class="mut" style="margin-bottom:6px">🖼️ Photo Preview</div><img src="${esc(imgUrl)}" alt="Preview">`;
-          } else {
-            (async () => {
-              try {
-                const resp = await fetch(`/api/admin/db-file/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, {
-                  headers: S.token ? { Authorization: 'Bearer ' + S.token } : {}
-                });
-                if (!resp.ok) throw new Error('प्रीव्यू उपलब्ध नहीं');
-                const mime = resp.headers.get('content-type') || item.mime || '';
-                const blob = await resp.blob();
-                const bUrl = URL.createObjectURL(blob);
-                if (mime.startsWith('image/')) {
-                  pv.innerHTML = `<div class="mut" style="margin-bottom:6px">🖼️ Image File (${esc(mime)})</div><img src="${bUrl}" alt="Preview">`;
-                } else if (mime === 'application/pdf') {
-                  pv.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="mut">📕 PDF File Preview</span><button type="button" class="btn sm" id="dbFullPdfBtn">📖 Full Screen खोलें</button></div><iframe src="${bUrl}"></iframe>`;
-                  $('#dbFullPdfBtn', pv).onclick = () => openInAppDoc({ url: bUrl, title: item.label, mime: 'application/pdf', kind: 'file', fileName: doc.name || 'document.pdf' });
-                } else {
-                  pv.innerHTML = `<div class="mut">📎 फ़ाइल प्रकार: <b>${esc(mime)}</b> (${fmtBytes(blob.size)})</div>`;
-                }
-              } catch (er) {
-                pv.innerHTML = `<div class="mut">${esc(er.message)}</div>`;
-              }
-            })();
+          const drItems = box.querySelectorAll('[data-dr]');
+          for (let i = 0; i < drItems.length; i++) {
+            const el = drItems[i];
+            st.directors[i].name = $('.dr-name', el).value;
+            st.directors[i].designation = $('.dr-desig', el).value;
+            st.directors[i].address = $('.dr-addr', el).value;
+            st.directors[i].message = $('.dr-msg', el).value;
+            const imgF = $('.dr-imgfile', el).files[0];
+            if (imgF) st.directors[i].photoData = await readB64(imgF);
           }
         }
-        $('#dbDocSave', ov).onclick = async () => {
-          let parsed;
-          try { parsed = JSON.parse($('#dbJsonArea', ov).value); } catch (e) { return toast('JSON सिंटैक्स गलत है: ' + e.message, 'err'); }
-          const b = $('#dbDocSave', ov); b.disabled = true;
+
+        $('#btnSaveBhartiOnly', box).onclick = async () => {
+          const btn = $('#btnSaveBhartiOnly', box); btn.disabled = true;
           try {
-            await api(`/admin/db-doc/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, { method: 'PUT', body: { doc: parsed } });
-            ov.close(); toast('डेटा सफलतापूर्वक एडिट हो गया ✅', 'ok');
-            if (reloadFolder) reloadFolder();
-            loadDbStats();
-          } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
+            const txt = $('#setBhartiPrompt', box).value;
+            st.bhartiCustomPrompt = txt;
+            await api('/settings', { method: 'PUT', body: { bhartiCustomPrompt: txt } });
+            toast('BHARTI AI Prompt व Knowledge सेव हो गया ✅', 'ok');
+          } catch (er) { toast(er.message, 'err'); } finally { btn.disabled = false; }
         };
-        $('#dbDocDel', ov).onclick = async () => {
-          if (!confirm(`क्या आप वाकई "${item.label}" (${item.id}) को ${colName} से हटाना चाहते हैं?`)) return;
+
+        $('#btnAddMem', box).onclick = async () => {
+          const q = ($('#memQInp', box).value || '').trim();
+          const a = ($('#memAInp', box).value || '').trim();
+          if (q.length < 3 || a.length < 4) return toast('सवाल और उत्तर दोनों लिखें', 'err');
           try {
-            await api(`/admin/db-doc/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
-            ov.close(); toast('रिकॉर्ड डिलीट हो गया 🗑️', 'ok');
-            if (reloadFolder) reloadFolder();
-            loadDbStats();
+            const r = await api('/bharti/memory', { method: 'POST', body: { question: q, answer: a } });
+            memories = r.items || [];
+            toast('BHARTI Memory में जुड़ गया ✅', 'ok');
+            paintSettings();
           } catch (er) { toast(er.message, 'err'); }
         };
-      }
 
-      async function openDbFolderModal(dbTarget, dbLabel, colName) {
-        const ov = sheet(`<h3>📁 ${esc(colName)} <span class="tag">${esc(dbLabel)}</span></h3><div id="dbFolderBody">${skel}</div>`);
-        async function reloadFolder() {
-          const body = $('#dbFolderBody', ov);
-          if (!body) return;
-          try {
-            const res = await api(`/admin/db-docs?dbTarget=${encodeURIComponent(dbTarget)}&col=${encodeURIComponent(colName)}`);
-            const docs = res.docs || [];
-            body.innerHTML = `
-              <div class="file-explorer-head"><span>📁 / ${esc(dbTarget)} / ${esc(colName)}</span><span>${docs.length} फ़ाइलें</span></div>
-              <div class="search"><input id="dbSearchInp" placeholder="🔍 इस फ़ोल्डर में नाम, ईमेल या ID खोजें"></div>
-              <div id="dbFilesList"></div>`;
-            const drawList = () => {
-              const q = ($('#dbSearchInp', body).value || '').trim().toLowerCase();
-              const filtered = docs.filter((d) => !q || `${d.label} ${d.sub} ${d.id}`.toLowerCase().includes(q));
-              $('#dbFilesList', body).innerHTML = filtered.length ? filtered.map((d) => {
-                const ic = d.mime === 'application/pdf' ? '📕' : (d.fileType === 'image' ? '🖼️' : (d.fileType === 'linked_file' ? '📂' : '📄'));
-                const badge = d.mime === 'application/pdf' ? 'PDF' : (d.fileType === 'image' ? 'PHOTO' : fmtBytes(d.bytes));
-                return `
-                <div class="file-card" style="cursor:pointer" data-doc-id="${esc(d.id)}">
-                  <div class="file-card-ic">${ic}</div>
-                  <div class="file-card-meta">
-                    <b>${esc(d.label)}</b>
-                    <div class="file-card-sub">
-                      <span class="file-ext">${esc(badge)}</span>
-                      ${d.mime === 'application/pdf' || d.fileType === 'image' ? `<span>${fmtBytes(d.bytes)}</span>` : ''}
-                      ${d.sub ? `<span>${esc(d.sub)}</span>` : ''}
-                      ${d.date ? `<span>📅 ${esc(fmt(d.date))}</span>` : ''}
-                    </div>
-                  </div>
-                  <span class="btn ghost sm">👁️ Preview / Edit</span>
-                </div>`;
-              }).join('') : '<div class="empty"><big>📂</big>यह फ़ोल्डर खाली है</div>';
-              body.querySelectorAll('[data-doc-id]').forEach((el) => {
-                el.onclick = () => {
-                  const item = docs.find((x) => x.id === el.dataset.docId);
-                  if (item) openDbDocEditorModal(dbTarget, dbLabel, colName, item, reloadFolder);
-                };
-              });
-            };
-            $('#dbSearchInp', body).oninput = drawList;
-            drawList();
-          } catch (er) {
-            body.innerHTML = `<div class="empty">${esc(er.message)}</div>`;
-          }
-        }
-        reloadFolder();
-      }
-
-      async function loadDbStats() {
-        const box = $('#dbStatsBox', v);
-        if (!box) return;
-        try {
-          const data = await api('/admin/db-stats');
-          const dbs = data.databases || [];
-          const colNames = ['enquiries', 'complaints', 'payments', 'otps', 'library', 'series', 'files', 'bharti_chats', 'bharti_memory', 'users', 'settings'];
-          box.innerHTML = '<p class="mut" style="margin:0 0 10px">किसी भी 📁 Collection बटन पर क्लिक करके अंदर की सभी फ़ाइलें (रिकॉर्ड) देखें, Edit या Delete करें:</p>' + dbs.map((dbItem) => `
-            <div class="db-box">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-                <b>${esc(dbItem.name)}</b>
-                <span class="tag ${dbItem.active ? 'open' : 'off'}">${dbItem.active ? '🟢 Connected / Active' : '⚪ Inactive'}</span>
-              </div>
-              <div class="mut" style="font-size:.82rem;margin-top:4px">कुल डेटा: <b style="color:var(--gold)">${dbItem.totalRecords} रिकॉर्ड</b> • अनुमानित साइज़: <b style="color:var(--blue)">${fmtBytes(dbItem.totalBytes)}</b></div>
-              ${dbItem.collections && dbItem.collections.length ? `<div class="db-col-grid">${dbItem.collections.map((c) => `<button type="button" class="db-col-chip clickable" data-open-col="${esc(c.name)}" data-open-db="${esc(dbItem.id)}" data-open-lbl="${esc(dbItem.name)}"><span>📁 ${esc(c.name)}</span><b>${c.count} (${fmtBytes(c.bytes)}) ➔</b></button>`).join('')}</div>` : ''}
-            </div>
-          `).join('') + `
-            <div class="divider">डेटा खाली करें (Select Collections to Clear)</div>
-            <label>किस Database को खाली करें?</label>
-            <select id="dbClearTarget">
-              <option value="all">सभी Active Databases (All)</option>
-              ${dbs.filter((x) => x.active).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}
-            </select>
-            <div class="db-col-grid" style="margin-bottom:12px">
-              ${colNames.map((cn) => `<label class="chk-row" style="margin:0;padding:7px 9px"><input type="checkbox" class="db-chk-col" value="${esc(cn)}" ${['otps', 'enquiries'].includes(cn) ? 'checked' : ''}><span>${esc(cn)}</span></label>`).join('')}
-            </div>
-            <p class="mut" style="font-size:.76rem;margin-bottom:10px">🛡️ सुरक्षा: आपका वर्तमान Admin लॉगिन अकाउंट कभी डिलीट नहीं होगा।</p>
-            <button type="button" class="btn red block" id="btnRunDbClear">🗑️ चयनित डेटाबेस डेटा खाली करें</button>
-          `;
-          box.querySelectorAll('[data-open-col]').forEach((btn) => {
-            btn.onclick = () => openDbFolderModal(btn.dataset.openDb, btn.dataset.openLbl, btn.dataset.openCol);
-          });
-          $('#btnRunDbClear', box).onclick = async () => {
-            const dbTarget = $('#dbClearTarget', box).value;
-            const collections = Array.from(box.querySelectorAll('.db-chk-col:checked')).map((c) => c.value);
-            if (!collections.length) return toast('कम से कम 1 कलेक्शन चुनें', 'err');
-            if (!confirm(`चेतावनी! क्या आप वाकई ${dbTarget.toUpperCase()} से [${collections.join(', ')}] को खाली करना चाहते हैं?`)) return;
-            const b = $('#btnRunDbClear', box); b.disabled = true; b.textContent = 'साफ किया जा रहा है...';
+        box.querySelectorAll('[data-del-mem]').forEach((b) => {
+          b.onclick = async () => {
             try {
-              const r = await api('/admin/db-clear', { method: 'POST', body: { dbTarget, collections } });
-              toast(r.message || 'डेटाबेस साफ हो गया ✅', 'ok');
-              await loadDbStats();
-            } catch (er) {
-              toast(er.message, 'err');
-            } finally {
-              if ($('#btnRunDbClear', box)) { $('#btnRunDbClear', box).disabled = false; $('#btnRunDbClear', box).textContent = '🗑️ चयनित डेटाबेस डेटा खाली करें'; }
-            }
+              await api('/bharti/memory/' + encodeURIComponent(b.dataset.delMem), { method: 'DELETE' });
+              memories = memories.filter((x) => x.id !== b.dataset.delMem);
+              paintSettings();
+            } catch (er) { toast(er.message, 'err'); }
           };
-        } catch (er) {
-          box.innerHTML = `<div class="mut">${esc(er.message)}</div>`;
+        });
+
+        $('#btnAddSlide', box).onclick = async () => { await collectDraft(); st.slides.push({ id: 'sl_' + Date.now(), badge: '🔥 Special Batch', title: 'नया प्रचार बैनर', desc: 'कोचिंग से जुड़ी नई जानकारी...', ctaText: '📞 अभी जुड़ें', personName: '', personRole: '', imageUrl: '/data/banners/ar_storefront_master.jpg' }); paintSettings(); };
+        box.querySelectorAll('[data-del-sl]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.slides.splice(Number(b.dataset.delSl), 1); paintSettings(); }; });
+        $('#btnAddCourse', box).onclick = async () => { await collectDraft(); st.courses.push({ id: 'c_' + Date.now(), title: '📘 नया कोर्स / बैच', desc: 'कोर्स की मुख्य विशेषताएं...' }); paintSettings(); };
+        box.querySelectorAll('[data-del-cr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.courses.splice(Number(b.dataset.delCr), 1); paintSettings(); }; });
+        $('#btnAddDir', box).onclick = async () => { await collectDraft(); st.directors.push({ id: 'dr_' + Date.now(), name: 'नए Director का नाम', designation: 'Director', address: 'Madhubani', message: '', photoUrl: '/santosh_sir.jpeg' }); paintSettings(); };
+        box.querySelectorAll('[data-del-dr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.directors.splice(Number(b.dataset.delDr), 1); paintSettings(); }; });
+
+        $('#btnSaveAllSettings', box).onclick = async () => {
+          const btn = $('#btnSaveAllSettings', box); btn.disabled = true; btn.textContent = 'सेव हो रहा है...';
+          try {
+            await collectDraft();
+            const out = await api('/settings', { method: 'PUT', body: st });
+            S.cfg.site = out.site;
+            S.cfg = await api('/config');
+            toast('सारी Settings सेव हो गई हैं ✅', 'ok');
+          } catch (er) { toast(er.message, 'err'); }
+          finally { btn.disabled = false; btn.textContent = '💾 सारी Settings Save करें'; }
+        };
+      }
+      paintSettings();
+    } catch (e) {
+      box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  // ---- 2 & 3. DIRECTOR SETTING (with Permissions) & TEACHER SETTING
+  async function renderStaffSection(box, targetRole) {
+    box.innerHTML = skel;
+    const isDir = targetRole === 'director';
+    const permFields = (curPerms = {}) => `
+      <label style="margin-top:6px;color:var(--gold);font-weight:700">👔 Director Access Permissions (कौन-सा Feature चला सकते हैं?)</label>
+      <div class="perm-grid">
+        ${DIRECTOR_PERMS.map(([pk, pl]) => `<label class="perm-chk"><input type="checkbox" data-perm="${esc(pk)}" ${curPerms[pk] ? 'checked' : ''}><span>${pl}</span></label>`).join('')}
+      </div>`;
+
+    const collectPerms = (rootEl) => {
+      const p = {};
+      rootEl.querySelectorAll('[data-perm]').forEach((c) => { p[c.dataset.perm] = c.checked; });
+      return p;
+    };
+
+    let list = [];
+    const draw = () => {
+      const filtered = list.filter((x) => x.role === targetRole);
+      box.innerHTML = `
+        <div class="set-box" style="border-color:${isDir ? 'rgba(196,163,255,.45)' : 'rgba(56,189,248,.4)'}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <div>
+              <h3 style="margin:0">${isDir ? '👔 Director Setting व Feature Access' : '👨‍🏫 Teacher Setting (One-Tap / OTP Login)'}</h3>
+              <div class="mut" style="font-size:.78rem">${isDir ? 'नए Director जोड़ें और चुनें कि उनके Dashboard पर क्या-क्या खुलेगा' : 'Teacher की Gmail जोड़ें ताकि वे 1-टैप Google/OTP से लॉगिन कर सकें'}</div>
+            </div>
+            <button type="button" class="btn sm" id="btnAddStaffRole">＋ नया ${isDir ? 'Director' : 'Teacher'} जोड़ें</button>
+          </div>
+          ${filtered.length ? filtered.map((s, i) => {
+            const pCount = isDir ? Object.values(s.permissions || {}).filter(Boolean).length : 0;
+            return `<div class="row" data-st="${esc(s.id)}" style="--i:${i}">
+              <div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div>
+              <div class="tx"><b>${esc(s.name)}</b><small>${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}${isDir ? ` • ${pCount} Features Allowed` : ''}</small></div>
+              ${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}<span class="pill r-${s.role}">${ROLE[s.role] || s.role}</span>
+            </div>`;
+          }).join('') : `<div class="empty"><big>${isDir ? '👔' : '👨‍🏫'}</big>अभी कोई ${isDir ? 'Director' : 'Teacher'} नहीं जुड़ा है।</div>`}
+        </div>`;
+
+      box.querySelectorAll('[data-st]').forEach((r) => {
+        r.onclick = () => openStaffEditModal(filtered.find((x) => x.id === r.dataset.st));
+      });
+      $('#btnAddStaffRole', box).onclick = () => {
+        const defPerms = { students_view: true, students_manage: true, library_manage: true, access_grant: true, enquiries: true, complaints: true, bharti_chat: true };
+        const ov = sheet(`<h3>＋ नया ${isDir ? 'Director' : 'Teacher'} जोड़ें</h3><form>
+          ${photoFieldHtml('', `📸 ${isDir ? 'Director' : 'Teacher'} फोटो (Auto Compress)`)}
+          ${fld('name', 'पूरा नाम *', '', 'text', 'required')}
+          ${fld('email', 'Email * (Google One-Tap व OTP लॉगिन के लिए)', '', 'email', 'required placeholder="email@gmail.com"')}
+          ${fld('username', 'Username (वैकल्पिक — खाली = Auto)', '', 'text', 'pattern="[A-Za-z0-9_.]{3,40}" autocapitalize="none"')}
+          ${fld('password', 'पासवर्ड (वैकल्पिक — कम से कम 6 अक्षर)', '', 'password', 'minlength="6"')}
+          ${isDir ? permFields(defPerms) : ''}
+          <button type="submit" class="btn block">💾 Save करें</button></form>`);
+        onForm(ov, async (d) => {
+          d.role = targetRole;
+          if (isDir) d.permissions = collectPerms(ov);
+          await api('/staff', { method: 'POST', body: d });
+          ov.close(); toast(`${isDir ? 'Director' : 'Teacher'} जुड़ गया ✅`, 'ok');
+          await loadList();
+        });
+      };
+    };
+
+    function openStaffEditModal(s) {
+      if (!s) return;
+      const ov = sheet(`<h3>${esc(s.name)} <span class="pill r-${s.role}">${ROLE[s.role] || s.role}</span></h3><form>
+        ${photoFieldHtml(s.photoUrl || '', `📸 ${isDir ? 'Director' : 'Teacher'} फोटो`)}
+        ${fld('name', 'नाम', s.name, 'text', 'required')}
+        ${fld('email', 'Email (Google One-Tap व OTP के लिए)', s.email || '', 'email')}
+        ${fld('password', 'नया पासवर्ड (सिर्फ बदलना हो तो)', '', 'password', 'minlength="6"')}
+        <label>Status</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Inactive (बंद)</option></select>
+        ${isDir ? permFields(s.permissions || {}) : ''}
+        <div class="two"><button type="submit" class="btn">💾 Save</button><button type="button" class="btn red" data-d>🗑️ हटाएं</button></div></form>`);
+      onForm(ov, async (d) => {
+        if (isDir) d.permissions = collectPerms(ov);
+        await api('/staff/' + s.id, { method: 'PUT', body: d });
+        ov.close(); toast('अपडेट हो गया ✅', 'ok');
+        await loadList();
+      });
+      $('[data-d]', ov).onclick = async () => {
+        if (!confirm(s.name + ' को हटाएं?')) return;
+        try { await api('/staff/' + s.id, { method: 'DELETE' }); ov.close(); toast('हटा दिया गया', 'ok'); await loadList(); } catch (e) { toast(e.message, 'err'); }
+      };
+    }
+
+    const loadList = async () => {
+      list = (await api('/staff')).staff || [];
+      draw();
+    };
+    window.__reloadActiveView = () => loadList().catch(() => {});
+    try { await loadList(); } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  }
+
+  // ---- 4. STUDENT SETTING SECTION
+  async function renderStudentMenuSection(box) {
+    box.innerHTML = skel;
+    const canManage = hasPerm('students_manage');
+    const canCmp = hasPerm('complaints');
+    let allStu = [], cmps = [];
+    const draw = () => {
+      const q = ($('#mStuQ', box) ? $('#mStuQ', box).value : '').trim().toLowerCase();
+      const filtered = allStu.filter((s) => !q || [s.name, s.phone, s.roll, s.course].join(' ').toLowerCase().includes(q));
+      box.innerHTML = `
+        <div class="set-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <h3 style="margin:0">🎓 Student Setting (Notice, Due Fee, Block &amp; Access)</h3>
+            ${canManage ? '<button type="button" class="btn sm" id="mBtnAddStu">＋ नया Student</button>' : ''}
+          </div>
+          <div class="search"><input id="mStuQ" value="${esc(q)}" placeholder="🔍 नाम, Roll No. या मोबाइल से खोजें"></div>
+          <div id="mStuList">${filtered.length ? filtered.slice(0, 40).map(stuRow).join('') : '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>'}</div>
+        </div>
+        ${canCmp ? `<div class="set-box"><h3>🆘 छात्र शिकायतें (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.length ? cmps.slice(0, 15).map(cmpRow).join('') : '<div class="mut">कोई शिकायत नहीं है।</div>'}</div>` : ''}`;
+      bindRows(box, allStu, [], [], [], cmps);
+      const qEl = $('#mStuQ', box);
+      if (qEl) {
+        qEl.oninput = () => {
+          const val = qEl.value.trim().toLowerCase();
+          const list2 = allStu.filter((s) => !val || [s.name, s.phone, s.roll, s.course].join(' ').toLowerCase().includes(val));
+          $('#mStuList', box).innerHTML = list2.length ? list2.slice(0, 40).map(stuRow).join('') : '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>';
+          bindRows($('#mStuList', box), allStu, []);
+        };
+      }
+      if ($('#mBtnAddStu', box)) $('#mBtnAddStu', box).onclick = () => {
+        const ov = sheet(`<h3>＋ नया Student जोड़ें</h3><form>${stuFields({}, { pw: 'req' })}<button type="submit" class="btn block">Save करें</button></form>`);
+        onForm(ov, async (d) => { await api('/students', { method: 'POST', body: d }); ov.close(); toast('Student जुड़ गया ✅', 'ok'); loadStu(); });
+      };
+    };
+    const loadStu = async () => {
+      const [sRes, cRes] = await Promise.all([
+        (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant')) ? api('/students').catch(() => ({ students: [] })) : Promise.resolve({ students: [] }),
+        canCmp ? api('/complaints').catch(() => ({ complaints: [] })) : Promise.resolve({ complaints: [] })
+      ]);
+      allStu = sRes.students || [];
+      cmps = cRes.complaints || [];
+      draw();
+    };
+    window.__reloadStudents = loadStu;
+    window.__reloadActiveView = () => loadStu().catch(() => {});
+    try { await loadStu(); } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  }
+
+  // ---- 5. DATABASE SETTING SECTION (File Explorer, Preview, Edit/Delete, Clear & 24h Chat Purge)
+  async function renderDatabaseSection(box) {
+    box.innerHTML = `
+      <div class="set-box" style="border-color:rgba(248,113,113,.38)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+          <h3 style="margin:0;color:#fca5a5">🗄️ Database Setting (Storage, Files व Cleanup)</h3>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn ghost sm" id="btnPurge24h">🕒 24h चैट साफ करें</button>
+            <button type="button" class="btn ghost sm" id="btnRefreshDbStats">🔄 Refresh</button>
+          </div>
+        </div>
+        <p class="mut" style="margin:0 0 10px">⏳ BHARTI चैट हिस्ट्री 24 घंटे बाद डेटाबेस से स्वतः डिलीट हो जाती है। नीचे किसी भी फ़ोल्डर पर क्लिक करके रिकॉर्ड या PDF/फोटो देखें, एडिट या डिलीट करें:</p>
+        <div id="dbStatsBox"><div class="skel"></div></div>
+      </div>`;
+
+    async function openDbDocEditorModal(dbTarget, dbLabel, colName, item, reloadFolder) {
+      const doc = item.doc || {};
+      const imgUrl = doc.photoUrl || doc.coverUrl || doc.imageUrl || '';
+      const hasPreviewTarget = item.hasBinary || doc.fileId || imgUrl;
+      const ov = sheet(`
+        <h3>${item.mime === 'application/pdf' ? '📕' : (item.fileType === 'image' ? '🖼️' : '📄')} ${esc(item.label)} <span class="tag">${esc(colName)}</span></h3>
+        <p class="mut" style="margin-bottom:8px">Database: <b>${esc(dbLabel)}</b> • ID: <code>${esc(item.id)}</code>${item.mime ? ` • टाइप: <b>${esc(item.mime)}</b>` : ''}</p>
+        ${hasPreviewTarget ? `<div class="db-preview-box" id="dbPreviewBox"><div class="mut">⏳ फ़ाइल प्रीव्यू लोड हो रहा है...</div></div>` : ''}
+        <label>JSON रिकॉर्ड देखें / एडिट करें:</label>
+        <textarea class="db-json-ta" id="dbJsonArea" rows="11">${esc(JSON.stringify(doc, null, 2))}</textarea>
+        <div class="two">
+          <button type="button" class="btn" id="dbDocSave">💾 Save Edit</button>
+          <button type="button" class="btn red" id="dbDocDel">🗑️ Delete File</button>
+        </div>
+      `);
+
+      if (hasPreviewTarget) {
+        const pv = $('#dbPreviewBox', ov);
+        if (imgUrl && !item.hasBinary && !doc.fileId) {
+          pv.innerHTML = `<div class="mut" style="margin-bottom:6px">🖼️ Photo Preview</div><img src="${esc(imgUrl)}" alt="Preview">`;
+        } else {
+          (async () => {
+            try {
+              const resp = await fetch(`/api/admin/db-file/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, {
+                headers: S.token ? { Authorization: 'Bearer ' + S.token } : {}
+              });
+              if (!resp.ok) throw new Error('प्रीव्यू उपलब्ध नहीं');
+              const mime = resp.headers.get('content-type') || item.mime || '';
+              const blob = await resp.blob();
+              const bUrl = URL.createObjectURL(blob);
+              if (mime.startsWith('image/')) {
+                pv.innerHTML = `<div class="mut" style="margin-bottom:6px">🖼️ Image File (${esc(mime)})</div><img src="${bUrl}" alt="Preview">`;
+              } else if (mime === 'application/pdf') {
+                pv.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="mut">📕 PDF File Preview</span><button type="button" class="btn sm" id="dbFullPdfBtn">📖 Full Screen खोलें</button></div><iframe src="${bUrl}"></iframe>`;
+                $('#dbFullPdfBtn', pv).onclick = () => openInAppDoc({ url: bUrl, title: item.label, mime: 'application/pdf', kind: 'file', fileName: doc.name || 'document.pdf' });
+              } else {
+                pv.innerHTML = `<div class="mut">📎 फ़ाइल प्रकार: <b>${esc(mime)}</b> (${fmtBytes(blob.size)})</div>`;
+              }
+            } catch (er) {
+              pv.innerHTML = `<div class="mut">${esc(er.message)}</div>`;
+            }
+          })();
         }
       }
-      if ($('#btnRefreshDbStats', v)) $('#btnRefreshDbStats', v).onclick = loadDbStats;
-      loadDbStats();
+      $('#dbDocSave', ov).onclick = async () => {
+        let parsed;
+        try { parsed = JSON.parse($('#dbJsonArea', ov).value); } catch (e) { return toast('JSON सिंटैक्स गलत है: ' + e.message, 'err'); }
+        const b = $('#dbDocSave', ov); b.disabled = true;
+        try {
+          await api(`/admin/db-doc/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, { method: 'PUT', body: { doc: parsed } });
+          ov.close(); toast('डेटा सफलतापूर्वक एडिट हो गया ✅', 'ok');
+          if (reloadFolder) reloadFolder();
+          loadDbStats();
+        } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
+      };
+      $('#dbDocDel', ov).onclick = async () => {
+        if (!confirm(`क्या आप वाकई "${item.label}" (${item.id}) को ${colName} से हटाना चाहते हैं?`)) return;
+        try {
+          await api(`/admin/db-doc/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+          ov.close(); toast('रिकॉर्ड डिलीट हो गया 🗑️', 'ok');
+          if (reloadFolder) reloadFolder();
+          loadDbStats();
+        } catch (er) { toast(er.message, 'err'); }
+      };
     }
-    renderSettings();
-  } catch (e) {
-    v.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
-  }
-}
 
-async function vStaff(v) {
-  v.innerHTML = `<div class="page"><h2>👥 Teachers & Developers</h2><p class="mut">यहाँ Teacher का Email जोड़ें — Teacher सीधे Google One-Tap या Email OTP से लॉगिन कर सकेंगे!</p><div id="list">${skel}</div></div><button class="btn fab" id="add">＋</button>`;
-  let all = [];
-  const draw = () => {
-    $('#list').innerHTML = all.length ? all.map((s, i) => `<div class="row" data-st="${esc(s.id)}" style="--i:${i}"><div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}<span class="pill r-${s.role}">${ROLE[s.role]}</span></div>`).join('') : '<div class="empty"><big>👥</big>अभी कोई Teacher/Developer नहीं।<br>＋ दबाकर जोड़ें।</div>';
-    $('#list').querySelectorAll('[data-st]').forEach((r) => (r.onclick = () => staffSheet(all.find((s) => s.id === r.dataset.st))));
-  };
-  const load = async () => { all = (await api('/staff')).staff; draw(); };
-  window.__reloadStaff = () => load().catch(() => {});
-  try { await load(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-  $('#add').onclick = () => {
-    const ov = sheet(`<h3>＋ नया Teacher / Developer</h3><form>
-      ${photoFieldHtml('', '📸 Teacher / Staff फोटो (Auto Compress)')}
-      <label>Role</label><select name="role"><option value="teacher">Teacher</option><option value="developer">Developer</option></select>
-      ${fld('name', 'पूरा नाम *', '', 'text', 'required')}
-      ${fld('email', 'Email * (Google One-Tap व OTP लॉगिन के लिए)', '', 'email', 'required placeholder="teacher@gmail.com"')}
-      ${fld('username', 'Username (वैकल्पिक — खाली छोड़ें तो ऑटो बनेगा)', '', 'text', 'pattern="[A-Za-z0-9_.]{3,40}" autocapitalize="none"')}
-      ${fld('password', 'पासवर्ड (वैकल्पिक — कम से कम 6 अक्षर)', '', 'password', 'minlength="6"')}<button type="submit" class="btn block">Save करें</button></form>`);
-    onForm(ov, async (d) => { await api('/staff', { method: 'POST', body: d }); ov.close(); toast('Teacher जुड़ गया ✅ अब One-Tap से लॉगिन कर सकते हैं', 'ok'); window.__reloadStaff(); });
-  };
-  function staffSheet(s) {
-    if (!s) return;
-    const ov = sheet(`<h3>${esc(s.name)} <span class="pill r-${s.role}">${ROLE[s.role]}</span></h3><form>
-      ${photoFieldHtml(s.photoUrl || '', '📸 Teacher / Staff फोटो (Auto Compress)')}
-      ${fld('name', 'नाम', s.name, 'text', 'required')}
-      ${fld('email', 'Email (Google One-Tap व OTP के लिए)', s.email || '', 'email', 'placeholder="teacher@gmail.com"')}
-      ${fld('password', 'नया पासवर्ड (सिर्फ बदलना हो तो)', '', 'password', 'minlength="6"')}<label>Status</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Inactive (बंद)</option></select>
-      <div class="two"><button type="submit" class="btn">Save</button><button type="button" class="btn red" data-d>🗑️ हटाएं</button></div></form>`);
-    onForm(ov, async (d) => { await api('/staff/' + s.id, { method: 'PUT', body: d }); ov.close(); toast('Save हो गया ✅', 'ok'); window.__reloadStaff(); });
-    $('[data-d]', ov).onclick = async () => {
-      if (!confirm(s.name + ' को हटाएं?')) return;
-      try { await api('/staff/' + s.id, { method: 'DELETE' }); ov.close(); toast('हटा दिया गया', 'ok'); window.__reloadStaff(); } catch (e) { toast(e.message, 'err'); }
+    async function openDbFolderModal(dbTarget, dbLabel, colName) {
+      const ov = sheet(`<h3>📁 ${esc(colName)} <span class="tag">${esc(dbLabel)}</span></h3><div id="dbFolderBody">${skel}</div>`);
+      async function reloadFolder() {
+        const bodyEl = $('#dbFolderBody', ov);
+        if (!bodyEl) return;
+        try {
+          const res = await api(`/admin/db-docs?dbTarget=${encodeURIComponent(dbTarget)}&col=${encodeURIComponent(colName)}`);
+          const docs = res.docs || [];
+          bodyEl.innerHTML = `
+            <div class="file-explorer-head"><span>📁 / ${esc(dbTarget)} / ${esc(colName)}</span><span>${docs.length} फ़ाइलें</span></div>
+            <div class="search"><input id="dbSearchInp" placeholder="🔍 इस फ़ोल्डर में नाम, ईमेल या ID खोजें"></div>
+            <div id="dbFilesList"></div>`;
+          const drawList = () => {
+            const q = ($('#dbSearchInp', bodyEl).value || '').trim().toLowerCase();
+            const filtered = docs.filter((d) => !q || `${d.label} ${d.sub} ${d.id}`.toLowerCase().includes(q));
+            $('#dbFilesList', bodyEl).innerHTML = filtered.length ? filtered.map((d) => {
+              const ic = d.mime === 'application/pdf' ? '📕' : (d.fileType === 'image' ? '🖼️' : (d.fileType === 'linked_file' ? '📂' : '📄'));
+              const badge = d.mime === 'application/pdf' ? 'PDF' : (d.fileType === 'image' ? 'PHOTO' : fmtBytes(d.bytes));
+              return `
+              <div class="file-card" style="cursor:pointer" data-doc-id="${esc(d.id)}">
+                <div class="file-card-ic">${ic}</div>
+                <div class="file-card-meta">
+                  <b>${esc(d.label)}</b>
+                  <div class="file-card-sub">
+                    <span class="file-ext">${esc(badge)}</span>
+                    ${d.mime === 'application/pdf' || d.fileType === 'image' ? `<span>${fmtBytes(d.bytes)}</span>` : ''}
+                    ${d.sub ? `<span>${esc(d.sub)}</span>` : ''}
+                    ${d.date ? `<span>📅 ${esc(fmt(d.date))}</span>` : ''}
+                  </div>
+                </div>
+                <span class="btn ghost sm">👁️ Preview / Edit</span>
+              </div>`;
+            }).join('') : '<div class="empty"><big>📂</big>यह फ़ोल्डर खाली है</div>';
+            bodyEl.querySelectorAll('[data-doc-id]').forEach((el) => {
+              el.onclick = () => {
+                const item = docs.find((x) => x.id === el.dataset.docId);
+                if (item) openDbDocEditorModal(dbTarget, dbLabel, colName, item, reloadFolder);
+              };
+            });
+          };
+          $('#dbSearchInp', bodyEl).oninput = drawList;
+          drawList();
+        } catch (er) {
+          bodyEl.innerHTML = `<div class="empty">${esc(er.message)}</div>`;
+        }
+      }
+      reloadFolder();
+    }
+
+    async function loadDbStats() {
+      const sBox = $('#dbStatsBox', box);
+      if (!sBox) return;
+      try {
+        const data = await api('/admin/db-stats');
+        const dbs = data.databases || [];
+        const colNames = ['enquiries', 'complaints', 'payments', 'otps', 'library', 'series', 'files', 'bharti_chats', 'bharti_memory', 'users', 'settings'];
+        sBox.innerHTML = dbs.map((dbItem) => `
+          <div class="db-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <b>${esc(dbItem.name)}</b>
+              <span class="tag ${dbItem.active ? 'open' : 'off'}">${dbItem.active ? '🟢 Connected / Active' : '⚪ Inactive'}</span>
+            </div>
+            <div class="mut" style="font-size:.82rem;margin-top:4px">कुल डेटा: <b style="color:var(--gold)">${dbItem.totalRecords} रिकॉर्ड</b> • अनुमानित साइज़: <b style="color:var(--blue)">${fmtBytes(dbItem.totalBytes)}</b></div>
+            ${dbItem.collections && dbItem.collections.length ? `<div class="db-col-grid">${dbItem.collections.map((c) => `<button type="button" class="db-col-chip clickable" data-open-col="${esc(c.name)}" data-open-db="${esc(dbItem.id)}" data-open-lbl="${esc(dbItem.name)}"><span>📁 ${esc(c.name)}</span><b>${c.count} (${fmtBytes(c.bytes)}) ➔</b></button>`).join('')}</div>` : ''}
+          </div>
+        `).join('') + `
+          <div class="divider">डेटा खाली करें (Select Collections to Clear)</div>
+          <label>किस Database को खाली करें?</label>
+          <select id="dbClearTarget">
+            <option value="all">सभी Active Databases (All)</option>
+            ${dbs.filter((x) => x.active).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}
+          </select>
+          <div class="db-col-grid" style="margin-bottom:12px">
+            ${colNames.map((cn) => `<label class="chk-row" style="margin:0;padding:7px 9px"><input type="checkbox" class="db-chk-col" value="${esc(cn)}" ${['otps', 'enquiries'].includes(cn) ? 'checked' : ''}><span>${esc(cn)}</span></label>`).join('')}
+          </div>
+          <p class="mut" style="font-size:.76rem;margin-bottom:10px">🛡️ सुरक्षा: आपका वर्तमान Admin लॉगिन अकाउंट कभी डिलीट नहीं होगा।</p>
+          <button type="button" class="btn red block" id="btnRunDbClear">🗑️ चयनित डेटाबेस डेटा खाली करें</button>
+        `;
+        sBox.querySelectorAll('[data-open-col]').forEach((btn) => {
+          btn.onclick = () => openDbFolderModal(btn.dataset.openDb, btn.dataset.openLbl, btn.dataset.openCol);
+        });
+        $('#btnRunDbClear', sBox).onclick = async () => {
+          const dbTarget = $('#dbClearTarget', sBox).value;
+          const collections = Array.from(sBox.querySelectorAll('.db-chk-col:checked')).map((c) => c.value);
+          if (!collections.length) return toast('कम से कम 1 कलेक्शन चुनें', 'err');
+          if (!confirm(`चेतावनी! क्या आप वाकई ${dbTarget.toUpperCase()} से [${collections.join(', ')}] को खाली करना चाहते हैं?`)) return;
+          const b = $('#btnRunDbClear', sBox); b.disabled = true; b.textContent = 'साफ किया जा रहा है...';
+          try {
+            const r = await api('/admin/db-clear', { method: 'POST', body: { dbTarget, collections } });
+            toast(r.message || 'डेटाबेस साफ हो गया ✅', 'ok');
+            await loadDbStats();
+          } catch (er) { toast(er.message, 'err'); }
+          finally { if ($('#btnRunDbClear', sBox)) { $('#btnRunDbClear', sBox).disabled = false; $('#btnRunDbClear', sBox).textContent = '🗑️ चयनित डेटाबेस डेटा खाली करें'; } }
+        };
+      } catch (er) { sBox.innerHTML = `<div class="mut">${esc(er.message)}</div>`; }
+    }
+    $('#btnRefreshDbStats', box).onclick = loadDbStats;
+    $('#btnPurge24h', box).onclick = async () => {
+      try { const r = await api('/admin/purge-chats', { method: 'POST' }); toast(r.message, 'ok'); loadDbStats(); } catch (er) { toast(er.message, 'err'); }
     };
+    window.__reloadActiveView = () => loadDbStats().catch(() => {});
+    loadDbStats();
   }
+
+  renderMenuTab();
 }
 
 function vProfile(v) {
   const u = S.user;
   v.innerHTML = `<div class="page"><div class="card" style="text-align:center;--i:0"><div class="av row" style="margin:0 auto 10px;width:78px;height:78px;font-size:2rem;border-radius:24px;display:grid;place-items:center;padding:0;overflow:hidden;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800">${u.photoUrl ? `<img src="${esc(u.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(u.name)}</div>
-    <h3 style="margin:0">${esc(u.name)}</h3><span class="pill r-${u.role}">${ROLE[u.role]}</span></div>
+    <h3 style="margin:0">${esc(u.name)}</h3><span class="pill r-${u.role}">${ROLE[u.role] || u.role}</span></div>
     <div class="card" style="--i:1">${kv([['Roll No.', u.roll], ['Username', u.username], ['Mobile', u.phone], ['Email', u.email], ['Course', u.course], ['पिता', u.fatherName], ['पता', u.address]])}</div>
-    ${u.role === 'admin' ? '<a href="#/settings" class="btn block" style="margin-bottom:10px">⚙️ Website &amp; App Settings खोलें</a>' : ''}
+    ${hasAnyMenuPerm() ? '<a href="#/menu" class="btn block" style="margin-bottom:10px">☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</a>' : ''}
+    <a href="#/payments" class="btn ghost block" style="margin-bottom:10px">💳 मेरी Transactions (Payment History)</a>
     <button class="btn ghost block" id="pe" style="margin-bottom:10px">✏️ जानकारी व फोटो बदलें</button><button class="btn ghost block" id="pp" style="margin-bottom:10px">🔑 पासवर्ड बदलें</button><button class="btn red block" id="po">🚪 Logout</button></div>`;
   $('#po').onclick = () => logout();
   $('#pe').onclick = () => {
-    const ov = sheet(`<h3>✏️ जानकारी व फोटो बदलें</h3><form>${u.role === 'student' ? stuFields(u, { noEmail: true }) : (photoFieldHtml(u.photoUrl || '', '📸 Admin / Staff फोटो (Auto Compress)') + fld('name', 'नाम', u.name, 'text', 'required'))}<button type="submit" class="btn block">Save करें</button></form>`);
+    const ov = sheet(`<h3>✏️ जानकारी व फोटो बदलें</h3><form>${u.role === 'student' ? stuFields(u, { noEmail: true }) : (photoFieldHtml(u.photoUrl || '', '📸 फोटो (Auto Compress)') + fld('name', 'नाम', u.name, 'text', 'required'))}<button type="submit" class="btn block">Save करें</button></form>`);
     onForm(ov, async (d) => { S.user = (await api('/me', { method: 'PUT', body: d })).user; ov.close(); toast('Save हो गया ✅', 'ok'); go(); });
   };
   $('#pp').onclick = () => {
     const ov = sheet(`<h3>🔑 पासवर्ड बदलें</h3><form>${fld('oldPassword', 'पुराना पासवर्ड', '', 'password')}${fld('newPassword', 'नया पासवर्ड (कम से कम 6)', '', 'password', 'required minlength="6"')}<button type="submit" class="btn block">बदलें</button></form>`);
     onForm(ov, async (d) => { await api('/me/password', { method: 'POST', body: d }); ov.close(); toast('पासवर्ड बदल गया ✅', 'ok'); });
   };
+}
+
+// ------------------------------------------------------------ Real-time DB Sync via SSE
+let sseSyncTimer = null;
+function startLiveDbSync() {
+  if (typeof EventSource === 'undefined' || window.__bbccSse) return;
+  try {
+    const es = new EventSource('/api/events');
+    window.__bbccSse = es;
+    es.onmessage = (ev) => {
+      let msg = {};
+      try { msg = JSON.parse(ev.data || '{}'); } catch (e) { return; }
+      if (!msg.col || msg.col === 'connected') return;
+      clearTimeout(sseSyncTimer);
+      sseSyncTimer = setTimeout(async () => {
+        if (msg.col === 'bharti_chats' && typeof window.__reloadActiveBharti === 'function') {
+          window.__reloadActiveBharti();
+        }
+        try { S.cfg = await api('/config'); } catch (e) {}
+        if (S.token) {
+          try { S.user = (await api('/me')).user; } catch (e) {}
+        }
+        if (document.body.classList.contains('site-mode')) {
+          if (!document.querySelector('.ov, .bharti-ov, .doc-viewer-ov') && typeof loadPublicLibraryGrid === 'function') {
+            loadPublicLibraryGrid();
+          }
+          return;
+        }
+        if (typeof window.__reloadActiveView === 'function') {
+          window.__reloadActiveView();
+        }
+      }, 280);
+    };
+  } catch (e) {}
 }
 
 // ------------------------------------------------------------ boot
@@ -2463,7 +2769,7 @@ function vProfile(v) {
     catch (e) { if (e.status === 401) { S.token = null; try { localStorage.removeItem('bbcc_t'); } catch (x) {} } else toast(e.message, 'err'); }
   }
 
-  const wantsPortalRoute = /^#\/(dash|students|library|staff|profile|settings)/.test(location.hash);
+  const wantsPortalRoute = /^#\/(dash|students|library|payments|menu|staff|profile|settings)/.test(location.hash);
 
   if (appMode) {
     const sp = $('#splash');
@@ -2516,5 +2822,13 @@ function vProfile(v) {
     if (S.user && wantsPortalRoute) { shell(); go(); }
     else websiteHome(true);
   }
+  startLiveDbSync();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.token && typeof window.__reloadActiveView === 'function') {
+      api('/me').then((r) => { S.user = r.user; }).catch(() => {}).finally(() => {
+        if (typeof window.__reloadActiveView === 'function') window.__reloadActiveView();
+      });
+    }
+  });
 })();
 })();

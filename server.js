@@ -1,7 +1,7 @@
 /**
  * BBCC SKILL HUB — Coaching Management System
- * Roles: admin (full control + site settings), teacher (view students, library/series, grant access),
- *        developer (view students, add library/series), student (register, enquiry, unlock/read library & series)
+ * Roles: admin (full control + site settings), director (granular feature access controlled by Admin),
+ *        teacher (view students, library/series, grant access), student (register, enquiry, unlock/read library & series)
  * Storage: MongoDB when MONGO_URI is set, otherwise local JSON file (data/db.json).
  */
 require('dotenv').config();
@@ -32,24 +32,118 @@ const ADMIN_EMAILS = (() => {
     return list;
 })();
 const TEACHER_EMAILS = parseEmailList(process.env.TEACHER_EMAILS);
-const DEVELOPER_EMAILS = parseEmailList(process.env.DEVELOPER_EMAILS);
+const DIRECTOR_EMAILS = parseEmailList(process.env.DIRECTOR_EMAILS || process.env.DEVELOPER_EMAILS);
 const ADMIN_ALERT_EMAIL = ADMIN_EMAILS[0];
+const CHAT_TTL_MS = 24 * 60 * 60 * 1000;
+
+const DIRECTOR_PERM_KEYS = [
+    'students_view',
+    'students_manage',
+    'library_manage',
+    'access_grant',
+    'enquiries',
+    'complaints',
+    'bharti_chat',
+    'teachers_manage',
+    'payments_view',
+    'settings_site',
+    'database_manage'
+];
+
+function defaultDirectorPerms() {
+    return {
+        students_view: true,
+        students_manage: true,
+        library_manage: true,
+        access_grant: true,
+        enquiries: true,
+        complaints: true,
+        bharti_chat: true,
+        teachers_manage: false,
+        payments_view: false,
+        settings_site: false,
+        database_manage: false
+    };
+}
+
+function normalizeDirectorPerms(raw) {
+    const base = defaultDirectorPerms();
+    if (!raw || typeof raw !== 'object') return base;
+    for (const k of DIRECTOR_PERM_KEYS) {
+        if (raw[k] !== undefined) base[k] = Boolean(raw[k]);
+    }
+    return base;
+}
+
+function normalizeRole(r) {
+    return r === 'developer' ? 'director' : r;
+}
+
+function hasPerm(user, perm) {
+    if (!user) return false;
+    const role = normalizeRole(user.role);
+    if (role === 'admin') return true;
+    if (role !== 'director') return false;
+    return normalizeDirectorPerms(user.permissions)[perm] === true;
+}
 
 function envRoleForEmail(email) {
     const em = String(email || '').trim().toLowerCase();
     if (!em) return '';
     if (ADMIN_EMAILS.includes(em)) return 'admin';
-    if (DEVELOPER_EMAILS.includes(em)) return 'developer';
+    if (DIRECTOR_EMAILS.includes(em)) return 'director';
     if (TEACHER_EMAILS.includes(em)) return 'teacher';
     return '';
 }
 
-// ---------------------------------------------------------------- storage
+// ---------------------------------------------------------------- realtime SSE sync & storage
+const sseClients = new Set();
+function emitDbChange(colName) {
+    if (!sseClients.size) return;
+    const payload = `data: ${JSON.stringify({ col: colName, ts: Date.now() })}\n\n`;
+    for (const res of sseClients) {
+        try { res.write(payload); } catch (e) { sseClients.delete(res); }
+    }
+}
+
 const FILE = path.join(__dirname, 'data', 'db.json');
 const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory'];
 let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [] };
 let mongo = null;
 let saveTimer = null;
+
+async function purgeExpiredChats() {
+    const cutoff = Date.now() - CHAT_TTL_MS;
+    let changed = false;
+    try {
+        const all = await (mongo ? col('bharti_chats').find({}, NOID).toArray() : Promise.resolve((mem.bharti_chats || []).slice()));
+        const keep = [];
+        for (const t of all) {
+            const tTime = new Date(t.updatedAt || t.createdAt || 0).getTime();
+            if (!tTime || tTime < cutoff) {
+                if (mongo) await col('bharti_chats').deleteOne({ id: t.id }).catch(() => {});
+                changed = true;
+                continue;
+            }
+            const msgs = Array.isArray(t.messages) ? t.messages : [];
+            const freshMsgs = msgs.filter((m) => {
+                const mt = new Date(m.createdAt || t.updatedAt || t.createdAt || 0).getTime();
+                return !mt || mt >= cutoff;
+            });
+            if (freshMsgs.length !== msgs.length) {
+                t.messages = freshMsgs;
+                changed = true;
+                if (mongo) await col('bharti_chats').updateOne({ id: t.id }, { $set: { messages: freshMsgs } }).catch(() => {});
+            }
+            keep.push(t);
+        }
+        if (!mongo && changed) {
+            mem.bharti_chats = keep;
+            persist();
+        }
+        if (changed) emitDbChange('bharti_chats');
+    } catch (e) { /* ignore cleanup error */ }
+}
 
 async function initDb() {
     const uri = process.env.MONGO_URI || process.env.MONGODB_URI;
@@ -58,9 +152,18 @@ async function initDb() {
         await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
         mongo = mongoose.connection.db;
         console.log('[db] MongoDB connected');
+        try { await col('bharti_chats').createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }); } catch (e) {}
+        try { await col('users').updateMany({ role: 'developer' }, { $set: { role: 'director', permissions: defaultDirectorPerms() } }); } catch (e) {}
+        await purgeExpiredChats();
         return;
     }
     try { mem = Object.assign(mem, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first run */ }
+    let migrated = false;
+    (mem.users || []).forEach((u) => {
+        if (u.role === 'developer') { u.role = 'director'; u.permissions = normalizeDirectorPerms(u.permissions); migrated = true; }
+    });
+    if (migrated) persist();
+    await purgeExpiredChats();
     console.warn('[db] MONGO_URI not set — using local file storage (data is lost on hosts with temporary disks).');
 }
 function persist() {
@@ -85,6 +188,7 @@ const db = {
     async insert(n, doc) {
         if (mongo) await col(n).insertOne(Object.assign({}, doc));
         else { if (!mem[n]) mem[n] = []; mem[n].push(doc); persist(); }
+        emitDbChange(n);
         return doc;
     },
     async update(n, id, patch) {
@@ -96,10 +200,12 @@ const db = {
             else if (n === 'settings') mem[n].push(Object.assign({ id }, patch));
             persist();
         }
+        emitDbChange(n);
     },
     async remove(n, id) {
         if (mongo) await col(n).deleteOne({ id });
         else { mem[n] = (mem[n] || []).filter((x) => x.id !== id); persist(); }
+        emitDbChange(n);
     }
 };
 
@@ -109,9 +215,9 @@ function defaultSiteSettings() {
         id: 'site',
         boardTitle: 'BBCC SKILL HUB',
         boardSubTitle: 'Bal Bharti Coaching Center',
-        noticeText: '📢 Admissions Open 2026-27 • Bal Bharti Coaching Center (PTCC+BBCC), Chakdah Chowk, Madhubani • Direct Helpline: 9971095964',
+        noticeText: '📢 Admissions Open 2026-27 • Bal Bharti Coaching Center (PTCC+BBCC), Chakdah Chowk, Madhubani • Online Help: BHARTI AI Chat',
         logoUrl: '/logo.png',
-        helpline: DEFAULT_HELPLINE,
+        bhartiCustomPrompt: '',
         statStudentsOverride: '',
         statTeachersOverride: '',
         statLibraryOverride: '',
@@ -178,13 +284,12 @@ async function getSiteSettings() {
     };
 }
 
-function publicSiteView(s) {
-    return {
+function publicSiteView(s, includePrivate = false) {
+    const out = {
         boardTitle: s.boardTitle,
         boardSubTitle: s.boardSubTitle,
         noticeText: s.noticeText,
         logoUrl: s.logoUrl,
-        helpline: s.helpline || DEFAULT_HELPLINE,
         statStudentsOverride: s.statStudentsOverride || '',
         statTeachersOverride: s.statTeachersOverride || '',
         statLibraryOverride: s.statLibraryOverride || '',
@@ -193,9 +298,12 @@ function publicSiteView(s) {
         founder: s.founder,
         directors: s.directors
     };
+    if (includePrivate) out.bhartiCustomPrompt = s.bhartiCustomPrompt || '';
+    return out;
 }
 
 // ---------------------------------------------------------------- helpers
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const str = (v, m = 200) => (typeof v === 'string' ? v.trim().slice(0, m) : '');
 const digits = (v) => String(v || '').replace(/\D/g, '').slice(-10);
 const uid = () => crypto.randomBytes(8).toString('hex');
@@ -204,19 +312,23 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
     res.status(500).json({ message: 'Server error, please try again' });
 });
 const bad = (res, message, code = 400) => res.status(code).json({ message });
-const pub = (u) => ({
-    id: u.id, role: u.role, name: u.name, username: u.username || '', roll: u.roll || '',
-    fatherName: u.fatherName || '', phone: u.phone || '', email: u.email || '',
-    course: u.course || '', address: u.address || '', status: u.status || 'active',
-    photoUrl: u.photoUrl || '',
-    specialNotice: u.specialNotice || '',
-    autoNotices: Array.isArray(u.autoNotices) ? u.autoNotices : [],
-    offlineDueFee: Math.max(0, Number(u.offlineDueFee) || 0),
-    offlineDueNote: u.offlineDueNote || '',
-    unlockedLibrary: Array.isArray(u.unlockedLibrary) ? u.unlockedLibrary : [],
-    unlockedSeries: Array.isArray(u.unlockedSeries) ? u.unlockedSeries : [],
-    createdAt: u.createdAt
-});
+const pub = (u) => {
+    const role = normalizeRole(u.role);
+    return {
+        id: u.id, role, name: u.name, username: u.username || '', roll: u.roll || '',
+        fatherName: u.fatherName || '', phone: u.phone || '', email: u.email || '',
+        course: u.course || '', address: u.address || '', status: u.status || 'active',
+        photoUrl: u.photoUrl || '',
+        specialNotice: u.specialNotice || '',
+        autoNotices: Array.isArray(u.autoNotices) ? u.autoNotices : [],
+        offlineDueFee: Math.max(0, Number(u.offlineDueFee) || 0),
+        offlineDueNote: u.offlineDueNote || '',
+        unlockedLibrary: Array.isArray(u.unlockedLibrary) ? u.unlockedLibrary : [],
+        unlockedSeries: Array.isArray(u.unlockedSeries) ? u.unlockedSeries : [],
+        ...(role === 'director' ? { permissions: normalizeDirectorPerms(u.permissions) } : {}),
+        createdAt: u.createdAt
+    };
+};
 const sign = (u) => jwt.sign({ id: u.id }, JWT_SECRET, { expiresIn: '60d' });
 const hash = (pw) => bcrypt.hash(pw, 10);
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -251,7 +363,8 @@ async function saveImageAsset(val, fallbackUrl) {
 function hasContentAccess(user, kind, doc) {
     if (!doc) return false;
     if (!user) return false;
-    if (user.role === 'admin' || user.role === 'teacher' || user.role === 'developer') return true;
+    const role = normalizeRole(user.role);
+    if (role === 'admin' || role === 'teacher' || role === 'director') return true;
     const price = Math.max(0, Number(doc.price) || 0);
     if (price === 0) return true;
     if (kind === 'library') return Array.isArray(user.unlockedLibrary) && user.unlockedLibrary.includes(doc.id);
@@ -286,21 +399,21 @@ async function sendBrevoEmail({ to, subject, html }) {
     }
 }
 
-function sendLoginAlertEmail(u, req, methodLabel, helpline) {
+function sendLoginAlertEmail(u, req, methodLabel) {
     if (!u || !u.email) return;
     const when = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
     const ip = (req.headers['x-forwarded-for'] || req.ip || '').toString().split(',')[0].trim();
     const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;padding:20px;border:1px solid #e2e8f0;border-radius:14px;background:#0b1220;color:#f8fafc">
         <h2 style="color:#f5c542;margin-top:0">🔐 BBCC Skill Hub — Login Alert</h2>
-        <p>नमस्ते <b>${u.name || 'User'}</b>,</p>
+        <p>नमस्ते <b>${escHtml(u.name || 'User')}</b>,</p>
         <p>आपके BBCC Skill Hub अकाउंट में अभी नया लॉगिन हुआ है:</p>
         <div style="background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:10px;font-size:14px;line-height:1.7">
-            <div><b>Role:</b> ${u.role || 'student'}${u.roll ? ' (' + u.roll + ')' : ''}</div>
-            <div><b>Login Method:</b> ${methodLabel}</div>
-            <div><b>Time (IST):</b> ${when}</div>
-            ${ip ? `<div><b>IP Address:</b> ${ip}</div>` : ''}
+            <div><b>Role:</b> ${escHtml(normalizeRole(u.role) || 'student')}${u.roll ? ' (' + escHtml(u.roll) + ')' : ''}</div>
+            <div><b>Login Method:</b> ${escHtml(methodLabel)}</div>
+            <div><b>Time (IST):</b> ${escHtml(when)}</div>
+            ${ip ? `<div><b>IP Address:</b> ${escHtml(ip)}</div>` : ''}
         </div>
-        <p style="font-size:12.5px;color:#94a3b8;margin-top:14px">यदि यह लॉगिन आपने नहीं किया है, तो तुरंत पासवर्ड बदलें या ${helpline || DEFAULT_HELPLINE} पर संपर्क करें।</p>
+        <p style="font-size:12.5px;color:#94a3b8;margin-top:14px">यदि यह लॉगिन आपने नहीं किया है, तो तुरंत पासवर्ड बदलें या पोर्टल पर BHARTI Help Chat द्वारा Admin/Director से संपर्क करें।</p>
     </div>`;
     sendBrevoEmail({ to: u.email, subject: '🔐 New Login Alert — BBCC SKILL HUB', html }).catch(() => {});
 }
@@ -337,11 +450,40 @@ const auth = (...roles) => async (req, res, next) => {
         const d = jwt.verify(h.startsWith('Bearer ') ? h.slice(7) : '', JWT_SECRET);
         const u = await db.get('users', d.id);
         if (!u || u.status === 'inactive') throw new Error('x');
+        u.role = normalizeRole(u.role);
         if (roles.length && !roles.includes(u.role)) return bad(res, 'आपको इसकी अनुमति नहीं है', 403);
         req.user = u;
         next();
     } catch (e) { bad(res, 'Session expired, please login again', 401); }
 };
+
+const authStaffPerm = (perm, allowTeacher = false) => async (req, res, next) => {
+    try {
+        const h = req.headers.authorization || '';
+        const d = jwt.verify(h.startsWith('Bearer ') ? h.slice(7) : '', JWT_SECRET);
+        const u = await db.get('users', d.id);
+        if (!u || u.status === 'inactive') throw new Error('x');
+        u.role = normalizeRole(u.role);
+        const ok = u.role === 'admin'
+            || (allowTeacher && u.role === 'teacher')
+            || (u.role === 'director' && (!perm || hasPerm(u, perm)));
+        if (!ok) return bad(res, 'आपको इस फीचर की अनुमति नहीं है (Admin से Director Access लें)', 403);
+        req.user = u;
+        next();
+    } catch (e) { bad(res, 'Session expired, please login again', 401); }
+};
+
+async function getAdminAndDirectorEmails() {
+    const users = await db.all('users');
+    const set = new Set(ADMIN_EMAILS);
+    users.forEach((u) => {
+        const r = normalizeRole(u.role);
+        if ((r === 'admin' || r === 'director') && u.status !== 'inactive' && u.email) {
+            set.add(String(u.email).trim().toLowerCase());
+        }
+    });
+    return Array.from(set).filter(Boolean);
+}
 
 async function nextRoll() {
     const nums = (await db.all('users')).filter((u) => u.role === 'student').map((u) => u.seq || 0);
@@ -386,6 +528,23 @@ app.get('/api/health', (req, res) => {
     res.json({ ok: true, status: 'awake', uptime: Math.round(process.uptime()), db: mongo ? 'mongodb' : 'json' });
 });
 
+app.get('/api/events', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (res.flushHeaders) res.flushHeaders();
+    res.write(`data: ${JSON.stringify({ col: 'connected', ts: Date.now() })}\n\n`);
+    sseClients.add(res);
+    const ping = setInterval(() => {
+        try { res.write(': ping\n\n'); } catch (e) {}
+    }, 25000);
+    req.on('close', () => {
+        clearInterval(ping);
+        sseClients.delete(res);
+    });
+});
+
 app.get('/api/config', wrap(async (req, res) => {
     const [users, library, series, site, rzp] = await Promise.all([
         db.all('users'), db.all('library'), db.all('series'), getSiteSettings(), getRazorpayCreds()
@@ -398,13 +557,12 @@ app.get('/api/config', wrap(async (req, res) => {
         googleClientId: GOOGLE_CLIENT_ID,
         needSetup: !admins,
         otpEnabled: Boolean(BREVO_KEY()),
-        directorPhone: site.helpline || DEFAULT_HELPLINE,
         razorpayConfigured: Boolean(rzp.keyId && rzp.keySecret),
-        site: publicSiteView(site),
+        site: publicSiteView(site, false),
         stats: {
             students: stCnt,
             teachers: tcCnt,
-            developers: users.filter((u) => u.role === 'developer').length,
+            directors: users.filter((u) => normalizeRole(u.role) === 'director').length,
             library: lbCnt
         }
     });
@@ -445,23 +603,20 @@ app.get('/api/public/library', wrap(async (req, res) => {
     res.json({ books, series });
 }));
 
-// Admin Site Settings Management
-app.get('/api/settings', auth('admin'), wrap(async (req, res) => {
+// Admin / Permitted Director Site Settings Management
+app.get('/api/settings', authStaffPerm('settings_site'), wrap(async (req, res) => {
     const s = await getSiteSettings();
-    res.json({ settings: publicSiteView(s) });
+    res.json({ settings: publicSiteView(s, true) });
 }));
 
-app.put('/api/settings', auth('admin'), wrap(async (req, res) => {
+app.put('/api/settings', authStaffPerm('settings_site'), wrap(async (req, res) => {
     const cur = await getSiteSettings();
     const b = req.body || {};
 
     if (b.boardTitle !== undefined) cur.boardTitle = str(b.boardTitle, 80) || cur.boardTitle;
     if (b.boardSubTitle !== undefined) cur.boardSubTitle = str(b.boardSubTitle, 100);
     if (b.noticeText !== undefined) cur.noticeText = str(b.noticeText, 240);
-    if (b.helpline !== undefined) {
-        const hp = digits(b.helpline);
-        if (hp.length === 10) cur.helpline = hp;
-    }
+    if (b.bhartiCustomPrompt !== undefined) cur.bhartiCustomPrompt = str(b.bhartiCustomPrompt, 8000);
     if (b.statStudentsOverride !== undefined) cur.statStudentsOverride = str(String(b.statStudentsOverride), 20);
     if (b.statTeachersOverride !== undefined) cur.statTeachersOverride = str(String(b.statTeachersOverride), 20);
     if (b.statLibraryOverride !== undefined) cur.statLibraryOverride = str(String(b.statLibraryOverride), 20);
@@ -528,7 +683,7 @@ app.put('/api/settings', auth('admin'), wrap(async (req, res) => {
     }
 
     await db.update('settings', 'site', cur);
-    res.json({ ok: true, site: publicSiteView(cur) });
+    res.json({ ok: true, site: publicSiteView(cur, true) });
 }));
 
 // First admin (works only while no admin exists)
@@ -582,12 +737,18 @@ async function resolveUserOnVerifiedEmail(email, nameHint) {
             id: uid(), role: envRole,
             name: str(nameHint || (envRole === 'admin' ? 'Admin' : unameBase), 80),
             username: uname, email: em, passHash: '', status: 'active',
-            unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString()
+            unlockedLibrary: [], unlockedSeries: [],
+            ...(envRole === 'director' ? { permissions: defaultDirectorPerms() } : {}),
+            createdAt: new Date().toISOString()
         };
         await db.insert('users', u);
         return u;
     }
 
+    if (u && u.role === 'developer') {
+        await db.update('users', u.id, { role: 'director', permissions: normalizeDirectorPerms(u.permissions) });
+        u = await db.get('users', u.id);
+    }
     return u || null;
 }
 
@@ -598,11 +759,11 @@ app.post('/api/auth/identify', authLimit, wrap(async (req, res) => {
     }
     const envRole = envRoleForEmail(raw);
     const u = await db.findOne('users', { email: raw });
-    const role = envRole || (u ? u.role : '');
+    const role = envRole || (u ? normalizeRole(u.role) : '');
     const labels = {
         admin: '🛡️ Admin Account (पूर्ण नियंत्रण)',
+        director: '👔 Director Account',
         teacher: '👨‍🏫 Teacher Account',
-        developer: '💻 Developer Account',
         student: '🎓 Student Account'
     };
     res.json({
@@ -742,13 +903,17 @@ app.post('/api/me/password', auth(), wrap(async (req, res) => {
     res.json({ ok: true });
 }));
 
-// ---- students (admin: full control; teacher/developer: read only + teacher can grant library access)
-app.get('/api/students', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+// ---- students (admin or permitted director; teacher: read only + can grant library access)
+app.get('/api/students', auth(), wrap(async (req, res) => {
+    const ok = req.user.role === 'admin'
+        || req.user.role === 'teacher'
+        || (req.user.role === 'director' && (hasPerm(req.user, 'students_view') || hasPerm(req.user, 'students_manage') || hasPerm(req.user, 'access_grant')));
+    if (!ok) return bad(res, 'आपको Students देखने की अनुमति नहीं है', 403);
     const list = (await db.all('users')).filter((u) => u.role === 'student').sort((a, b) => (b.seq || 0) - (a.seq || 0));
     res.json({ students: list.map(pub) });
 }));
 
-app.post('/api/students', auth('admin'), wrap(async (req, res) => {
+app.post('/api/students', authStaffPerm('students_manage'), wrap(async (req, res) => {
     const pw = String(req.body.password || '');
     if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें');
     const r = await buildStudent(req.body);
@@ -759,7 +924,7 @@ app.post('/api/students', auth('admin'), wrap(async (req, res) => {
     res.json({ student: pub(u) });
 }));
 
-app.put('/api/students/:id', auth('admin'), wrap(async (req, res) => {
+app.put('/api/students/:id', authStaffPerm('students_manage'), wrap(async (req, res) => {
     const u = await db.get('users', req.params.id);
     if (!u || u.role !== 'student') return bad(res, 'Student नहीं मिला', 404);
     const r = await buildStudent(req.body, u);
@@ -774,8 +939,8 @@ app.put('/api/students/:id', auth('admin'), wrap(async (req, res) => {
     res.json({ student: pub(await db.get('users', u.id)) });
 }));
 
-// Quick Admin Status Toggle (Block / Unblock) + Notice + Offline Coaching Due Fee
-app.put('/api/students/:id/admin-meta', auth('admin'), wrap(async (req, res) => {
+// Quick Status Toggle (Block / Unblock) + Notice + Offline Coaching Due Fee
+app.put('/api/students/:id/admin-meta', authStaffPerm('students_manage'), wrap(async (req, res) => {
     const u = await db.get('users', req.params.id);
     if (!u || u.role !== 'student') return bad(res, 'Student नहीं मिला', 404);
     const patch = {};
@@ -787,8 +952,8 @@ app.put('/api/students/:id/admin-meta', auth('admin'), wrap(async (req, res) => 
     res.json({ student: pub(await db.get('users', u.id)) });
 }));
 
-// Admin & Teacher: Grant / Revoke Library Book or Series access for a student
-app.put('/api/students/:id/access', auth('admin', 'teacher'), wrap(async (req, res) => {
+// Admin, Permitted Director & Teacher: Grant / Revoke Library Book or Series access for a student
+app.put('/api/students/:id/access', authStaffPerm('access_grant', true), wrap(async (req, res) => {
     const u = await db.get('users', req.params.id);
     if (!u || u.role !== 'student') return bad(res, 'Student नहीं मिला', 404);
     const unlockedLibrary = Array.isArray(req.body.unlockedLibrary) ? req.body.unlockedLibrary.map((x) => String(x)) : (u.unlockedLibrary || []);
@@ -797,20 +962,28 @@ app.put('/api/students/:id/access', auth('admin', 'teacher'), wrap(async (req, r
     res.json({ student: pub(await db.get('users', u.id)) });
 }));
 
-app.delete('/api/students/:id', auth('admin'), wrap(async (req, res) => {
+app.delete('/api/students/:id', authStaffPerm('students_manage'), wrap(async (req, res) => {
     const u = await db.get('users', req.params.id);
     if (!u || u.role !== 'student') return bad(res, 'Student नहीं मिला', 404);
     await db.remove('users', u.id);
     res.json({ ok: true });
 }));
 
-// ---- staff (teachers & developers) — admin only (supports Email for Google One-Tap & OTP login)
-app.get('/api/staff', auth('admin'), wrap(async (req, res) => {
-    res.json({ staff: (await db.all('users')).filter((u) => u.role === 'teacher' || u.role === 'developer').map(pub) });
+// ---- staff (teachers & directors) — Admin manages both; Director with teachers_manage manages teachers ONLY
+app.get('/api/staff', authStaffPerm('teachers_manage'), wrap(async (req, res) => {
+    const all = (await db.all('users')).map((u) => Object.assign({}, u, { role: normalizeRole(u.role) }));
+    const filtered = req.user.role === 'admin'
+        ? all.filter((u) => u.role === 'teacher' || u.role === 'director')
+        : all.filter((u) => u.role === 'teacher');
+    res.json({ staff: filtered.map(pub) });
 }));
 
-app.post('/api/staff', auth('admin'), wrap(async (req, res) => {
-    const role = req.body.role === 'developer' ? 'developer' : 'teacher';
+app.post('/api/staff', authStaffPerm('teachers_manage'), wrap(async (req, res) => {
+    const reqRole = (req.body.role === 'director' || req.body.role === 'developer') ? 'director' : 'teacher';
+    if (reqRole === 'director' && req.user.role !== 'admin') {
+        return bad(res, 'सिर्फ Admin ही नया Director जोड़ सकते हैं', 403);
+    }
+    const role = reqRole;
     const name = str(req.body.name, 80);
     const email = str(req.body.email, 120).toLowerCase();
     let username = str(req.body.username, 40).toLowerCase();
@@ -831,18 +1004,26 @@ app.post('/api/staff', auth('admin'), wrap(async (req, res) => {
         id: uid(), role, name, username, email, photoUrl,
         passHash: pw ? await hash(pw) : '',
         status: 'active', unlockedLibrary: [], unlockedSeries: [],
+        ...(role === 'director' ? { permissions: normalizeDirectorPerms(req.body.permissions) } : {}),
         createdAt: new Date().toISOString()
     };
     await db.insert('users', u);
     res.json({ staff: pub(u) });
 }));
 
-app.put('/api/staff/:id', auth('admin'), wrap(async (req, res) => {
+app.put('/api/staff/:id', authStaffPerm('teachers_manage'), wrap(async (req, res) => {
     const u = await db.get('users', req.params.id);
-    if (!u || (u.role !== 'teacher' && u.role !== 'developer')) return bad(res, 'Staff नहीं मिला', 404);
-    const patch = { status: req.body.status === 'inactive' ? 'inactive' : 'active' };
+    const curRole = u ? normalizeRole(u.role) : '';
+    if (!u || (curRole !== 'teacher' && curRole !== 'director')) return bad(res, 'Staff नहीं मिला', 404);
+    if (curRole === 'director' && req.user.role !== 'admin') {
+        return bad(res, 'सिर्फ Admin ही Director सेटिंग्स बदल सकते हैं', 403);
+    }
+    const patch = { status: req.body.status === 'inactive' ? 'inactive' : 'active', role: curRole };
     const name = str(req.body.name, 80);
     if (name.length >= 2) patch.name = name;
+    if (curRole === 'director' && req.body.permissions && typeof req.body.permissions === 'object') {
+        patch.permissions = normalizeDirectorPerms(req.body.permissions);
+    }
     if (req.body.photoData !== undefined || req.body.photoUrl !== undefined) {
         patch.photoUrl = await saveImageAsset(req.body.photoData || req.body.photoUrl, u.photoUrl || '');
     }
@@ -861,21 +1042,25 @@ app.put('/api/staff/:id', auth('admin'), wrap(async (req, res) => {
     res.json({ staff: pub(await db.get('users', u.id)) });
 }));
 
-app.delete('/api/staff/:id', auth('admin'), wrap(async (req, res) => {
+app.delete('/api/staff/:id', authStaffPerm('teachers_manage'), wrap(async (req, res) => {
     const u = await db.get('users', req.params.id);
-    if (!u || (u.role !== 'teacher' && u.role !== 'developer')) return bad(res, 'Staff नहीं मिला', 404);
+    const curRole = u ? normalizeRole(u.role) : '';
+    if (!u || (curRole !== 'teacher' && curRole !== 'director')) return bad(res, 'Staff नहीं मिला', 404);
+    if (curRole === 'director' && req.user.role !== 'admin') {
+        return bad(res, 'सिर्फ Admin ही Director को हटा सकते हैं', 403);
+    }
     await db.remove('users', u.id);
     res.json({ ok: true });
 }));
 
-app.get('/api/stats', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+app.get('/api/stats', auth('admin', 'teacher', 'director'), wrap(async (req, res) => {
     const users = await db.all('users');
-    const n = (r) => users.filter((u) => u.role === r).length;
+    const n = (r) => users.filter((u) => normalizeRole(u.role) === r).length;
     const lib = (await db.all('library')).length + (await db.all('series')).length;
-    res.json({ students: n('student'), teachers: n('teacher'), developers: n('developer'), library: lib, enquiries: (await db.all('enquiries')).length });
+    res.json({ students: n('student'), teachers: n('teacher'), directors: n('director'), library: lib, enquiries: (await db.all('enquiries')).length });
 }));
 
-// ---- public admission enquiry -> saves to DB + dispatches SMS/Alert
+// ---- public admission enquiry -> saves to DB + emails Admin & active Directors (no admin phone exposed)
 app.post('/api/enquiry', authLimit, wrap(async (req, res) => {
     const name = str(req.body.name, 80);
     const phone = digits(req.body.phone);
@@ -884,47 +1069,43 @@ app.post('/api/enquiry', authLimit, wrap(async (req, res) => {
     if (name.length < 2) return bad(res, 'कृपया अपना नाम लिखें');
     if (!/^\d{10}$/.test(phone)) return bad(res, 'कृपया 10 अंकों का सही मोबाइल नंबर लिखें');
 
-    const site = await getSiteSettings();
-    const targetPhone = site.helpline || DEFAULT_HELPLINE;
-
     const enq = {
         id: uid(), name, phone, studentClass: studentClass || 'General Inquiry',
-        message: message || 'Admission inquiry', targetPhone,
+        message: message || 'Admission inquiry',
         createdAt: new Date().toISOString()
     };
     await db.insert('enquiries', enq);
 
-    const smsBody = `BBCC New Enquiry\nName: ${name}\nMob: ${phone}\nClass/Course: ${enq.studentClass}${message ? '\nMsg: ' + message : ''}`;
-    const serverSmsSent = await sendSmsAlertToPhone(targetPhone, smsBody);
-    sendBrevoEmail({
-        to: ADMIN_ALERT_EMAIL,
-        subject: `📩 New BBCC Enquiry: ${name} (${phone})`,
-        html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px">
-            <h2 style="color:#f5c542;margin-top:0">📩 New Coaching Enquiry</h2>
-            <p><b>Student Name:</b> ${name}</p><p><b>Mobile:</b> ${phone}</p>
-            <p><b>Class/Course:</b> ${enq.studentClass}</p><p><b>Message:</b> ${enq.message}</p>
-            <p style="font-size:12px;color:#94a3b8">SMS Target: ${targetPhone}</p></div>`
-    }).catch(() => {});
+    const recipients = await getAdminAndDirectorEmails();
+    for (const toMail of recipients) {
+        sendBrevoEmail({
+            to: toMail,
+            subject: `📩 New BBCC Enquiry: ${name} (${phone})`,
+            html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px">
+                <h2 style="color:#f5c542;margin-top:0">📩 New Coaching Enquiry</h2>
+                <p><b>Student Name:</b> ${escHtml(name)}</p><p><b>Mobile:</b> ${escHtml(phone)}</p>
+                <p><b>Class/Course:</b> ${escHtml(enq.studentClass)}</p><p><b>Message:</b> ${escHtml(enq.message)}</p>
+                </div>`
+        }).catch(() => {});
+    }
 
-    const smsUrl = `sms:+91${targetPhone}?body=${encodeURIComponent(smsBody)}`;
-    const whatsappUrl = `https://wa.me/91${targetPhone}?text=${encodeURIComponent(smsBody)}`;
     res.json({
-        ok: true, enquiry: enq, smsTarget: targetPhone, serverSmsSent, smsUrl, whatsappUrl,
-        message: `आपकी पूछताछ (${name}) सेव हो गई है और ${targetPhone} पर SMS तैयार है!`
+        ok: true, enquiry: enq,
+        message: `आपकी पूछताछ (${name}) सेव हो गई है और Admin/Director तक पहुँच गई है ✅`
     });
 }));
 
-app.get('/api/enquiries', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+app.get('/api/enquiries', authStaffPerm('enquiries', true), wrap(async (req, res) => {
     const list = (await db.all('enquiries')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     res.json({ enquiries: list });
 }));
 
-app.delete('/api/enquiries/:id', auth('admin'), wrap(async (req, res) => {
+app.delete('/api/enquiries/:id', authStaffPerm('enquiries'), wrap(async (req, res) => {
     await db.remove('enquiries', req.params.id);
     res.json({ ok: true });
 }));
 
-// ---- Student Help & Complaints -> visible on Admin Dashboard + Email alert
+// ---- Student Help & Complaints -> visible on Dashboard + Email alert
 app.post('/api/complaints', auth(), wrap(async (req, res) => {
     const subject = str(req.body.subject, 120);
     const message = str(req.body.message, 600);
@@ -945,28 +1126,33 @@ app.post('/api/complaints', auth(), wrap(async (req, res) => {
     };
     await db.insert('complaints', comp);
 
-    sendBrevoEmail({
-        to: ADMIN_ALERT_EMAIL,
-        subject: `🆘 Student Help/Complaint: ${comp.studentName} (${comp.roll || comp.phone || 'Student'})`,
-        html: `<div style="font-family:system-ui,sans-serif;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #f59e0b">
-            <h2 style="color:#f5c542;margin-top:0">🆘 New Student Help / Complaint</h2>
-            <p><b>Student:</b> ${comp.studentName} ${comp.roll ? '(' + comp.roll + ')' : ''}</p>
-            <p><b>Mobile:</b> ${comp.phone || '-'} &bull; <b>Email:</b> ${comp.email || '-'}</p>
-            <p><b>Subject:</b> ${comp.subject}</p>
-            <p style="background:rgba(255,255,255,0.06);padding:12px;border-radius:10px">${comp.message}</p>
-        </div>`
-    }).catch(() => {});
+    const recipients = await getAdminAndDirectorEmails();
+    for (const toMail of recipients) {
+        sendBrevoEmail({
+            to: toMail,
+            subject: `🆘 Student Help/Complaint: ${comp.studentName} (${comp.roll || comp.phone || 'Student'})`,
+            html: `<div style="font-family:system-ui,sans-serif;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #f59e0b">
+                <h2 style="color:#f5c542;margin-top:0">🆘 New Student Help / Complaint</h2>
+                <p><b>Student:</b> ${escHtml(comp.studentName)} ${comp.roll ? '(' + escHtml(comp.roll) + ')' : ''}</p>
+                <p><b>Mobile:</b> ${escHtml(comp.phone || '-')} &bull; <b>Email:</b> ${escHtml(comp.email || '-')}</p>
+                <p><b>Subject:</b> ${escHtml(comp.subject)}</p>
+                <p style="background:rgba(255,255,255,0.06);padding:12px;border-radius:10px">${escHtml(comp.message)}</p>
+            </div>`
+        }).catch(() => {});
+    }
 
-    res.json({ ok: true, complaint: comp, message: 'आपकी शिकायत / मदद अनुरोध Admin को भेज दिया गया है ✅' });
+    res.json({ ok: true, complaint: comp, message: 'आपकी शिकायत / मदद अनुरोध Admin व Director को भेज दिया गया है ✅' });
 }));
 
 app.get('/api/complaints', auth(), wrap(async (req, res) => {
     const all = (await db.all('complaints')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    if (req.user.role === 'admin') return res.json({ complaints: all });
+    if (req.user.role === 'admin' || (req.user.role === 'director' && hasPerm(req.user, 'complaints'))) {
+        return res.json({ complaints: all });
+    }
     return res.json({ complaints: all.filter((c) => c.userId === req.user.id) });
 }));
 
-app.put('/api/complaints/:id', auth('admin'), wrap(async (req, res) => {
+app.put('/api/complaints/:id', authStaffPerm('complaints'), wrap(async (req, res) => {
     const c = await db.get('complaints', req.params.id);
     if (!c) return bad(res, 'शिकायत नहीं मिली', 404);
     const patch = {
@@ -978,12 +1164,12 @@ app.put('/api/complaints/:id', auth('admin'), wrap(async (req, res) => {
     res.json({ ok: true, complaint: await db.get('complaints', c.id) });
 }));
 
-app.delete('/api/complaints/:id', auth('admin'), wrap(async (req, res) => {
+app.delete('/api/complaints/:id', authStaffPerm('complaints'), wrap(async (req, res) => {
     await db.remove('complaints', req.params.id);
     res.json({ ok: true });
 }));
 
-// ---- library (ONLY admin/teacher/developer can upload; students CANNOT upload)
+// ---- library (ONLY admin/permitted director/teacher can upload; students CANNOT upload)
 app.get('/api/library', auth(), wrap(async (req, res) => {
     const all = (await db.all('library')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     const items = all.map((it) => {
@@ -1003,7 +1189,7 @@ app.get('/api/library', auth(), wrap(async (req, res) => {
     res.json({ items });
 }));
 
-app.post('/api/library', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+app.post('/api/library', authStaffPerm('library_manage', true), wrap(async (req, res) => {
     const title = str(req.body.title, 120), subject = str(req.body.subject, 60), description = str(req.body.description, 350);
     if (title.length < 2) return bad(res, 'टाइटल लिखें');
     const price = Math.max(0, Math.round(Number(req.body.price) || 0));
@@ -1033,16 +1219,16 @@ app.post('/api/library', auth('admin', 'teacher', 'developer'), wrap(async (req,
     res.json({ item: Object.assign({}, item, { unlocked: true }) });
 }));
 
-app.delete('/api/library/:id', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+app.delete('/api/library/:id', authStaffPerm('library_manage', true), wrap(async (req, res) => {
     const it = await db.get('library', req.params.id);
     if (!it) return bad(res, 'आइटम नहीं मिला', 404);
-    if (req.user.role !== 'admin' && it.byId !== req.user.id) return bad(res, 'आप सिर्फ अपना डाला हुआ हटा सकते हैं', 403);
+    if (req.user.role !== 'admin' && req.user.role !== 'director' && it.byId !== req.user.id) return bad(res, 'आप सिर्फ अपना डाला हुआ हटा सकते हैं', 403);
     if (it.fileId) await db.remove('files', it.fileId);
     await db.remove('library', it.id);
     res.json({ ok: true });
 }));
 
-// ---- e-book series (Day-wise unlockable series by Admin/Teacher/Developer)
+// ---- e-book series (Day-wise unlockable series by Admin/Permitted Director/Teacher)
 app.get('/api/series', auth(), wrap(async (req, res) => {
     const all = (await db.all('series')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     const list = all.map((s) => {
@@ -1065,7 +1251,7 @@ app.get('/api/series', auth(), wrap(async (req, res) => {
     res.json({ series: list });
 }));
 
-app.post('/api/series', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+app.post('/api/series', authStaffPerm('library_manage', true), wrap(async (req, res) => {
     const title = str(req.body.title, 120), subject = str(req.body.subject, 60), description = str(req.body.description, 350);
     if (title.length < 2) return bad(res, 'सीरीज़ का नाम लिखें');
     const price = Math.max(0, Math.round(Number(req.body.price) || 0));
@@ -1079,10 +1265,10 @@ app.post('/api/series', auth('admin', 'teacher', 'developer'), wrap(async (req, 
     res.json({ series: Object.assign({}, s, { unlocked: true }) });
 }));
 
-app.put('/api/series/:id', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+app.put('/api/series/:id', authStaffPerm('library_manage', true), wrap(async (req, res) => {
     const s = await db.get('series', req.params.id);
     if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
-    if (req.user.role !== 'admin' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ एडिट कर सकते हैं', 403);
+    if (req.user.role !== 'admin' && req.user.role !== 'director' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ एडिट कर सकते हैं', 403);
     const patch = {};
     if (req.body.title !== undefined && str(req.body.title, 120).length >= 2) patch.title = str(req.body.title, 120);
     if (req.body.subject !== undefined) patch.subject = str(req.body.subject, 60) || 'E-Book Series';
@@ -1096,10 +1282,10 @@ app.put('/api/series/:id', auth('admin', 'teacher', 'developer'), wrap(async (re
     res.json({ ok: true, series: Object.assign({}, await db.get('series', s.id), { unlocked: true }) });
 }));
 
-app.put('/api/series/:id/days/:dayId', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+app.put('/api/series/:id/days/:dayId', authStaffPerm('library_manage', true), wrap(async (req, res) => {
     const s = await db.get('series', req.params.id);
     if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
-    if (req.user.role !== 'admin' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ संपादित कर सकते हैं', 403);
+    if (req.user.role !== 'admin' && req.user.role !== 'director' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ संपादित कर सकते हैं', 403);
     const days = Array.isArray(s.days) ? s.days.slice() : [];
     const idx = days.findIndex((d) => d.id === req.params.dayId);
     if (idx === -1) return bad(res, 'Day नहीं मिला', 404);
@@ -1133,7 +1319,7 @@ app.put('/api/series/:id/days/:dayId', auth('admin', 'teacher', 'developer'), wr
     res.json({ ok: true, day: cur });
 }));
 
-app.post('/api/series/:id/days', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+app.post('/api/series/:id/days', authStaffPerm('library_manage', true), wrap(async (req, res) => {
     const s = await db.get('series', req.params.id);
     if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
     const title = str(req.body.title, 120);
@@ -1164,10 +1350,10 @@ app.post('/api/series/:id/days', auth('admin', 'teacher', 'developer'), wrap(asy
     res.json({ ok: true, day: dObj });
 }));
 
-app.delete('/api/series/:id/days/:dayId', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+app.delete('/api/series/:id/days/:dayId', authStaffPerm('library_manage', true), wrap(async (req, res) => {
     const s = await db.get('series', req.params.id);
     if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
-    if (req.user.role !== 'admin' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ संपादित कर सकते हैं', 403);
+    if (req.user.role !== 'admin' && req.user.role !== 'director' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ संपादित कर सकते हैं', 403);
     const days = Array.isArray(s.days) ? s.days : [];
     const target = days.find((d) => d.id === req.params.dayId);
     if (target && target.fileId) await db.remove('files', target.fileId);
@@ -1175,10 +1361,10 @@ app.delete('/api/series/:id/days/:dayId', auth('admin', 'teacher', 'developer'),
     res.json({ ok: true });
 }));
 
-app.delete('/api/series/:id', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+app.delete('/api/series/:id', authStaffPerm('library_manage', true), wrap(async (req, res) => {
     const s = await db.get('series', req.params.id);
     if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
-    if (req.user.role !== 'admin' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ हटा सकते हैं', 403);
+    if (req.user.role !== 'admin' && req.user.role !== 'director' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ हटा सकते हैं', 403);
     for (const d of (Array.isArray(s.days) ? s.days : [])) {
         if (d.fileId) await db.remove('files', d.fileId);
     }
@@ -1220,9 +1406,18 @@ app.get('/api/files/:id', wrap(async (req, res) => {
     res.send(Buffer.from(f.data, 'base64'));
 }));
 
-// ---- Admin Transaction History (All Online Payments)
-app.get('/api/payments', auth('admin'), wrap(async (req, res) => {
-    const list = (await db.all('payments')).sort((a, b) => String(b.paidAt || b.createdAt).localeCompare(String(a.paidAt || a.createdAt)));
+// ---- Transaction History: own transactions per user (/api/payments/my) + Admin/Director per-user lookup (/api/payments)
+app.get('/api/payments/my', auth(), wrap(async (req, res) => {
+    const list = (await db.all('payments'))
+        .filter((p) => p.userId === req.user.id)
+        .sort((a, b) => String(b.paidAt || b.createdAt).localeCompare(String(a.paidAt || a.createdAt)));
+    res.json({ payments: list });
+}));
+
+app.get('/api/payments', authStaffPerm('payments_view'), wrap(async (req, res) => {
+    const filterUid = str(req.query.userId, 80);
+    let list = (await db.all('payments')).sort((a, b) => String(b.paidAt || b.createdAt).localeCompare(String(a.paidAt || a.createdAt)));
+    if (filterUid) list = list.filter((p) => p.userId === filterUid);
     res.json({ payments: list });
 }));
 
@@ -1234,7 +1429,8 @@ async function getAstraConfig() {
     return { configured: Boolean(endpoint && token), endpoint, token, keyspace };
 }
 
-app.get('/api/admin/db-stats', auth('admin'), wrap(async (req, res) => {
+app.get('/api/admin/db-stats', authStaffPerm('database_manage'), wrap(async (req, res) => {
+    await purgeExpiredChats();
     const databases = [];
     // 1. Primary / MongoDB
     if (mongo) {
@@ -1314,7 +1510,12 @@ app.get('/api/admin/db-stats', auth('admin'), wrap(async (req, res) => {
     res.json({ databases });
 }));
 
-app.post('/api/admin/db-clear', auth('admin'), wrap(async (req, res) => {
+app.post('/api/admin/purge-chats', authStaffPerm('database_manage'), wrap(async (req, res) => {
+    await purgeExpiredChats();
+    res.json({ ok: true, message: '24 घंटे से पुरानी सभी चैट हिस्ट्री डेटाबेस से डिलीट कर दी गई है ✅' });
+}));
+
+app.post('/api/admin/db-clear', authStaffPerm('database_manage'), wrap(async (req, res) => {
     const target = ['mongodb', 'json', 'astra', 'all'].includes(req.body.dbTarget) ? req.body.dbTarget : 'all';
     const rawCols = Array.isArray(req.body.collections) ? req.body.collections : [];
     const safeCols = rawCols.map((c) => str(c, 60)).filter(Boolean);
@@ -1376,6 +1577,7 @@ app.post('/api/admin/db-clear', auth('admin'), wrap(async (req, res) => {
         }
     }
 
+    emitDbChange(safeCols[0] || 'settings');
     res.json({ ok: true, cleared, message: `चयनित डेटाबेस साफ कर दिया गया (${cleared} रिकॉर्ड हटाए गए)` });
 }));
 
@@ -1421,10 +1623,11 @@ function docLabelAndMeta(doc, colName) {
     };
 }
 
-app.get('/api/admin/db-docs', auth('admin'), wrap(async (req, res) => {
+app.get('/api/admin/db-docs', authStaffPerm('database_manage'), wrap(async (req, res) => {
     const dbTarget = ['mongodb', 'json', 'astra'].includes(req.query.dbTarget) ? req.query.dbTarget : (mongo ? 'mongodb' : 'json');
     const colName = str(req.query.col, 60);
     if (!colName || (!COLS.includes(colName) && dbTarget !== 'astra')) return bad(res, 'सही Collection चुनें');
+    if (colName === 'bharti_chats') await purgeExpiredChats();
 
     let rawDocs = [];
     if (dbTarget === 'mongodb') {
@@ -1452,7 +1655,7 @@ app.get('/api/admin/db-docs', auth('admin'), wrap(async (req, res) => {
     res.json({ ok: true, dbTarget, col: colName, docs });
 }));
 
-app.put('/api/admin/db-doc/:dbTarget/:col/:id', auth('admin'), wrap(async (req, res) => {
+app.put('/api/admin/db-doc/:dbTarget/:col/:id', authStaffPerm('database_manage'), wrap(async (req, res) => {
     const { dbTarget, col: colName, id } = req.params;
     if (!['mongodb', 'json', 'astra'].includes(dbTarget)) return bad(res, 'अमान्य Database');
     if (!COLS.includes(colName) && dbTarget !== 'astra') return bad(res, 'अमान्य Collection');
@@ -1481,6 +1684,7 @@ app.put('/api/admin/db-doc/:dbTarget/:col/:id', auth('admin'), wrap(async (req, 
         if (!orig) return bad(res, 'डॉक्यूमेंट नहीं मिला', 404);
         const merged = mergeExisting(orig, incoming);
         await col(colName).replaceOne({ id }, merged);
+        emitDbChange(colName);
         return res.json({ ok: true, item: docLabelAndMeta(merged, colName) });
     }
 
@@ -1499,6 +1703,7 @@ app.put('/api/admin/db-doc/:dbTarget/:col/:id', auth('admin'), wrap(async (req, 
         } else {
             persist();
         }
+        emitDbChange(colName);
         return res.json({ ok: true, item: docLabelAndMeta(merged, colName) });
     }
 
@@ -1514,10 +1719,11 @@ app.put('/api/admin/db-doc/:dbTarget/:col/:id', auth('admin'), wrap(async (req, 
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) return bad(res, 'Astra DB अपडेट त्रुटि', 502);
+    emitDbChange(colName);
     res.json({ ok: true, item: docLabelAndMeta((d.data && d.data.document) || cleanAstra, colName) });
 }));
 
-app.delete('/api/admin/db-doc/:dbTarget/:col/:id', auth('admin'), wrap(async (req, res) => {
+app.delete('/api/admin/db-doc/:dbTarget/:col/:id', authStaffPerm('database_manage'), wrap(async (req, res) => {
     const { dbTarget, col: colName, id } = req.params;
     if (!['mongodb', 'json', 'astra'].includes(dbTarget)) return bad(res, 'अमान्य Database');
     if (!COLS.includes(colName) && dbTarget !== 'astra') return bad(res, 'अमान्य Collection');
@@ -1528,6 +1734,7 @@ app.delete('/api/admin/db-doc/:dbTarget/:col/:id', auth('admin'), wrap(async (re
     if (dbTarget === 'mongodb') {
         if (!mongo) return bad(res, 'MongoDB कनेक्ट नहीं है', 400);
         await col(colName).deleteOne({ id });
+        emitDbChange(colName);
         return res.json({ ok: true });
     }
 
@@ -1544,6 +1751,7 @@ app.delete('/api/admin/db-doc/:dbTarget/:col/:id', auth('admin'), wrap(async (re
         } else {
             persist();
         }
+        emitDbChange(colName);
         return res.json({ ok: true });
     }
 
@@ -1554,12 +1762,14 @@ app.delete('/api/admin/db-doc/:dbTarget/:col/:id', auth('admin'), wrap(async (re
         headers: { Token: astra.token, 'Content-Type': 'application/json' },
         body: JSON.stringify({ deleteOne: { filter: { $or: [{ id }, { _id: id }] } } })
     });
+    emitDbChange(colName);
     res.json({ ok: true });
 }));
 
-app.get('/api/admin/db-file/:dbTarget/:col/:id', auth('admin'), wrap(async (req, res) => {
+app.get('/api/admin/db-file/:dbTarget/:col/:id', authStaffPerm('database_manage'), wrap(async (req, res) => {
     const { dbTarget, col: colName, id } = req.params;
     if (!['mongodb', 'json', 'astra'].includes(dbTarget)) return bad(res, 'अमान्य Database');
+    if (!COLS.includes(colName) && dbTarget !== 'astra') return bad(res, 'अमान्य Collection');
     let doc = null;
     if (dbTarget === 'mongodb') {
         if (!mongo) return bad(res, 'MongoDB कनेक्ट नहीं है', 400);
@@ -1570,6 +1780,16 @@ app.get('/api/admin/db-file/:dbTarget/:col/:id', auth('admin'), wrap(async (req,
             try { jObj = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { jObj = {}; }
         }
         doc = (Array.isArray(jObj[colName]) ? jObj[colName] : []).find((x) => x.id === id) || null;
+    } else if (dbTarget === 'astra') {
+        const astra = await getAstraConfig();
+        if (!astra.configured) return bad(res, 'Astra DB कॉन्फ़िगर नहीं है', 400);
+        const r = await fetch(`${astra.endpoint}/api/json/v1/${astra.keyspace}/${encodeURIComponent(colName)}`, {
+            method: 'POST',
+            headers: { Token: astra.token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ findOne: { filter: { $or: [{ id }, { _id: id }] } } })
+        });
+        const d = await r.json().catch(() => ({}));
+        doc = (d.data && d.data.document) || null;
     }
     if (!doc) return bad(res, 'फ़ाइल नहीं मिली', 404);
     if (!doc.data && doc.fileId) {
@@ -1577,6 +1797,7 @@ app.get('/api/admin/db-file/:dbTarget/:col/:id', auth('admin'), wrap(async (req,
     }
     if (!doc || !doc.data) return bad(res, 'फ़ाइल बाइनरी डेटा उपलब्ध नहीं', 404);
     res.setHeader('Content-Type', doc.mime || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(doc.name || 'file')}`);
     res.send(Buffer.from(doc.data, 'base64'));
 }));
@@ -1650,6 +1871,9 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
 
     const pay = await db.get('payments', orderId);
     if (!pay || pay.userId !== req.user.id) return bad(res, 'ऑर्डर रिकॉर्ड नहीं मिला', 404);
+    if (pay.status === 'paid') {
+        return res.json({ ok: true, user: pub(await db.get('users', req.user.id)), message: 'यह भुगतान पहले ही वेरीफाई हो चुका है ✅' });
+    }
 
     await db.update('payments', orderId, { status: 'paid', paymentId, paidAt: new Date().toISOString() });
 
@@ -1671,11 +1895,14 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
         const rem = Math.max(0, (Number(u.offlineDueFee) || 0) - (Number(pay.amount) || 0));
         await db.update('users', u.id, { offlineDueFee: rem, autoNotices, ...(rem === 0 ? { offlineDueNote: '' } : {}) });
         msg = `बकाया फीस ₹${pay.amount} सफलतापूर्वक जमा हो गई है ✅`;
-        sendBrevoEmail({
-            to: ADMIN_ALERT_EMAIL,
-            subject: `💰 Offline Due Fee Paid: ${u.name} (₹${pay.amount})`,
-            html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px"><h2 style="color:#34d399;margin-top:0">💰 Coaching Due Fee Paid Online</h2><p><b>Student:</b> ${u.name} (${u.roll || '-'})</p><p><b>Amount Paid:</b> ₹${pay.amount}</p><p><b>Payment ID:</b> ${paymentId}</p></div>`
-        }).catch(() => {});
+        const recipients = await getAdminAndDirectorEmails();
+        for (const toMail of recipients) {
+            sendBrevoEmail({
+                to: toMail,
+                subject: `💰 Offline Due Fee Paid: ${u.name} (₹${pay.amount})`,
+                html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px"><h2 style="color:#34d399;margin-top:0">💰 Coaching Due Fee Paid Online</h2><p><b>Student:</b> ${escHtml(u.name)} (${escHtml(u.roll || '-')})</p><p><b>Amount Paid:</b> ₹${escHtml(pay.amount)}</p><p><b>Payment ID:</b> ${escHtml(paymentId)}</p></div>`
+            }).catch(() => {});
+        }
     } else if (pay.kind === 'series') {
         const list = Array.isArray(u.unlockedSeries) ? u.unlockedSeries.slice() : [];
         if (!list.includes(pay.targetId)) list.push(pay.targetId);
@@ -1700,6 +1927,7 @@ async function optionalUser(req) {
 }
 
 async function getOrCreateBhartiThread(user, sessionKey, guestInfo = {}) {
+    await purgeExpiredChats();
     const sk = str(sessionKey, 80) || ('sk_' + uid());
     const all = await db.all('bharti_chats');
     let thread = null;
@@ -1710,6 +1938,7 @@ async function getOrCreateBhartiThread(user, sessionKey, guestInfo = {}) {
     } else {
         thread = all.find((t) => t.sessionKey === sk && !t.userId) || null;
     }
+    const expDate = new Date(Date.now() + CHAT_TTL_MS);
     if (!thread) {
         const now = new Date().toISOString();
         thread = {
@@ -1726,19 +1955,18 @@ async function getOrCreateBhartiThread(user, sessionKey, guestInfo = {}) {
             targetStaffName: '',
             staffOnlineNotified: false,
             messages: [],
+            expireAt: expDate,
             createdAt: now,
             updatedAt: now
         };
         await db.insert('bharti_chats', thread);
     } else if (!user && (guestInfo.name || guestInfo.phone || guestInfo.email)) {
-        const patch = {};
+        const patch = { expireAt: expDate };
         if (guestInfo.name) patch.userName = str(guestInfo.name, 80);
         if (guestInfo.phone) patch.userPhone = digits(guestInfo.phone);
         if (guestInfo.email) patch.userEmail = str(guestInfo.email, 120).toLowerCase();
-        if (Object.keys(patch).length) {
-            await db.update('bharti_chats', thread.id, patch);
-            Object.assign(thread, patch);
-        }
+        await db.update('bharti_chats', thread.id, patch);
+        Object.assign(thread, patch);
     }
     return thread;
 }
@@ -1749,14 +1977,17 @@ app.get('/api/bharti/init', wrap(async (req, res) => {
     const [site, users, mems] = await Promise.all([getSiteSettings(), db.all('users'), db.all('bharti_memory')]);
     const thread = await getOrCreateBhartiThread(user, sk);
     const teachers = users
-        .filter((u) => (u.role === 'teacher' || u.role === 'admin') && u.status !== 'inactive')
-        .map((u) => ({ id: u.id, name: u.name, role: u.role, photoUrl: u.photoUrl || '' }));
+        .filter((u) => {
+            const r = normalizeRole(u.role);
+            return (r === 'teacher' || r === 'director' || r === 'admin') && u.status !== 'inactive';
+        })
+        .map((u) => ({ id: u.id, name: u.name, role: normalizeRole(u.role), photoUrl: u.photoUrl || '' }));
     res.json({
         thread,
         teachers,
-        helpline: site.helpline || DEFAULT_HELPLINE,
         boardTitle: site.boardTitle || 'BBCC SKILL HUB',
         learnedCount: mems.length,
+        chatRetentionHours: 24,
         aiEngine: bharti.getAiCapabilities()
     });
 }));
@@ -1765,8 +1996,9 @@ app.get('/api/bharti/thread/:id', wrap(async (req, res) => {
     const user = await optionalUser(req);
     const sk = str(req.query.sessionKey, 80);
     const thread = await db.get('bharti_chats', req.params.id);
-    if (!thread) return bad(res, 'चैट नहीं मिली', 404);
-    const isStaff = user && (user.role === 'admin' || user.role === 'teacher' || user.role === 'developer');
+    if (!thread) return bad(res, 'चैट नहीं मिली (24 घंटे बाद चैट हिस्ट्री स्वतः हट जाती है)', 404);
+    const role = user ? normalizeRole(user.role) : '';
+    const isStaff = user && (role === 'admin' || role === 'teacher' || (role === 'director' && hasPerm(user, 'bharti_chat')));
     const isOwner = (user && thread.userId === user.id) || (!thread.userId && sk && thread.sessionKey === sk);
     if (!isStaff && !isOwner) return bad(res, 'अनुमति नहीं है', 403);
     res.json({ thread });
@@ -1777,11 +2009,12 @@ app.post('/api/bharti/mode', wrap(async (req, res) => {
     const sk = str(req.body.sessionKey, 80);
     const thread = await db.get('bharti_chats', str(req.body.threadId, 80));
     if (!thread) return bad(res, 'चैट नहीं मिली', 404);
-    const isStaff = user && (user.role === 'admin' || user.role === 'teacher');
+    const role = user ? normalizeRole(user.role) : '';
+    const isStaff = user && (role === 'admin' || role === 'teacher' || (role === 'director' && hasPerm(user, 'bharti_chat')));
     const isOwner = (user && thread.userId === user.id) || (!thread.userId && sk && thread.sessionKey === sk);
     if (!isStaff && !isOwner) return bad(res, 'अनुमति नहीं है', 403);
     const nextMode = req.body.mode === 'ai' ? 'ai' : 'closed';
-    const patch = { mode: nextMode, updatedAt: new Date().toISOString() };
+    const patch = { mode: nextMode, updatedAt: new Date().toISOString(), expireAt: new Date(Date.now() + CHAT_TTL_MS) };
     if (nextMode === 'ai') {
         patch.targetRole = '';
         patch.targetStaffId = '';
@@ -1800,7 +2033,6 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
     if (!msg && !connectRole) return bad(res, 'कृपया अपना संदेश लिखें');
 
     const site = await getSiteSettings();
-    const helpline = site.helpline || DEFAULT_HELPLINE;
     const guestInfo = { name: req.body.guestName, phone: req.body.guestPhone, email: req.body.guestEmail };
     const thread = await getOrCreateBhartiThread(user, req.body.sessionKey, guestInfo);
     const messages = Array.isArray(thread.messages) ? thread.messages.slice() : [];
@@ -1817,86 +2049,78 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
     messages.push(userMsg);
 
     const detectedRole = connectRole || bharti.detectLiveStaffRequest(userText);
-    const whatsappBody = `BBCC Bharti Help\nFrom: ${user ? `${user.name} (${user.roll || user.phone})` : (thread.userName || 'Website Visitor')} ${thread.userPhone ? '(' + thread.userPhone + ')' : ''}\nMsg: ${userText}`;
-    const whatsappUrl = `https://wa.me/91${helpline}?text=${encodeURIComponent(whatsappBody)}`;
-    const smsUrl = `sms:+91${helpline}?body=${encodeURIComponent(whatsappBody)}`;
-
     let replyMsg = null;
-    const patch = { updatedAt: now };
+    const patch = { updatedAt: now, expireAt: new Date(Date.now() + CHAT_TTL_MS) };
 
-    // 1. Live Handoff to Teacher or Admin
-    if (detectedRole) {
-        if (!user) {
-            replyMsg = {
-                id: 'bm_' + uid(),
-                sender: 'bharti',
-                senderName: 'BHARTI AI (Director Desk)',
-                text: `आप सीधे **${detectedRole === 'admin' ? 'Admin / Director' : 'Teacher'}** से बात करना चाहते हैं! इसके लिए कृपया **Portal Login / Register** करें ताकि वे यहीं चैट में आपसे जुड़ सकें — या तुरंत नीचे **💬 WhatsApp SMS** बटन से **${helpline}** पर संदेश भेजें (मैंने Admin को ईमेल सूचना भी भेज दी है)।`,
-                whatsappUrl,
-                smsUrl,
-                escalated: true,
-                createdAt: new Date().toISOString()
-            };
-            sendBrevoEmail({
-                to: ADMIN_ALERT_EMAIL,
-                subject: `💬 Visitor Wants Live Chat (${detectedRole}): ${thread.userName || 'Guest'}`,
-                html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px"><h2 style="color:#f5c542;margin-top:0">💬 Index Visitor Requested ${detectedRole.toUpperCase()} Chat</h2><p><b>Visitor:</b> ${thread.userName || 'Anonymous'} (${thread.userPhone || '-'})</p><p><b>Message:</b> ${userText}</p></div>`
-            }).catch(() => {});
-        } else {
-            let targetStaff = connectStaffId ? await db.get('users', connectStaffId) : null;
-            if (!targetStaff && detectedRole === 'admin') {
-                targetStaff = (await db.all('users')).find((x) => x.role === 'admin' && x.status !== 'inactive') || null;
-            }
-            const targetEmail = (targetStaff && targetStaff.email) ? targetStaff.email : ADMIN_ALERT_EMAIL;
-            const targetName = targetStaff ? targetStaff.name : (detectedRole === 'admin' ? 'Admin / Director' : 'Subject Teacher');
-
-            patch.mode = 'waiting_staff';
-            patch.targetRole = detectedRole;
-            patch.targetStaffId = targetStaff ? targetStaff.id : '';
-            patch.targetStaffName = targetName;
-            patch.staffOnlineNotified = false;
-
-            const notifyList = [targetEmail];
-            if (detectedRole === 'teacher' && ADMIN_ALERT_EMAIL && targetEmail !== ADMIN_ALERT_EMAIL) notifyList.push(ADMIN_ALERT_EMAIL);
-            for (const mailTo of notifyList) {
-                sendBrevoEmail({
-                    to: mailTo,
-                    subject: `🔔 Live Chat Request from ${user.name} (${user.roll || 'Student'}) — BBCC BHARTI`,
-                    html: `<div style="font-family:system-ui,sans-serif;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #38bdf8">
-                        <h2 style="color:#38bdf8;margin-top:0">💬 छात्र आपसे Bharti Live Chat में बात करना चाहता है</h2>
-                        <p><b>Student:</b> ${user.name} (${user.roll || '-'}) &bull; <b>Mobile:</b> ${user.phone || '-'}</p>
-                        <p><b>Requested:</b> ${targetName} (${detectedRole})</p>
-                        <p style="background:rgba(255,255,255,0.06);padding:12px;border-radius:10px"><b>संदेश:</b> ${userText}</p>
-                        <p style="color:#f5c542">कृपया अभी BBCC Portal Dashboard खोलें — वहाँ ऊपर ही <b>"Live Chat Requests"</b> दिखेगा। जैसे ही आप जवाब देंगे, छात्र को भी Email चला जाएगा!</p>
-                    </div>`
-                }).catch(() => {});
-            }
-
-            replyMsg = {
-                id: 'bm_' + uid(),
-                sender: 'bharti',
-                senderName: 'BHARTI AI (Line Connected)',
-                text: `📞 मैंने **${targetName}** को **ईमेल अलर्ट** भेज दिया है और आपको लाइव लाइन पर जोड़ दिया है!\nजैसे ही ${detectedRole === 'admin' ? 'Admin / Director' : 'Teacher'} ऑनलाइन आएंगे, **यहीं इसी चैट में** आपको जवाब देंगे और आपके ईमेल (${user.email || 'रजिस्टर्ड ईमेल'}) पर भी सूचना आ जाएगी।`,
-                whatsappUrl,
-                smsUrl,
-                escalated: true,
-                createdAt: new Date().toISOString()
-            };
+    const activateOnlineAdminOrDirector = async ({ roleWanted, staffId, reasonLabel, customReplyText }) => {
+        let targetStaff = staffId ? await db.get('users', staffId) : null;
+        if (!targetStaff && roleWanted === 'admin') {
+            const allUsers = await db.all('users');
+            targetStaff = allUsers.find((x) => normalizeRole(x.role) === 'director' && x.status !== 'inactive' && hasPerm(x, 'bharti_chat'))
+                || allUsers.find((x) => normalizeRole(x.role) === 'admin' && x.status !== 'inactive')
+                || null;
         }
+        const targetName = targetStaff
+            ? targetStaff.name
+            : (roleWanted === 'teacher' ? 'Subject Teacher' : 'Admin / Director');
+
+        patch.mode = 'waiting_staff';
+        patch.targetRole = roleWanted === 'teacher' ? 'teacher' : 'admin';
+        patch.targetStaffId = targetStaff ? targetStaff.id : '';
+        patch.targetStaffName = targetName;
+        patch.staffOnlineNotified = false;
+
+        let recipients = [];
+        if (roleWanted === 'teacher') {
+            if (targetStaff && targetStaff.email) recipients.push(targetStaff.email);
+            recipients = Array.from(new Set(recipients.concat(await getAdminAndDirectorEmails())));
+        } else {
+            recipients = await getAdminAndDirectorEmails();
+        }
+        const who = user
+            ? `${user.name} (${user.roll || normalizeRole(user.role)})`
+            : `${thread.userName || 'Website Visitor'} ${thread.userPhone ? '(' + thread.userPhone + ')' : ''}`;
+        for (const mailTo of recipients) {
+            sendBrevoEmail({
+                to: mailTo,
+                subject: `🔔 ${reasonLabel}: ${who} — BBCC BHARTI Live Chat`,
+                html: `<div style="font-family:system-ui,sans-serif;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #38bdf8">
+                    <h2 style="color:#38bdf8;margin-top:0">💬 ${escHtml(reasonLabel)} — ऑनलाइन चैट Active हुई</h2>
+                    <p><b>User:</b> ${escHtml(who)} ${user && user.phone ? '• Mobile: ' + escHtml(user.phone) : ''}</p>
+                    <p><b>संदेश:</b> ${escHtml(userText)}</p>
+                    <p style="color:#f5c542">BHARTI ने आपको इस ऑनलाइन चैट में Active कर दिया है। अभी BBCC Portal Dashboard पर <b>"Live Chat Requests"</b> खोलकर सीधा जवाब दें!</p>
+                </div>`
+            }).catch(() => {});
+        }
+        return {
+            id: 'bm_' + uid(),
+            sender: 'bharti',
+            senderName: 'BHARTI AI (Admin/Director Online)',
+            text: customReplyText || `🔔 मैंने **${targetName}** को **ईमेल अलर्ट** भेज दिया है और उन्हें इस **ऑनलाइन चैट में Active** कर दिया है।\nजैसे ही Admin / Director ऑनलाइन आते हैं, **यहीं इसी चैट में** आपसे बात करेंगे!`,
+            escalated: true,
+            createdAt: new Date().toISOString()
+        };
+    };
+
+    // 1. Live Handoff to Teacher / Admin / Director (Works for BOTH Visitors & Students!)
+    if (detectedRole) {
+        replyMsg = await activateOnlineAdminOrDirector({
+            roleWanted: detectedRole,
+            staffId: connectStaffId,
+            reasonLabel: detectedRole === 'admin' ? 'Admin / Director Chat Request' : 'Teacher Chat Request'
+        });
     } else if (thread.mode === 'waiting_staff' || thread.mode === 'live_connected') {
-        // Already in live queue/chat — let staff reply directly without overwriting conversation
         if (thread.mode === 'waiting_staff') {
             replyMsg = {
                 id: 'bm_' + uid(),
                 sender: 'bharti',
                 senderName: 'BHARTI AI',
-                text: `⏳ आपका संदेश लाइव लाइन में जोड़ दिया गया है। **${thread.targetStaffName || (thread.targetRole === 'admin' ? 'Admin' : 'Teacher')}** के आते ही यहीं जवाब व ईमेल सूचना मिलेगी।`,
-                whatsappUrl,
+                text: `⏳ आपका संदेश लाइव लाइन में जोड़ दिया गया है। **${thread.targetStaffName || 'Admin / Director'}** के आते ही यहीं ऑनलाइन चैट में जवाब मिलेगा।`,
                 createdAt: new Date().toISOString()
             };
         }
     } else {
-        // Normal BHARTI AI + Study PDF Reader + Learned Memory
+        // Normal BHARTI AI + Study PDF Reader + Custom Knowledge + Learned Memory
         const [books, seriesList] = await Promise.all([db.all('library'), db.all('series')]);
         const aiRes = await bharti.generateBhartiReply({
             message: userText,
@@ -1909,31 +2133,28 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
             hasContentAccess,
             uid
         });
-        replyMsg = {
-            id: 'bm_' + uid(),
-            sender: 'bharti',
-            senderName: 'BHARTI AI (Director Desk)',
-            text: aiRes.text,
-            provider: aiRes.provider || 'local',
-            model: aiRes.model || '',
-            ...(aiRes.aiDebug ? { aiDebug: aiRes.aiDebug } : {}),
-            matchedBooks: aiRes.matchedBooks || [],
-            escalated: Boolean(aiRes.escalated),
-            ...(aiRes.escalated ? { whatsappUrl, smsUrl } : {}),
-            createdAt: new Date().toISOString()
-        };
         if (aiRes.escalated) {
-            sendBrevoEmail({
-                to: ADMIN_ALERT_EMAIL,
-                subject: `🤖 Bharti AI Alert (${user ? user.name : (thread.userName || 'Visitor')}): Admin Attention Needed`,
-                html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px;border:1px solid #f59e0b">
-                    <h2 style="color:#f5c542;margin-top:0">🤖 Bharti AI — Admin Email Escalation</h2>
-                    <p><b>User:</b> ${user ? `${user.name} (${user.roll || user.role})` : `${thread.userName || 'Website Visitor'} (${thread.userPhone || '-'})`}</p>
-                    <p><b>Question/Problem:</b> ${userText}</p>
-                    <p><b>Bharti Reply:</b> ${aiRes.text}</p>
-                    <p style="font-size:12px;color:#94a3b8">Visitor/Student को WhatsApp (${helpline}) का सीधा बटन भी दे दिया गया है।</p>
-                </div>`
-            }).catch(() => {});
+            replyMsg = await activateOnlineAdminOrDirector({
+                roleWanted: 'admin',
+                staffId: '',
+                reasonLabel: 'BHARTI Escalation (Admin/Director Help)',
+                customReplyText: aiRes.text
+            });
+            replyMsg.provider = aiRes.provider || 'local';
+            replyMsg.model = aiRes.model || '';
+            replyMsg.matchedBooks = aiRes.matchedBooks || [];
+        } else {
+            replyMsg = {
+                id: 'bm_' + uid(),
+                sender: 'bharti',
+                senderName: 'BHARTI AI (Director Desk)',
+                text: aiRes.text,
+                provider: aiRes.provider || 'local',
+                model: aiRes.model || '',
+                matchedBooks: aiRes.matchedBooks || [],
+                escalated: false,
+                createdAt: new Date().toISOString()
+            };
         }
     }
 
@@ -1941,15 +2162,37 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
     patch.messages = messages.slice(-80);
     await db.update('bharti_chats', thread.id, patch);
     const updated = await db.get('bharti_chats', thread.id);
-    res.json({ ok: true, thread: updated, replyMsg, whatsappUrl, smsUrl });
+    res.json({ ok: true, thread: updated, replyMsg });
 }));
 
-app.get('/api/bharti/live-requests', auth('admin', 'teacher', 'developer'), wrap(async (req, res) => {
+// ---- Admin / Permitted Director: Manage BHARTI Memory Q&A
+app.get('/api/bharti/memory', authStaffPerm('settings_site'), wrap(async (req, res) => {
+    const items = (await db.all('bharti_memory')).sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
+    res.json({ items });
+}));
+
+app.post('/api/bharti/memory', authStaffPerm('settings_site'), wrap(async (req, res) => {
+    const question = str(req.body.question, 300);
+    const answer = str(req.body.answer, 1200);
+    if (question.length < 3 || answer.length < 4) return bad(res, 'सवाल व उत्तर दोनों लिखें');
+    await bharti.recordLearnedMemory({ db, uid, question, answer, source: 'admin_manual' });
+    const items = (await db.all('bharti_memory')).sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
+    res.json({ ok: true, items });
+}));
+
+app.delete('/api/bharti/memory/:id', authStaffPerm('settings_site'), wrap(async (req, res) => {
+    await db.remove('bharti_memory', req.params.id);
+    res.json({ ok: true });
+}));
+
+app.get('/api/bharti/live-requests', authStaffPerm('bharti_chat', true), wrap(async (req, res) => {
+    await purgeExpiredChats();
     const all = await db.all('bharti_chats');
+    const role = normalizeRole(req.user.role);
     const list = all
         .filter((t) => t.mode === 'waiting_staff' || t.mode === 'live_connected')
         .filter((t) => {
-            if (req.user.role === 'admin') return true;
+            if (role === 'admin' || role === 'director') return true;
             if (t.targetStaffId && t.targetStaffId === req.user.id) return true;
             return t.targetRole === 'teacher' && !t.targetStaffId;
         })
@@ -1957,7 +2200,7 @@ app.get('/api/bharti/live-requests', auth('admin', 'teacher', 'developer'), wrap
     res.json({ requests: list });
 }));
 
-app.post('/api/bharti/thread/:id/reply', auth('admin', 'teacher'), wrap(async (req, res) => {
+app.post('/api/bharti/thread/:id/reply', authStaffPerm('bharti_chat', true), wrap(async (req, res) => {
     const thread = await db.get('bharti_chats', req.params.id);
     if (!thread) return bad(res, 'चैट नहीं मिली', 404);
     const text = str(req.body.text, 1000);
@@ -1965,10 +2208,12 @@ app.post('/api/bharti/thread/:id/reply', auth('admin', 'teacher'), wrap(async (r
 
     const messages = Array.isArray(thread.messages) ? thread.messages.slice() : [];
     const now = new Date().toISOString();
+    const role = normalizeRole(req.user.role);
+    const roleBadge = role === 'admin' ? 'Admin' : (role === 'director' ? 'Director' : 'Teacher');
     const staffMsg = {
         id: 'bm_' + uid(),
-        sender: req.user.role === 'admin' ? 'admin' : 'teacher',
-        senderName: `${req.user.name} (${req.user.role === 'admin' ? 'Admin/Director' : 'Teacher'})`,
+        sender: role === 'teacher' ? 'teacher' : 'admin',
+        senderName: `${req.user.name} (${roleBadge})`,
         text,
         createdAt: now
     };
@@ -1978,30 +2223,29 @@ app.post('/api/bharti/thread/:id/reply', auth('admin', 'teacher'), wrap(async (r
     await db.update('bharti_chats', thread.id, {
         mode: 'live_connected',
         targetStaffId: thread.targetStaffId || req.user.id,
-        targetStaffName: thread.targetStaffName || req.user.name,
+        targetStaffName: thread.targetStaffName || `${req.user.name} (${roleBadge})`,
         staffOnlineNotified: true,
         messages: messages.slice(-80),
+        expireAt: new Date(Date.now() + CHAT_TTL_MS),
         updatedAt: now
     });
 
-    // Notify Student by Email as soon as Teacher/Admin comes online & replies!
     const student = thread.userId ? await db.get('users', thread.userId) : null;
     const stuEmail = (student && student.email) || thread.userEmail;
     if (firstOnlineReply && stuEmail) {
         sendBrevoEmail({
             to: stuEmail,
-            subject: `🟢 ${req.user.name} अभी ऑनलाइन आ गए हैं — BBCC Bharti Live Chat`,
+            subject: `🟢 ${req.user.name} (${roleBadge}) अभी ऑनलाइन आ गए हैं — BBCC Bharti Live Chat`,
             html: `<div style="font-family:system-ui,sans-serif;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #34d399">
-                <h2 style="color:#34d399;margin-top:0">💬 ${req.user.name} ऑनलाइन आ गए हैं!</h2>
-                <p>नमस्ते <b>${(student && student.name) || thread.userName || 'Student'}</b>,</p>
-                <p>आपकी <b>Bharti Live Chat</b> में ${req.user.role === 'admin' ? 'Admin / Director' : 'Teacher'} ने जवाब भेजा है:</p>
-                <p style="background:rgba(255,255,255,0.08);padding:12px;border-radius:10px;color:#fde68a">“${text}”</p>
+                <h2 style="color:#34d399;margin-top:0">💬 ${escHtml(req.user.name)} (${escHtml(roleBadge)}) ऑनलाइन आ गए हैं!</h2>
+                <p>नमस्ते <b>${escHtml((student && student.name) || thread.userName || 'User')}</b>,</p>
+                <p>आपकी <b>Bharti Live Chat</b> में ${escHtml(roleBadge)} ने जवाब भेजा है:</p>
+                <p style="background:rgba(255,255,255,0.08);padding:12px;border-radius:10px;color:#fde68a">“${escHtml(text)}”</p>
                 <p>अभी BBCC पोर्टल / ऐप खोलकर Bharti Chat में आगे बात करें।</p>
             </div>`
         }).catch(() => {});
     }
 
-    // Train Bharti AI automatically from the last student question + staff reply!
     const lastUserMsg = messages.slice(0, -1).reverse().find((m) => m.sender === 'user');
     if (lastUserMsg && lastUserMsg.text) {
         await bharti.recordLearnedMemory({ db, uid, question: lastUserMsg.text, answer: text, source: 'staff_reply' });
@@ -2027,6 +2271,7 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
         await db.insert('users', { id: uid(), role: 'admin', name: 'Admin', username: u.toLowerCase(), email: ADMIN_ALERT_EMAIL, passHash: await hash(p), status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString() });
         console.log('[setup] Admin created from ADMIN_USERNAME / ADMIN_PASSWORD + ADMIN_EMAIL');
     }
+    setInterval(purgeExpiredChats, 10 * 60 * 1000);
     app.listen(PORT, () => {
         console.log('BBCC Hub running on port ' + PORT);
         const selfUrl = (process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || '').trim().replace(/\/$/, '');
