@@ -361,6 +361,14 @@
             .chat-container { padding: 12px 10px; }
         }
     </style>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#030712">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="BBCC Hub">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <script src="/pwa.js" defer></script>
 </head>
 <body>
 
@@ -529,11 +537,12 @@
             showTypingIndicator();
 
             try {
-                const res = await fetch('/api/ai/counselor', {
+                const res = await fetch('/api/ai/bharti-chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         message: text,
+                        role: 'visitor',
                         history: chatHistory.slice(-8),
                         visitorName: localStorage.getItem('bbcc_student_name') || 'Student / Visitor'
                     })

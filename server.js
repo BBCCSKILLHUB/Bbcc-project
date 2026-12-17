@@ -9635,6 +9635,18 @@ app.put('/api/director/students/:sid', verifyDirector, async (req, res) => {
 });
 
 // 7.6 Center Study Notes & Raw Curriculum Materials (with 80/20 Marketplace MRP)
+// Teacher upload: the teacher portal posts here. Notes are always scoped to the teacher's own center,
+// then handled by the same logic as the director upload (fix: this route used to be missing -> 404).
+app.post('/api/director/study-materials', verifyTeacher, (req, res) => {
+    const cid = req.teacher && req.teacher.centerId ? String(req.teacher.centerId) : '';
+    if (!cid) return res.status(400).json({ success: false, message: 'Teacher is not linked to a coaching center' });
+    const proxyToken = jwt.sign({ id: cid, centerId: cid, coachingId: cid, role: 'director' }, JWT_SECRET, { expiresIn: '5m' });
+    req.headers.authorization = 'Bearer ' + proxyToken;
+    req.body = Object.assign({}, req.body, { targetScope: 'my_center', targetCenterId: cid });
+    req.url = '/api/director/materials';
+    app.handle(req, res);
+});
+
 app.post('/api/director/materials', verifyDirector, async (req, res) => {
     try {
         const centerId = req.center.centerId.toString();
