@@ -1406,12 +1406,17 @@ function docLabelAndMeta(doc, colName) {
     if (doc.amount !== undefined) subParts.push('₹' + doc.amount);
     if (colName === 'files' && doc.mime) subParts.push(doc.mime);
     const rawStr = JSON.stringify(doc);
+    const mime = String(doc.mime || '');
+    const fileType = mime === 'application/pdf' ? 'pdf' : (mime.startsWith('image/') || doc.photoUrl || doc.coverUrl || doc.imageUrl ? 'image' : (doc.fileId ? 'linked_file' : 'json'));
     return {
         id: doc.id || doc._id || '',
         label: String(title).slice(0, 90),
         sub: subParts.join(' • ').slice(0, 120),
         date: doc.updatedAt || doc.paidAt || doc.createdAt || '',
         bytes: Buffer.byteLength(rawStr, 'utf8'),
+        mime,
+        fileType,
+        hasBinary: Boolean(doc.data && String(doc.data).length > 10),
         doc: sanitizeDbDocForView(doc)
     };
 }
@@ -1550,6 +1555,30 @@ app.delete('/api/admin/db-doc/:dbTarget/:col/:id', auth('admin'), wrap(async (re
         body: JSON.stringify({ deleteOne: { filter: { $or: [{ id }, { _id: id }] } } })
     });
     res.json({ ok: true });
+}));
+
+app.get('/api/admin/db-file/:dbTarget/:col/:id', auth('admin'), wrap(async (req, res) => {
+    const { dbTarget, col: colName, id } = req.params;
+    if (!['mongodb', 'json', 'astra'].includes(dbTarget)) return bad(res, 'अमान्य Database');
+    let doc = null;
+    if (dbTarget === 'mongodb') {
+        if (!mongo) return bad(res, 'MongoDB कनेक्ट नहीं है', 400);
+        doc = await col(colName).findOne({ id }, NOID);
+    } else if (dbTarget === 'json') {
+        let jObj = mem;
+        if (mongo && fs.existsSync(FILE)) {
+            try { jObj = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { jObj = {}; }
+        }
+        doc = (Array.isArray(jObj[colName]) ? jObj[colName] : []).find((x) => x.id === id) || null;
+    }
+    if (!doc) return bad(res, 'फ़ाइल नहीं मिली', 404);
+    if (!doc.data && doc.fileId) {
+        doc = await db.get('files', doc.fileId);
+    }
+    if (!doc || !doc.data) return bad(res, 'फ़ाइल बाइनरी डेटा उपलब्ध नहीं', 404);
+    res.setHeader('Content-Type', doc.mime || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(doc.name || 'file')}`);
+    res.send(Buffer.from(doc.data, 'base64'));
 }));
 
 // ---- Razorpay Payment to Unlock Book / E-Book Series / Offline Coaching Due Fee (env credentials only)

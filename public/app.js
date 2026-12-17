@@ -1147,16 +1147,15 @@ async function openBhartiChat() {
   `;
   document.body.appendChild(ov);
 
-  let state = { thread: null, teachers: [], helpline: '9971095964', aiEngine: {}, pollTm: null };
-  const closeOv = () => { clearInterval(state.pollTm); ov.remove(); };
+  let state = { thread: null, teachers: [], helpline: '9971095964', aiEngine: {}, pollTm: null, typing: false, animateMsgId: '', typedText: '' };
+  let typeTimer = null;
+  const closeOv = () => { clearInterval(state.pollTm); clearInterval(typeTimer); ov.remove(); };
   $('#bhCloseBtn', ov).onclick = closeOv;
   ov.addEventListener('click', (e) => { if (e.target === ov) closeOv(); });
 
   function renderStatusAndChips() {
     const t = state.thread || {};
     const pill = $('#bhStatusPill', ov);
-    const eng = state.aiEngine || {};
-    const engTag = (eng.gemini && eng.groq) ? 'Gemini+Groq AI' : (eng.gemini ? 'Gemini AI' : (eng.groq ? 'Groq AI' : 'Director AI'));
     if (t.mode === 'waiting_staff') {
       pill.className = 'bh-status wait live-pulse';
       pill.textContent = `⏳ ${t.targetStaffName || 'Teacher/Admin'} लाइन में हैं...`;
@@ -1165,7 +1164,7 @@ async function openBhartiChat() {
       pill.textContent = `🟢 Live Connected: ${t.targetStaffName || 'Staff'}`;
     } else {
       pill.className = 'bh-status';
-      pill.textContent = S.user ? `🟢 ${engTag} + PDF Study Guide` : `🟢 ${engTag} • Director Desk`;
+      pill.textContent = '🟢 BHARTI Live';
     }
 
     const qb = $('#bhQuickBar', ov);
@@ -1231,19 +1230,51 @@ async function openBhartiChat() {
       : `नमस्ते! **BBCC SKILL HUB (bbcc skill hub.com)** में आपका स्वागत है। 🙏\nमैं **BHARTI** हूँ — Director के मार्गदर्शन की तरह आपकी पूरी सहायता के लिए। हमारे कोर्स, फीस, E-Library या Admission के बारे में कुछ भी पूछें!`;
 
     const allMsgs = [{ sender: 'bharti', senderName: 'BHARTI AI (Director Desk)', text: welcome }, ...msgs];
-    body.innerHTML = allMsgs.map((m) => `
-      <div class="bh-msg ${esc(m.sender || 'bharti')}">
+    const htmlParts = allMsgs.map((m) => {
+      const displayTxt = (state.animateMsgId && m.id === state.animateMsgId) ? state.typedText : m.text;
+      return `
+      <div class="bh-msg ${esc(m.sender || 'bharti')}" data-msg-id="${esc(m.id || '')}">
         <span class="bh-sender">${esc(m.senderName || (m.sender === 'user' ? 'आप' : 'BHARTI'))}</span>
-        <div>${formatBhartiText(m.text)}</div>
+        <div class="bh-msg-txt">${formatBhartiText(displayTxt)}</div>
         ${Array.isArray(m.matchedBooks) && m.matchedBooks.length ? `<div class="bh-books">${m.matchedBooks.map((b) => `<span class="tag ${b.unlocked ? 'open' : 'lock'}">📕 ${esc(b.title)}</span>`).join('')}</div>` : ''}
         ${m.whatsappUrl || m.smsUrl ? `<div class="bh-actions">
           ${m.whatsappUrl ? `<a class="btn green sm" href="${esc(m.whatsappUrl)}" target="_blank" rel="noopener">💬 WhatsApp पर भेजें</a>` : ''}
           ${m.smsUrl ? `<a class="btn ghost sm" href="${esc(m.smsUrl)}">📱 Direct SMS (${esc(hp)})</a>` : ''}
         </div>` : ''}
-      </div>
-    `).join('');
+      </div>`;
+    });
+    if (state.typing) {
+      htmlParts.push('<div class="bh-msg bharti"><span class="bh-sender">BHARTI AI • टाइप कर रही हैं</span><div class="bh-typing"><i></i><i></i><i></i></div></div>');
+    }
+    body.innerHTML = htmlParts.join('');
     body.scrollTop = body.scrollHeight;
     renderStatusAndChips();
+  }
+
+  function animateReplyMessage(msgObj) {
+    if (!msgObj || !msgObj.id || !msgObj.text) { renderThread(); return; }
+    clearInterval(typeTimer);
+    const full = String(msgObj.text);
+    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) { state.animateMsgId = ''; renderThread(); return; }
+    state.animateMsgId = msgObj.id;
+    state.typedText = '';
+    renderThread();
+    let idx = 0;
+    const step = Math.max(2, Math.ceil(full.length / 55));
+    typeTimer = setInterval(() => {
+      if (!document.body.contains(ov)) { clearInterval(typeTimer); return; }
+      idx = Math.min(full.length, idx + step);
+      state.typedText = full.slice(0, idx);
+      const node = ov.querySelector(`[data-msg-id="${CSS.escape(msgObj.id)}"] .bh-msg-txt`);
+      const bodyEl = $('#bhBody', ov);
+      if (node) node.innerHTML = formatBhartiText(state.typedText);
+      if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
+      if (idx >= full.length) {
+        clearInterval(typeTimer);
+        state.animateMsgId = '';
+      }
+    }, 18);
   }
 
   async function sendChat({ message, connectRole = '', connectStaffId = '' }) {
@@ -1256,17 +1287,30 @@ async function openBhartiChat() {
       if (guestPhone) localStorage.setItem('bbcc_gp', guestPhone);
     } catch (e) {}
 
+    clearInterval(typeTimer);
+    state.animateMsgId = '';
+    if (state.thread) {
+      state.thread.messages = (state.thread.messages || []).concat([{ id: 'tmp_' + Date.now(), sender: 'user', senderName: S.user ? S.user.name : (guestName || 'आप'), text: message }]);
+    }
+    state.typing = true;
+    if (inp && !connectRole) inp.value = '';
+    renderThread();
+
     btn.disabled = true;
     try {
       const r = await api('/bharti/chat', {
         method: 'POST',
         body: { sessionKey: sk, message, guestName, guestPhone, connectRole, connectStaffId }
       });
+      state.typing = false;
       state.thread = r.thread;
-      if (inp && !connectRole) inp.value = '';
-      renderThread();
+      animateReplyMessage(r.replyMsg);
       setupLivePoll();
-    } catch (e) { toast(e.message, 'err'); }
+    } catch (e) {
+      state.typing = false;
+      renderThread();
+      toast(e.message, 'err');
+    }
     finally { btn.disabled = false; }
   }
 
@@ -2180,16 +2224,49 @@ async function vSettings(v) {
       };
 
       async function openDbDocEditorModal(dbTarget, dbLabel, colName, item, reloadFolder) {
+        const doc = item.doc || {};
+        const imgUrl = doc.photoUrl || doc.coverUrl || doc.imageUrl || '';
+        const hasPreviewTarget = item.hasBinary || doc.fileId || imgUrl;
         const ov = sheet(`
-          <h3>📄 ${esc(item.label)} <span class="tag">${esc(colName)}</span></h3>
-          <p class="mut" style="margin-bottom:8px">Database: <b>${esc(dbLabel)}</b> • ID: <code>${esc(item.id)}</code></p>
+          <h3>${item.mime === 'application/pdf' ? '📕' : (item.fileType === 'image' ? '🖼️' : '📄')} ${esc(item.label)} <span class="tag">${esc(colName)}</span></h3>
+          <p class="mut" style="margin-bottom:8px">Database: <b>${esc(dbLabel)}</b> • ID: <code>${esc(item.id)}</code>${item.mime ? ` • टाइप: <b>${esc(item.mime)}</b>` : ''}</p>
+          ${hasPreviewTarget ? `<div class="db-preview-box" id="dbPreviewBox"><div class="mut">⏳ फ़ाइल प्रीव्यू लोड हो रहा है...</div></div>` : ''}
           <label>JSON रिकॉर्ड देखें / एडिट करें:</label>
-          <textarea class="db-json-ta" id="dbJsonArea" rows="13">${esc(JSON.stringify(item.doc, null, 2))}</textarea>
+          <textarea class="db-json-ta" id="dbJsonArea" rows="11">${esc(JSON.stringify(doc, null, 2))}</textarea>
           <div class="two">
             <button type="button" class="btn" id="dbDocSave">💾 Save Edit</button>
             <button type="button" class="btn red" id="dbDocDel">🗑️ Delete File</button>
           </div>
         `);
+
+        if (hasPreviewTarget) {
+          const pv = $('#dbPreviewBox', ov);
+          if (imgUrl && !item.hasBinary && !doc.fileId) {
+            pv.innerHTML = `<div class="mut" style="margin-bottom:6px">🖼️ Photo Preview</div><img src="${esc(imgUrl)}" alt="Preview">`;
+          } else {
+            (async () => {
+              try {
+                const resp = await fetch(`/api/admin/db-file/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, {
+                  headers: S.token ? { Authorization: 'Bearer ' + S.token } : {}
+                });
+                if (!resp.ok) throw new Error('प्रीव्यू उपलब्ध नहीं');
+                const mime = resp.headers.get('content-type') || item.mime || '';
+                const blob = await resp.blob();
+                const bUrl = URL.createObjectURL(blob);
+                if (mime.startsWith('image/')) {
+                  pv.innerHTML = `<div class="mut" style="margin-bottom:6px">🖼️ Image File (${esc(mime)})</div><img src="${bUrl}" alt="Preview">`;
+                } else if (mime === 'application/pdf') {
+                  pv.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="mut">📕 PDF File Preview</span><button type="button" class="btn sm" id="dbFullPdfBtn">📖 Full Screen खोलें</button></div><iframe src="${bUrl}"></iframe>`;
+                  $('#dbFullPdfBtn', pv).onclick = () => openInAppDoc({ url: bUrl, title: item.label, mime: 'application/pdf', kind: 'file', fileName: doc.name || 'document.pdf' });
+                } else {
+                  pv.innerHTML = `<div class="mut">📎 फ़ाइल प्रकार: <b>${esc(mime)}</b> (${fmtBytes(blob.size)})</div>`;
+                }
+              } catch (er) {
+                pv.innerHTML = `<div class="mut">${esc(er.message)}</div>`;
+              }
+            })();
+          }
+        }
         $('#dbDocSave', ov).onclick = async () => {
           let parsed;
           try { parsed = JSON.parse($('#dbJsonArea', ov).value); } catch (e) { return toast('JSON सिंटैक्स गलत है: ' + e.message, 'err'); }
@@ -2227,19 +2304,24 @@ async function vSettings(v) {
             const drawList = () => {
               const q = ($('#dbSearchInp', body).value || '').trim().toLowerCase();
               const filtered = docs.filter((d) => !q || `${d.label} ${d.sub} ${d.id}`.toLowerCase().includes(q));
-              $('#dbFilesList', body).innerHTML = filtered.length ? filtered.map((d) => `
+              $('#dbFilesList', body).innerHTML = filtered.length ? filtered.map((d) => {
+                const ic = d.mime === 'application/pdf' ? '📕' : (d.fileType === 'image' ? '🖼️' : (d.fileType === 'linked_file' ? '📂' : '📄'));
+                const badge = d.mime === 'application/pdf' ? 'PDF' : (d.fileType === 'image' ? 'PHOTO' : fmtBytes(d.bytes));
+                return `
                 <div class="file-card" style="cursor:pointer" data-doc-id="${esc(d.id)}">
-                  <div class="file-card-ic">📄</div>
+                  <div class="file-card-ic">${ic}</div>
                   <div class="file-card-meta">
                     <b>${esc(d.label)}</b>
                     <div class="file-card-sub">
-                      <span class="file-ext">${fmtBytes(d.bytes)}</span>
+                      <span class="file-ext">${esc(badge)}</span>
+                      ${d.mime === 'application/pdf' || d.fileType === 'image' ? `<span>${fmtBytes(d.bytes)}</span>` : ''}
                       ${d.sub ? `<span>${esc(d.sub)}</span>` : ''}
                       ${d.date ? `<span>📅 ${esc(fmt(d.date))}</span>` : ''}
                     </div>
                   </div>
-                  <span class="btn ghost sm">✏️ Edit / Del</span>
-                </div>`).join('') : '<div class="empty"><big>📂</big>यह फ़ोल्डर खाली है</div>';
+                  <span class="btn ghost sm">👁️ Preview / Edit</span>
+                </div>`;
+              }).join('') : '<div class="empty"><big>📂</big>यह फ़ोल्डर खाली है</div>';
               body.querySelectorAll('[data-doc-id]').forEach((el) => {
                 el.onclick = () => {
                   const item = docs.find((x) => x.id === el.dataset.docId);

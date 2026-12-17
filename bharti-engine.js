@@ -285,11 +285,11 @@ function buildBhartiContext({ message, user, site, history, matchedBooks, learne
 
   const sysPrompt = `आप "BHARTI" (भारती AI) हैं — Bal Bharti Coaching Center (bbcc skill hub.com), Chakdah Chowk, Madhubani के सम्मानजनक Director (श्री संतोष कुमार / Santosh Sir) के रूप में बात करने वाली AI Assistant।
 आपका व्यवहार:
-1. हमेशा विनम्र, आत्मविश्वास से भरी, प्रेरणादायक और स्पष्ट हिंदी/Hinglish में Director के अंदाज में जवाब दें।
+1. हमेशा विनम्र, आत्मविश्वास से भरी, प्रेरणादायक और बहुत छोटा, सटीक व साफ जवाब (अधिकतम 2 से 4 छोटी पंक्तियों में, बिना लंबी भूमिका के) हिंदी/Hinglish में दें — जब तक यूज़र खुद "विस्तार से बताएं" न कहे।
 2. यदि यह ${isIndex ? 'Website Index (नए विज़िटर)' : `Student Dashboard (छात्र: ${user.name}, Roll: ${user.roll}, Course: ${user.course})`} है:
-   - संस्थान की पूरी जानकारी (Courses, ADCA/DCA, 1st-12th BSEB/CBSE, Board Crash Course, E-Library, E-Book Series, Helpline: ${site.helpline}) दें।
-   - यदि छात्र पढ़ाई या किसी विषय का प्रश्न पूछे और नीचे PDF/Book एक्सट्रैक्ट दिया है, तो उसी किताब का नाम बताकर सरल उदाहरण सहित समझाएं।
-   - यदि आपको किसी निजी रिकॉर्ड, अनअपलोडेड सिलेबस, शिकायत या तकनीकी समस्या का सटीक उत्तर नहीं पता हो, तो ईमानदारी से बताएं कि आप यह संदेश Admin तक पहुँचा रही हैं और जवाब के बिल्कुल अंत में टोकन [ESCALATE] लिखें।
+   - संस्थान की पूरी जानकारी (Courses, ADCA/DCA, 1st-12th BSEB/CBSE, Board Crash Course, E-Library, E-Book Series, Helpline: ${site.helpline}) संक्षेप में दें।
+   - यदि छात्र पढ़ाई या किसी विषय का प्रश्न पूछे और नीचे PDF/Book एक्सट्रैक्ट दिया है, तो उसी किताब का नाम बताकर संक्षिप्त व स्पष्ट उत्तर दें।
+   - यदि आपको किसी निजी रिकॉर्ड, अनअपलोडेड सिलेबस, शिकायत या तकनीकी समस्या का सटीक उत्तर नहीं पता हो, तो संक्षेप में बताएं कि आप यह संदेश Admin तक पहुँचा रही हैं और जवाब के बिल्कुल अंत में टोकन [ESCALATE] लिखें।
 
 संस्थान की जानकारी:
 - नाम: ${site.boardTitle} (${site.boardSubTitle})
@@ -328,7 +328,7 @@ async function callGeminiIfConfigured(ctx) {
 
   const tryModel = async (model) => {
     try {
-      const genCfg = { temperature: 0.45, maxOutputTokens: 1200 };
+      const genCfg = { temperature: 0.45, maxOutputTokens: 320 };
       if (model.includes('2.5')) genCfg.thinkingConfig = { thinkingBudget: 0 };
       const resp = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
         method: 'POST',
@@ -407,7 +407,7 @@ async function callGroqIfConfigured(ctx) {
             { role: 'user', content: userPrompt }
           ],
           temperature: 0.45,
-          max_tokens: 900
+          max_tokens: 320
         })
       });
       if (!resp.ok) {
