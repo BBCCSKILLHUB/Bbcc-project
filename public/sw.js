@@ -1,19 +1,41 @@
-// BBCC SKILL HUB — Background Push Notification Handler
+// BBCC SKILL HUB — Service Worker: app-shell caching, offline fallback, push notifications
+const CACHE = 'bbcc-shell-v3';
+const PRECACHE = ['/offline', '/icons/icon-192.png', '/icons/icon-512.png', '/manifest.json'];
+
 self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).catch(() => {}));
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(keys.map((k) => caches.delete(k)));
-    })
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });
 
-// Pass-through fetch (zero stale client caching)
-self.addEventListener('fetch', () => {});
+// Pages: network first (always fresh), offline page if the network is down.
+// Same-origin images/fonts/icons: cache first. APIs, uploads and non-GET requests are never touched.
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/') || url.pathname.startsWith('/data/') && url.pathname.endsWith('.json')) return;
+
+  if (req.mode === 'navigate') {
+    event.respondWith(fetch(req).catch(() => caches.match('/offline')));
+    return;
+  }
+  if (/\.(png|jpe?g|svg|webp|ico|woff2?)$/i.test(url.pathname)) {
+    event.respondWith(
+      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        return res;
+      }).catch(() => hit))
+    );
+  }
+});
 
 // ============================================================
 // WEB PUSH NOTIFICATION RECEIVER & CLICK HANDLER
@@ -22,8 +44,8 @@ self.addEventListener('push', (event) => {
   let data = {
     title: 'BBCC SKILL HUB',
     body: 'नया अपडेट उपलब्ध है। देखने के लिए टैप करें।',
-    icon: '/data/branding/logo.png',
-    badge: '/data/branding/logo.png',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
     url: '/'
   };
 
@@ -39,8 +61,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: data.body,
-    icon: data.icon || '/data/branding/logo.png',
-    badge: data.badge || '/data/branding/logo.png',
+    icon: data.icon || '/icons/icon-192.png',
+    badge: data.badge || '/icons/icon-192.png',
     vibrate: data.vibrate || (isCall ? [500, 250, 500, 250, 500, 250, 500] : [200, 100, 200]),
     tag: isCall ? 'bbcc-live-call' : 'bbcc-notification',
     renotify: true,
