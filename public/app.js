@@ -51,12 +51,76 @@ function toast(msg, type = '') {
 const fmt = (d) => { try { return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
 const init = (n) => esc((n || '?').trim().charAt(0).toUpperCase());
 const readB64 = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(file); });
+const fmtBytes = (b) => { const n = Number(b) || 0; return n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : (Math.max(1, Math.round(n / 1024)) + ' KB'); };
+
+function compressPhoto(file, maxDim = 320, quality = 0.72) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onerror = () => rej(new Error('फोटो पढ़ने में त्रुटि'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => rej(new Error('सही इमेज चुनें (JPG/PNG/WEBP)'));
+      img.onload = () => {
+        const w = img.width || 320, h = img.height || 320;
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+        const c = document.createElement('canvas');
+        c.width = cw; c.height = ch;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.drawImage(img, 0, 0, cw, ch);
+        res(c.toDataURL('image/jpeg', quality));
+      };
+      img.src = String(fr.result);
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+function photoFieldHtml(curUrl = '', labelTxt = '📸 प्रोफ़ाइल फोटो (Auto Compress होकर अपलोड होगी)') {
+  return `<div class="photo-up-row">
+    <img class="photo-up-prev" data-photo-prev src="${esc(curUrl || '/icons/icon-192.png')}" alt="">
+    <div style="flex:1;min-width:0">
+      <label style="margin:0 0 4px">${labelTxt}</label>
+      <input type="file" accept="image/*" data-photo-file style="margin:0;padding:8px">
+      <input type="hidden" name="photoData" value="">
+      <small class="mut" data-photo-status>${curUrl ? '✅ वर्तमान फोटो सेव है (बदलने के लिए नया चुनें)' : 'ऑटो-कम्प्रेस (छोटे साइज़ में सेव होगा)'}</small>
+    </div>
+  </div>`;
+}
+
+function bindPhotoFields(root = document) {
+  root.querySelectorAll('.photo-up-row').forEach((wrap) => {
+    const inp = $('[data-photo-file]', wrap);
+    const hid = $('input[name="photoData"]', wrap);
+    const prev = $('[data-photo-prev]', wrap);
+    const st = $('[data-photo-status]', wrap);
+    if (!inp || !hid) return;
+    inp.addEventListener('change', async () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      try {
+        if (st) st.textContent = '⏳ फोटो कम्प्रेस हो रही है...';
+        const dataUrl = await compressPhoto(f, 320, 0.72);
+        hid.value = dataUrl;
+        if (prev) prev.src = dataUrl;
+        const kb = Math.round((dataUrl.length * 3) / 4 / 1024);
+        if (st) st.textContent = `✅ कम्प्रेस तैयार (~${kb} KB)`;
+      } catch (e) {
+        if (st) st.textContent = '❌ ' + e.message;
+        toast(e.message, 'err');
+      }
+    });
+  });
+}
 
 function sheet(html, center = false) {
   const ov = document.createElement('div');
   ov.className = 'ov' + (center ? ' center' : '');
   ov.innerHTML = `<div class="sheet">${center ? '' : '<div class="grab"></div>'}${html}</div>`;
   document.body.appendChild(ov);
+  bindPhotoFields(ov);
   ov.close = () => { ov.classList.add('closing'); ov.firstChild.classList.add('closing'); setTimeout(() => ov.remove(), 220); };
   ov.addEventListener('click', (e) => { if (e.target === ov) ov.close(); });
   return ov;
@@ -87,7 +151,8 @@ function countUp(el, to) {
 const fld = (n, l, v = '', t = 'text', ex = '') => `<label>${l}</label><input name="${n}" type="${t}" value="${esc(v)}" ${ex}>`;
 function stuFields(s = {}, o = {}) {
   const reqExtra = o.reqAll ? 'required' : '';
-  return fld('name', 'पूरा नाम *', s.name, 'text', 'required maxlength="80"') +
+  return photoFieldHtml(s.photoUrl || '', '📸 छात्र का फोटो (Auto Compress)') +
+    fld('name', 'पूरा नाम *', s.name, 'text', 'required maxlength="80"') +
     fld('fatherName', 'पिता का नाम' + (o.reqAll ? ' *' : ''), s.fatherName, 'text', `${reqExtra} maxlength="80"`) +
     fld('phone', 'मोबाइल नंबर *', s.phone, 'tel', 'required inputmode="numeric" maxlength="10" pattern="\\d{10}"') +
     (o.noEmail ? '' : fld('email', o.lockEmail ? 'Verified Email (लॉक्ड)' : 'Email (वैकल्पिक)', s.email, 'email', o.lockEmail ? 'readonly' : '')) +
@@ -193,6 +258,7 @@ function toEmbedLink(url) {
 async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '' }) {
   const ov = document.createElement('div');
   ov.className = 'doc-viewer-ov';
+  const isStudent = S.user && S.user.role === 'student';
   const isPdf = mime === 'application/pdf' || /\.pdf$/i.test(fileName) || /\.pdf($|\?)/i.test(url);
   const isImg = /^image\//i.test(mime) || /\.(png|jpe?g|webp|gif)($|\?)/i.test(fileName);
   const isTxt = mime === 'text/plain' || /\.txt$/i.test(fileName);
@@ -206,27 +272,40 @@ async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '
       <div class="doc-viewer-title">📖 ${esc(title || fileName || 'Document')}</div>
       <div class="doc-viewer-acts">
         ${isPdf ? '<button type="button" class="pill-btn" id="dvZoomOut">－</button><button type="button" class="pill-btn" id="dvZoomIn">＋</button>' : ''}
-        <a href="${esc(url)}" download="${esc(fileName || 'document')}" class="pill-btn" style="text-decoration:none">⬇️ Save</a>
+        ${isStudent
+          ? '<span class="tag lock">🔒 View-Only (No Download)</span>'
+          : `<a href="${esc(url)}" download="${esc(fileName || 'document')}" class="pill-btn" style="text-decoration:none">⬇️ Save</a>`}
         <button type="button" class="pill-btn" style="border-color:var(--bad);color:#fca5a5" id="dvClose">✕ बंद करें</button>
       </div>
     </div>
-    <div class="doc-viewer-body" id="dvBody">
+    <div class="doc-viewer-body${isStudent ? ' no-save-doc' : ''}" id="dvBody">
       <div class="mut" style="padding:30px">⏳ डॉक्यूमेंट ऐप में खुल रहा है...</div>
     </div>
   `;
   document.body.appendChild(ov);
   const body = $('#dvBody', ov);
-  $('#dvClose', ov).onclick = () => { renderVersion++; ov.remove(); };
+  const onKeyBlock = (e) => {
+    if (isStudent && ((e.ctrlKey || e.metaKey) && ['s', 'p', 'u', 'c'].includes(String(e.key || '').toLowerCase()))) {
+      e.preventDefault();
+      toast('सुरक्षा कारणों से Student के लिए डाउनलोड/सेव/प्रिंट बंद है 🔒', 'err');
+    }
+  };
+  if (isStudent) {
+    ov.addEventListener('contextmenu', (e) => { e.preventDefault(); toast('सुरक्षा: Right-click व Save बंद है 🔒', 'err'); });
+    ov.addEventListener('dragstart', (e) => e.preventDefault());
+    window.addEventListener('keydown', onKeyBlock);
+  }
+  $('#dvClose', ov).onclick = () => { renderVersion++; window.removeEventListener('keydown', onKeyBlock); ov.remove(); };
 
   if (kind === 'link') {
     const embedUrl = toEmbedLink(url);
     body.innerHTML = `<iframe src="${esc(embedUrl)}" allow="autoplay; fullscreen"></iframe>
-      <a href="${esc(url)}" target="_blank" rel="noopener" class="btn ghost sm">↗ यदि फ्रेम लोड न हो तो यहाँ से खोलें</a>`;
+      ${isStudent ? '<div class="mut" style="font-size:.78rem">🔒 यह सामग्री सिर्फ ऐप में पढ़ने के लिए है</div>' : `<a href="${esc(url)}" target="_blank" rel="noopener" class="btn ghost sm">↗ यदि फ्रेम लोड न हो तो यहाँ से खोलें</a>`}`;
     return;
   }
 
   if (isImg) {
-    body.innerHTML = `<img src="${esc(url)}" alt="${esc(title)}" style="max-width:100%;max-height:85dvh;object-fit:contain;border-radius:12px">`;
+    body.innerHTML = `<img src="${esc(url)}" alt="${esc(title)}" draggable="false" style="max-width:100%;max-height:85dvh;object-fit:contain;border-radius:12px">`;
     return;
   }
 
@@ -235,7 +314,7 @@ async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '
       const txt = await (await fetch(url)).text();
       body.innerHTML = `<pre style="width:100%;max-width:860px;white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.06);padding:16px;border-radius:14px;color:#e2e8f0;line-height:1.6">${esc(txt)}</pre>`;
     } catch (e) {
-      body.innerHTML = `<iframe src="${esc(url)}"></iframe>`;
+      body.innerHTML = isStudent ? '<div class="empty"><big>🔒</big>फाइल लोड नहीं हो सकी।</div>' : `<iframe src="${esc(url)}"></iframe>`;
     }
     return;
   }
@@ -244,7 +323,7 @@ async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '
     async function renderPdfPages() {
       const myVer = ++renderVersion;
       if (!pdfDoc) return;
-      body.innerHTML = `<div class="mut" style="font-size:.78rem">कुल पेज: ${pdfDoc.numPages} • Zoom: ${Math.round(scale * 100)}%</div>`;
+      body.innerHTML = `<div class="mut" style="font-size:.78rem">कुल पेज: ${pdfDoc.numPages} • Zoom: ${Math.round(scale * 100)}% ${isStudent ? '• 🔒 View Only' : ''}</div>`;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const fitScale = Math.max(0.6, ((body.clientWidth - 28) / 600) * scale);
       for (let i = 1; i <= pdfDoc.numPages; i++) {
@@ -260,6 +339,16 @@ async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '
         const ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        if (isStudent && S.user) {
+          ctx.save();
+          ctx.translate(vp.width / 2, vp.height / 2);
+          ctx.rotate(-0.45);
+          ctx.font = 'bold 16px system-ui, sans-serif';
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+          ctx.textAlign = 'center';
+          ctx.fillText(`BBCC SKILL HUB • ${S.user.name} (${S.user.roll || 'Student'})`, 0, 0);
+          ctx.restore();
+        }
       }
     }
     try {
@@ -271,7 +360,9 @@ async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '
       $('#dvZoomIn', ov).onclick = () => { scale = Math.min(2.4, scale + 0.25); renderPdfPages(); };
       $('#dvZoomOut', ov).onclick = () => { scale = Math.max(0.65, scale - 0.25); renderPdfPages(); };
     } catch (e) {
-      body.innerHTML = `<iframe src="${esc(url)}#toolbar=0"></iframe>`;
+      body.innerHTML = isStudent
+        ? '<div class="empty"><big>🔒</big>PDF ऐप में लोड नहीं हो सका। कृपया दोबारा खोलें।</div>'
+        : `<iframe src="${esc(url)}#toolbar=0"></iframe>`;
     }
     return;
   }
@@ -573,6 +664,7 @@ function openEnquiryPopup() {
 // ------------------------------------------------------------ website index page (public visitors)
 async function websiteHome(autoPopup = true) {
   document.body.classList.add('site-mode');
+  document.title = 'bbcc skill hub.com — Bal Bharti Coaching Center | Santosh Sir (Director & Admin)';
   clearInterval(sliderTimer);
   const site = S.cfg.site || {};
   const st = S.cfg.stats || { students: 0, teachers: 0, library: 0 };
@@ -652,13 +744,14 @@ async function websiteHome(autoPopup = true) {
       <section class="site-sec" id="elibrary">
         <div class="site-sec-head">
           <div>
-            <h2>📚 Digital E-Library &amp; E-Book Series Vault</h2>
+            <h2>📚 Digital E-Library &amp; E-Book Series — bbcc skill hub.com</h2>
             <p>सभी अध्ययन नोट्स, PDF बुक्स और Day-Wise सीरीज़ — खोलने या अनलॉक करने के लिए क्लिक करें 🔒</p>
           </div>
           ${S.user
             ? `<button class="btn sm" id="wOpenFullLib">📚 अपनी Library खोलें</button>`
             : `<button class="btn sm" id="wLibLoginBtn">🔐 Login कर अनलॉक करें</button>`}
         </div>
+        <div id="pubMagicSeriesWrap"></div>
         <div class="lib-pub-grid" id="pubLibGrid">
           <div class="skel"></div><div class="skel"></div><div class="skel"></div>
         </div>
@@ -686,8 +779,8 @@ async function websiteHome(autoPopup = true) {
       <section class="site-sec" id="director">
         <div class="site-sec-head">
           <div>
-            <h2>🏛️ Founder &amp; Director Desk</h2>
-            <p>संस्थान का नेतृत्व एवं मार्गदर्शन</p>
+            <h2>🏛️ Founder, Director &amp; Admin Desk — bbcc skill hub.com</h2>
+            <p>संस्थान के Director एवं Admin के नेतृत्व व मार्गदर्शन में डिजिटल शिक्षा</p>
           </div>
         </div>
         <div class="director-box">
@@ -730,12 +823,14 @@ async function websiteHome(autoPopup = true) {
       </section>
 
       <footer class="site-foot">
-        <span>© ${new Date().getFullYear()} ${esc(site.boardTitle || 'BBCC SKILL HUB')} — ${esc(site.boardSubTitle || 'Bal Bharti Coaching Center')}</span>
-        <div style="display:flex;gap:14px;flex-wrap:wrap">
-          <a href="tel:${smsNum}">📞 ${smsNum}</a>
-          <a href="#elibrary">📚 E-Library</a>
-          <a href="#" id="wFootLogin">Student Login</a>
-          <a href="#" id="wFootEnq">📩 Enquiry Popup</a>
+        <span>© ${new Date().getFullYear()} bbcc skill hub.com • ${esc(site.boardTitle || 'BBCC SKILL HUB')} — ${esc(site.boardSubTitle || 'Bal Bharti Coaching Center')} (Director &amp; Admin)</span>
+        <div class="site-foot-icons">
+          <a class="foot-ic-link" href="tel:${smsNum}">📞 Call (${smsNum})</a>
+          <a class="foot-ic-link" href="https://wa.me/91${smsNum}" target="_blank" rel="noopener">💬 WhatsApp</a>
+          <a class="foot-ic-link" href="#" id="wFootHelp">🆘 Help / शिकायत</a>
+          <a class="foot-ic-link" href="#elibrary">📚 E-Library</a>
+          <a class="foot-ic-link" href="#" id="wFootLogin">🔐 Login</a>
+          <a class="foot-ic-link" href="#" id="wFootEnq">📩 Enquiry</a>
         </div>
       </footer>
     </main>
@@ -775,6 +870,7 @@ async function websiteHome(autoPopup = true) {
   if ($('#wLibLoginBtn')) $('#wLibLoginBtn').onclick = () => { S.pendingAction = 'library'; loginSheet('E-Library खोलने के लिए लॉगिन करें'); };
   $('#wFootLogin').onclick = (e) => { e.preventDefault(); S.user ? (location.hash = '#/dash', shell(), go()) : loginSheet(); };
   $('#wFootEnq').onclick = (e) => { e.preventDefault(); openEnquiryPopup(); };
+  if ($('#wFootHelp')) $('#wFootHelp').onclick = (e) => { e.preventDefault(); openStudentHelpSheet(); };
 
   bindEnquiryContainer($('#inlineEnqWrap'), smsNum, null);
   loadPublicLibraryGrid();
@@ -794,13 +890,37 @@ async function websiteHome(autoPopup = true) {
 
 async function loadPublicLibraryGrid() {
   const grid = $('#pubLibGrid');
+  const magicWrap = $('#pubMagicSeriesWrap');
   if (!grid) return;
   try {
     const data = await api('/public/library');
     S.pubLib = data;
+    const seriesList = data.series || [];
+    const booksList = data.books || [];
+
+    if (magicWrap) {
+      if (seriesList.length > 0) {
+        const names = seriesList.slice(0, 2).map((s) => esc(s.title)).join(' • ');
+        magicWrap.innerHTML = `<div class="magic-banner" id="pubMagicClick">
+          <div>
+            <span class="magic-spark-pill">✨ LIVE E-BOOK SERIES चल रही है</span>
+            <h3 style="margin:6px 0 2px;color:#fef08a">${names}${seriesList.length > 2 ? ` (+${seriesList.length - 2} और)` : ''}</h3>
+            <div class="mut" style="font-size:.82rem">📁 फ़ाइल/फ़ोल्डर-वाइज़ Day-by-Day नोट्स और स्टडी मटेरियल अभी खोलें ✨</div>
+          </div>
+          <span class="btn sm">${S.user ? '📂 अभी खोलें ➔' : '🔐 अनलॉक करें ➔'}</span>
+        </div>`;
+        $('#pubMagicClick').onclick = () => {
+          if (!S.user) { S.pendingAction = 'library'; loginSheet('चल रही E-Book Series खोलने के लिए पहले Login करें'); return; }
+          location.hash = '#/library'; shell(); go();
+        };
+      } else {
+        magicWrap.innerHTML = '';
+      }
+    }
+
     const cards = [];
-    (data.series || []).forEach((s) => cards.push({ type: 'series', doc: s }));
-    (data.books || []).forEach((b) => cards.push({ type: 'library', doc: b }));
+    seriesList.forEach((s) => cards.push({ type: 'series', doc: s }));
+    booksList.forEach((b) => cards.push({ type: 'library', doc: b }));
 
     if (cards.length === 0) {
       grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><big>📚</big>अभी E-Library में कोई बुक या सीरीज़ अपलोड नहीं की गई है।</div>';
@@ -819,13 +939,16 @@ async function loadPublicLibraryGrid() {
       const badge = unlocked
         ? '<span class="tag open">🔓 Unlocked</span>'
         : `<span class="tag lock">🔒 Locked${price > 0 ? ' • ₹' + price : ' • Login करें'}</span>`;
-      const icon = type === 'series' ? '🗂️' : '📕';
+      const icon = type === 'series' ? '📁' : '📕';
       return `
-        <div class="lib-pub-card" data-pub-type="${type}" data-pub-id="${esc(doc.id)}">
+        <div class="lib-pub-card${type === 'series' ? ' magic-series' : ''}" data-pub-type="${type}" data-pub-id="${esc(doc.id)}">
           <div class="lib-pub-top">
             <div class="lib-pub-cover">${doc.coverUrl ? `<img src="${esc(doc.coverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:11px">` : icon}</div>
             <div style="min-width:0;flex:1">
-              <div style="font-size:.72rem;color:var(--blue);font-weight:700;margin-bottom:3px">${type === 'series' ? `E-BOOK SERIES • ${doc.daysCount || 0} DAYS` : esc(doc.subject || 'PDF / E-BOOK')}</div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+                ${type === 'series' ? '<span class="magic-spark-pill">✨ LIVE SERIES</span>' : ''}
+                <span style="font-size:.72rem;color:var(--blue);font-weight:700">${type === 'series' ? `📂 ${doc.daysCount || 0} FILES / DAYS` : esc(doc.subject || 'PDF / E-BOOK')}</span>
+              </div>
               <b style="display:block;font-size:.98rem;margin-bottom:4px">${esc(doc.title)}</b>
               <div class="mut" style="font-size:.78rem;line-height:1.4">${esc(doc.description || 'खोलने के लिए क्लिक करें')}</div>
             </div>
@@ -923,7 +1046,7 @@ window.addEventListener('hashchange', () => {
 const skel = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
 
 // ------------------------------------------------------------ views
-const stuRow = (s, i) => `<div class="row" data-s="${esc(s.id)}" style="--i:${i}"><div class="av">${init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${esc(s.course || 'Course नहीं भरा')} • ${esc(s.phone || '-')}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : `<span class="tag">${esc(s.roll)}</span>`}</div>`;
+const stuRow = (s, i) => `<div class="row" data-s="${esc(s.id)}" style="--i:${i}"><div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${esc(s.course || 'Course नहीं भरा')} • ${esc(s.phone || '-')}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : `<span class="tag">${esc(s.roll)}</span>`}</div>`;
 const libIcon = (it) => it.kind === 'link' ? '🔗' : it.mime === 'application/pdf' ? '📕' : /^image/.test(it.mime || '') ? '🖼️' : '📄';
 const libRow = (it, i) => {
   const statusTag = it.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(it.price) || 0}</span>`;
@@ -931,10 +1054,30 @@ const libRow = (it, i) => {
 };
 const seriesRow = (sr, i) => {
   const statusTag = sr.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(sr.price) || 0}</span>`;
-  return `<div class="row" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.16);color:var(--blue);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '🗂️'}</div><div class="tx"><b>${esc(sr.title)}</b><small>${esc(sr.subject || 'Series')} • ${(sr.days || []).length} Days</small></div>${statusTag}</div>`;
+  return `<div class="row magic-series" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(245,197,66,.18);color:var(--gold);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '📁'}</div><div class="tx"><b>✨ ${esc(sr.title)}</b><small>${esc(sr.subject || 'Series')} • 📂 ${(sr.days || []).length} फ़ाइलें / Days</small></div>${statusTag}</div>`;
 };
 const enqRow = (e, i) => `<div class="row" data-eq="${esc(e.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.18);color:var(--blue)">📩</div><div class="tx"><b>${esc(e.name)} • ${esc(e.phone)}</b><small>${esc(e.studentClass)} • ${esc(e.message)} • ${fmt(e.createdAt)}</small></div><span class="tag">SMS</span></div>`;
 const cmpRow = (c, i) => `<div class="row" data-cmp="${esc(c.id)}" style="--i:${i}"><div class="av" style="background:rgba(248,113,113,.16);color:#fca5a5">🆘</div><div class="tx"><b>${esc(c.subject)}</b><small>${esc(c.studentName)} ${c.roll ? '(' + esc(c.roll) + ')' : ''} • ${esc(c.message)}</small></div>${c.status === 'resolved' ? '<span class="tag open">✅ हल</span>' : '<span class="tag lock">Open</span>'}</div>`;
+const payRow = (p, i) => `<div class="row" style="cursor:default;--i:${i}"><div class="av" style="background:${p.status === 'paid' ? 'rgba(52,211,153,.18);color:var(--ok)' : 'rgba(245,197,66,.16);color:var(--gold)'}">${p.status === 'paid' ? '✅' : '⏳'}</div><div class="tx"><b>${esc(p.userName || 'Student')} • ₹${esc(p.amount)}</b><small>${esc(p.title || p.kind)}${p.paymentId ? ' • ' + esc(p.paymentId) : ''} • ${fmt(p.paidAt || p.createdAt)}</small></div><span class="tag ${p.status === 'paid' ? 'open' : 'lock'}">${p.status === 'paid' ? 'Paid' : 'Pending'}</span></div>`;
+
+function openStudentHelpSheet() {
+  const site = S.cfg.site || {};
+  const hp = site.helpline || S.cfg.directorPhone || '9971095964';
+  const waMsg = encodeURIComponent(`नमस्ते BBCC Skill Hub Team,${S.user ? ' मैं ' + S.user.name + (S.user.roll ? ' (' + S.user.roll + ')' : '') : ''} मुझे सहायता चाहिए।`);
+  const ov = sheet(`<h3>🆘 Help &amp; Support Center</h3>
+    <p class="mut">किसी भी समस्या, फीस, नोट्स या सहायता के लिए नीचे विकल्प चुनें:</p>
+    <div class="help-fab-strip">
+      <button type="button" class="help-ic-btn" id="hlpComplaint"><span style="font-size:1.5rem">📝</span>शिकायत दर्ज करें</button>
+      <a class="help-ic-btn" href="tel:${esc(hp)}"><span style="font-size:1.5rem">📞</span>सीधी Call करें</a>
+      <a class="help-ic-btn" href="https://wa.me/91${esc(hp)}?text=${waMsg}" target="_blank" rel="noopener"><span style="font-size:1.5rem">💬</span>WhatsApp चैट</a>
+    </div>
+    <p class="mut" style="margin:12px 0 0;text-align:center">हेल्पलाइन नंबर: <b style="color:var(--gold)">${esc(hp)}</b></p>`);
+  $('#hlpComplaint', ov).onclick = () => {
+    ov.remove();
+    if (S.user) openComplaintModal();
+    else { S.pendingAction = 'help'; loginSheet('शिकायत दर्ज करने के लिए पहले Login करें'); }
+  };
+}
 
 function openComplaintModal() {
   const ov = sheet(`<h3>🆘 मदद / शिकायत दर्ज करें</h3>
@@ -974,13 +1117,41 @@ async function vDash(v) {
   try {
     if (u.role === 'student') {
       const [lib, ser, cmp] = await Promise.all([api('/library'), api('/series'), api('/complaints').catch(() => ({ complaints: [] }))]);
+      const allSeries = ser.series || [];
       const unlockedBooks = (lib.items || []).filter((i) => i.unlocked);
-      const unlockedSeries = (ser.series || []).filter((s) => s.unlocked);
-      const lockedCount = (lib.items || []).filter((i) => !i.unlocked).length + (ser.series || []).filter((s) => !s.unlocked).length;
+      const unlockedSeries = allSeries.filter((s) => s.unlocked);
+      const lockedCount = (lib.items || []).filter((i) => !i.unlocked).length + allSeries.filter((s) => !s.unlocked).length;
       const due = Math.max(0, Number(u.offlineDueFee) || 0);
       const myCmps = cmp.complaints || [];
+      const autoNotices = Array.isArray(u.autoNotices) ? u.autoNotices : [];
+      const hp = (S.cfg.site && S.cfg.site.helpline) || S.cfg.directorPhone || '9971095964';
 
-      v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>
+      v.innerHTML = `<div class="page">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+          <div class="av" style="width:48px;height:48px;border-radius:16px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800;overflow:hidden">${u.photoUrl ? `<img src="${esc(u.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(u.name)}</div>
+          <div style="flex:1;min-width:0"><h2 style="margin:0">नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2><small class="mut">${esc(u.roll || 'Student')} • ${esc(u.course || 'BBCC')}</small></div>
+          <button type="button" class="btn sm" id="btnQuickHelp">🆘 Help</button>
+        </div>
+
+        ${allSeries.length ? `<div class="magic-banner" id="stuMagicBanner">
+          <div>
+            <span class="magic-spark-pill">✨ LIVE E-BOOK SERIES चल रही है</span>
+            <h3 style="margin:6px 0 2px;color:#fef08a">${esc(allSeries.slice(0, 2).map((x) => x.title).join(' • '))}</h3>
+            <div class="mut" style="font-size:.8rem">📂 फ़ाइल व्यू में सभी Days खोलें (${allSeries.length} सीरीज़ उपलब्ध) ✨</div>
+          </div>
+          <a href="#/library" class="btn sm">खोलें ➔</a>
+        </div>` : ''}
+
+        ${autoNotices.length ? `<div class="card" style="border-color:rgba(52,211,153,.55);background:linear-gradient(135deg,rgba(16,185,129,.16),rgba(11,20,40,.92));--i:0">
+          <h3 style="color:#6ee7b7;margin-bottom:8px">🧾 ऑनलाइन पेमेंट ऑटो-नोटिस (Payment Verified)</h3>
+          ${autoNotices.slice(0, 3).map((n) => `
+            <div style="padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.22);border:1px solid rgba(52,211,153,.28);margin-bottom:6px;font-size:.85rem">
+              <b>✅ ₹${esc(n.amount)} पेमेंट सफल — ${esc(n.title)}</b>
+              <div class="mut" style="font-size:.76rem">Payment ID: ${esc(n.paymentId || '-')} • ${fmt(n.createdAt)}</div>
+            </div>
+          `).join('')}
+        </div>` : ''}
+
         ${u.specialNotice ? `<div class="card" style="border-color:rgba(245,197,66,.55);background:linear-gradient(135deg,rgba(245,197,66,.15),rgba(11,20,40,.9));--i:0">
           <h3 style="color:var(--gold);margin-bottom:6px">📢 Admin का विशेष नोटिस</h3>
           <p style="margin:0;line-height:1.55;color:#fef3c7">${esc(u.specialNotice)}</p>
@@ -1005,28 +1176,40 @@ async function vDash(v) {
         ${unlockedSeries.map(seriesRow).join('')}${unlockedBooks.map(libRow).join('') || (!unlockedSeries.length ? '<div class="empty"><big>🔒</big>अभी कोई बुक/सीरीज़ अनलॉक नहीं है।<br>Library में जाकर अनलॉक करें या Admin/Teacher से एक्सेस लें।</div>' : '')}
 
         <div class="card" style="margin-top:18px;border-color:rgba(56,189,248,.35)">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">
-            <h3 style="margin:0;color:var(--blue)">🆘 मदद एवं शिकायत (Help Desk)</h3>
-            <button type="button" class="btn sm" id="btnOpenHelp">＋ शिकायत लिखें</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
+            <h3 style="margin:0;color:var(--blue)">🆘 मदद, कॉल व शिकायत (Help Desk)</h3>
+            <button type="button" class="btn sm" id="btnOpenHelp">🆘 Help विकल्प</button>
           </div>
-          ${myCmps.length ? myCmps.slice(0, 5).map(cmpRow).join('') : '<p class="mut" style="margin:0">कोई समस्या या मदद चाहिए तो "शिकायत लिखें" दबाएं।</p>'}
+          <div class="help-fab-strip" style="margin-bottom:10px">
+            <button type="button" class="help-ic-btn" id="btnDirectCmp"><span>📝</span>शिकायत लिखें</button>
+            <a class="help-ic-btn" href="tel:${esc(hp)}"><span>📞</span>सीधी Call</a>
+            <a class="help-ic-btn" href="https://wa.me/91${esc(hp)}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>
+          </div>
+          ${myCmps.length ? myCmps.slice(0, 5).map(cmpRow).join('') : '<p class="mut" style="margin:0">कोई भी समस्या हो तो ऊपर बटन दबाएं।</p>'}
         </div>
         </div>`;
       if ($('#btnPayDueFee')) $('#btnPayDueFee').onclick = () => payAndUnlock('due_fee', null, () => go());
-      if ($('#btnOpenHelp')) $('#btnOpenHelp').onclick = openComplaintModal;
-      bindRows(v, [], lib.items, [], ser.series, myCmps);
+      if ($('#btnQuickHelp')) $('#btnQuickHelp').onclick = openStudentHelpSheet;
+      if ($('#btnOpenHelp')) $('#btnOpenHelp').onclick = openStudentHelpSheet;
+      if ($('#btnDirectCmp')) $('#btnDirectCmp').onclick = openComplaintModal;
+      if ($('#stuMagicBanner')) $('#stuMagicBanner').onclick = () => { location.hash = '#/library'; go(); };
+      bindRows(v, [], lib.items, [], allSeries, myCmps);
     } else {
-      const [st, sl, lib, eq, ser, cmp] = await Promise.all([
+      const [st, sl, lib, eq, ser, cmp, payRes] = await Promise.all([
         api('/stats'), api('/students'), api('/library'),
         api('/enquiries').catch(() => ({ enquiries: [] })),
         api('/series').catch(() => ({ series: [] })),
-        u.role === 'admin' ? api('/complaints').catch(() => ({ complaints: [] })) : Promise.resolve({ complaints: [] })
+        u.role === 'admin' ? api('/complaints').catch(() => ({ complaints: [] })) : Promise.resolve({ complaints: [] }),
+        u.role === 'admin' ? api('/payments').catch(() => ({ payments: [] })) : Promise.resolve({ payments: [] })
       ]);
-      const gearCard = u.role === 'admin' ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>⚙️ Website &amp; App Settings</b><div class="mut">Logo, Slider, Helpline, Courses, Founder &amp; Directors बदलें</div></div><a href="#/settings" class="btn sm">खोलें ⚙️</a></div>` : '';
+      const gearCard = u.role === 'admin' ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>⚙️ Website &amp; App Settings</b><div class="mut">Logo, Slider, Helpline, Database Storage व Founder बदलें</div></div><a href="#/settings" class="btn sm">खोलें ⚙️</a></div>` : '';
       const cmps = cmp.complaints || [];
+      const pays = payRes.payments || [];
+      const totalPaidAmt = pays.filter((p) => p.status === 'paid').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
       v.innerHTML = `<div class="page"><h2>Dashboard</h2>${gearCard}
         <div class="grid g4"><div class="stat" style="--i:1"><b data-n="${st.students}">0</b><small>🎓 Students</small></div><div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
         <div class="stat" style="--i:3"><b data-n="${st.developers}">0</b><small>💻 Developers</small></div><div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library</small></div></div>
+        ${u.role === 'admin' ? `<h3 style="margin-top:18px">💳 सभी Online Transactions (${pays.filter((p) => p.status === 'paid').length} Paid • कुल ₹${totalPaidAmt})</h3>${pays.slice(0, 12).map(payRow).join('') || '<div class="empty"><big>💳</big>अभी कोई ऑनलाइन लेन-देन नहीं हुआ है</div>'}` : ''}
         ${u.role === 'admin' ? `<h3 style="margin-top:18px">🆘 छात्र शिकायतें / मदद (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.slice(0, 6).map(cmpRow).join('') || '<div class="empty"><big>✅</big>कोई नई शिकायत नहीं है</div>'}` : ''}
         <h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}
         <h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}
@@ -1271,7 +1454,7 @@ function libSheet(it) {
     ${kv([['विषय', it.subject], ['कीमत', (Number(it.price) || 0) > 0 ? '₹' + it.price : 'Free'], ['स्थिति', it.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड'], ['किसने डाला', it.byName], ['तारीख', fmt(it.createdAt)], ['फ़ाइल', it.fileName]])}
     <div class="${canDelete ? 'two' : ''}">
       ${it.unlocked
-        ? `<button class="btn block" data-o>${it.kind === 'link' ? '🔗 लिंक खोलें' : '⬇️ खोलें / Download PDF'}</button>`
+        ? `<button class="btn block" data-o>${it.kind === 'link' ? '🔗 लिंक खोलें' : (S.user.role === 'student' ? '📖 ऐप में पढ़ें (View Only)' : '📖 खोलें / Save PDF')}</button>`
         : `<button class="btn block" data-pay>💳 ₹${Number(it.price) || 0} पेमेंट कर अनलॉक करें</button>`}
       ${canDelete ? '<button class="btn red" data-d>🗑️ हटाएं</button>' : ''}
     </div>`);
@@ -1307,14 +1490,29 @@ function seriesSheet(sr) {
     ${kv([['विषय', sr.subject], ['कुल Days', String(days.length)], ['कीमत', (Number(sr.price) || 0) > 0 ? '₹' + sr.price : 'Free'], ['स्थिति', sr.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड']])}
     ${!sr.unlocked ? `<button class="btn block" style="margin-bottom:12px" data-pay-sr>💳 ₹${Number(sr.price) || 0} देकर पूरी Series अनलॉक करें</button>` : ''}
     ${canDelSeries ? '<button class="btn ghost block" style="margin-bottom:12px" data-edit-sr>✏️ Series Edit करें (नाम / कीमत / कवर)</button>' : ''}
-    <h4>📄 Series Chapters / Days</h4>
-    <div id="srDaysList">${days.length ? days.map((d) => `
-      <div class="row" style="cursor:default">
-        <div class="av" style="font-size:.82rem">Day ${esc(d.dayNo || 1)}</div>
-        <div class="tx"><b>${esc(d.title)}</b><small>${esc(d.date || '')} ${d.fileName ? '• ' + esc(d.fileName) : ''}</small></div>
-        ${sr.unlocked ? `<button class="btn sm" data-open-day="${esc(d.id)}">खोलें</button>` : '<span class="tag lock">🔒</span>'}
-        ${canDelSeries ? `<button class="btn ghost sm" data-edit-day="${esc(d.id)}">✏️</button><button class="btn red sm" data-del-day="${esc(d.id)}">🗑️</button>` : ''}
-      </div>`).join('') : '<div class="empty"><big>📄</big>अभी कोई Day नहीं जुड़ा है।</div>'}
+    <h4>📂 Series File Explorer (${days.length} फ़ाइलें / Days)</h4>
+    <div class="file-explorer-head"><span>📁 / ${esc(sr.title)}</span><span>${days.length} Items</span></div>
+    <div id="srDaysList">${days.length ? days.map((d) => {
+      const fIcon = d.kind === 'link' ? '🔗' : (d.mime === 'application/pdf' || /\.pdf$/i.test(d.fileName || '') ? '📕' : (/^image/.test(d.mime || '') ? '🖼️' : '📄'));
+      const ext = d.kind === 'link' ? 'LINK' : ((d.fileName && d.fileName.includes('.')) ? d.fileName.split('.').pop().slice(0, 6) : 'PDF');
+      return `
+      <div class="file-card">
+        <div class="file-card-ic">${fIcon}</div>
+        <div class="file-card-meta">
+          <b>${esc(d.title)}</b>
+          <div class="file-card-sub">
+            <span class="file-ext">Day ${esc(d.dayNo || 1)} • ${esc(ext)}</span>
+            ${d.size ? `<span>${fmtBytes(d.size)}</span>` : ''}
+            ${d.date ? `<span>📅 ${esc(d.date)}</span>` : ''}
+            ${d.fileName ? `<span>${esc(d.fileName)}</span>` : ''}
+          </div>
+        </div>
+        <div style="display:flex;gap:5px;align-items:center">
+          ${sr.unlocked ? `<button class="btn sm" data-open-day="${esc(d.id)}">📖 खोलें</button>` : '<span class="tag lock">🔒</span>'}
+          ${canDelSeries ? `<button class="btn ghost sm" data-edit-day="${esc(d.id)}">✏️</button><button class="btn red sm" data-del-day="${esc(d.id)}">🗑️</button>` : ''}
+        </div>
+      </div>`;
+    }).join('') : '<div class="empty"><big>📂</big>इस फोल्डर में अभी कोई फ़ाइल / Day नहीं जुड़ा है।</div>'}
     </div>
     ${canEdit ? `<div class="divider">नया Day / Note जोड़ें</div>
       <form id="addDayForm">
@@ -1555,7 +1753,16 @@ async function vSettings(v) {
             `).join('')}
           </div>
 
-          <button type="button" class="btn block" id="btnSaveAllSettings" style="margin-bottom:24px">💾 सारी Settings Save करें</button>
+          <button type="button" class="btn block" id="btnSaveAllSettings" style="margin-bottom:20px">💾 सारी Settings Save करें</button>
+
+          <!-- 5. Dual Database Storage Inspector & Cleaner -->
+          <div class="set-box" style="border-color:rgba(248,113,113,.38)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+              <h3 style="margin:0;color:#fca5a5">🗄️ Database Storage &amp; Cleanup (कितना डेटा भरा है / खाली करें)</h3>
+              <button type="button" class="btn ghost sm" id="btnRefreshDbStats">🔄 Refresh</button>
+            </div>
+            <div id="dbStatsBox"><div class="skel"></div></div>
+          </div>
         </div>
       `;
 
@@ -1631,6 +1838,58 @@ async function vSettings(v) {
           btn.disabled = false; btn.textContent = '💾 सारी Settings Save करें';
         }
       };
+
+      async function loadDbStats() {
+        const box = $('#dbStatsBox', v);
+        if (!box) return;
+        try {
+          const data = await api('/admin/db-stats');
+          const dbs = data.databases || [];
+          const colNames = ['enquiries', 'complaints', 'payments', 'otps', 'library', 'series', 'files', 'users', 'settings'];
+          box.innerHTML = dbs.map((dbItem) => `
+            <div class="db-box">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <b>${esc(dbItem.name)}</b>
+                <span class="tag ${dbItem.active ? 'open' : 'off'}">${dbItem.active ? '🟢 Connected / Active' : '⚪ Inactive'}</span>
+              </div>
+              <div class="mut" style="font-size:.82rem;margin-top:4px">कुल डेटा: <b style="color:var(--gold)">${dbItem.totalRecords} रिकॉर्ड</b> • अनुमानित साइज़: <b style="color:var(--blue)">${fmtBytes(dbItem.totalBytes)}</b></div>
+              ${dbItem.collections && dbItem.collections.length ? `<div class="db-col-grid">${dbItem.collections.map((c) => `<div class="db-col-chip"><span>${esc(c.name)}</span><b>${c.count} (${fmtBytes(c.bytes)})</b></div>`).join('')}</div>` : ''}
+            </div>
+          `).join('') + `
+            <div class="divider">डेटा खाली करें (Select Collections to Clear)</div>
+            <label>किस Database को खाली करें?</label>
+            <select id="dbClearTarget">
+              <option value="all">सभी Active Databases (All)</option>
+              ${dbs.filter((x) => x.active).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}
+            </select>
+            <div class="db-col-grid" style="margin-bottom:12px">
+              ${colNames.map((cn) => `<label class="chk-row" style="margin:0;padding:7px 9px"><input type="checkbox" class="db-chk-col" value="${esc(cn)}" ${['otps', 'enquiries'].includes(cn) ? 'checked' : ''}><span>${esc(cn)}</span></label>`).join('')}
+            </div>
+            <p class="mut" style="font-size:.76rem;margin-bottom:10px">🛡️ सुरक्षा: आपका वर्तमान Admin लॉगिन अकाउंट कभी डिलीट नहीं होगा।</p>
+            <button type="button" class="btn red block" id="btnRunDbClear">🗑️ चयनित डेटाबेस डेटा खाली करें</button>
+          `;
+          $('#btnRunDbClear', box).onclick = async () => {
+            const dbTarget = $('#dbClearTarget', box).value;
+            const collections = Array.from(box.querySelectorAll('.db-chk-col:checked')).map((c) => c.value);
+            if (!collections.length) return toast('कम से कम 1 कलेक्शन चुनें', 'err');
+            if (!confirm(`चेतावनी! क्या आप वाकई ${dbTarget.toUpperCase()} से [${collections.join(', ')}] को खाली करना चाहते हैं?`)) return;
+            const b = $('#btnRunDbClear', box); b.disabled = true; b.textContent = 'साफ किया जा रहा है...';
+            try {
+              const r = await api('/admin/db-clear', { method: 'POST', body: { dbTarget, collections } });
+              toast(r.message || 'डेटाबेस साफ हो गया ✅', 'ok');
+              await loadDbStats();
+            } catch (er) {
+              toast(er.message, 'err');
+            } finally {
+              if ($('#btnRunDbClear', box)) { $('#btnRunDbClear', box).disabled = false; $('#btnRunDbClear', box).textContent = '🗑️ चयनित डेटाबेस डेटा खाली करें'; }
+            }
+          };
+        } catch (er) {
+          box.innerHTML = `<div class="mut">${esc(er.message)}</div>`;
+        }
+      }
+      if ($('#btnRefreshDbStats', v)) $('#btnRefreshDbStats', v).onclick = loadDbStats;
+      loadDbStats();
     }
     renderSettings();
   } catch (e) {
@@ -1642,14 +1901,16 @@ async function vStaff(v) {
   v.innerHTML = `<div class="page"><h2>👥 Teachers & Developers</h2><p class="mut">यहाँ Teacher का Email जोड़ें — Teacher सीधे Google One-Tap या Email OTP से लॉगिन कर सकेंगे!</p><div id="list">${skel}</div></div><button class="btn fab" id="add">＋</button>`;
   let all = [];
   const draw = () => {
-    $('#list').innerHTML = all.length ? all.map((s, i) => `<div class="row" data-st="${esc(s.id)}" style="--i:${i}"><div class="av">${init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}<span class="pill r-${s.role}">${ROLE[s.role]}</span></div>`).join('') : '<div class="empty"><big>👥</big>अभी कोई Teacher/Developer नहीं।<br>＋ दबाकर जोड़ें।</div>';
+    $('#list').innerHTML = all.length ? all.map((s, i) => `<div class="row" data-st="${esc(s.id)}" style="--i:${i}"><div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}<span class="pill r-${s.role}">${ROLE[s.role]}</span></div>`).join('') : '<div class="empty"><big>👥</big>अभी कोई Teacher/Developer नहीं।<br>＋ दबाकर जोड़ें।</div>';
     $('#list').querySelectorAll('[data-st]').forEach((r) => (r.onclick = () => staffSheet(all.find((s) => s.id === r.dataset.st))));
   };
   const load = async () => { all = (await api('/staff')).staff; draw(); };
   window.__reloadStaff = () => load().catch(() => {});
   try { await load(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   $('#add').onclick = () => {
-    const ov = sheet(`<h3>＋ नया Teacher / Developer</h3><form><label>Role</label><select name="role"><option value="teacher">Teacher</option><option value="developer">Developer</option></select>
+    const ov = sheet(`<h3>＋ नया Teacher / Developer</h3><form>
+      ${photoFieldHtml('', '📸 Teacher / Staff फोटो (Auto Compress)')}
+      <label>Role</label><select name="role"><option value="teacher">Teacher</option><option value="developer">Developer</option></select>
       ${fld('name', 'पूरा नाम *', '', 'text', 'required')}
       ${fld('email', 'Email * (Google One-Tap व OTP लॉगिन के लिए)', '', 'email', 'required placeholder="teacher@gmail.com"')}
       ${fld('username', 'Username (वैकल्पिक — खाली छोड़ें तो ऑटो बनेगा)', '', 'text', 'pattern="[A-Za-z0-9_.]{3,40}" autocapitalize="none"')}
@@ -1659,6 +1920,7 @@ async function vStaff(v) {
   function staffSheet(s) {
     if (!s) return;
     const ov = sheet(`<h3>${esc(s.name)} <span class="pill r-${s.role}">${ROLE[s.role]}</span></h3><form>
+      ${photoFieldHtml(s.photoUrl || '', '📸 Teacher / Staff फोटो (Auto Compress)')}
       ${fld('name', 'नाम', s.name, 'text', 'required')}
       ${fld('email', 'Email (Google One-Tap व OTP के लिए)', s.email || '', 'email', 'placeholder="teacher@gmail.com"')}
       ${fld('password', 'नया पासवर्ड (सिर्फ बदलना हो तो)', '', 'password', 'minlength="6"')}<label>Status</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Inactive (बंद)</option></select>
@@ -1673,14 +1935,14 @@ async function vStaff(v) {
 
 function vProfile(v) {
   const u = S.user;
-  v.innerHTML = `<div class="page"><div class="card" style="text-align:center;--i:0"><div class="av row" style="margin:0 auto 10px;width:76px;height:76px;font-size:2rem;border-radius:24px;display:grid;place-items:center;padding:0;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800">${init(u.name)}</div>
+  v.innerHTML = `<div class="page"><div class="card" style="text-align:center;--i:0"><div class="av row" style="margin:0 auto 10px;width:78px;height:78px;font-size:2rem;border-radius:24px;display:grid;place-items:center;padding:0;overflow:hidden;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800">${u.photoUrl ? `<img src="${esc(u.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(u.name)}</div>
     <h3 style="margin:0">${esc(u.name)}</h3><span class="pill r-${u.role}">${ROLE[u.role]}</span></div>
     <div class="card" style="--i:1">${kv([['Roll No.', u.roll], ['Username', u.username], ['Mobile', u.phone], ['Email', u.email], ['Course', u.course], ['पिता', u.fatherName], ['पता', u.address]])}</div>
     ${u.role === 'admin' ? '<a href="#/settings" class="btn block" style="margin-bottom:10px">⚙️ Website &amp; App Settings खोलें</a>' : ''}
-    <button class="btn ghost block" id="pe" style="margin-bottom:10px">✏️ जानकारी बदलें</button><button class="btn ghost block" id="pp" style="margin-bottom:10px">🔑 पासवर्ड बदलें</button><button class="btn red block" id="po">🚪 Logout</button></div>`;
+    <button class="btn ghost block" id="pe" style="margin-bottom:10px">✏️ जानकारी व फोटो बदलें</button><button class="btn ghost block" id="pp" style="margin-bottom:10px">🔑 पासवर्ड बदलें</button><button class="btn red block" id="po">🚪 Logout</button></div>`;
   $('#po').onclick = () => logout();
   $('#pe').onclick = () => {
-    const ov = sheet(`<h3>✏️ जानकारी बदलें</h3><form>${u.role === 'student' ? stuFields(u, { noEmail: true }) : fld('name', 'नाम', u.name, 'text', 'required')}<button type="submit" class="btn block">Save करें</button></form>`);
+    const ov = sheet(`<h3>✏️ जानकारी व फोटो बदलें</h3><form>${u.role === 'student' ? stuFields(u, { noEmail: true }) : (photoFieldHtml(u.photoUrl || '', '📸 Admin / Staff फोटो (Auto Compress)') + fld('name', 'नाम', u.name, 'text', 'required'))}<button type="submit" class="btn block">Save करें</button></form>`);
     onForm(ov, async (d) => { S.user = (await api('/me', { method: 'PUT', body: d })).user; ov.close(); toast('Save हो गया ✅', 'ok'); go(); });
   };
   $('#pp').onclick = () => {

@@ -217,7 +217,41 @@ label{display:block;font-size:.78rem;color:var(--mut);margin:0 0 4px 4px}
 .doc-viewer-title{font-weight:700;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw;color:var(--gold)}
 .doc-viewer-acts{display:flex;align-items:center;gap:6px}
 .doc-viewer-body{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:12px;gap:12px;background:#030712;-webkit-overflow-scrolling:touch}
-.doc-viewer-body canvas{max-width:100%;height:auto;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.55);background:#fff}
+.doc-viewer-body.no-save-doc,.doc-viewer-body.no-save-doc *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.doc-viewer-body canvas{max-width:100%;height:auto;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.55);background:#fff;-webkit-user-drag:none}
 .doc-viewer-body iframe{width:100%;height:100%;min-height:78dvh;border:0;border-radius:12px;background:#fff}
+
+/* Magical Sparkling Animation for Running E-Book Series */
+@keyframes magicGlow{0%,100%{box-shadow:0 0 18px rgba(245,197,66,.28),0 0 34px rgba(56,189,248,.16);border-color:rgba(245,197,66,.65)}50%{box-shadow:0 0 28px rgba(245,197,66,.52),0 0 46px rgba(168,85,247,.32);border-color:#fde68a}}
+@keyframes magicShine{0%{transform:translateX(-120%) skewX(-18deg)}100%{transform:translateX(240%) skewX(-18deg)}}
+@keyframes twinkle{0%,100%{opacity:.55;transform:scale(.95)}50%{opacity:1;transform:scale(1.12)}}
+.magic-series{position:relative;overflow:hidden;background:linear-gradient(145deg,rgba(245,197,66,.13),rgba(56,189,248,.09),rgba(11,20,40,.94))!important;animation:magicGlow 3s ease-in-out infinite}
+.magic-series::after{content:"";position:absolute;inset:0;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent);animation:magicShine 3.6s ease-in-out infinite;pointer-events:none}
+.magic-spark-pill{display:inline-flex;align-items:center;gap:4px;font-size:.66rem;font-weight:800;padding:2px 8px;border-radius:99px;background:linear-gradient(135deg,#fde047,#f59e0b);color:#1a1200;box-shadow:0 0 12px rgba(245,197,66,.5);animation:twinkle 1.8s ease-in-out infinite}
+.magic-banner{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:15px 18px;border-radius:20px;margin-bottom:14px;border:1px solid rgba(245,197,66,.65);background:linear-gradient(135deg,rgba(245,197,66,.16),rgba(168,85,247,.16),rgba(11,20,40,.95));animation:magicGlow 3s ease-in-out infinite;cursor:pointer}
+.magic-banner::after{content:"";position:absolute;inset:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent);animation:magicShine 3.2s ease-in-out infinite;pointer-events:none}
+
+/* Folder & File Explorer Card Style for E-Book Series */
+.file-explorer-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:14px;background:rgba(56,189,248,.09);border:1px solid rgba(56,189,248,.28);margin-bottom:10px;font-size:.84rem;color:#bae6fd;font-weight:700}
+.file-card{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.045);margin-bottom:9px;transition:border-color .18s,background .18s}
+.file-card:hover{border-color:rgba(245,197,66,.5);background:rgba(255,255,255,.07)}
+.file-card-ic{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;font-size:1.35rem;flex:none;background:linear-gradient(145deg,rgba(245,197,66,.18),rgba(56,189,248,.14));border:1px solid rgba(245,197,66,.3)}
+.file-card-meta{flex:1;min-width:0}
+.file-card-meta b{display:block;font-size:.94rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-card-sub{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:.73rem;color:var(--mut)}
+.file-ext{padding:1px 7px;border-radius:6px;background:rgba(56,189,248,.16);color:#7dd3fc;font-weight:700;text-transform:uppercase;font-size:.66rem}
+
+/* Photo Compressor Preview & Help/Footer Icons & Database Stats */
+.photo-up-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;border:1px dashed var(--line);background:rgba(255,255,255,.03);margin-bottom:10px}
+.photo-up-prev{width:54px;height:54px;border-radius:16px;object-fit:cover;border:1px solid var(--gold);background:rgba(255,255,255,.08);flex:none}
+.help-fab-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.help-ic-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:12px 8px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);font-size:.78rem;font-weight:700;text-decoration:none;cursor:pointer;text-align:center}
+.help-ic-btn:hover{border-color:var(--gold);background:rgba(245,197,66,.1)}
+.site-foot-icons{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.foot-ic-link{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:99px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);text-decoration:none;font-size:.8rem;font-weight:600;transition:border-color .18s}
+.foot-ic-link:hover{border-color:var(--gold);color:var(--gold)}
+.db-box{padding:12px;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.25);margin-bottom:10px}
+.db-col-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:8px}
+.db-col-chip{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line);font-size:.76rem}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
