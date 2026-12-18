@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const bharti = require('./bharti-engine');
+const webpush = require('./webpush-lite');
 
 const PORT = process.env.PORT || 5000;
 let JWT_SECRET = process.env.JWT_SECRET;
@@ -107,8 +108,8 @@ function emitDbChange(colName) {
 }
 
 const FILE = path.join(__dirname, 'data', 'db.json');
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [] };
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [] };
 let mongo = null;
 let saveTimer = null;
 
@@ -260,12 +261,15 @@ function defaultSiteSettings() {
             { id: 'c_4', title: '💻 कंप्यूटर कोर्स (DCA / ADCA) व Digital E-Library', desc: 'ऑफिशियल E-Library में PDF नोट्स व ऑनलाइन सामग्री की सुविधा तथा प्रैक्टिकल कंप्यूटर प्रशिक्षण।' }
         ],
         founder: {
+            badge: '🏛️ Founder & Director Desk',
             name: 'श्री संतोष कुमार (Santosh Sir)',
             designation: 'Founder & Managing Director • Bal Bharti Coaching Center (PTCC+BBCC), Chakdah Chowk, Madhubani',
             address: 'Chakdah Chowk, DNY College Road, Madhubani (Bihar)',
             message: 'हमारा लक्ष्य हर गांव और शहर के विद्यार्थी तक गुणवत्तापूर्ण शिक्षा, सही मार्गदर्शन और आधुनिक डिजिटल अध्ययन सामग्री पहुंचाना है। मेहनत और अनुशासन से ही विद्यार्थी सफलता के शिखर पर पहुँचते हैं।',
             photoUrl: '/santosh_sir.jpeg'
         },
+        deskTitle: '🏛️ Founder, Director & Admin Desk — bbcc skill hub.com',
+        deskSubTitle: 'संस्थान के Director एवं Admin के नेतृत्व व मार्गदर्शन में डिजिटल शिक्षा',
         directors: []
     };
 }
@@ -296,10 +300,61 @@ function publicSiteView(s, includePrivate = false) {
         slides: s.slides,
         courses: s.courses,
         founder: s.founder,
+        deskTitle: s.deskTitle,
+        deskSubTitle: s.deskSubTitle,
         directors: s.directors
     };
     if (includePrivate) out.bhartiCustomPrompt = s.bhartiCustomPrompt || '';
     return out;
+}
+
+async function getVapidCreds() {
+    const pubEnv = (process.env.VAPID_PUBLIC_KEY || '').trim();
+    const privEnv = (process.env.VAPID_PRIVATE_KEY || '').trim();
+    if (pubEnv && privEnv) return { publicKey: pubEnv, privateKey: privEnv, subject: 'mailto:' + SENDER_EMAIL };
+    let saved = await db.get('settings', 'vapid');
+    if (!saved || !saved.publicKey || !saved.privateKey) {
+        const gen = webpush.generateVapidKeys();
+        saved = { id: 'vapid', publicKey: gen.publicKey, privateKey: gen.privateKey };
+        await db.update('settings', 'vapid', saved);
+    }
+    return { publicKey: saved.publicKey, privateKey: saved.privateKey, subject: 'mailto:' + SENDER_EMAIL };
+}
+
+async function notifyAllStudentsNewContent({ title, subject, kindLabel, byName }) {
+    try {
+        const [users, subs, vapid] = await Promise.all([db.all('users'), db.all('push_subs'), getVapidCreds()]);
+        const pushPayload = {
+            title: `📚 नया ${kindLabel} — BBCC SKILL HUB`,
+            body: `${title}${subject ? ' (' + subject + ')' : ''} • ${byName || 'Teacher/Admin'} द्वारा अपलोड किया गया`,
+            icon: '/icons/icon-192.png',
+            badge: '/icons/icon-192.png',
+            url: '/#/library'
+        };
+        for (const sub of subs) {
+            if (!sub || !sub.endpoint || !sub.keys) continue;
+            webpush.sendWebPush(sub, pushPayload, vapid).then((r) => {
+                if (r && (r.status === 404 || r.status === 410)) db.remove('push_subs', sub.id).catch(() => {});
+            }).catch(() => {});
+        }
+        const stuEmails = Array.from(new Set(
+            users.filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive' && u.email)
+                .map((u) => String(u.email).trim().toLowerCase())
+        ));
+        if (BREVO_KEY() && stuEmails.length) {
+            const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #f5c542">
+                <h2 style="color:#f5c542;margin-top:0">📚 नया ${escHtml(kindLabel)} उपलब्ध है!</h2>
+                <p><b>नाम:</b> ${escHtml(title)}</p>
+                ${subject ? `<p><b>विषय:</b> ${escHtml(subject)}</p>` : ''}
+                <p><b>अपलोड किया:</b> ${escHtml(byName || 'BBCC Faculty')}</p>
+                <p style="color:#94a3b8;font-size:13px">अभी BBCC Skill Hub ऐप या पोर्टल खोलकर E-Library में पढ़ें!</p>
+            </div>`;
+            const subj = `📚 New ${kindLabel}: ${title} — BBCC SKILL HUB`;
+            for (const em of stuEmails) {
+                sendBrevoEmail({ to: em, subject: subj, html }).catch(() => {});
+            }
+        }
+    } catch (e) { /* ignore notification dispatch errors */ }
 }
 
 // ---------------------------------------------------------------- helpers
@@ -498,7 +553,7 @@ async function phoneTaken(phone, exceptId) {
 async function buildStudent(b, existing) {
     const out = {
         name: str(b.name, 80), fatherName: str(b.fatherName, 80), phone: digits(b.phone),
-        email: str(b.email, 120).toLowerCase(), course: str(b.course, 80), address: str(b.address, 250)
+        email: str(b.email, 120).toLowerCase(), course: str(b.course, 100), address: str(b.address, 250)
     };
     if (out.name.length < 2) return { error: 'नाम लिखें' };
     if (!/^\d{10}$/.test(out.phone)) return { error: '10 अंकों का सही मोबाइल नंबर लिखें' };
@@ -523,6 +578,32 @@ app.use(helmet({ contentSecurityPolicy: false, crossOriginOpenerPolicy: false, c
 app.use(express.json({ limit: '15mb' }));
 const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, message: { message: 'बहुत ज़्यादा कोशिशें, कुछ देर बाद प्रयास करें' } });
 app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 400, standardHeaders: true, legacyHeaders: false }));
+
+app.get('/api/push/key', wrap(async (req, res) => {
+    const v = await getVapidCreds();
+    res.json({ publicKey: v.publicKey });
+}));
+
+app.post('/api/push/subscribe', wrap(async (req, res) => {
+    const user = await optionalUser(req);
+    const sub = req.body && req.body.subscription;
+    if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) {
+        return bad(res, 'Invalid push subscription');
+    }
+    const sid = 'ps_' + sha256(sub.endpoint).slice(0, 20);
+    const doc = {
+        id: sid,
+        endpoint: String(sub.endpoint).slice(0, 1000),
+        keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
+        userId: user ? user.id : '',
+        role: user ? normalizeRole(user.role) : 'guest',
+        updatedAt: new Date().toISOString()
+    };
+    const existing = await db.get('push_subs', sid);
+    if (existing) await db.update('push_subs', sid, doc);
+    else await db.insert('push_subs', doc);
+    res.json({ ok: true });
+}));
 
 app.get('/api/health', (req, res) => {
     res.json({ ok: true, status: 'awake', uptime: Math.round(process.uptime()), db: mongo ? 'mongodb' : 'json' });
@@ -627,9 +708,12 @@ app.put('/api/settings', authStaffPerm('settings_site'), wrap(async (req, res) =
         cur.logoUrl = await saveImageAsset(b.logoUrl, cur.logoUrl);
     }
 
+    if (b.deskTitle !== undefined) cur.deskTitle = str(b.deskTitle, 140) || cur.deskTitle;
+    if (b.deskSubTitle !== undefined) cur.deskSubTitle = str(b.deskSubTitle, 200);
     if (b.founder && typeof b.founder === 'object') {
         const fPhoto = await saveImageAsset(b.founder.photoData || b.founder.photoUrl, cur.founder.photoUrl);
         cur.founder = {
+            badge: str(b.founder.badge, 100) || cur.founder.badge || '🏛️ Founder & Director Desk',
             name: str(b.founder.name, 100) || cur.founder.name,
             designation: str(b.founder.designation, 160),
             address: str(b.founder.address, 200),
@@ -672,6 +756,7 @@ app.put('/api/settings', authStaffPerm('settings_site'), wrap(async (req, res) =
             const img = await saveImageAsset(dr.photoData || dr.photoUrl, '/santosh_sir.jpeg');
             cleanDirs.push({
                 id: str(dr.id, 40) || ('dr_' + uid()),
+                badge: str(dr.badge, 100) || '👔 Director',
                 name: str(dr.name, 100),
                 designation: str(dr.designation, 140) || 'Director',
                 address: str(dr.address, 180),
@@ -1216,6 +1301,7 @@ app.post('/api/library', authStaffPerm('library_manage', true), wrap(async (req,
         Object.assign(item, { kind: 'link', url: link });
     }
     await db.insert('library', item);
+    notifyAllStudentsNewContent({ title: item.title, subject: item.subject, kindLabel: 'E-Book / Notes', byName: req.user.name });
     res.json({ item: Object.assign({}, item, { unlocked: true }) });
 }));
 
@@ -1262,6 +1348,7 @@ app.post('/api/series', authStaffPerm('library_manage', true), wrap(async (req, 
         createdAt: new Date().toISOString()
     };
     await db.insert('series', s);
+    notifyAllStudentsNewContent({ title: s.title, subject: s.subject, kindLabel: 'E-Book Series', byName: req.user.name });
     res.json({ series: Object.assign({}, s, { unlocked: true }) });
 }));
 
@@ -1347,6 +1434,7 @@ app.post('/api/series/:id/days', authStaffPerm('library_manage', true), wrap(asy
     days.push(dObj);
     days.sort((a, b) => (a.dayNo || 0) - (b.dayNo || 0));
     await db.update('series', s.id, { days });
+    notifyAllStudentsNewContent({ title: `${s.title} — Day ${dObj.dayNo}: ${dObj.title}`, subject: s.subject, kindLabel: 'Series Notes / PDF', byName: req.user.name });
     res.json({ ok: true, day: dObj });
 }));
 

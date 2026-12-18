@@ -152,6 +152,7 @@ function sheet(html, center = false) {
   ov.innerHTML = `<div class="sheet">${center ? '' : '<div class="grab"></div>'}${html}</div>`;
   document.body.appendChild(ov);
   bindPhotoFields(ov);
+  bindCourseCombos(ov);
   ov.close = () => { ov.classList.add('closing'); ov.firstChild.classList.add('closing'); setTimeout(() => ov.remove(), 220); };
   ov.addEventListener('click', (e) => { if (e.target === ov) ov.close(); });
   return ov;
@@ -179,6 +180,68 @@ function countUp(el, to) {
   const t0 = performance.now(), dur = 750;
   (function f(t) { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(Number(to) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);
 }
+const COURSE_LIST = [
+  'BSEB Class 1st', 'BSEB Class 2nd', 'BSEB Class 3rd', 'BSEB Class 4th', 'BSEB Class 5th',
+  'BSEB Class 6th', 'BSEB Class 7th', 'BSEB Class 8', 'BSEB Class 9th', 'BSEB Class 10th (Matric)',
+  'BSEB Class 11th - Arts / Humanities', 'BSEB Class 12th (Inter) - Arts / Humanities',
+  'CBSE Class 1st', 'CBSE Class 2nd', 'CBSE Class 3rd', 'CBSE Class 4th', 'CBSE Class 5th',
+  'CBSE Class 6th', 'CBSE Class 7th', 'CBSE Class 8th', 'CBSE Class 9th', 'CBSE Class 10th',
+  'CBSE Class 11th - Arts / Humanities', 'CBSE Class 12th - Arts / Humanities',
+  'Bachelor of Arts B.A. (Hons / Major) Sem 1 to Sem 8 (4 Years)',
+  'BCC – Basic Computer Course (3 Months)',
+  'DCA – Diploma in Computer Applications (6 Months)',
+  'ADCA – Advanced Diploma in Computer Applications (1 Year)',
+  'DFA – Diploma in Financial Accounting (6 Months)',
+  'CCC – Course on Computer Concepts (NIELIT)',
+  'MS Office Specialist (Word, Excel, PowerPoint)',
+  'Tally Prime with GST (3–6 Months)',
+  'Hindi & English Typing (Kruti Dev / Mangal / Remington Gail)',
+  'DTP – Desktop Publishing (Photoshop, CorelDRAW, PageMaker)',
+  'PGDCA – Post Graduate Diploma in Computer Applications (1 Year)',
+  'Hardware & Networking (Computer Repairing, OS Installation, LAN Setup)',
+  'Graphic Design (Canva, Photoshop, Illustrator)',
+  'Video Editing (CapCut, Premiere Pro, After Effects)',
+  'Digital Marketing & SEO',
+  'C & C++ Programming',
+  'Python Programming',
+  'Java Programming',
+  'Web Designing (HTML, CSS, JavaScript)',
+  'Full-Stack Web Development (React, Node.js, MongoDB / SQL)',
+  'App Development (Android / Flutter)',
+  'Ethical Hacking & Cybersecurity',
+  'Data Science & Machine Learning',
+  'Artificial Intelligence (AI) & Prompt Engineering',
+  'Cloud Computing (AWS, Google Cloud, Azure)',
+  'Database Management (MySQL, MongoDB, Oracle)',
+  'BCA – Bachelor of Computer Applications (3–4 Years)',
+  'B.Sc. (IT / CS) – Bachelor of Science in IT / Computer Science (3–4 Years)',
+  'B.Tech (CSE / IT) – Bachelor of Technology (4 Years)',
+  'MCA – Master of Computer Applications (2 Years)',
+  'M.Sc. (IT / CS) – Master of Science in IT / Computer Science (2 Years)'
+];
+
+function bindCourseCombos(root = document) {
+  root.querySelectorAll('.course-ac-wrap').forEach((wrap) => {
+    const inp = $('input[name="course"]', wrap);
+    const listEl = $('.course-ac-list', wrap);
+    if (!inp || !listEl) return;
+    const renderOpts = () => {
+      const q = (inp.value || '').trim().toLowerCase();
+      const hits = COURSE_LIST.filter((c) => !q || c.toLowerCase().includes(q));
+      listEl.innerHTML = hits.length
+        ? hits.map((c) => `<button type="button" class="course-ac-item" data-cval="${esc(c)}">${esc(c)}</button>`).join('')
+        : `<div class="mut" style="padding:8px 10px;font-size:.78rem">सूची में नहीं मिला — आपका लिखा <b>"${esc(inp.value)}"</b> ही सेव होगा ✅</div>`;
+      listEl.querySelectorAll('[data-cval]').forEach((b) => {
+        b.onmousedown = (e) => { e.preventDefault(); inp.value = b.dataset.cval; listEl.classList.remove('open'); };
+        b.onclick = () => { inp.value = b.dataset.cval; listEl.classList.remove('open'); };
+      });
+    };
+    inp.addEventListener('focus', () => { renderOpts(); listEl.classList.add('open'); });
+    inp.addEventListener('input', () => { renderOpts(); listEl.classList.add('open'); });
+    inp.addEventListener('blur', () => { setTimeout(() => listEl.classList.remove('open'), 180); });
+  });
+}
+
 const fld = (n, l, v = '', t = 'text', ex = '') => `<label>${l}</label><input name="${n}" type="${t}" value="${esc(v)}" ${ex}>`;
 function stuFields(s = {}, o = {}) {
   const reqExtra = o.reqAll ? 'required' : '';
@@ -187,7 +250,11 @@ function stuFields(s = {}, o = {}) {
     fld('fatherName', 'पिता का नाम' + (o.reqAll ? ' *' : ''), s.fatherName, 'text', `${reqExtra} maxlength="80"`) +
     fld('phone', 'मोबाइल नंबर *', s.phone, 'tel', 'required inputmode="numeric" maxlength="10" pattern="\\d{10}"') +
     (o.noEmail ? '' : fld('email', o.lockEmail ? 'Verified Email (लॉक्ड)' : 'Email (वैकल्पिक)', s.email, 'email', o.lockEmail ? 'readonly' : '')) +
-    fld('course', 'Course / Class' + (o.reqAll ? ' *' : ''), s.course, 'text', `${reqExtra} maxlength="80" placeholder="जैसे Class 10th, 12th Science, ADCA"`) +
+    `<label>Course / Class${o.reqAll ? ' *' : ''} (चुनें या टाइप करें)</label>
+     <div class="course-ac-wrap">
+       <input name="course" type="text" value="${esc(s.course || '')}" ${reqExtra} maxlength="100" autocomplete="off" placeholder="Class / Course चुनें या लिखें (जैसे BSEB Class 10th, ADCA)">
+       <div class="course-ac-list"></div>
+     </div>` +
     `<label>पूरा पता${o.reqAll ? ' *' : ''}</label><textarea name="address" rows="2" maxlength="250" ${reqExtra} placeholder="गांव / मोहल्ला, शहर, पिनकोड">${esc(s.address)}</textarea>` +
     (o.pw ? fld('password', o.pw === 'opt' ? 'नया पासवर्ड (सिर्फ बदलना हो तो)' : (o.pw === 'otpOpt' ? 'नया पासवर्ड (वैकल्पिक, कम से कम 6 अक्षर)' : 'पासवर्ड * (कम से कम 6 अक्षर)'), '', 'password', (o.pw === 'opt' || o.pw === 'otpOpt') ? 'minlength="6"' : 'required minlength="6"') : '') +
     (o.status ? `<label>Account Status (Block / Active)</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active (चालू)</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Blocked / बंद</option></select>` : '') +
@@ -417,6 +484,7 @@ function loggedIn(r) {
   if (next === 'library') location.hash = '#/library';
   else location.hash = '#/dash';
   go();
+  subscribePushIfPossible(false);
   const rIcons = { admin: '🛡️ Admin', director: '👔 Director', teacher: '👨‍🏫 Teacher', student: '🎓 Student' };
   toast(`स्वागत है, ${r.user.name.split(' ')[0]} (${rIcons[r.user.role] || r.user.role}) 👋`, 'ok');
 }
@@ -801,14 +869,14 @@ async function websiteHome(autoPopup = true) {
       <section class="site-sec" id="director">
         <div class="site-sec-head">
           <div>
-            <h2>🏛️ Founder, Director &amp; Admin Desk — bbcc skill hub.com</h2>
-            <p>संस्थान के Director एवं Admin के नेतृत्व व मार्गदर्शन में डिजिटल शिक्षा</p>
+            <h2>${esc(site.deskTitle || '🏛️ Founder, Director & Admin Desk — bbcc skill hub.com')}</h2>
+            <p>${esc(site.deskSubTitle || 'संस्थान के Director एवं Admin के नेतृत्व व मार्गदर्शन में डिजिटल शिक्षा')}</p>
           </div>
         </div>
         <div class="director-box">
           <div><img src="${esc(founder.photoUrl || '/santosh_sir.jpeg')}" alt="${esc(founder.name || 'Founder')}" onerror="this.src='/icons/icon-192.png'"></div>
           <div>
-            <span class="slide-badge">🏛️ Founder &amp; Director Desk</span>
+            <span class="slide-badge">${esc(founder.badge || '🏛️ Founder & Director Desk')}</span>
             <h2 style="margin:0 0 4px;color:var(--gold)">${esc(founder.name || 'श्री संतोष कुमार (Santosh Sir)')}</h2>
             <p class="mut" style="margin:0 0 12px">${esc(founder.designation || '')}</p>
             <p style="margin:0 0 14px;line-height:1.65;color:#e2e8f0">“${esc(founder.message || '')}”</p>
@@ -821,7 +889,7 @@ async function websiteHome(autoPopup = true) {
           <div class="director-box">
             <div><img src="${esc(d.photoUrl || '/santosh_sir.jpeg')}" alt="${esc(d.name)}" onerror="this.src='/icons/icon-192.png'"></div>
             <div>
-              <span class="slide-badge">👔 Director</span>
+              <span class="slide-badge">${esc(d.badge || '👔 Director')}</span>
               <h2 style="margin:0 0 4px;color:var(--blue)">${esc(d.name)}</h2>
               <p class="mut" style="margin:0 0 10px">${esc(d.designation || 'Director')}</p>
               ${d.message ? `<p style="margin:0 0 12px;line-height:1.6;color:#e2e8f0">“${esc(d.message)}”</p>` : ''}
@@ -1503,6 +1571,11 @@ async function vDash(v) {
           </div>
         </div>
 
+        ${('Notification' in window && Notification.permission !== 'granted') ? `<div class="card" style="border-color:rgba(56,189,248,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;--i:0">
+          <div><b>🔔 नए Notes / PDF का Push Notification चालू करें</b><div class="mut" style="font-size:.78rem">जब भी Admin/Teacher नए नोट्स डालें, तुरंत अलर्ट पाएं</div></div>
+          <button type="button" class="btn sm" id="btnEnablePush">🔔 चालू करें</button>
+        </div>` : ''}
+
         ${allSeries.length ? `<div class="magic-banner" id="stuMagicBanner">
           <div>
             <span class="magic-spark-pill">✨ LIVE E-BOOK SERIES चल रही है</span>
@@ -1556,6 +1629,7 @@ async function vDash(v) {
       </div>`;
       if ($('#btnPayDueFee')) $('#btnPayDueFee').onclick = () => payAndUnlock('due_fee', null, () => go());
       if ($('#btnStuBharti')) $('#btnStuBharti').onclick = () => openBhartiChat();
+      if ($('#btnEnablePush')) $('#btnEnablePush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
       if ($('#btnQuickHelp')) $('#btnQuickHelp').onclick = () => openBhartiChat();
       if ($('#btnOpenHelp')) $('#btnOpenHelp').onclick = () => openBhartiChat();
       if ($('#stuMagicBanner')) $('#stuMagicBanner').onclick = () => { location.hash = '#/library'; go(); };
@@ -1702,9 +1776,17 @@ function studentSheet(s) {
   const adm = hasPerm('students_manage');
   const canGrant = hasPerm('access_grant') || S.user.role === 'teacher';
   const canPayView = hasPerm('payments_view');
+  const canContact = S.user.role === 'admin' || S.user.role === 'director';
+  const cleanPhone = String(s.phone || '').replace(/\D/g, '').slice(-10);
+  const smsTxt = encodeURIComponent(`नमस्ते ${s.name || 'Student'} (${s.roll || 'BBCC'}), BBCC Skill Hub की तरफ से सूचना।`);
   const isBlk = s.status === 'inactive';
   const ov = sheet(`<h3>${esc(s.name)} <span class="tag">${esc(s.roll)}</span> ${isBlk ? '<span class="tag off">बंद / Blocked</span>' : ''}</h3>
     ${kv([['Course', s.course], ['Mobile', s.phone], ['Email', s.email], ['पिता', s.fatherName], ['पता', s.address], ['बकाया फीस', '₹' + (Number(s.offlineDueFee) || 0) + (s.offlineDueNote ? ' (' + s.offlineDueNote + ')' : '')], ['विशेष नोटिस', s.specialNotice], ['Registered', fmt(s.createdAt)]])}
+    ${canContact && cleanPhone.length === 10 ? `<div class="help-fab-strip" style="margin:6px 0 10px">
+      <a class="help-ic-btn" href="tel:+91${esc(cleanPhone)}"><span>📞</span>Call</a>
+      <a class="help-ic-btn" href="https://wa.me/91${esc(cleanPhone)}?text=${smsTxt}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>
+      <a class="help-ic-btn" href="sms:+91${esc(cleanPhone)}?body=${smsTxt}"><span>📱</span>SMS</a>
+    </div>` : ''}
     ${canGrant ? '<button class="btn block" style="margin-bottom:8px" data-acc>🔓 E-Library / Series Access दें</button>' : ''}
     ${canPayView ? '<button class="btn ghost block" style="margin-bottom:8px" data-spay>💳 इस Student के Transactions देखें</button>' : ''}
     ${adm ? `<div class="two" style="margin-bottom:10px"><button class="btn ghost" data-meta>📢 Notice / Due Fee</button><button class="btn ${isBlk ? 'green' : 'red'}" data-blk>${isBlk ? '✅ Unblock करें' : '🚫 Block करें'}</button></div>
@@ -2238,10 +2320,13 @@ async function vMenu(v) {
 
           <div class="set-box">
             <h3>🏛️ Founder &amp; Public Director Showcase</h3>
+            <label>सेक्शन Heading</label><input id="setDeskTitle" value="${esc(st.deskTitle || '🏛️ Founder, Director & Admin Desk — bbcc skill hub.com')}">
+            <label>सेक्शन Subtitle</label><input id="setDeskSub" value="${esc(st.deskSubTitle || 'संस्थान के Director एवं Admin के नेतृत्व व मार्गदर्शन में डिजिटल शिक्षा')}">
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
               <img id="setFounderPrev" src="${esc(st.founder.photoUrl || '/santosh_sir.jpeg')}" style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid var(--gold)">
               <div style="flex:1"><label>Founder फोटो बदलें</label><input type="file" id="setFounderFile" accept="image/*"></div>
             </div>
+            <label>🏷️ Founder टैग / Badge (जैसे: 🏛️ Founder &amp; Director Desk)</label><input id="setFBadge" value="${esc(st.founder.badge || '🏛️ Founder & Director Desk')}">
             <label>Founder नाम</label><input id="setFName" value="${esc(st.founder.name || '')}">
             <label>पद (Designation)</label><input id="setFDesig" value="${esc(st.founder.designation || '')}">
             <label>पता (Address)</label><input id="setFAddr" value="${esc(st.founder.address || '')}">
@@ -2257,6 +2342,7 @@ async function vMenu(v) {
                   <b>Showcase Director #${i + 1}</b>
                   <button type="button" class="btn red sm" data-del-dr="${i}">हटाएं</button>
                 </div>
+                <label>🏷️ टैग / Badge (जैसे: 👔 Director)</label><input class="dr-badge" value="${esc(d.badge || '👔 Director')}">
                 <label>Director नाम</label><input class="dr-name" value="${esc(d.name || '')}">
                 <label>पद</label><input class="dr-desig" value="${esc(d.designation || '')}">
                 <label>पता / ब्रांच</label><input class="dr-addr" value="${esc(d.address || '')}">
@@ -2280,6 +2366,9 @@ async function vMenu(v) {
           st.statStudentsOverride = $('#setStatStu', box).value;
           st.statTeachersOverride = $('#setStatTch', box).value;
           st.statLibraryOverride = $('#setStatLib', box).value;
+          st.deskTitle = $('#setDeskTitle', box).value;
+          st.deskSubTitle = $('#setDeskSub', box).value;
+          st.founder.badge = $('#setFBadge', box).value;
           st.founder.name = $('#setFName', box).value;
           st.founder.designation = $('#setFDesig', box).value;
           st.founder.address = $('#setFAddr', box).value;
@@ -2313,6 +2402,7 @@ async function vMenu(v) {
           const drItems = box.querySelectorAll('[data-dr]');
           for (let i = 0; i < drItems.length; i++) {
             const el = drItems[i];
+            st.directors[i].badge = $('.dr-badge', el).value;
             st.directors[i].name = $('.dr-name', el).value;
             st.directors[i].designation = $('.dr-desig', el).value;
             st.directors[i].address = $('.dr-addr', el).value;
@@ -2358,7 +2448,7 @@ async function vMenu(v) {
         box.querySelectorAll('[data-del-sl]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.slides.splice(Number(b.dataset.delSl), 1); paintSettings(); }; });
         $('#btnAddCourse', box).onclick = async () => { await collectDraft(); st.courses.push({ id: 'c_' + Date.now(), title: '📘 नया कोर्स / बैच', desc: 'कोर्स की मुख्य विशेषताएं...' }); paintSettings(); };
         box.querySelectorAll('[data-del-cr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.courses.splice(Number(b.dataset.delCr), 1); paintSettings(); }; });
-        $('#btnAddDir', box).onclick = async () => { await collectDraft(); st.directors.push({ id: 'dr_' + Date.now(), name: 'नए Director का नाम', designation: 'Director', address: 'Madhubani', message: '', photoUrl: '/santosh_sir.jpeg' }); paintSettings(); };
+        $('#btnAddDir', box).onclick = async () => { await collectDraft(); st.directors.push({ id: 'dr_' + Date.now(), badge: '👔 Director', name: 'नए Director का नाम', designation: 'Director', address: 'Madhubani', message: '', photoUrl: '/santosh_sir.jpeg' }); paintSettings(); };
         box.querySelectorAll('[data-del-dr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.directors.splice(Number(b.dataset.delDr), 1); paintSettings(); }; });
 
         $('#btnSaveAllSettings', box).onclick = async () => {
@@ -2725,7 +2815,44 @@ function vProfile(v) {
   };
 }
 
-// ------------------------------------------------------------ Real-time DB Sync via SSE
+// ------------------------------------------------------------ Push Notifications + Real-time DB Sync via SSE
+function b64uToUint8(b64u) {
+  const pad = '='.repeat((4 - (b64u.length % 4)) % 4);
+  const raw = atob(String(b64u).replace(/-/g, '+').replace(/_/g, '/') + pad);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+async function subscribePushIfPossible(askUser = false) {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return false;
+    let perm = Notification.permission;
+    if (perm === 'denied') {
+      if (askUser) toast('ब्राउज़र सेटिंग्स से Notification अनुमति चालू करें', 'err');
+      return false;
+    }
+    if (perm === 'default') {
+      if (!askUser && !isAppMode()) return false;
+      perm = await Notification.requestPermission();
+    }
+    if (perm !== 'granted') return false;
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await api('/push/key');
+    if (!publicKey) return false;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToUint8(publicKey) });
+    }
+    await api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
+    if (askUser) toast('Push Notifications चालू हो गए हैं 🔔✅', 'ok');
+    return true;
+  } catch (e) {
+    if (askUser) toast('Push Notification सेटअप नहीं हो सका', 'err');
+    return false;
+  }
+}
+
 let sseSyncTimer = null;
 function startLiveDbSync() {
   if (typeof EventSource === 'undefined' || window.__bbccSse) return;
@@ -2738,6 +2865,9 @@ function startLiveDbSync() {
       if (!msg.col || msg.col === 'connected') return;
       clearTimeout(sseSyncTimer);
       sseSyncTimer = setTimeout(async () => {
+        if ((msg.col === 'library' || msg.col === 'series') && S.user && S.user.role === 'student') {
+          toast('📚 E-Library में नए Notes / PDF आए हैं!', 'ok');
+        }
         if (msg.col === 'bharti_chats' && typeof window.__reloadActiveBharti === 'function') {
           window.__reloadActiveBharti();
         }
@@ -2823,6 +2953,7 @@ function startLiveDbSync() {
     else websiteHome(true);
   }
   startLiveDbSync();
+  subscribePushIfPossible(false);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && S.token && typeof window.__reloadActiveView === 'function') {
       api('/me').then((r) => { S.user = r.user; }).catch(() => {}).finally(() => {

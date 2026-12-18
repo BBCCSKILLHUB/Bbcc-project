@@ -317,5 +317,10 @@ body:not(.site-mode) .bharti-fab{bottom:calc(var(--nav) + 12px + env(safe-area-i
 .perm-chk{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-size:.79rem;cursor:pointer;margin:0}
 .perm-chk input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--gold);flex:none}
 .live-dot{display:inline-flex;align-items:center;gap:5px;font-size:.66rem;font-weight:700;color:#6ee7b7;padding:2px 8px;border-radius:99px;border:1px solid rgba(52,211,153,.35);background:rgba(52,211,153,.1)}
+.course-ac-wrap{position:relative}
+.course-ac-list{display:none;position:absolute;left:0;right:0;top:100%;z-index:30;max-height:220px;overflow-y:auto;background:#0f1b36;border:1px solid rgba(245,197,66,.5);border-radius:14px;margin-top:-6px;box-shadow:0 12px 30px rgba(0,0,0,.65);padding:4px}
+.course-ac-list.open{display:block}
+.course-ac-item{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--text);padding:9px 11px;border-radius:10px;font-size:.83rem;line-height:1.35}
+.course-ac-item:hover,.course-ac-item:active{background:rgba(245,197,66,.16);color:var(--gold)}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
