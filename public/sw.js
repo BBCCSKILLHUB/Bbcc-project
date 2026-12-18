@@ -1,5 +1,5 @@
 // BBCC SKILL HUB — Service Worker: app-shell caching, offline fallback, push notifications
-const CACHE = 'bbcc-shell-v16';
+const CACHE = 'bbcc-shell-v17';
 const PRECACHE = ['/offline', '/icons/icon-192.png', '/icons/icon-512.png', '/manifest.json'];
 
 self.addEventListener('install', (e) => {
@@ -94,7 +94,8 @@ self.addEventListener('notificationclick', (event) => {
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if (client.url.includes(self.location.origin) && 'focus' in client) {
-          client.navigate(targetUrl);
+          try { client.postMessage({ type: 'PUSH_NAV', url: targetUrl }); } catch (e) {}
+          if ('navigate' in client) client.navigate(targetUrl).catch(() => {});
           return client.focus();
         }
       }

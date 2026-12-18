@@ -48,7 +48,8 @@ const DIRECTOR_PERM_KEYS = [
     'teachers_manage',
     'payments_view',
     'settings_site',
-    'database_manage'
+    'database_manage',
+    'push_send'
 ];
 
 function defaultDirectorPerms() {
@@ -60,6 +61,7 @@ function defaultDirectorPerms() {
         enquiries: true,
         complaints: true,
         bharti_chat: true,
+        push_send: true,
         teachers_manage: false,
         payments_view: false,
         settings_site: false,
@@ -99,9 +101,9 @@ function envRoleForEmail(email) {
 
 // ---------------------------------------------------------------- realtime SSE sync & storage
 const sseClients = new Set();
-function emitDbChange(colName) {
+function emitDbChange(colName, extra = null) {
     if (!sseClients.size) return;
-    const payload = `data: ${JSON.stringify({ col: colName, ts: Date.now() })}\n\n`;
+    const payload = `data: ${JSON.stringify(Object.assign({ col: colName, ts: Date.now() }, extra || {}))}\n\n`;
     for (const res of sseClients) {
         try { res.write(payload); } catch (e) { sseClients.delete(res); }
     }
@@ -321,9 +323,23 @@ async function getVapidCreds() {
     return { publicKey: saved.publicKey, privateKey: saved.privateKey, subject: 'mailto:' + SENDER_EMAIL };
 }
 
+async function dispatchPushToSubs(subsFilterFn, pushPayload) {
+    const [subs, vapid] = await Promise.all([db.all('push_subs'), getVapidCreds()]);
+    const targets = subs.filter((s) => s && s.endpoint && s.keys && subsFilterFn(s));
+    let sent = 0;
+    await Promise.all(targets.map(async (sub) => {
+        try {
+            const r = await webpush.sendWebPush(sub, pushPayload, vapid);
+            if (r && r.ok) sent++;
+            else if (r && (r.status === 404 || r.status === 410)) await db.remove('push_subs', sub.id).catch(() => {});
+        } catch (e) {}
+    }));
+    return { sent, totalTargeted: targets.length };
+}
+
 async function notifyAllStudentsNewContent({ title, subject, kindLabel, byName }) {
     try {
-        const [users, subs, vapid] = await Promise.all([db.all('users'), db.all('push_subs'), getVapidCreds()]);
+        const users = await db.all('users');
         const pushPayload = {
             title: `📚 नया ${kindLabel} — BBCC SKILL HUB`,
             body: `${title}${subject ? ' (' + subject + ')' : ''} • ${byName || 'Teacher/Admin'} द्वारा अपलोड किया गया`,
@@ -331,12 +347,7 @@ async function notifyAllStudentsNewContent({ title, subject, kindLabel, byName }
             badge: '/icons/icon-192.png',
             url: '/#/library'
         };
-        for (const sub of subs) {
-            if (!sub || !sub.endpoint || !sub.keys) continue;
-            webpush.sendWebPush(sub, pushPayload, vapid).then((r) => {
-                if (r && (r.status === 404 || r.status === 410)) db.remove('push_subs', sub.id).catch(() => {});
-            }).catch(() => {});
-        }
+        await dispatchPushToSubs((s) => s.role === 'student' || s.role === 'guest' || !s.userId, pushPayload);
         const stuEmails = Array.from(new Set(
             users.filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive' && u.email)
                 .map((u) => String(u.email).trim().toLowerCase())
@@ -603,6 +614,55 @@ app.post('/api/push/subscribe', wrap(async (req, res) => {
     if (existing) await db.update('push_subs', sid, doc);
     else await db.insert('push_subs', doc);
     res.json({ ok: true });
+}));
+
+// ---- Admin, Permitted Director & Teacher: Send Promotional / Student Push Notification
+app.post('/api/push/send', authStaffPerm('push_send', true), wrap(async (req, res) => {
+    const target = req.body.target === 'student' ? 'student' : 'all';
+    const studentId = str(req.body.studentId, 80);
+    const title = str(req.body.title, 120);
+    const body = str(req.body.body, 320);
+    let url = str(req.body.url, 200) || '/#/dash';
+    if (!url.startsWith('/')) url = '/#/dash';
+    if (title.length < 2 || body.length < 3) return bad(res, 'नोटिफिकेशन टाइटल और संदेश दोनों लिखें');
+
+    let targetStudent = null;
+    if (target === 'student') {
+        if (!studentId) return bad(res, 'कृपया एक Student चुनें');
+        targetStudent = await db.get('users', studentId);
+        if (!targetStudent || targetStudent.role !== 'student') return bad(res, 'चयनित Student नहीं मिला', 404);
+    }
+
+    const senderLabel = `${req.user.name} (${normalizeRole(req.user.role).toUpperCase()})`;
+    const pushPayload = {
+        title,
+        body,
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        url
+    };
+    const filterFn = target === 'student'
+        ? (s) => s.userId === studentId
+        : (s) => s.role === 'student' || s.role === 'guest' || !s.userId;
+
+    const stats = await dispatchPushToSubs(filterFn, pushPayload);
+    emitDbChange('push_alert', {
+        target,
+        targetUserId: target === 'student' ? studentId : '',
+        title,
+        body,
+        url,
+        from: senderLabel
+    });
+
+    res.json({
+        ok: true,
+        sent: stats.sent,
+        totalTargeted: stats.totalTargeted,
+        message: target === 'student'
+            ? `${targetStudent.name} को Push Notification भेजा गया (${stats.sent}/${stats.totalTargeted} डिवाइस पर डिलीवर) 🔔`
+            : `सभी Students को Push Notification भेजा गया (${stats.sent}/${stats.totalTargeted} डिवाइस पर डिलीवर) 🔔`
+    });
 }));
 
 app.get('/api/health', (req, res) => {
@@ -992,7 +1052,7 @@ app.post('/api/me/password', auth(), wrap(async (req, res) => {
 app.get('/api/students', auth(), wrap(async (req, res) => {
     const ok = req.user.role === 'admin'
         || req.user.role === 'teacher'
-        || (req.user.role === 'director' && (hasPerm(req.user, 'students_view') || hasPerm(req.user, 'students_manage') || hasPerm(req.user, 'access_grant')));
+        || (req.user.role === 'director' && (hasPerm(req.user, 'students_view') || hasPerm(req.user, 'students_manage') || hasPerm(req.user, 'access_grant') || hasPerm(req.user, 'push_send')));
     if (!ok) return bad(res, 'आपको Students देखने की अनुमति नहीं है', 403);
     const list = (await db.all('users')).filter((u) => u.role === 'student').sort((a, b) => (b.seq || 0) - (a.seq || 0));
     res.json({ students: list.map(pub) });
@@ -2180,6 +2240,32 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
                 </div>`
             }).catch(() => {});
         }
+        // Web Push Notification to Admin & Directors (and target Teacher if teacher chat) -> click opens chat directly!
+        const allStaffUsers = await db.all('users');
+        const allowedStaffIds = new Set(
+            allStaffUsers
+                .filter((u) => {
+                    const r = normalizeRole(u.role);
+                    if (u.status === 'inactive') return false;
+                    if (r === 'admin') return true;
+                    if (r === 'director') return hasPerm(u, 'bharti_chat');
+                    if (r === 'teacher' && roleWanted === 'teacher') return !targetStaff || targetStaff.id === u.id;
+                    return false;
+                })
+                .map((u) => u.id)
+        );
+        dispatchPushToSubs(
+            (s) => (s.userId && allowedStaffIds.has(s.userId)) || s.role === 'admin' || s.role === 'director',
+            {
+                title: `💬 Live Chat Request: ${who}`,
+                body: userText.slice(0, 140),
+                icon: '/bharti-avatar.jpg',
+                badge: '/icons/icon-192.png',
+                url: `/#/dash?openChat=${encodeURIComponent(thread.id)}`
+            }
+        ).catch(() => {});
+        emitDbChange('bharti_live_req', { threadId: thread.id, who });
+
         return {
             id: 'bm_' + uid(),
             sender: 'bharti',

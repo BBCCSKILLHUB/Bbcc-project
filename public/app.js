@@ -16,10 +16,11 @@ const DIRECTOR_PERMS = [
   ['teachers_manage', '👨‍🏫 Teachers जोड़ें/मैनेज करें'],
   ['payments_view', '💳 Student Transactions देखें'],
   ['settings_site', '⚙️ Website/App & BHARTI Prompt Setting'],
-  ['database_manage', '🗄️ Database Explorer / Clear']
+  ['database_manage', '🗄️ Database Explorer / Clear'],
+  ['push_send', '🔔 Student Push Notification भेजें']
 ];
 const hasPerm = (k) => Boolean(S.user && (S.user.role === 'admin' || (S.user.role === 'director' && S.user.permissions && S.user.permissions[k] === true)));
-const hasAnyMenuPerm = () => Boolean(S.user && (S.user.role === 'admin' || (S.user.role === 'director' && (hasPerm('settings_site') || hasPerm('teachers_manage') || hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant') || hasPerm('complaints') || hasPerm('database_manage')))));
+const hasAnyMenuPerm = () => Boolean(S.user && (S.user.role === 'admin' || S.user.role === 'teacher' || (S.user.role === 'director' && (hasPerm('settings_site') || hasPerm('teachers_manage') || hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant') || hasPerm('complaints') || hasPerm('database_manage') || hasPerm('push_send')))));
 const T = [
   ['dash', '🏠', 'Home'],
   ['students', '🎓', 'Students'],
@@ -39,7 +40,7 @@ function getNavKeys(u) {
     keys.push('profile');
     return keys;
   }
-  if (u.role === 'teacher') return ['dash', 'students', 'library', 'profile'];
+  if (u.role === 'teacher') return ['dash', 'students', 'library', 'menu', 'profile'];
   return ['dash', 'library', 'payments', 'profile'];
 }
 const app = $('#app');
@@ -1113,13 +1114,23 @@ function shell() {
   }
   ensureBhartiFab(!S.user || S.user.role === 'student');
 }
+let pendingOpenChatId = '';
 function go() {
   if (!S.user) return;
   if (!isAppMode() && (!location.hash || location.hash === '#')) {
     websiteHome(false);
     return;
   }
-  let k = location.hash.replace('#/', '') || 'dash';
+  const rawHash = location.hash.replace('#/', '');
+  const qIdx = rawHash.indexOf('?');
+  let k = (qIdx >= 0 ? rawHash.slice(0, qIdx) : rawHash) || 'dash';
+  if (qIdx >= 0) {
+    try {
+      const params = new URLSearchParams(rawHash.slice(qIdx + 1));
+      const oc = params.get('openChat');
+      if (oc) pendingOpenChatId = oc;
+    } catch (e) {}
+  }
   if (k === 'settings' || k === 'staff') {
     if (k === 'staff') menuActiveTab = S.user.role === 'admin' ? 'director' : 'teacher';
     else menuActiveTab = 'setting';
@@ -1668,7 +1679,12 @@ async function vDash(v) {
         }).join('') : '<div class="mut">अभी कोई Director अकाउंट नहीं बना है — Menu → Director Setting में जोड़ें।</div>'}
       </div>` : '';
 
-      v.innerHTML = `<div class="page"><h2>Dashboard <span class="live-dot">● Live Sync</span></h2>${menuCard}${dirDashCard}
+      v.innerHTML = `<div class="page"><h2>Dashboard <span class="live-dot">● Live Sync</span></h2>
+        ${('Notification' in window && Notification.permission !== 'granted') ? `<div class="card" style="border-color:rgba(56,189,248,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;--i:0">
+          <div><b>🔔 Live Chat &amp; App Alerts चालू करें</b><div class="mut" style="font-size:.78rem">कोई Student चैट करे तो तुरंत Push Notification पाएं (क्लिक पर सीधी चैट खुलेगी)</div></div>
+          <button type="button" class="btn sm" id="btnEnableStaffPush">🔔 चालू करें</button>
+        </div>` : ''}
+        ${menuCard}${dirDashCard}
         ${liveReqs.length ? `<div class="card" style="border-color:rgba(56,189,248,.65);background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(11,20,40,.94));--i:0">
           <h3 style="color:var(--blue);margin-bottom:8px">💬 Live Chat Requests — कोई आपसे बात करना चाहता है (${liveReqs.length})</h3>
           ${liveReqs.map((lr, idx) => {
@@ -1686,12 +1702,21 @@ async function vDash(v) {
         ${canEnq ? `<h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}` : ''}
         ${canStu ? `<h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}` : ''}
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
+      if ($('#btnEnableStaffPush')) $('#btnEnableStaffPush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
       if ($('#dashOpenDirMenu')) $('#dashOpenDirMenu').onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
       v.querySelectorAll('[data-dash-dir]').forEach((el) => {
         el.onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
       });
       v.querySelectorAll('[data-bh-req]').forEach((r) => (r.onclick = () => openStaffLiveChatSheet(liveReqs.find((x) => x.id === r.dataset.bhReq))));
       bindRows(v, sl.students, lib.items, eq.enquiries, ser.series || [], cmps);
+      if (pendingOpenChatId && canChat) {
+        const cid = pendingOpenChatId;
+        pendingOpenChatId = '';
+        const matched = liveReqs.find((x) => x.id === cid);
+        if (matched) openStaffLiveChatSheet(matched);
+        else api('/bharti/thread/' + encodeURIComponent(cid)).then((tr) => { if (tr && tr.thread) openStaffLiveChatSheet(tr.thread); }).catch(() => {});
+        try { history.replaceState(null, '', '#/dash'); } catch (e) {}
+      }
     }
     v.querySelectorAll('[data-n]').forEach((el) => countUp(el, el.dataset.n));
   };
@@ -2176,6 +2201,7 @@ function seriesSheet(sr) {
 async function vMenu(v) {
   v = v || $('#view');
   const tabs = [];
+  if (S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('push_send')) tabs.push(['push', '🔔 Notification']);
   if (hasPerm('settings_site')) tabs.push(['setting', '⚙️ Setting']);
   if (S.user.role === 'admin') tabs.push(['director', '👔 Director Setting']);
   if (hasPerm('teachers_manage')) tabs.push(['teacher', '👨‍🏫 Teacher Setting']);
@@ -2212,11 +2238,151 @@ async function vMenu(v) {
 
   async function renderMenuTab() {
     window.__reloadActiveView = null;
+    if (menuActiveTab === 'push') return renderPushNotificationSection(body);
     if (menuActiveTab === 'setting') return renderSettingSection(body);
     if (menuActiveTab === 'director') return renderStaffSection(body, 'director');
     if (menuActiveTab === 'teacher') return renderStaffSection(body, 'teacher');
     if (menuActiveTab === 'student') return renderStudentMenuSection(body);
     if (menuActiveTab === 'database') return renderDatabaseSection(body);
+  }
+
+  // ---- 0. PUSH NOTIFICATION & PROMOTIONAL TEMPLATES (Admin, Director & Teacher)
+  async function renderPushNotificationSection(box) {
+    box.innerHTML = skel;
+    let students = [];
+    try { students = (await api('/students')).students || []; } catch (e) {}
+
+    const PROMO_TEMPLATES = [
+      {
+        id: 'batch',
+        label: '🎉 नया Batch Promo',
+        title: '🔥 नया Batch / महासंग्राम बैच शुरू — BBCC SKILL HUB',
+        body: '10th/12th Board व ADCA/DCA के नए बैच में एडमिशन शुरू! आज ही अपनी सीट पक्की करें और डिजिटल E-Library पाएं।',
+        url: '/#/library'
+      },
+      {
+        id: 'notes',
+        label: '📚 New PDF / Series',
+        title: '📚 नया PDF नोट्स व E-Book Series अपलोड हो गया!',
+        body: 'आपके कोर्स के नए महत्वपूर्ण प्रश्न और हैंडरिटन नोट्स E-Library में आ चुके हैं। अभी खोलकर पढ़ाई शुरू करें।',
+        url: '/#/library'
+      },
+      {
+        id: 'fees',
+        label: '💰 Fee / Due Promo',
+        title: '💳 मासिक / बकाया फीस सूचना — BBCC SKILL HUB',
+        body: 'कृपया अपनी कोचिंग फीस समय पर जमा करें — आप सीधे Payments टैब से सुरक्षित ऑनलाइन पेमेंट कर सकते हैं।',
+        url: '/#/payments'
+      },
+      {
+        id: 'test',
+        label: '📝 Sunday Test Alert',
+        title: '📝 साप्ताहिक टेस्ट एवं रिवीजन अलर्ट!',
+        body: 'इस रविवार सुबह विशेष टेस्ट आयोजित होगा। सभी छात्र-छात्राएं पूरी तैयारी के साथ समय पर उपस्थित हों।',
+        url: '/#/dash'
+      },
+      {
+        id: 'offer',
+        label: '✨ Special Offer Promo',
+        title: '🎁 विशेष स्कॉलरशिप व कोर्स ऑफर — BBCC SKILL HUB',
+        body: 'सीमित समय के लिए Computer (ADCA/DCA) व Crash Course पर विशेष लाभ! अभी पोर्टल पर चेक करें या BHARTI AI से पूछें।',
+        url: '/'
+      }
+    ];
+
+    box.innerHTML = `
+      <div class="set-box" style="border-color:rgba(245,197,66,.5)">
+        <h3>🔔 Push Notification भेजें (Promotional &amp; Student Alert)</h3>
+        <p class="mut" style="margin:0 0 10px">Admin, Director या Teacher यहाँ से किसी एक Student या सभी Students के ऐप पर तुरंत Push Notification भेज सकते हैं।</p>
+
+        <label>🎯 किसे भेजना है? (Target)</label>
+        <div class="auth-tabs" style="margin-bottom:10px">
+          <button type="button" class="on" id="pnTargetAll">🎓 सभी Students</button>
+          <button type="button" id="pnTargetOne">👤 किसी एक Student को</button>
+        </div>
+
+        <div id="pnStudentWrap" style="display:none;margin-bottom:10px">
+          <label>Student चुनें (नाम / Roll No. खोजें)</label>
+          <input id="pnStuSearch" placeholder="🔍 Student का नाम या Roll No. लिखें..." style="margin-bottom:6px">
+          <select id="pnStuSelect">
+            ${students.length ? students.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.roll || s.phone || '-')}) — ${esc(s.course || 'BBCC')}</option>`).join('') : '<option value="">कोई Student उपलब्ध नहीं</option>'}
+          </select>
+        </div>
+
+        <label>✨ Promotional Notification Templates (1-टैप में भरें)</label>
+        <div class="bh-quick" style="padding:4px 0 10px;border:0;background:transparent">
+          ${PROMO_TEMPLATES.map((t) => `<button type="button" class="bh-chip gold" data-ptpl="${esc(t.id)}">${esc(t.label)}</button>`).join('')}
+        </div>
+
+        <form id="pnForm">
+          <label>नोटिफिकेशन Title *</label>
+          <input id="pnTitle" required maxlength="120" value="${esc(PROMO_TEMPLATES[0].title)}" placeholder="जैसे: 🔥 नया बैच / महत्वपूर्ण सूचना">
+          <label>संदेश (Message) *</label>
+          <textarea id="pnBody" rows="3" required maxlength="320" placeholder="जो संदेश Student के मोबाइल पर दिखाना है...">${esc(PROMO_TEMPLATES[0].body)}</textarea>
+          <label>क्लिक करने पर कहाँ खुले? (Target Page)</label>
+          <select id="pnUrl">
+            <option value="/#/dash">🏠 Student Dashboard</option>
+            <option value="/#/library">📚 E-Library / Series</option>
+            <option value="/#/payments">💳 Payments / Fee</option>
+            <option value="/">🌐 Coaching Website Home</option>
+          </select>
+          <button type="submit" class="btn block" id="pnSendBtn">🔔 Push Notification भेजें</button>
+        </form>
+        <div id="pnStatus" class="mut" style="margin-top:8px"></div>
+      </div>`;
+
+    let targetMode = 'all';
+    const tAll = $('#pnTargetAll', box), tOne = $('#pnTargetOne', box), sWrap = $('#pnStudentWrap', box);
+    tAll.onclick = () => { targetMode = 'all'; tAll.classList.add('on'); tOne.classList.remove('on'); sWrap.style.display = 'none'; };
+    tOne.onclick = () => { targetMode = 'student'; tOne.classList.add('on'); tAll.classList.remove('on'); sWrap.style.display = 'block'; };
+
+    const sInp = $('#pnStuSearch', box), sSel = $('#pnStuSelect', box);
+    if (sInp && sSel) {
+      sInp.oninput = () => {
+        const q = sInp.value.trim().toLowerCase();
+        const list = students.filter((s) => !q || [s.name, s.roll, s.phone, s.course].join(' ').toLowerCase().includes(q));
+        sSel.innerHTML = list.length ? list.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.roll || s.phone || '-')}) — ${esc(s.course || 'BBCC')}</option>`).join('') : '<option value="">कोई Student नहीं मिला</option>';
+      };
+    }
+
+    box.querySelectorAll('[data-ptpl]').forEach((b) => {
+      b.onclick = () => {
+        const tpl = PROMO_TEMPLATES.find((x) => x.id === b.dataset.ptpl);
+        if (!tpl) return;
+        $('#pnTitle', box).value = tpl.title;
+        $('#pnBody', box).value = tpl.body;
+        $('#pnUrl', box).value = tpl.url;
+        toast(`टेम्पलेट "${tpl.label}" भर दिया गया ✨`, 'ok');
+      };
+    });
+
+    $('#pnForm', box).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#pnSendBtn', box);
+      const stEl = $('#pnStatus', box);
+      const studentId = targetMode === 'student' ? ($('#pnStuSelect', box).value || '') : '';
+      if (targetMode === 'student' && !studentId) return toast('कृपया Student चुनें', 'err');
+      btn.disabled = true; btn.textContent = 'भेजा जा रहा है...';
+      try {
+        const res = await api('/push/send', {
+          method: 'POST',
+          body: {
+            target: targetMode,
+            studentId,
+            title: $('#pnTitle', box).value,
+            body: $('#pnBody', box).value,
+            url: $('#pnUrl', box).value
+          }
+        });
+        stEl.innerHTML = `<span style="color:#6ee7b7">✅ ${esc(res.message)}</span>`;
+        toast(res.message, 'ok');
+      } catch (er) {
+        stEl.innerHTML = `<span style="color:#fca5a5">❌ ${esc(er.message)}</span>`;
+        toast(er.message, 'err');
+      } finally {
+        btn.disabled = false; btn.textContent = '🔔 Push Notification भेजें';
+      }
+    });
   }
 
   // ---- 1. SETTING SECTION (Site Settings + BHARTI AI Prompt & Memory)
@@ -2868,6 +3034,13 @@ function startLiveDbSync() {
         if ((msg.col === 'library' || msg.col === 'series') && S.user && S.user.role === 'student') {
           toast('📚 E-Library में नए Notes / PDF आए हैं!', 'ok');
         }
+        if (msg.col === 'push_alert' && S.user) {
+          const forMe = (msg.target === 'student' && msg.targetUserId === S.user.id) || (msg.target === 'all' && S.user.role === 'student');
+          if (forMe && msg.title) toast(`🔔 ${msg.title}: ${msg.body || ''}`, 'ok');
+        }
+        if (msg.col === 'bharti_live_req' && S.user && (S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('bharti_chat'))) {
+          toast(`💬 Live Chat Request: ${msg.who || 'Student/Visitor'} आपसे बात करना चाहता है!`, 'ok');
+        }
         if (msg.col === 'bharti_chats' && typeof window.__reloadActiveBharti === 'function') {
           window.__reloadActiveBharti();
         }
@@ -2954,6 +3127,18 @@ function startLiveDbSync() {
   }
   startLiveDbSync();
   subscribePushIfPossible(false);
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (ev) => {
+      if (ev.data && ev.data.type === 'PUSH_NAV' && ev.data.url && S.user) {
+        const u = String(ev.data.url);
+        const hIdx = u.indexOf('#');
+        if (hIdx >= 0) {
+          location.hash = u.slice(hIdx);
+          go();
+        }
+      }
+    });
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && S.token && typeof window.__reloadActiveView === 'function') {
       api('/me').then((r) => { S.user = r.user; }).catch(() => {}).finally(() => {
