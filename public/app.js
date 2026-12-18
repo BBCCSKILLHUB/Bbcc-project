@@ -3153,18 +3153,24 @@ async function openLiveStudioSheet() {
     <div class="live-top">
       <div style="display:flex;align-items:center;gap:8px;min-width:0">
         <span class="live-badge" id="lvBadge">⚪ तैयार (Offline)</span>
-        <input id="lvTitle" value="Live Class — BBCC Skill Hub" placeholder="Class Title..." style="margin:0;padding:6px 10px;width:190px;font-size:.8rem;border-radius:10px">
+        <input id="lvTitle" value="Live Class — BBCC Skill Hub" placeholder="Class Title..." style="margin:0;padding:6px 10px;width:165px;font-size:.78rem;border-radius:10px">
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-        <span class="tag" id="lvViewers">👥 0 Watching</span>
+        <button type="button" class="btn ghost sm" id="lvViewers">👥 0 Students ▾</button>
         <button type="button" class="btn sm" id="lvGoBtn" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🔴 Go Live</button>
         <button type="button" class="btn ghost sm" id="lvRecBtn">⏺️ Record</button>
         <button type="button" class="btn red sm" id="lvCloseBtn">✕ बंद</button>
       </div>
     </div>
+    <div class="live-stu-drawer" id="lvStuDrawer">
+      <div class="mut" style="font-size:.76rem">कोई Student लाइव जुड़ेगा तो यहीं से उसका Mic व Camera खोल/बंद कर सकेंगे।</div>
+    </div>
     <div class="live-tools">
       <button type="button" class="live-tool on" id="lvSrcWb">🖌️ Whiteboard</button>
       <button type="button" class="live-tool" id="lvSrcSc">🖥️ Screen Share</button>
+      <button type="button" class="live-tool" id="lvSrcCam">📷 Full Camera</button>
+      <button type="button" class="live-tool" id="lvCamPipBtn">🖼️+📷 Board/Screen + Cam</button>
+      <button type="button" class="live-tool" id="lvCamFlipBtn" title="Front / Back Camera">🔄 Flip Cam</button>
       <button type="button" class="live-tool on" id="lvMicBtn">🎙️ Mic ON</button>
       <button type="button" class="live-tool on" data-tool="pen">🖊️ Pen</button>
       <button type="button" class="live-tool" data-tool="marker">🖍️ Marker</button>
@@ -3186,21 +3192,26 @@ async function openLiveStudioSheet() {
       <button type="button" class="live-tool" id="lvClearBtn">🗑️ Clear</button>
     </div>
     <div class="live-stage">
+      <div class="live-stu-cams" id="lvStuCams"></div>
       <canvas id="lvCanvas" width="1280" height="720"></canvas>
       <video id="lvScreenVid" autoplay muted playsinline style="display:none"></video>
+      <video id="lvCamVid" autoplay muted playsinline style="display:none"></video>
     </div>`;
   document.body.appendChild(ov);
 
   const canvas = $('#lvCanvas', ov);
   const ctx = canvas.getContext('2d');
   const screenVid = $('#lvScreenVid', ov);
+  const camVid = $('#lvCamVid', ov);
 
-  // Offscreen drawing layer so Screen Share + Annotations or pure Whiteboard never clash
+  // Offscreen drawing layer so Screen Share / Camera + Annotations or pure Whiteboard never clash
   const drawLayer = document.createElement('canvas');
   drawLayer.width = 1280; drawLayer.height = 720;
   const dCtx = drawLayer.getContext('2d');
 
-  let mode = 'wb'; // 'wb' | 'screen'
+  let mode = 'wb'; // 'wb' | 'screen' | 'cam'
+  let camPip = false;
+  let camFacing = 'user';
   let boardBg = '#ffffff';
   let tool = 'pen'; // 'pen' | 'marker' | 'eraser'
   let color = '#0f172a';
@@ -3211,6 +3222,7 @@ async function openLiveStudioSheet() {
   let isLive = false;
   let liveId = '';
   let screenStream = null;
+  let camStream = null;
   let micStream = null;
   let micEnabled = true;
   let audioCtx = null;
@@ -3223,7 +3235,7 @@ async function openLiveStudioSheet() {
   let recChunks = [];
   let recTimer = null;
   let recSec = 0;
-  const peers = new Map(); // viewerPeerId -> { pc, pendingIce: [] }
+  const peers = new Map(); // viewerPeerId -> { pc, pendingIce: [], name, roll, micOn, camOn, audioEl, videoEl, audioSrc }
 
   const saveUndo = () => {
     try {
@@ -3232,19 +3244,57 @@ async function openLiveStudioSheet() {
     } catch (e) {}
   };
 
+  function drawVidFit(vidEl) {
+    const vw = vidEl.videoWidth || 1280, vh = vidEl.videoHeight || 720;
+    const scale = Math.min(canvas.width / vw, canvas.height / vh);
+    const dw = vw * scale, dh = vh * scale;
+    ctx.drawImage(vidEl, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+  }
+
   function paintComposite() {
     if (mode === 'screen' && screenStream && screenVid.readyState >= 2) {
       ctx.fillStyle = '#020617';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const vw = screenVid.videoWidth || 1280, vh = screenVid.videoHeight || 720;
-      const scale = Math.min(canvas.width / vw, canvas.height / vh);
-      const dw = vw * scale, dh = vh * scale;
-      ctx.drawImage(screenVid, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+      drawVidFit(screenVid);
+    } else if (mode === 'cam' && camStream && camVid.readyState >= 2) {
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      drawVidFit(camVid);
     } else {
       ctx.fillStyle = boardBg;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     ctx.drawImage(drawLayer, 0, 0);
+
+    // Host Camera PiP on top of Whiteboard / Screen Share
+    if (mode !== 'cam' && camPip && camStream && camVid.readyState >= 2) {
+      const pw = 272, ph = 156, px = canvas.width - pw - 20, py = canvas.height - ph - 20;
+      ctx.save();
+      ctx.fillStyle = '#050b18';
+      ctx.fillRect(px - 3, py - 3, pw + 6, ph + 6);
+      ctx.drawImage(camVid, px, py, pw, ph);
+      ctx.strokeStyle = '#f5c542';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.restore();
+    }
+
+    // Active Student Camera PiP (top-left) if any student's camera is opened by Host
+    let stuOffset = 20;
+    peers.forEach((p) => {
+      if (p.videoEl && p.videoEl.readyState >= 2 && p.camOn) {
+        const sw = 210, sh = 128;
+        ctx.save();
+        ctx.fillStyle = '#050b18';
+        ctx.fillRect(stuOffset - 2, 18, sw + 4, sh + 4);
+        ctx.drawImage(p.videoEl, stuOffset, 20, sw, sh);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(stuOffset, 20, sw, sh);
+        ctx.restore();
+        stuOffset += sw + 14;
+      }
+    });
   }
   compLoop = setInterval(paintComposite, 40); // 25fps steady output
 
@@ -3352,23 +3402,57 @@ async function openLiveStudioSheet() {
     if (color === '#0f172a' && boardBg !== '#ffffff') color = '#ffffff';
     else if (color === '#ffffff' && boardBg === '#ffffff') color = '#0f172a';
   };
-  $('#lvSrcWb', ov).onclick = () => {
-    mode = 'wb';
-    $('#lvSrcWb', ov).classList.add('on');
-    $('#lvSrcSc', ov).classList.remove('on');
+  async function ensureHostCam() {
+    if (camStream && camStream.getVideoTracks().some((t) => t.readyState === 'live')) return true;
+    try {
+      if (camStream) camStream.getTracks().forEach((t) => t.stop());
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: camFacing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      camVid.srcObject = camStream;
+      await camVid.play().catch(() => {});
+      return true;
+    } catch (e) {
+      toast('Camera चालू नहीं हो सका (अनुमति चेक करें)', 'err');
+      return false;
+    }
+  }
+  function updateSrcButtons() {
+    $('#lvSrcWb', ov).classList.toggle('on', mode === 'wb');
+    $('#lvSrcSc', ov).classList.toggle('on', mode === 'screen');
+    $('#lvSrcCam', ov).classList.toggle('on', mode === 'cam');
+    $('#lvCamPipBtn', ov).classList.toggle('on', camPip && mode !== 'cam');
+  }
+  $('#lvSrcWb', ov).onclick = () => { mode = 'wb'; updateSrcButtons(); };
+  $('#lvSrcCam', ov).onclick = async () => {
+    if (!(await ensureHostCam())) return;
+    mode = 'cam';
+    updateSrcButtons();
+  };
+  $('#lvCamPipBtn', ov).onclick = async () => {
+    if (!camPip) {
+      if (!(await ensureHostCam())) return;
+      camPip = true;
+    } else {
+      camPip = false;
+      if (mode !== 'cam' && camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+    }
+    updateSrcButtons();
+  };
+  $('#lvCamFlipBtn', ov).onclick = async () => {
+    camFacing = camFacing === 'user' ? 'environment' : 'user';
+    if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+    if (mode === 'cam' || camPip) await ensureHostCam();
   };
   $('#lvSrcSc', ov).onclick = async () => {
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        return toast('इस ब्राउज़र/डिवाइस पर Screen Share सपोर्ट नहीं है — Whiteboard इस्तेमाल करें', 'err');
+        return toast('इस ब्राउज़र/डिवाइस पर Screen Share सपोर्ट नहीं है — Whiteboard या Camera इस्तेमाल करें', 'err');
       }
       if (screenStream) screenStream.getTracks().forEach((t) => t.stop());
       screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 25 }, audio: true });
       screenVid.srcObject = screenStream;
       await screenVid.play().catch(() => {});
       mode = 'screen';
-      $('#lvSrcSc', ov).classList.add('on');
-      $('#lvSrcWb', ov).classList.remove('on');
+      updateSrcButtons();
       if (audioCtx && audioDest && screenStream.getAudioTracks().length) {
         try {
           if (sysSrc) sysSrc.disconnect();
@@ -3378,8 +3462,7 @@ async function openLiveStudioSheet() {
       }
       screenStream.getVideoTracks()[0].onended = () => {
         mode = 'wb';
-        $('#lvSrcWb', ov).classList.add('on');
-        $('#lvSrcSc', ov).classList.remove('on');
+        updateSrcButtons();
       };
     } catch (e) { toast('Screen Share शुरू नहीं हो सकी', 'err'); }
   };
@@ -3432,16 +3515,68 @@ async function openLiveStudioSheet() {
     } catch (e) { toast('Recording शुरू नहीं हो सकी', 'err'); }
   };
 
-  // WebRTC Host peer handler
+  $('#lvViewers', ov).onclick = () => {
+    $('#lvStuDrawer', ov).classList.toggle('open');
+  };
+
+  function renderViewerDrawer() {
+    const dr = $('#lvStuDrawer', ov);
+    if (!dr) return;
+    $('#lvViewers', ov).textContent = `👥 ${peers.size} Students ▾`;
+    if (!peers.size) {
+      dr.innerHTML = '<div class="mut" style="font-size:.76rem">कोई Student लाइव जुड़ेगा तो यहीं से उसका Mic व Camera खोल/बंद कर सकेंगे।</div>';
+      return;
+    }
+    const rows = [];
+    peers.forEach((p, pid) => {
+      rows.push(`
+        <div class="live-stu-row">
+          <div><b>🎓 ${esc(p.name || 'Student')}</b>${p.roll ? ` <span class="tag">${esc(p.roll)}</span>` : ''}</div>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="live-tool${p.micOn ? ' on' : ''}" data-smic="${esc(pid)}">${p.micOn ? '🎙️ Mic ON' : '🔇 Mic'}</button>
+            <button type="button" class="live-tool${p.camOn ? ' on' : ''}" data-scam="${esc(pid)}">${p.camOn ? '📷 Cam ON' : '📷 Cam'}</button>
+          </div>
+        </div>`);
+    });
+    dr.innerHTML = rows.join('');
+    dr.querySelectorAll('[data-smic]').forEach((b) => {
+      b.onclick = () => {
+        const pid = b.dataset.smic, entry = peers.get(pid);
+        if (!entry) return;
+        entry.micOn = !entry.micOn;
+        api('/live/signal', { method: 'POST', body: { kind: 'ctrl', fromPeer: LIVE_PEER_ID, toPeer: pid, payload: { mic: entry.micOn, cam: entry.camOn } } }).catch(() => {});
+        renderViewerDrawer();
+      };
+    });
+    dr.querySelectorAll('[data-scam]').forEach((b) => {
+      b.onclick = () => {
+        const pid = b.dataset.scam, entry = peers.get(pid);
+        if (!entry) return;
+        entry.camOn = !entry.camOn;
+        if (!entry.camOn && entry.camCard) { entry.camCard.remove(); entry.camCard = null; entry.videoEl = null; }
+        api('/live/signal', { method: 'POST', body: { kind: 'ctrl', fromPeer: LIVE_PEER_ID, toPeer: pid, payload: { mic: entry.micOn, cam: entry.camOn } } }).catch(() => {});
+        renderViewerDrawer();
+      };
+    });
+  }
+
+  function cleanupPeerEntry(entry) {
+    if (!entry) return;
+    try { entry.pc.close(); } catch (e) {}
+    if (entry.audioEl) entry.audioEl.remove();
+    if (entry.camCard) entry.camCard.remove();
+    if (entry.audioSrc) try { entry.audioSrc.disconnect(); } catch (e) {}
+  }
+
+  // WebRTC Host peer handler (supports Host->Student stream AND Student->Host Mic/Cam controlled by Staff)
   async function handleLiveSignal(msg) {
     if (!isLive || msg.liveId !== liveId) return;
     const from = msg.fromPeer;
     if (!from) return;
-    if (msg.viewerCount !== undefined) $('#lvViewers', ov).textContent = `👥 ${msg.viewerCount} Watching`;
     if (msg.kind === 'join') {
-      if (peers.has(from)) { try { peers.get(from).pc.close(); } catch (e) {} peers.delete(from); }
+      if (peers.has(from)) { cleanupPeerEntry(peers.get(from)); peers.delete(from); }
       const pc = new RTCPeerConnection(RTC_CFG);
-      const entry = { pc, pendingIce: [] };
+      const entry = { pc, pendingIce: [], name: msg.fromName || 'Student', roll: '', micOn: false, camOn: false, audioEl: null, videoEl: null, camCard: null, audioSrc: null };
       peers.set(from, entry);
       const stream = await initAudioMix();
       stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
@@ -3450,6 +3585,34 @@ async function openLiveStudioSheet() {
           api('/live/signal', { method: 'POST', body: { kind: 'ice', fromPeer: LIVE_PEER_ID, toPeer: from, payload: ev.candidate } }).catch(() => {});
         }
       };
+      pc.ontrack = (ev) => {
+        const track = ev.track;
+        const st = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([track]);
+        if (track.kind === 'audio') {
+          if (!entry.audioEl) {
+            entry.audioEl = document.createElement('audio');
+            entry.audioEl.autoplay = true;
+            ov.appendChild(entry.audioEl);
+          }
+          entry.audioEl.srcObject = st;
+          entry.audioEl.play().catch(() => {});
+          if (audioCtx && audioDest && !entry.audioSrc) {
+            try { entry.audioSrc = audioCtx.createMediaStreamSource(st); entry.audioSrc.connect(audioDest); } catch (e) {}
+          }
+        } else if (track.kind === 'video') {
+          if (!entry.camCard) {
+            const card = document.createElement('div');
+            card.className = 'live-stu-cam-card';
+            card.innerHTML = `<video autoplay muted playsinline></video><b>🎓 ${esc(entry.name)}</b>`;
+            $('#lvStuCams', ov).appendChild(card);
+            entry.camCard = card;
+            entry.videoEl = $('video', card);
+          }
+          entry.videoEl.srcObject = st;
+          entry.videoEl.play().catch(() => {});
+        }
+      };
+      renderViewerDrawer();
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await api('/live/signal', { method: 'POST', body: { kind: 'offer', fromPeer: LIVE_PEER_ID, toPeer: from, payload: offer } }).catch(() => {});
@@ -3460,6 +3623,22 @@ async function openLiveStudioSheet() {
         for (const c of entry.pendingIce) await entry.pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
         entry.pendingIce = [];
       }
+    } else if (msg.kind === 'stu_offer' && msg.payload) {
+      const entry = peers.get(from);
+      if (entry) {
+        await entry.pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+        const ans = await entry.pc.createAnswer();
+        await entry.pc.setLocalDescription(ans);
+        await api('/live/signal', { method: 'POST', body: { kind: 'stu_answer', fromPeer: LIVE_PEER_ID, toPeer: from, payload: ans } }).catch(() => {});
+      }
+    } else if (msg.kind === 'stu_media' && msg.payload) {
+      const entry = peers.get(from);
+      if (entry) {
+        entry.micOn = Boolean(msg.payload.mic);
+        entry.camOn = Boolean(msg.payload.cam);
+        if (!entry.camOn && entry.camCard) { entry.camCard.remove(); entry.camCard = null; entry.videoEl = null; }
+        renderViewerDrawer();
+      }
     } else if (msg.kind === 'ice' && msg.payload) {
       const entry = peers.get(from);
       if (entry) {
@@ -3468,7 +3647,7 @@ async function openLiveStudioSheet() {
       }
     } else if (msg.kind === 'leave') {
       const entry = peers.get(from);
-      if (entry) { try { entry.pc.close(); } catch (e) {} peers.delete(from); }
+      if (entry) { cleanupPeerEntry(entry); peers.delete(from); renderViewerDrawer(); }
     }
   }
   window.__onLiveSignal = handleLiveSignal;
@@ -3493,8 +3672,9 @@ async function openLiveStudioSheet() {
     } else {
       await api('/live/stop', { method: 'POST' }).catch(() => {});
       isLive = false;
-      peers.forEach((p) => { try { p.pc.close(); } catch (e) {} });
+      peers.forEach(cleanupPeerEntry);
       peers.clear();
+      renderViewerDrawer();
       badge.className = 'live-badge';
       badge.textContent = '⚪ समाप्त';
       btn.textContent = '🔴 Go Live';
@@ -3510,9 +3690,10 @@ async function openLiveStudioSheet() {
     if (isLive) await api('/live/stop', { method: 'POST' }).catch(() => {});
     clearInterval(compLoop);
     if (window.__onLiveSignal === handleLiveSignal) window.__onLiveSignal = null;
-    peers.forEach((p) => { try { p.pc.close(); } catch (e) {} });
+    peers.forEach(cleanupPeerEntry);
     peers.clear();
     if (screenStream) screenStream.getTracks().forEach((t) => t.stop());
+    if (camStream) camStream.getTracks().forEach((t) => t.stop());
     if (micStream) micStream.getTracks().forEach((t) => t.stop());
     if (audioCtx) audioCtx.close().catch(() => {});
     ov.remove();
@@ -3532,8 +3713,9 @@ function openLiveViewerSheet(liveInfo) {
           <small class="mut" style="font-size:.7rem">${esc(liveInfo.hostName)}</small>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:6px">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
         <span class="tag" id="lvConnState">⏳ जुड़ रहा है...</span>
+        <span class="tag" id="lvStuMediaTag" style="display:none"></span>
         <button type="button" class="btn ghost sm" id="lvSoundBtn">🔊 Sound</button>
         <button type="button" class="btn ghost sm" id="lvRejoinBtn">🔄</button>
         <button type="button" class="btn red sm" id="lvStuClose">✕ बंद</button>
@@ -3541,15 +3723,85 @@ function openLiveViewerSheet(liveInfo) {
     </div>
     <div class="live-stage">
       <video id="lvRemoteVid" autoplay playsinline controls></video>
+      <video id="lvSelfCam" autoplay muted playsinline style="display:none;position:absolute;bottom:14px;right:14px;width:130px;height:86px;object-fit:cover;border-radius:12px;border:2px solid var(--gold);z-index:6"></video>
     </div>`;
   document.body.appendChild(ov);
 
   const vid = $('#lvRemoteVid', ov);
+  const selfCam = $('#lvSelfCam', ov);
   const stEl = $('#lvConnState', ov);
+  const mediaTag = $('#lvStuMediaTag', ov);
   let pc = null;
   let pendingIce = [];
+  let stuMicStream = null;
+  let stuCamStream = null;
+  let micSender = null;
+  let camSender = null;
+
+  function stopStuTracks() {
+    if (stuMicStream) { stuMicStream.getTracks().forEach((t) => t.stop()); stuMicStream = null; }
+    if (stuCamStream) { stuCamStream.getTracks().forEach((t) => t.stop()); stuCamStream = null; }
+    selfCam.style.display = 'none';
+    selfCam.srcObject = null;
+  }
+
+  async function applyHostControl({ mic, cam }) {
+    if (!pc) return;
+    let changed = false;
+    try {
+      if (mic) {
+        if (!stuMicStream) {
+          stuMicStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          const tr = stuMicStream.getAudioTracks()[0];
+          if (micSender) await micSender.replaceTrack(tr);
+          else micSender = pc.addTrack(tr, stuMicStream);
+          changed = true;
+        }
+      } else if (stuMicStream) {
+        stuMicStream.getTracks().forEach((t) => t.stop());
+        stuMicStream = null;
+        if (micSender) try { pc.removeTrack(micSender); micSender = null; changed = true; } catch (e) {}
+      }
+
+      if (cam) {
+        if (!stuCamStream) {
+          stuCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 } }, audio: false });
+          const tr = stuCamStream.getVideoTracks()[0];
+          if (camSender) await camSender.replaceTrack(tr);
+          else camSender = pc.addTrack(tr, stuCamStream);
+          selfCam.srcObject = stuCamStream;
+          selfCam.style.display = 'block';
+          changed = true;
+        }
+      } else if (stuCamStream) {
+        stuCamStream.getTracks().forEach((t) => t.stop());
+        stuCamStream = null;
+        selfCam.style.display = 'none';
+        selfCam.srcObject = null;
+        if (camSender) try { pc.removeTrack(camSender); camSender = null; changed = true; } catch (e) {}
+      }
+
+      if (changed) {
+        const reoffer = await pc.createOffer();
+        await pc.setLocalDescription(reoffer);
+        await api('/live/signal', { method: 'POST', body: { kind: 'stu_offer', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: reoffer } });
+      }
+      const parts = [];
+      if (stuMicStream) parts.push('🎙️ Mic ON');
+      if (stuCamStream) parts.push('📷 Cam ON');
+      mediaTag.style.display = parts.length ? 'inline-block' : 'none';
+      mediaTag.textContent = parts.join(' • ');
+      if (parts.length) toast(`Faculty ने आपका ${parts.join(' व ')} चालू किया ✅`, 'ok');
+      else toast('Faculty ने आपका Mic/Camera बंद किया', 'ok');
+    } catch (e) {
+      toast('Mic/Camera अनुमति अस्वीकार या डिवाइस उपलब्ध नहीं', 'err');
+    }
+    api('/live/signal', { method: 'POST', body: { kind: 'stu_media', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: { mic: Boolean(stuMicStream), cam: Boolean(stuCamStream) } } }).catch(() => {});
+  }
 
   async function connectPeer() {
+    stopStuTracks();
+    micSender = null; camSender = null;
     if (pc) { try { pc.close(); } catch (e) {} }
     pendingIce = [];
     stEl.textContent = '⏳ कनेक्ट हो रहा है...';
@@ -3586,6 +3838,10 @@ function openLiveViewerSheet(liveInfo) {
       const ans = await pc.createAnswer();
       await pc.setLocalDescription(ans);
       await api('/live/signal', { method: 'POST', body: { kind: 'answer', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: ans } }).catch(() => {});
+    } else if (msg.kind === 'stu_answer' && msg.payload) {
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+    } else if (msg.kind === 'ctrl' && msg.payload) {
+      await applyHostControl(msg.payload);
     } else if (msg.kind === 'ice' && msg.payload) {
       if (pc.remoteDescription) await pc.addIceCandidate(new RTCIceCandidate(msg.payload)).catch(() => {});
       else pendingIce.push(msg.payload);
@@ -3601,6 +3857,7 @@ function openLiveViewerSheet(liveInfo) {
   window.__onLiveClassState = onLiveState;
 
   function closeViewer() {
+    stopStuTracks();
     api('/live/signal', { method: 'POST', body: { kind: 'leave', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId } }).catch(() => {});
     if (window.__onLiveSignal === onSig) window.__onLiveSignal = null;
     if (window.__onLiveClassState === onLiveState) window.__onLiveClassState = null;

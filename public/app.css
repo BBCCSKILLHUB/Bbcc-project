@@ -342,5 +342,12 @@ body:not(.site-mode) .bharti-fab{bottom:calc(var(--nav) + 12px + env(safe-area-i
 .live-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px;position:relative;overflow:hidden;background:#020617}
 .live-stage canvas{max-width:100%;max-height:100%;aspect-ratio:16/9;background:#fff;border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.6);touch-action:none;cursor:crosshair}
 .live-stage video{width:100%;height:100%;max-height:82dvh;object-fit:contain;border-radius:12px;background:#000}
+.live-stu-drawer{display:none;max-height:180px;overflow-y:auto;padding:8px 10px;background:#0b1428;border-bottom:1px solid var(--line);gap:6px;flex-direction:column}
+.live-stu-drawer.open{display:flex}
+.live-stu-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-size:.8rem}
+.live-stu-cams{position:absolute;top:12px;left:12px;display:flex;gap:8px;flex-wrap:wrap;z-index:5;pointer-events:none}
+.live-stu-cam-card{width:136px;border-radius:12px;overflow:hidden;border:2px solid var(--blue);background:#000;box-shadow:0 8px 22px rgba(0,0,0,.65);pointer-events:auto}
+.live-stu-cam-card video{width:100%;height:86px;object-fit:cover;display:block}
+.live-stu-cam-card b{display:block;font-size:.66rem;padding:3px 6px;background:rgba(5,11,24,.88);color:#bae6fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

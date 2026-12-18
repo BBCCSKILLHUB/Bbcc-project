@@ -702,7 +702,10 @@ app.get('/api/events', (req, res) => {
                 emitDbChange('live_class', { action: 'stop' });
             } else if (liveViewers.has(peerId)) {
                 liveViewers.delete(peerId);
-                if (liveClass) emitToPeer(liveClass.hostPeerId, { col: 'live_sig', kind: 'leave', fromPeer: peerId, viewerCount: liveViewers.size });
+                if (liveClass) {
+                    const vList = Array.from(liveViewers.entries()).map(([p, v]) => ({ peerId: p, name: v.name, roll: v.roll || '' }));
+                    emitToPeer(liveClass.hostPeerId, { col: 'live_sig', kind: 'leave', fromPeer: peerId, viewerCount: liveViewers.size, viewers: vList });
+                }
             }
         }
     });
@@ -2507,11 +2510,17 @@ app.post('/api/live/signal', auth(), (req, res) => {
     const toPeer = str(req.body.toPeer, 80) || liveClass.hostPeerId;
     if (!kind || !fromPeer || !toPeer) return bad(res, 'Invalid signal');
 
+    const role = normalizeRole(req.user.role);
+    if (kind === 'ctrl' && role !== 'admin' && role !== 'director' && role !== 'teacher') {
+        return bad(res, 'सिर्फ Admin / Director / Teacher ही Student का Mic या Camera कंट्रोल कर सकते हैं', 403);
+    }
+
     if (kind === 'join') {
-        liveViewers.set(fromPeer, { userId: req.user.id, name: req.user.name });
+        liveViewers.set(fromPeer, { userId: req.user.id, name: req.user.name, roll: req.user.roll || '' });
     } else if (kind === 'leave') {
         liveViewers.delete(fromPeer);
     }
+    const viewers = Array.from(liveViewers.entries()).map(([p, v]) => ({ peerId: p, name: v.name, roll: v.roll || '' }));
     const delivered = emitToPeer(toPeer, {
         col: 'live_sig',
         liveId: liveClass.id,
@@ -2519,9 +2528,10 @@ app.post('/api/live/signal', auth(), (req, res) => {
         fromPeer,
         fromName: req.user.name,
         viewerCount: liveViewers.size,
+        viewers,
         payload: req.body.payload || null
     });
-    res.json({ ok: true, delivered, viewerCount: liveViewers.size });
+    res.json({ ok: true, delivered, viewerCount: liveViewers.size, viewers });
 });
 
 app.use('/api', (req, res) => bad(res, 'Not found', 404));
