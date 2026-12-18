@@ -1,0 +1,2325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teacher Studio & Live Classroom Portal | BBCC SKILL HUB</title>
+    <link rel="icon" type="image/png" href="/data/branding/logo.png">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#080c14">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Cinzel:wght@600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root {
+            --bg-obsidian: #080c14;
+            --bg-card: #0f172a;
+            --bg-card-light: #162036;
+            --border-gold: rgba(245, 158, 11, 0.28);
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --gold: #f59e0b;
+            --gold-light: #fbbf24;
+            --gold-glow: rgba(245, 158, 11, 0.25);
+            --emerald: #10b981;
+            --emerald-glow: rgba(16, 185, 129, 0.25);
+            --cyan: #06b6d4;
+            --red: #ef4444;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --font-main: 'Plus Jakarta Sans', sans-serif;
+            --font-display: 'Cinzel', serif;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: var(--font-main);
+        }
+
+        body {
+            background-color: var(--bg-obsidian);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background-image:
+                radial-gradient(ellipse 80% 50% at 50% -20%, rgba(245, 158, 11, 0.08), transparent),
+                radial-gradient(circle at 10% 30%, rgba(6, 182, 212, 0.04), transparent),
+                radial-gradient(circle at 90% 70%, rgba(239, 68, 68, 0.04), transparent);
+            background-attachment: fixed;
+        }
+
+        /* Top Bar */
+        header {
+            background: rgba(11, 16, 28, 0.9);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 14px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+
+        .header-logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: inherit;
+        }
+
+        .logo-icon {
+            width: 42px;
+            height: 42px;
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            color: #080c14;
+            font-weight: 800;
+            box-shadow: 0 0 20px var(--gold-glow);
+        }
+
+        .logo-text h1 {
+            font-size: 18px;
+            font-weight: 800;
+            background: linear-gradient(to right, #ffffff, #f59e0b);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .logo-text p {
+            font-size: 11px;
+            color: var(--gold-light);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            font-weight: 700;
+        }
+
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn-aurora {
+            padding: 9px 18px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            text-decoration: none;
+            border: 1px solid transparent;
+        }
+
+        .btn-gold {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #080c14;
+            box-shadow: 0 4px 16px var(--gold-glow);
+            border: none;
+        }
+
+        .btn-gold:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 22px rgba(245, 158, 11, 0.4);
+        }
+
+        .btn-outline {
+            background: rgba(255, 255, 255, 0.04);
+            border-color: var(--border-subtle);
+            color: #e2e8f0;
+        }
+
+        .btn-outline:hover {
+            border-color: var(--gold);
+            color: var(--gold);
+        }
+
+        .btn-danger {
+            background: rgba(239, 68, 68, 0.15);
+            border-color: #ef4444;
+            color: #fca5a5;
+        }
+
+        .btn-danger:hover {
+            background: #ef4444;
+            color: #ffffff;
+        }
+
+        .btn-live-pulse {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            color: #ffffff;
+            box-shadow: 0 0 25px rgba(239, 68, 68, 0.5);
+            animation: pulse-live 1.8s infinite;
+        }
+
+        @keyframes pulse-live {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 16px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        /* Container */
+        .main-container {
+            flex: 1;
+            max-width: 1320px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 30px 20px 60px;
+        }
+
+        /* VIEW 1: LOGIN SECTION */
+        .login-card {
+            max-width: 460px;
+            margin: 50px auto;
+            background: var(--bg-card);
+            border: 1px solid var(--border-gold);
+            border-radius: 20px;
+            padding: 36px 32px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.5), 0 0 35px var(--gold-glow);
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .login-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #f59e0b, #06b6d4, #ef4444);
+        }
+
+        .login-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid var(--border-gold);
+            padding: 6px 14px;
+            border-radius: 50px;
+            color: var(--gold);
+            font-size: 11.5px;
+            font-weight: 700;
+            margin-bottom: 16px;
+            text-transform: uppercase;
+        }
+
+        .login-title {
+            font-size: 24px;
+            font-weight: 800;
+            margin-bottom: 6px;
+            color: #ffffff;
+        }
+
+        .login-desc {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 24px;
+            line-height: 1.5;
+        }
+
+        .form-group {
+            text-align: left;
+            margin-bottom: 18px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 12px;
+            font-weight: 700;
+            color: #cbd5e1;
+            margin-bottom: 7px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .input-wrap {
+            position: relative;
+        }
+
+        .input-wrap i {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--gold);
+            font-size: 15px;
+        }
+
+        .input-control {
+            width: 100%;
+            padding: 13px 14px 13px 44px;
+            background: var(--bg-obsidian);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 600;
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        .input-control:focus {
+            border-color: var(--gold);
+            box-shadow: 0 0 14px var(--gold-glow);
+        }
+
+        /* VIEW 2: TEACHER DASHBOARD */
+        #view-dashboard {
+            display: none;
+        }
+
+        .profile-banner {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            border: 1px solid var(--border-gold);
+            border-radius: 20px;
+            padding: 24px 28px;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            flex-wrap: wrap;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+        }
+
+        .profile-left {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .teacher-avatar {
+            width: 82px;
+            height: 82px;
+            border-radius: 16px;
+            object-fit: cover;
+            border: 2px solid var(--gold);
+            box-shadow: 0 0 18px var(--gold-glow);
+            background: var(--bg-obsidian);
+        }
+
+        .profile-info h2 {
+            font-size: 22px;
+            font-weight: 800;
+            color: #ffffff;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .profile-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            font-size: 12.5px;
+            color: var(--text-muted);
+            margin-top: 6px;
+        }
+
+        .profile-meta span {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .badge-pill {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+
+        .badge-gold {
+            background: rgba(245, 158, 11, 0.15);
+            color: var(--gold-light);
+            border: 1px solid var(--border-gold);
+        }
+
+        /* Studio Grid */
+        .studio-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 24px;
+        }
+
+        @media(max-width: 992px) {
+            .studio-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .studio-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 18px;
+            padding: 24px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .studio-card.highlight {
+            border-color: var(--border-gold);
+        }
+
+        .card-header-flex {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 18px;
+        }
+
+        .card-title {
+            font-size: 17px;
+            font-weight: 800;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* Video Stage */
+        .video-stage-container {
+            position: relative;
+            width: 100%;
+            height: 400px;
+            background: #020617;
+            border-radius: 16px;
+            overflow: hidden;
+            border: 2px solid var(--border-subtle);
+            margin-bottom: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .video-stage-container.broadcasting {
+            border-color: #ef4444;
+            box-shadow: 0 0 25px rgba(239, 68, 68, 0.35);
+        }
+
+        #studioVideoPreview {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            background: #000;
+        }
+
+        .stage-overlay-badge {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 800;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(8px);
+            z-index: 10;
+        }
+
+        .spectator-count-badge {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 800;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #38bdf8;
+            backdrop-filter: blur(8px);
+            z-index: 10;
+        }
+
+        .stage-placeholder {
+            position: absolute;
+            text-align: center;
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+
+        .stage-placeholder i {
+            font-size: 54px;
+            margin-bottom: 12px;
+            color: #475569;
+        }
+
+        /* Controls Deck */
+        .controls-deck {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 14px;
+            background: var(--bg-obsidian);
+            border-radius: 14px;
+            border: 1px solid var(--border-subtle);
+            margin-bottom: 20px;
+        }
+
+        .device-toggle-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border-subtle);
+            color: #ffffff;
+            padding: 10px 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .device-toggle-btn.active {
+            background: rgba(16, 185, 129, 0.15);
+            border-color: #10b981;
+            color: #34d399;
+        }
+
+        .device-toggle-btn.off {
+            background: rgba(239, 68, 68, 0.15);
+            border-color: #ef4444;
+            color: #fca5a5;
+        }
+
+        /* Live Chat & Doubts */
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 480px;
+        }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            background: var(--bg-obsidian);
+            border-radius: 12px;
+            border: 1px solid var(--border-subtle);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .chat-msg {
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 12.5px;
+            line-height: 1.4;
+            background: #1e293b;
+            border-left: 3px solid var(--cyan);
+        }
+
+        .chat-msg.teacher-msg {
+            background: rgba(245, 158, 11, 0.12);
+            border-left-color: var(--gold);
+        }
+
+        .chat-msg.system-msg {
+            background: rgba(239, 68, 68, 0.1);
+            border-left-color: #ef4444;
+            font-style: italic;
+        }
+
+        .chat-msg-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 4px;
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .chat-msg-author {
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        .chat-input-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .chat-input-row input {
+            flex: 1;
+            padding: 11px 14px;
+            background: var(--bg-obsidian);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            color: #ffffff;
+            font-size: 13px;
+            outline: none;
+        }
+
+        .chat-input-row input:focus {
+            border-color: var(--gold);
+        }
+
+        /* Modal Overlay */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(3, 7, 18, 0.85);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+
+        .modal-box {
+            background: var(--bg-card);
+            border: 1px solid var(--border-gold);
+            border-radius: 20px;
+            padding: 28px;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+        }
+
+        /* Toast notification */
+        #studioToast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            padding: 14px 22px;
+            background: var(--bg-card);
+            border: 1px solid var(--gold);
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            color: #ffffff;
+            font-size: 13.5px;
+            font-weight: 700;
+            display: none;
+            align-items: center;
+            gap: 10px;
+            z-index: 2000;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Top Header -->
+    <header>
+        <a href="/" class="header-logo">
+            <div class="logo-icon"><i class="fas fa-chalkboard-user"></i></div>
+            <div class="logo-text">
+                <h1>BBCC TEACHER PORTAL</h1>
+                <p>Universal Live Classroom & Lecture Vault</p>
+            </div>
+        </a>
+        <div class="nav-actions">
+            <button onclick="openTeacherManualModal()" class="btn-aurora" style="background:rgba(245,158,11,0.22); border:1px solid #f59e0b; color:#fbbf24; cursor:pointer; font-weight:700;" title="Open Teacher Manual & SOP">
+                <i class="fas fa-book-open"></i> Teacher Manual & SOP
+            </button>
+            <a href="/BBCC_Platform_User_Manual.pdf" download="BBCC_Platform_User_Manual.pdf" class="btn-aurora" style="background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.4); color:#fbbf24;" title="Download Platform User Manual PDF">
+                <i class="fas fa-file-pdf"></i> PDF
+            </a>
+            <a href="/" class="btn-aurora btn-outline"><i class="fas fa-home"></i> Home</a>
+            <a href="/classroom" class="btn-aurora btn-outline"><i class="fas fa-desktop"></i> Student Classroom</a>
+            <button id="headerLogoutBtn" onclick="teacherLogout()" class="btn-aurora btn-danger" style="display:none;">
+                <i class="fas fa-sign-out-alt"></i> Logout
+            </button>
+        </div>
+    </header>
+
+    <div class="main-container">
+
+        <!-- VIEW 1: TEACHER UNIVERSAL LOGIN -->
+        <section id="view-login">
+            <div class="login-card">
+                <div class="login-badge"><i class="fas fa-shield-halved"></i> Faculty Authorization</div>
+                <h2 class="login-title">Teacher Portal Login</h2>
+                <p class="login-desc">Universal login for all registered teachers. Manage your profile, select your coaching center, and start live interactive classes.</p>
+
+                <form onsubmit="handleTeacherLogin(event)">
+                    <div class="form-group">
+                        <label>Teacher ID / Mobile Number *</label>
+                        <div class="input-wrap">
+                            <i class="fas fa-id-badge"></i>
+                            <input type="text" id="loginTeacherId" required placeholder="e.g. TCH-1024 or 9876543210" class="input-control">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Security Password *</label>
+                        <div class="input-wrap">
+                            <i class="fas fa-key"></i>
+                            <input type="password" id="loginTeacherPass" required placeholder="Enter password (default: teach123)" class="input-control">
+                        </div>
+                    </div>
+
+                    <div id="loginAlertBox" style="display:none; padding:12px; border-radius:10px; margin-bottom:16px; font-size:12.5px; text-align:left;"></div>
+
+                    <button type="submit" id="btnLoginSubmit" class="btn-aurora btn-gold" style="width:100%; justify-content:center; padding:13px; font-size:15px;">
+                        <i class="fas fa-right-to-bracket"></i> Login to Teacher Account
+                    </button>
+                </form>
+
+                <div style="margin-top:20px; font-size:12px; color:var(--text-muted); line-height:1.5;">
+                    💡 <em>New faculty? Ask your Coaching Center Director to add you in their Director Portal under "Faculty Members" to get your Teacher ID.</em>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 2: TEACHER DASHBOARD & LIVE STUDIO -->
+        <section id="view-dashboard">
+
+            <!-- Profile Summary Banner -->
+            <div class="profile-banner">
+                <div class="profile-left">
+                    <img id="dashTeacherPhoto" src="/data/branding/logo.png" alt="Teacher" class="teacher-avatar">
+                    <div class="profile-info">
+                        <h2 id="dashTeacherName">Loading Faculty... <span class="badge-pill badge-gold" id="dashTeacherIdBadge">TCH-000</span></h2>
+                        <div class="profile-meta">
+                            <span><i class="fas fa-graduation-cap" style="color:var(--gold);"></i> <strong id="dashTeacherSubject">Subject</strong></span>
+                            <span><i class="fas fa-award" style="color:var(--cyan);"></i> <span id="dashTeacherQual">Qualification</span></span>
+                            <span><i class="fas fa-school" style="color:#a78bfa;"></i> <span id="dashCenterName">Affiliated Coaching</span></span>
+                        </div>
+                    </div>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <button onclick="openEditProfileModal()" class="btn-aurora btn-outline">
+                        <i class="fas fa-user-pen"></i> Edit Profile
+                    </button>
+                </div>
+            </div>
+
+            <!-- Main Studio Workspace -->
+            <div class="studio-grid">
+
+                <!-- Left Column: Video Broadcast Stage & Controls -->
+                <div class="studio-card highlight">
+                    <div class="card-header-flex">
+                        <div class="card-title">
+                            <i class="fas fa-video" style="color:#ef4444;"></i> Live Broadcast Stage
+                        </div>
+                        <div id="stageBroadcastStatus" style="font-size:12px; font-weight:800; color:#94a3b8; display:flex; align-items:center; gap:6px;">
+                            <span style="width:10px; height:10px; border-radius:50%; background:#64748b; display:inline-block;"></span> OFFLINE STUDIO
+                        </div>
+                    </div>
+
+                    <!-- Video Stage -->
+                    <div class="video-stage-container" id="videoStageBox">
+                        <video id="studioVideoPreview" autoplay muted playsinline></video>
+
+                        <div class="stage-overlay-badge" id="liveBadgeOverlay" style="display:none; color:#ffffff; background:rgba(239,68,68,0.85);">
+                            <i class="fas fa-circle" style="color:#ffffff; font-size:9px; animation:pulse-live 1s infinite;"></i> <strong>LIVE NOW</strong>
+                        </div>
+
+                        <div class="spectator-count-badge" id="spectatorBadge">
+                            <i class="fas fa-users"></i> <span id="spectatorCountText">0 Active Students</span>
+                        </div>
+
+                        <!-- Live Speaking Voice Indicator -->
+                        <div id="liveVoiceSpeakerAlert" style="display:none; position:absolute; bottom:16px; left:16px; background:rgba(16,185,129,0.92); backdrop-filter:blur(6px); color:#ffffff; padding:8px 16px; border-radius:20px; font-size:12.5px; font-weight:700; align-items:center; gap:8px; z-index:30; box-shadow:0 0 15px rgba(16,185,129,0.4); animation:pulse-live 1.2s infinite;">
+                            <i class="fas fa-microphone" style="color:#ffffff;"></i>
+                            <span id="speakerAlertText">Student is speaking live...</span>
+                        </div>
+
+                        <div class="stage-placeholder" id="stagePlaceholder">
+                            <i class="fas fa-chalkboard-user"></i>
+                            <h4 style="font-size:16px; color:#cbd5e1; margin-bottom:4px;">Camera & Mic Ready</h4>
+                            <p style="font-size:12px;">Toggle camera/mic below and click "Start Live Class" to begin stream.</p>
+                        </div>
+                    </div>
+
+                    <!-- Hardware & Media Controls -->
+                    <div class="controls-deck">
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button id="btnToggleCam" onclick="toggleCamera()" class="device-toggle-btn active">
+                                <i class="fas fa-camera"></i> Camera ON
+                            </button>
+                            <button id="btnToggleMic" onclick="toggleMicrophone()" class="device-toggle-btn active">
+                                <i class="fas fa-microphone"></i> Mic ON
+                            </button>
+                            <button id="btnToggleScreen" onclick="toggleScreenShare()" class="device-toggle-btn">
+                                <i class="fas fa-display"></i> Share Screen
+                            </button>
+                        </div>
+
+                        <div>
+                            <button id="btnStartBroadcast" onclick="startLiveClass()" class="btn-aurora btn-live-pulse" style="padding:10px 22px; font-size:14px;">
+                                <i class="fas fa-tower-broadcast"></i> START LIVE CLASS
+                            </button>
+                            <button id="btnEndBroadcast" onclick="endLiveClass()" class="btn-aurora btn-danger" style="display:none; padding:10px 22px; font-size:14px;">
+                                <i class="fas fa-stop"></i> END CLASS & ARCHIVE TO YOUTUBE
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Class Info & Coaching Selector -->
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:700; color:#cbd5e1; display:block; margin-bottom:6px;">Select Coaching Center</label>
+                            <select id="selectCoachingCenter" onchange="onCenterSelectChange()" class="input-control" style="padding-left:14px;">
+                                <option value="">Loading your coaching center...</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:700; color:#cbd5e1; display:block; margin-bottom:6px;">Select Course / Batch</label>
+                            <select id="selectCourseBatch" class="input-control" style="padding-left:14px;">
+                                <option value="">General Live Class</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px; margin-bottom:14px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:700; color:#cbd5e1; display:block; margin-bottom:6px;">Today's Live Class Topic / Title *</label>
+                            <input type="text" id="liveClassTitleInput" placeholder="e.g. Chapter 4: Electric Current & Ohm's Law (Board Special)" class="input-control" style="padding-left:14px;">
+                        </div>
+                        <div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                <label style="font-size:12px; font-weight:700; color:#cbd5e1;">
+                                    <i class="fab fa-youtube" style="color:#ef4444;"></i> YouTube Live (Auto-Linked)
+                                </label>
+                                <span style="font-size:10.5px; background:rgba(16,185,129,0.15); border:1px solid #10b981; color:#34d399; padding:2px 8px; border-radius:12px; font-weight:700;">
+                                    <i class="fas fa-bolt"></i> Auto API Sync Active
+                                </span>
+                            </div>
+                            <input type="text" id="liveYoutubeUrlInput" placeholder="⚡ Auto-linked with YouTube API (leave blank for automatic live)" class="input-control" style="padding-left:14px; font-family:monospace; background:rgba(255,255,255,0.03);">
+                            <small style="font-size:11px; color:#94a3b8; display:block; margin-top:4px;">
+                                <i class="fas fa-circle-check" style="color:#10b981;"></i> <b>लिंक कॉपी करने की आवश्यकता नहीं है!</b> सीधे स्टार्ट दबाएं, सिस्टम स्वचालित रूप से यूट्यूब API से लिंक कर देता है।
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Real-time Doubts & Student Chat -->
+                <div class="studio-card">
+                    <div class="card-header-flex">
+                        <div class="card-title">
+                            <i class="fas fa-comments" style="color:var(--cyan);"></i> Live Doubts & Chat Desk
+                        </div>
+                        <span style="font-size:11px; padding:3px 8px; border-radius:12px; background:rgba(6,182,212,0.15); color:var(--cyan); font-weight:700;">
+                            REAL-TIME
+                        </span>
+                    </div>
+
+                    <div class="chat-container">
+                        <div class="chat-messages" id="liveChatMessages">
+                            <div class="chat-msg system-msg">
+                                <div class="chat-msg-header"><span>System</span> <span>Now</span></div>
+                                👋 Welcome to Live Studio! Student questions and doubts will appear here in real-time.
+                            </div>
+                        </div>
+
+                        <form onsubmit="sendTeacherChatMessage(event)" class="chat-input-row">
+                            <input type="text" id="teacherChatInput" placeholder="Type answer or announcement to students..." autocomplete="off">
+                            <button type="submit" class="btn-aurora btn-gold" style="padding:10px 16px;">
+                                <i class="fas fa-paper-plane"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Previous Live Lectures & Revision Archive Section -->
+            <div class="studio-card" style="margin-top:24px;">
+                <div class="card-header-flex">
+                    <div class="card-title">
+                        <i class="fas fa-film" style="color:var(--gold);"></i> 📚 Previous Live Lectures & Archive Vault
+                    </div>
+                    <button type="button" onclick="loadPreviousLectures()" class="btn-aurora btn-outline" style="font-size:12px; padding:6px 14px;">
+                        <i class="fas fa-sync-alt"></i> Refresh Lectures
+                    </button>
+                </div>
+                <div id="previousLecturesList" style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">
+                    <div style="text-align:center; padding:24px; color:#94a3b8; font-size:13px;">
+                        <i class="fas fa-spinner fa-spin" style="font-size:20px; margin-bottom:8px; display:block;"></i>
+                        Loading your past lectures...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Teacher Study Notes & Materials Upload Card with Auto-Page Pricing -->
+            <div class="studio-card" style="margin-top:24px; border-color:rgba(56, 189, 248, 0.35);">
+                <div class="card-header-flex">
+                    <div class="card-title">
+                        <i class="fas fa-book-bookmark" style="color:var(--cyan);"></i> 📖 Publish Study Notes, Question Banks &amp; Syllabus
+                    </div>
+                </div>
+                <p style="color:#cbd5e1; font-size:12.5px; margin-top:4px; margin-bottom:16px;">
+                    Upload educational notes and assignments for your students. Prices are auto-calculated by page count (₹1/page E-Book, ₹2/page Hard Copy) and can be customized.
+                </p>
+
+                <form onsubmit="handleTeacherNoteUpload(event)">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:700; color:#cbd5e1; display:block; margin-bottom:6px;">Document Title *</label>
+                            <input type="text" id="tchMatTitle" required placeholder="e.g. Class 12 Physics Complete Chapter 1-5 Formula Notes" class="input-control" style="padding-left:14px;">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:700; color:#cbd5e1; display:block; margin-bottom:6px;">Subject / Class</label>
+                            <input type="text" id="tchMatSubject" placeholder="e.g. Physics / Class 12th" class="input-control" style="padding-left:14px;">
+                        </div>
+                    </div>
+
+                    <!-- Auto Pricing by Document Page Count -->
+                    <div style="background:rgba(56,189,248,0.06); border:1px solid rgba(56,189,248,0.25); border-radius:12px; padding:12px 14px; margin-bottom:14px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                            <div>
+                                <label style="font-size:12.5px; color:#38bdf8; font-weight:700;"><i class="fas fa-file-invoice"></i> Total Document Pages (पेज संख्या के आधार पर ऑटो मूल्य)</label>
+                                <div style="font-size:11px; color:#94a3b8; margin-top:2px;">नियम: <strong>E-Book = ₹1/पेज</strong>, <strong>हार्ड कॉपी = ₹2/पेज</strong> (नीचे बदल भी सकते हैं)</div>
+                            </div>
+                            <div style="max-width:180px; width:100%;">
+                                <input type="number" id="tchMatPages" min="1" placeholder="उदा. 40 पेज" class="input-control" style="font-weight:800; color:#38bdf8; font-size:14px; padding-left:14px;" oninput="calculateTeacherBookPrices()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-bottom:14px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:700; color:#38bdf8;">E-Book Price ₹ (0 = Free)</label>
+                            <input type="number" id="tchMatPrice" min="0" value="0" placeholder="0" class="input-control" style="padding-left:14px; color:#38bdf8; font-weight:700;">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:700; color:#cbd5e1;">E-Book MRP ₹</label>
+                            <input type="number" id="tchMatPdfMrp" min="0" value="99" placeholder="99" class="input-control" style="padding-left:14px;">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:700; color:#f59e0b;">Hard Copy Price ₹</label>
+                            <input type="number" id="tchMatPhysicalPrice" min="0" value="149" placeholder="149" class="input-control" style="padding-left:14px; color:#f59e0b; font-weight:700;">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:700; color:#cbd5e1;">Hard Copy MRP ₹</label>
+                            <input type="number" id="tchMatPhysicalMrp" min="0" value="250" placeholder="250" class="input-control" style="padding-left:14px;">
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom:14px;">
+                        <label style="font-size:12px; font-weight:700; color:#cbd5e1; display:block; margin-bottom:6px;">Select Document File (.pdf, .doc, .docx) *</label>
+                        <input type="file" id="tchMatFile" required accept=".pdf,.doc,.docx" class="input-control" style="padding:8px 12px;">
+                    </div>
+
+                    <div id="tchMatAlert" style="display:none; padding:10px 14px; border-radius:8px; font-size:13px; font-weight:600; margin-bottom:12px;"></div>
+
+                    <button type="submit" id="btnUploadTchMat" class="btn-aurora btn-gold">
+                        <i class="fas fa-upload"></i> Upload &amp; Publish Notes
+                    </button>
+                </form>
+            </div>
+
+        </section>
+
+    </div>
+
+    <!-- Edit Profile & Login ID Modal -->
+    <div class="modal-overlay" id="editProfileModal">
+        <div class="modal-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                <h3 style="font-size:18px; color:var(--gold); font-family:var(--font-display);"><i class="fas fa-user-edit"></i> Edit Teacher ID, Password & Profile</h3>
+                <button onclick="closeEditProfileModal()" style="background:transparent; border:none; color:#cbd5e1; font-size:18px; cursor:pointer;"><i class="fas fa-times"></i></button>
+            </div>
+            <form onsubmit="saveTeacherProfile(event)">
+                <div class="form-group">
+                    <label>Teacher Login ID (Username) *</label>
+                    <input type="text" id="editTeacherId" class="input-control" style="padding-left:14px; font-weight:700; color:var(--gold); font-family:monospace;" required>
+                    <small style="font-size:11px; color:#94a3b8; display:block; margin-top:4px;">Unique ID for universal teacher login across all devices.</small>
+                </div>
+                <div class="form-group">
+                    <label>Teacher Full Name *</label>
+                    <input type="text" id="editName" class="input-control" style="padding-left:14px;" required>
+                </div>
+                <div class="form-group">
+                    <label>Main Subject *</label>
+                    <input type="text" id="editSubject" class="input-control" style="padding-left:14px;" required>
+                </div>
+                <div class="form-group">
+                    <label>Profile Photo</label>
+                    <div style="display:flex; align-items:center; gap:12px; margin-top:4px;">
+                        <img id="editPhotoPreview" src="/data/branding/logo.png" style="width:48px; height:48px; border-radius:50%; object-fit:cover; border:2px solid var(--border-gold);" onerror="this.src='/data/branding/logo.png'">
+                        <input type="file" id="editPhotoFile" accept="image/*" onchange="handleTeacherPhotoSelect(event)" style="font-size:12px; color:#94a3b8;">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Qualification</label>
+                    <input type="text" id="editQual" class="input-control" style="padding-left:14px;">
+                </div>
+                <div class="form-group">
+                    <label>Experience</label>
+                    <input type="text" id="editExp" class="input-control" style="padding-left:14px;">
+                </div>
+                <div class="form-group">
+                    <label>Short Bio</label>
+                    <textarea id="editBio" class="input-control" style="padding:10px 14px; min-height:60px;"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>New Security Password (Leave blank to keep same)</label>
+                    <div style="position:relative;">
+                        <input type="password" id="editPassword" class="input-control" style="padding-left:14px; padding-right:40px;" placeholder="Enter new password to change">
+                        <button type="button" onclick="togglePasswordVisibility('editPassword', this)" style="position:absolute; right:10px; top:10px; background:none; border:none; color:#94a3b8; cursor:pointer;" title="Show/Hide Password">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
+                    <button type="button" onclick="closeEditProfileModal()" class="btn-aurora btn-outline">Cancel</button>
+                    <button type="submit" class="btn-aurora btn-gold"><i class="fas fa-save"></i> Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- End Class Progress Modal -->
+    <div class="modal-overlay" id="endClassProgressModal">
+        <div class="modal-box" style="text-align:center;">
+            <i class="fab fa-youtube" style="font-size:46px; color:#ef4444; margin-bottom:12px;"></i>
+            <h3 style="font-size:19px; color:#ffffff; margin-bottom:8px;">Archiving Live Lecture</h3>
+            <p id="endProgressStatusText" style="font-size:13px; color:#cbd5e1; margin-bottom:20px;">
+                Finalizing session stream and linking to Central YouTube Channel & Revision Vault...
+            </p>
+            <div style="width:100%; height:8px; background:#1e293b; border-radius:10px; overflow:hidden; margin-bottom:20px;">
+                <div id="endProgressBar" style="width:40%; height:100%; background:linear-gradient(90deg, #f59e0b, #ef4444); border-radius:10px; transition:width 0.4s ease;"></div>
+            </div>
+            <div style="font-size:12px; color:var(--text-muted);">
+                ✨ <em>Students can now watch this class replay anytime in their Student Classroom under "Recorded Lectures".</em>
+            </div>
+        </div>
+    </div>
+
+    <div id="studioToast"></div>
+
+    <script>
+        let teacherToken = localStorage.getItem('bbcc_teacher_token') || '';
+        let currentTeacher = null;
+        let centersList = [];
+
+        // Media & Broadcasting States
+        let localStream = null;
+        let isCameraOn = true;
+        let isMicOn = true;
+        let isScreenSharing = false;
+        let currentClassId = '';
+        let isLiveBroadcasting = false;
+        let chatPollTimer = null;
+        let activeSpectatorCount = 0;
+
+        function showToast(msg, icon = 'check-circle', color = '#10b981') {
+            const toast = document.getElementById('studioToast');
+            toast.style.display = 'flex';
+            toast.style.borderColor = color;
+            toast.innerHTML = `<i class="fas fa-${icon}" style="color:${color};"></i> ${msg}`;
+            setTimeout(() => { toast.style.display = 'none'; }, 4000);
+        }
+
+        function calculateTeacherBookPrices() {
+            const pagesInput = document.getElementById('tchMatPages');
+            const pages = parseInt(pagesInput?.value || '0', 10);
+            if (pages > 0) {
+                const eBookPrice = Math.max(0, Math.round(pages * 1));
+                const eBookMrp = Math.max(eBookPrice, Math.round(pages * 1.5));
+                const hardPrice = Math.max(0, Math.round(pages * 2));
+                const hardMrp = Math.max(hardPrice, Math.round(pages * 3));
+
+                const priceEl = document.getElementById('tchMatPrice');
+                const pdfMrpEl = document.getElementById('tchMatPdfMrp');
+                const physPriceEl = document.getElementById('tchMatPhysicalPrice');
+                const physMrpEl = document.getElementById('tchMatPhysicalMrp');
+
+                if (priceEl) priceEl.value = eBookPrice;
+                if (pdfMrpEl) pdfMrpEl.value = eBookMrp;
+                if (physPriceEl) physPriceEl.value = hardPrice;
+                if (physMrpEl) physMrpEl.value = hardMrp;
+            }
+        }
+
+        async function handleTeacherNoteUpload(e) {
+            e.preventDefault();
+            const title = document.getElementById('tchMatTitle').value.trim();
+            const subject = document.getElementById('tchMatSubject').value.trim();
+            const price = Number(document.getElementById('tchMatPrice')?.value || 0) || 0;
+            const pdfMrp = Number(document.getElementById('tchMatPdfMrp')?.value || 0) || 0;
+            const physicalPrice = Number(document.getElementById('tchMatPhysicalPrice')?.value || 0) || 0;
+            const physicalMrp = Number(document.getElementById('tchMatPhysicalMrp')?.value || 0) || 0;
+            const fileInput = document.getElementById('tchMatFile');
+            const alertBox = document.getElementById('tchMatAlert');
+            const btn = document.getElementById('btnUploadTchMat');
+
+            if (!fileInput.files || fileInput.files.length === 0) {
+                alert('Please select a PDF document file to upload');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading Document...';
+            if (alertBox) {
+                alertBox.style.display = 'block';
+                alertBox.style.background = 'rgba(56,189,248,0.15)';
+                alertBox.style.border = '1px solid #38bdf8';
+                alertBox.style.color = '#38bdf8';
+                alertBox.textContent = 'Uploading note to central repository...';
+            }
+
+            try {
+                const file = fileInput.files[0];
+                const reader = new FileReader();
+                reader.onload = async () => {
+                    const base64 = reader.result;
+                    const centerId = currentTeacher?.centerId || (document.getElementById('selectCoachingCenter')?.value || 'all');
+                    const res = await fetch('/api/director/study-materials', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${teacherToken}`
+                        },
+                        body: JSON.stringify({
+                            title,
+                            subject,
+                            price,
+                            pdfMrp,
+                            physicalPrice,
+                            physicalMrp,
+                            file: base64,
+                            targetCenter: centerId
+                        })
+                    });
+                    const data = await res.json();
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-upload"></i> Upload & Publish Notes';
+                    if (data.success) {
+                        if (alertBox) {
+                            alertBox.style.background = 'rgba(16,185,129,0.15)';
+                            alertBox.style.border = '1px solid #10b981';
+                            alertBox.style.color = '#34d399';
+                            alertBox.textContent = 'Document successfully published to BBCC E-Library!';
+                        }
+                        document.getElementById('tchMatTitle').value = '';
+                        document.getElementById('tchMatSubject').value = '';
+                        document.getElementById('tchMatFile').value = '';
+                        showToast('Study note published successfully!', 'check-circle', '#10b981');
+                    } else {
+                        if (alertBox) {
+                            alertBox.style.background = 'rgba(239,68,68,0.15)';
+                            alertBox.style.border = '1px solid #ef4444';
+                            alertBox.style.color = '#fca5a5';
+                            alertBox.textContent = `Upload failed: ${data.message || 'Error uploading'}`;
+                        }
+                    }
+                };
+                reader.readAsDataURL(file);
+            } catch(err) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-upload"></i> Upload & Publish Notes';
+                if (alertBox) {
+                    alertBox.style.background = 'rgba(239,68,68,0.15)';
+                    alertBox.style.border = '1px solid #ef4444';
+                    alertBox.style.color = '#fca5a5';
+                    alertBox.textContent = `Error: ${err.message}`;
+                }
+            }
+        }
+
+        // Init Check
+        window.addEventListener('DOMContentLoaded', async () => {
+            if (teacherToken) {
+                await verifyAndLoadTeacherDashboard();
+            } else {
+                showLoginView();
+            }
+        });
+
+        function showLoginView() {
+            document.getElementById('view-login').style.display = 'block';
+            document.getElementById('view-dashboard').style.display = 'none';
+            document.getElementById('headerLogoutBtn').style.display = 'none';
+        }
+
+        function showDashboardView() {
+            document.getElementById('view-login').style.display = 'none';
+            document.getElementById('view-dashboard').style.display = 'block';
+            document.getElementById('headerLogoutBtn').style.display = 'inline-flex';
+        }
+
+        // Login Handler
+        async function handleTeacherLogin(e) {
+            e.preventDefault();
+            const teacherId = document.getElementById('loginTeacherId').value.trim();
+            const password = document.getElementById('loginTeacherPass').value.trim();
+            const alertBox = document.getElementById('loginAlertBox');
+            const submitBtn = document.getElementById('btnLoginSubmit');
+
+            alertBox.style.display = 'block';
+            alertBox.style.background = 'rgba(245,158,11,0.1)';
+            alertBox.style.color = '#fbbf24';
+            alertBox.style.border = '1px solid #f59e0b';
+            alertBox.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Authenticating Teacher credentials...';
+            submitBtn.disabled = true;
+
+            try {
+                const res = await fetch('/api/teacher/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ teacherId, password })
+                });
+                const data = await res.json();
+                if (data.success && data.token) {
+                    teacherToken = data.token;
+                    localStorage.setItem('bbcc_teacher_token', teacherToken);
+                    currentTeacher = data.teacher;
+                    alertBox.style.background = 'rgba(16,185,129,0.15)';
+                    alertBox.style.color = '#34d399';
+                    alertBox.style.border = '1px solid #10b981';
+                    alertBox.innerHTML = `<i class="fas fa-check-circle"></i> ${data.message}`;
+                    setTimeout(() => {
+                        verifyAndLoadTeacherDashboard();
+                    }, 600);
+                } else {
+                    alertBox.style.background = 'rgba(239,68,68,0.15)';
+                    alertBox.style.color = '#fca5a5';
+                    alertBox.style.border = '1px solid #ef4444';
+                    alertBox.innerHTML = `<i class="fas fa-triangle-exclamation"></i> ${data.message || 'Login failed'}`;
+                    submitBtn.disabled = false;
+                }
+            } catch (err) {
+                alertBox.innerHTML = `<i class="fas fa-triangle-exclamation"></i> Network error: ${err.message}`;
+                submitBtn.disabled = false;
+            }
+        }
+
+        // Verify and Load Dashboard
+        async function verifyAndLoadTeacherDashboard() {
+            try {
+                const res = await fetch('/api/teacher/profile', {
+                    headers: { 'Authorization': `Bearer ${teacherToken}` }
+                });
+                const data = await res.json();
+                if (data.success && data.teacher) {
+                    currentTeacher = data.teacher;
+                    renderTeacherProfile(currentTeacher, data.center);
+                    showDashboardView();
+                    await loadTeacherCentersAndCourses();
+                    await initLocalMediaPreview();
+                    loadPreviousLectures();
+                } else {
+                    teacherLogout();
+                }
+            } catch (err) {
+                showLoginView();
+            }
+        }
+
+        function renderTeacherProfile(t, c) {
+            document.getElementById('dashTeacherName').innerHTML = `${t.name} <span class="badge-pill badge-gold" id="dashTeacherIdBadge">${t.teacherId || 'FACULTY'}</span>`;
+            document.getElementById('dashTeacherSubject').textContent = t.subject || 'All Subjects';
+            document.getElementById('dashTeacherQual').textContent = t.qualification || 'Certified Faculty';
+            document.getElementById('dashCenterName').textContent = c ? c.centerName : (t.centerName || 'BBCC Central Directorate');
+            if (t.photo) {
+                document.getElementById('dashTeacherPhoto').src = t.photo;
+            }
+        }
+
+        // Load Centers and Courses
+        async function loadTeacherCentersAndCourses() {
+            try {
+                const res = await fetch('/api/teacher/centers-courses', {
+                    headers: { 'Authorization': `Bearer ${teacherToken}` }
+                });
+                const data = await res.json();
+                if (data.success && data.centers) {
+                    centersList = data.centers;
+                    const centerSelect = document.getElementById('selectCoachingCenter');
+                    centerSelect.innerHTML = centersList.map(c => `
+                        <option value="${c._id}">${c.centerName}</option>
+                    `).join('');
+                    onCenterSelectChange();
+                }
+            } catch (err) {
+                console.warn('Centers load notice:', err.message);
+            }
+        }
+
+        function onCenterSelectChange() {
+            const centerSelect = document.getElementById('selectCoachingCenter');
+            const courseSelect = document.getElementById('selectCourseBatch');
+            const selectedCenter = centersList.find(c => c._id === centerSelect.value);
+
+            if (selectedCenter && selectedCenter.courses && selectedCenter.courses.length > 0) {
+                courseSelect.innerHTML = selectedCenter.courses.map(crs => `
+                    <option value="${crs._id}">${crs.courseName} (${crs.subject || 'Standard'})</option>
+                `).join('');
+            } else {
+                courseSelect.innerHTML = '<option value="">General Batch / Special Doubt Session</option>';
+            }
+        }
+
+        // Hardware Camera & Mic Initialization
+        async function initLocalMediaPreview() {
+            try {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    showToast('Media devices not supported in this browser.', 'triangle-exclamation', '#ef4444');
+                    return;
+                }
+
+                // 1. Try requesting both Camera and Microphone
+                try {
+                    localStream = await navigator.mediaDevices.getUserMedia({
+                        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+                        audio: { echoCancellation: true, noiseSuppression: true }
+                    });
+                    isMicOn = true;
+                } catch(audioConflictErr) {
+                    console.warn('Microphone hardware conflict or locked. Falling back to camera video stream:', audioConflictErr);
+                    // 2. Fallback: acquire Video alone so camera starts immediately
+                    localStream = await navigator.mediaDevices.getUserMedia({
+                        video: true,
+                        audio: false
+                    });
+                    isMicOn = false;
+                    showToast('⚠️ Microphone busy in another app. Camera video started successfully!', 'microphone-slash', '#f59e0b');
+
+                    // 3. Attempt to add microphone in background
+                    try {
+                        const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        aStream.getAudioTracks().forEach(t => localStream.addTrack(t));
+                        isMicOn = true;
+                        showToast('Microphone connected successfully!', 'microphone', '#10b981');
+                    } catch(silentMicErr) {}
+                }
+
+                const videoElem = document.getElementById('studioVideoPreview');
+                if (videoElem) videoElem.srcObject = localStream;
+                const placeholder = document.getElementById('stagePlaceholder');
+                if (placeholder) placeholder.style.display = 'none';
+                isCameraOn = true;
+                updateDeviceButtonStates();
+            } catch (err) {
+                console.warn('Local preview note: Media permission not granted or camera busy:', err.message);
+                document.getElementById('stagePlaceholder').innerHTML = `
+                    <i class="fas fa-camera-slash" style="color:#f59e0b; font-size:48px; margin-bottom:8px;"></i>
+                    <h4 style="font-size:15px; color:#cbd5e1;">Camera Preview Pending</h4>
+                    <p style="font-size:12px; color:#94a3b8;">${err.message.includes('audio') ? 'Microphone was busy in another app.' : 'Camera access pending in browser.'} You can also click below to share your screen directly.</p>
+                `;
+            }
+        }
+
+        function updateDeviceButtonStates() {
+            const camBtn = document.getElementById('btnToggleCam');
+            const micBtn = document.getElementById('btnToggleMic');
+
+            if (isCameraOn) {
+                camBtn.className = 'device-toggle-btn active';
+                camBtn.innerHTML = '<i class="fas fa-camera"></i> Camera ON';
+            } else {
+                camBtn.className = 'device-toggle-btn off';
+                camBtn.innerHTML = '<i class="fas fa-camera-slash"></i> Camera OFF';
+            }
+
+            if (isMicOn) {
+                micBtn.className = 'device-toggle-btn active';
+                micBtn.innerHTML = '<i class="fas fa-microphone"></i> Mic ON';
+            } else {
+                micBtn.className = 'device-toggle-btn off';
+                micBtn.innerHTML = '<i class="fas fa-microphone-slash"></i> Mic MUTED';
+            }
+        }
+
+        function toggleCamera() {
+            if (!localStream) {
+                initLocalMediaPreview();
+                return;
+            }
+            const videoTrack = localStream.getVideoTracks()[0];
+            if (videoTrack) {
+                videoTrack.enabled = !videoTrack.enabled;
+                isCameraOn = videoTrack.enabled;
+                updateDeviceButtonStates();
+            }
+        }
+
+        function toggleMicrophone() {
+            if (!localStream) {
+                initLocalMediaPreview();
+                return;
+            }
+            const audioTrack = localStream.getAudioTracks()[0];
+            if (audioTrack) {
+                audioTrack.enabled = !audioTrack.enabled;
+                isMicOn = audioTrack.enabled;
+                updateDeviceButtonStates();
+            }
+        }
+
+        async function toggleScreenShare() {
+            const screenBtn = document.getElementById('btnToggleScreen');
+            if (!isScreenSharing) {
+                try {
+                    const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+                    const screenTrack = screenStream.getVideoTracks()[0];
+
+                    const videoElem = document.getElementById('studioVideoPreview');
+                    videoElem.srcObject = screenStream;
+
+                    screenTrack.onended = () => {
+                        stopScreenSharing();
+                    };
+
+                    isScreenSharing = true;
+                    screenBtn.className = 'device-toggle-btn active';
+                    screenBtn.innerHTML = '<i class="fas fa-stop"></i> Stop Screen Share';
+                    switchBroadcastTracks(screenStream);
+                    showToast('Sharing your screen with students!', 'display', '#38bdf8');
+                } catch (e) {
+                    console.warn('Screen share cancelled:', e.message);
+                }
+            } else {
+                stopScreenSharing();
+            }
+        }
+
+        function stopScreenSharing() {
+            const screenBtn = document.getElementById('btnToggleScreen');
+            isScreenSharing = false;
+            screenBtn.className = 'device-toggle-btn';
+            screenBtn.innerHTML = '<i class="fas fa-display"></i> Share Screen';
+            if (localStream) {
+                document.getElementById('studioVideoPreview').srcObject = localStream;
+                switchBroadcastTracks(localStream);
+            }
+        }
+
+        let studentPeerConnections = new Map(); // studentId -> RTCPeerConnection
+        let activeBroadcastStream = null;
+        let frameRelayInterval = null;
+        let selectedTeacherPhotoBase64 = '';
+
+        const rtcConfiguration = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+                { urls: 'stun:stun2.l.google.com:19302' }
+            ]
+        };
+
+        let teacherMediaRecorder = null;
+        let teacherRecordedChunks = [];
+
+        // START LIVE CLASS BROADCAST
+        async function startLiveClass() {
+            const titleInput = document.getElementById('liveClassTitleInput');
+            const title = titleInput.value.trim();
+            if (!title) {
+                alert('Please enter today\'s class title / topic before going live!');
+                titleInput.focus();
+                return;
+            }
+
+            const centerId = document.getElementById('selectCoachingCenter').value;
+            const courseId = document.getElementById('selectCourseBatch').value;
+            const subject = currentTeacher ? currentTeacher.subject : '';
+            const ytInput = document.getElementById('liveYoutubeUrlInput');
+            const youtubeLiveUrl = ytInput ? ytInput.value.trim() : '';
+
+            try {
+                const res = await fetch('/api/live/start', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${teacherToken}`
+                    },
+                    body: JSON.stringify({ title, centerId, courseId, subject, youtubeLiveUrl })
+                });
+                const data = await res.json();
+                if (data.success && data.classId) {
+                    currentClassId = data.classId;
+                    isLiveBroadcasting = true;
+                    activeBroadcastStream = localStream;
+                    studentPeerConnections.clear();
+
+                    // Start local lecture recording
+                    teacherRecordedChunks = [];
+                    if (window.MediaRecorder && activeBroadcastStream) {
+                        try {
+                            let mime = 'video/webm;codecs=vp9,opus';
+                            if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm;codecs=vp8,opus';
+                            if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm';
+                            teacherMediaRecorder = new MediaRecorder(activeBroadcastStream, { mimeType: mime });
+                            teacherMediaRecorder.ondataavailable = (e) => {
+                                if (e.data && e.data.size > 0) teacherRecordedChunks.push(e.data);
+                            };
+                            teacherMediaRecorder.start(2000);
+                        } catch(recErr) {
+                            console.warn('Teacher MediaRecorder notice:', recErr);
+                        }
+                    }
+
+                    // UI Updates
+                    document.getElementById('videoStageBox').classList.add('broadcasting');
+                    document.getElementById('liveBadgeOverlay').style.display = 'flex';
+                    document.getElementById('stageBroadcastStatus').innerHTML = '<span style="width:10px; height:10px; border-radius:50%; background:#ef4444; display:inline-block; animation:pulse-live 1s infinite;"></span> <span style="color:#ef4444;">🔴 LIVE ON AIR</span>';
+                    document.getElementById('btnStartBroadcast').style.display = 'none';
+                    document.getElementById('btnEndBroadcast').style.display = 'inline-flex';
+
+                    showToast('🔴 Class is LIVE! Camera & screen broadcasting to students.', 'tower-broadcast', '#ef4444');
+
+                    // Start WebRTC & Frame Relay & Chat
+                    startBroadcastSignaling();
+                    startChatPolling();
+                    startFrameRelay();
+                } else {
+                    alert(data.message || 'Failed to start live broadcast');
+                }
+            } catch (err) {
+                alert('Error starting live class: ' + err.message);
+            }
+        }
+
+        // WebRTC Multi-Student Signaling Engine
+        let broadcastSignalInterval = null;
+        function startBroadcastSignaling() {
+            if (broadcastSignalInterval) clearInterval(broadcastSignalInterval);
+            broadcastSignalInterval = setInterval(async () => {
+                if (!currentClassId || !isLiveBroadcasting) return;
+                try {
+                    const res = await fetch(`/api/live/signals/${currentClassId}?role=teacher&_t=` + Date.now());
+                    const data = await res.json();
+                    if (!data.success) return;
+
+                    // Update viewer count
+                    if (data.activeStudentsCount !== undefined) {
+                        activeSpectatorCount = data.activeStudentsCount;
+                        document.getElementById('spectatorCountText').textContent = `${activeSpectatorCount} Active Students`;
+                    }
+
+                    // Update student voice speaking alert
+                    const speakerAlert = document.getElementById('liveVoiceSpeakerAlert');
+                    if (data.speakingStudent) {
+                        speakerAlert.style.display = 'flex';
+                        document.getElementById('speakerAlertText').textContent = `📢 ${data.speakingStudent.name} is asking a question live!`;
+                    } else {
+                        speakerAlert.style.display = 'none';
+                    }
+
+                    // Process pending student signals
+                    for (const sig of (data.signals || [])) {
+                        await handleIncomingStudentSignal(sig);
+                    }
+                } catch(e) {}
+            }, 800);
+        }
+
+        async function handleIncomingStudentSignal(sig) {
+            const studentId = sig.senderId;
+            if (!studentId) return;
+
+            if (sig.type === 'student_join') {
+                console.log(`New student joined classroom: ${sig.senderName} (${studentId})`);
+                await setupPeerForStudent(studentId, sig.senderName);
+            } else if (sig.type === 'answer') {
+                const pc = studentPeerConnections.get(studentId);
+                if (pc && pc.signalingState !== 'stable') {
+                    await pc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
+                }
+            } else if (sig.type === 'candidate') {
+                const pc = studentPeerConnections.get(studentId);
+                if (pc && sig.candidate) {
+                    try { await pc.addIceCandidate(new RTCIceCandidate(sig.candidate)); } catch(e) {}
+                }
+            } else if (sig.type === 'student_speaking') {
+                const speakerAlert = document.getElementById('liveVoiceSpeakerAlert');
+                if (sig.isSpeaking) {
+                    speakerAlert.style.display = 'flex';
+                    document.getElementById('speakerAlertText').textContent = `📢 ${sig.senderName || 'Student'} is speaking live!`;
+                } else {
+                    speakerAlert.style.display = 'none';
+                }
+            }
+        }
+
+        async function setupPeerForStudent(studentId, studentName) {
+            try {
+                if (studentPeerConnections.has(studentId)) {
+                    studentPeerConnections.get(studentId).close();
+                }
+
+                const pc = new RTCPeerConnection(rtcConfiguration);
+                studentPeerConnections.set(studentId, pc);
+
+                // Add active broadcast stream tracks (Camera/Screen + Mic)
+                const streamToShare = activeBroadcastStream || localStream;
+                if (streamToShare) {
+                    streamToShare.getTracks().forEach(track => {
+                        pc.addTrack(track, streamToShare);
+                    });
+                }
+
+                // Handle student audio when student speaks / asks question
+                pc.ontrack = (event) => {
+                    if (event.streams && event.streams[0]) {
+                        playStudentAudio(event.streams[0], studentName);
+                    }
+                };
+
+                // ICE Candidates
+                pc.onicecandidate = (event) => {
+                    if (event.candidate) {
+                        sendSignalToStudent(studentId, {
+                            type: 'candidate',
+                            candidate: event.candidate
+                        });
+                    }
+                };
+
+                // Create Offer
+                const offer = await pc.createOffer({
+                    offerToReceiveAudio: true,
+                    offerToReceiveVideo: false
+                });
+                await pc.setLocalDescription(offer);
+
+                await sendSignalToStudent(studentId, {
+                    type: 'offer',
+                    sdp: offer
+                });
+            } catch(err) {
+                console.warn(`Error setting up peer for ${studentId}:`, err);
+            }
+        }
+
+        async function sendSignalToStudent(targetId, data) {
+            try {
+                await fetch('/api/live/signal', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        classId: currentClassId,
+                        senderRole: 'teacher',
+                        targetId: targetId,
+                        type: data.type,
+                        sdp: data.sdp,
+                        candidate: data.candidate
+                    })
+                });
+            } catch(e) {}
+        }
+
+        function playStudentAudio(audioStream, studentName) {
+            let audioElem = document.getElementById('studentAudioReceiver');
+            if (!audioElem) {
+                audioElem = document.createElement('audio');
+                audioElem.id = 'studentAudioReceiver';
+                audioElem.autoplay = true;
+                document.body.appendChild(audioElem);
+            }
+            audioElem.srcObject = audioStream;
+            audioElem.play().catch(e => console.warn('Student audio play notice:', e));
+            showToast(`🎙️ ${studentName || 'Student'} is speaking live!`, 'microphone', '#10b981');
+        }
+
+        // Frame Relay Fallback (Takes light canvas snapshot every 1.5s for low-bandwidth/firewalled students)
+        let frameCanvas = null;
+        function startFrameRelay() {
+            if (frameRelayInterval) clearInterval(frameRelayInterval);
+            frameRelayInterval = setInterval(() => {
+                if (!isLiveBroadcasting || !currentClassId) return;
+                try {
+                    const video = document.getElementById('studioVideoPreview');
+                    if (video && video.videoWidth > 0) {
+                        if (!frameCanvas) frameCanvas = document.createElement('canvas');
+                        frameCanvas.width = 480;
+                        frameCanvas.height = 270;
+                        const ctx = frameCanvas.getContext('2d');
+                        ctx.drawImage(video, 0, 0, 480, 270);
+                        const frameData = frameCanvas.toDataURL('image/jpeg', 0.55);
+                        fetch('/api/live/frame', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ classId: currentClassId, frameData })
+                        }).catch(() => {});
+                    }
+                } catch(e) {}
+            }, 1500);
+        }
+
+        // Update Screen Share Track on all Student Connections
+        async function switchBroadcastTracks(newStream) {
+            activeBroadcastStream = newStream;
+            const newVideoTrack = newStream ? newStream.getVideoTracks()[0] : null;
+            if (!newVideoTrack) return;
+
+            for (const [studentId, pc] of studentPeerConnections.entries()) {
+                try {
+                    const senders = pc.getSenders();
+                    const videoSender = senders.find(s => s.track && s.track.kind === 'video');
+                    if (videoSender) {
+                        await videoSender.replaceTrack(newVideoTrack);
+                    }
+                } catch(e) {
+                    console.warn(`replaceTrack notice for ${studentId}:`, e);
+                }
+            }
+        }
+
+        // END LIVE CLASS & ARCHIVE TO YOUTUBE & REVISION VAULT
+        async function endLiveClass() {
+            if (!confirm('Are you sure you want to end this live class? It will automatically archive to YouTube & the Student Revision Vault.')) {
+                return;
+            }
+
+            const modal = document.getElementById('endClassProgressModal');
+            const pBar = document.getElementById('endProgressBar');
+            const statusText = document.getElementById('endProgressStatusText');
+
+            modal.style.display = 'flex';
+            pBar.style.width = '25%';
+            statusText.textContent = 'Stopping live stream and compiling lecture video...';
+
+            try {
+                // Stop local MediaRecorder if active & safely await final emitted video chunks
+                if (teacherMediaRecorder && teacherMediaRecorder.state !== 'inactive') {
+                    await new Promise(resolve => {
+                        teacherMediaRecorder.onstop = () => resolve();
+                        try { teacherMediaRecorder.stop(); } catch(e) { resolve(); }
+                        setTimeout(resolve, 400);
+                    });
+                }
+
+                // If recorded chunks exist, upload actual video blob to server vault!
+                let recordedVideoUrl = '';
+                if (teacherRecordedChunks.length > 0) {
+                    pBar.style.width = '55%';
+                    statusText.textContent = 'Uploading high-definition recorded lecture to server vault...';
+                    try {
+                        const blob = new Blob(teacherRecordedChunks, { type: 'video/webm' });
+                        const base64Data = await new Promise((resolve) => {
+                            const reader = new FileReader();
+                            reader.onloadend = () => resolve(reader.result);
+                            reader.readAsDataURL(blob);
+                        });
+
+                        const upRes = await fetch('/api/live/upload-recording', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${teacherToken}`
+                            },
+                            body: JSON.stringify({
+                                classId: currentClassId,
+                                videoBlobBase64: base64Data,
+                                title: document.getElementById('liveClassTitleInput').value.trim() || 'Recorded Lecture',
+                                courseId: document.getElementById('selectCourseBatch').value || '',
+                                subject: currentTeacher ? currentTeacher.subject : '',
+                                teacherName: currentTeacher ? currentTeacher.name : ''
+                            })
+                        });
+                        const upData = await upRes.json();
+                        if (upData.success && upData.videoUrl) {
+                            recordedVideoUrl = upData.videoUrl;
+                        }
+                    } catch(upErr) {
+                        console.warn('Video upload notice:', upErr);
+                    }
+                }
+
+                pBar.style.width = '80%';
+                statusText.textContent = 'Archiving lecture metadata & broadcasting closure...';
+
+                const ytInput = document.getElementById('liveYoutubeUrlInput');
+                const youtubeWatchUrl = ytInput ? ytInput.value.trim() : '';
+
+                const res = await fetch('/api/live/end', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${teacherToken}`
+                    },
+                    body: JSON.stringify({
+                        classId: currentClassId,
+                        recordedVideoUrl: recordedVideoUrl || (youtubeWatchUrl ? '' : `/data/recordings/${currentClassId}.webm`),
+                        youtubeWatchUrl: youtubeWatchUrl || undefined
+                    })
+                });
+                const data = await res.json();
+
+                pBar.style.width = '100%';
+                statusText.innerHTML = '✅ <strong>Class ended & archived successfully!</strong>';
+
+                setTimeout(() => {
+                    modal.style.display = 'none';
+                    // Reset UI & Connections
+                    isLiveBroadcasting = false;
+                    for (const pc of studentPeerConnections.values()) pc.close();
+                    studentPeerConnections.clear();
+                    currentClassId = '';
+                    teacherRecordedChunks = [];
+                    teacherMediaRecorder = null;
+                    if (chatPollTimer) clearInterval(chatPollTimer);
+                    if (broadcastSignalInterval) clearInterval(broadcastSignalInterval);
+                    if (frameRelayInterval) clearInterval(frameRelayInterval);
+
+                    document.getElementById('videoStageBox').classList.remove('broadcasting');
+                    document.getElementById('liveBadgeOverlay').style.display = 'none';
+                    document.getElementById('liveVoiceSpeakerAlert').style.display = 'none';
+                    document.getElementById('stageBroadcastStatus').innerHTML = '<span style="width:10px; height:10px; border-radius:50%; background:#64748b; display:inline-block;"></span> OFFLINE STUDIO';
+                    document.getElementById('btnStartBroadcast').style.display = 'inline-flex';
+                    document.getElementById('btnEndBroadcast').style.display = 'none';
+                    document.getElementById('liveClassTitleInput').value = '';
+                    if (ytInput) ytInput.value = '';
+
+                    showToast('Lecture safely archived to Revision Vault & YouTube!', 'check-double', '#10b981');
+                    loadPreviousLectures();
+                }, 1500);
+
+            } catch (err) {
+                modal.style.display = 'none';
+                alert('Error ending live class: ' + err.message);
+            }
+        }
+
+        // Real-Time Chat Polling
+        function startChatPolling() {
+            if (chatPollTimer) clearInterval(chatPollTimer);
+            chatPollTimer = setInterval(async () => {
+                if (!currentClassId) return;
+                try {
+                    // Update Chat Messages
+                    const chatRes = await fetch(`/api/live/chat/${currentClassId}?_t=` + Date.now());
+                    const chatData = await chatRes.json();
+                    if (chatData.success && chatData.chat) {
+                        renderChatMessages(chatData.chat);
+                    }
+                } catch (e) {}
+            }, 3000);
+        }
+
+        function renderChatMessages(messages) {
+            const container = document.getElementById('liveChatMessages');
+            container.innerHTML = messages.map(m => {
+                const isTeacher = m.role === 'teacher';
+                const isSys = m.role === 'system';
+                const cls = isSys ? 'system-msg' : (isTeacher ? 'teacher-msg' : '');
+                const authorColor = isSys ? '#f87171' : (isTeacher ? '#fbbf24' : '#38bdf8');
+
+                return `
+                    <div class="chat-msg ${cls}">
+                        <div class="chat-msg-header">
+                            <span class="chat-msg-author" style="color:${authorColor};">${m.sender} ${isTeacher ? '⭐ (Faculty)' : ''}</span>
+                            <span>${new Date(m.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        </div>
+                        <div>${m.text}</div>
+                    </div>
+                `;
+            }).join('');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        async function sendTeacherChatMessage(e) {
+            e.preventDefault();
+            const input = document.getElementById('teacherChatInput');
+            const text = input.value.trim();
+            if (!text || !currentClassId) return;
+
+            try {
+                await fetch('/api/live/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        classId: currentClassId,
+                        senderName: currentTeacher?.name || 'Faculty',
+                        role: 'teacher',
+                        text: text
+                    })
+                });
+                input.value = '';
+                // Immediate refresh
+                const chatRes = await fetch(`/api/live/chat/${currentClassId}`);
+                const chatData = await chatRes.json();
+                if (chatData.success && chatData.chat) renderChatMessages(chatData.chat);
+            } catch (err) {}
+        }
+
+        // Load Previous Live Lectures Archive for Teacher with YouTube Upload Status & Preview
+        let teacherPreviewPollTimer = null;
+
+        async function loadPreviousLectures() {
+            const container = document.getElementById('previousLecturesList');
+            if (!container) return;
+            try {
+                const tKey = currentTeacher ? (currentTeacher.teacherId || currentTeacher.name) : '';
+                const res = await fetch(`/api/live/recordings?teacherId=${encodeURIComponent(tKey)}&_t=` + Date.now());
+                const data = await res.json();
+                if (data.success && data.recordings && data.recordings.length > 0) {
+                    container.innerHTML = data.recordings.map(r => {
+                        const dateStr = r.recordedAt ? new Date(r.recordedAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Recent';
+                        const playUrl = r.youtubeWatchUrl || r.videoUrl || '';
+                        const isYt = Boolean(r.youtubeVideoId || (playUrl && playUrl.includes('youtube.com')));
+                        const isUploading = Boolean(r.uploadStatus && r.uploadStatus.status === 'uploading');
+
+                        let statusBadge = '';
+                        if (isYt) {
+                            statusBadge = `<span style="background:rgba(239,68,68,0.2); border:1px solid #ef4444; color:#fca5a5; padding:3px 10px; border-radius:12px; font-size:11px; font-weight:700;"><i class="fab fa-youtube"></i> YouTube Live</span>`;
+                        } else if (isUploading) {
+                            statusBadge = `<span style="background:rgba(234,179,8,0.2); border:1px solid #eab308; color:#fde047; padding:3px 10px; border-radius:12px; font-size:11px; font-weight:700; animation:pulse-live 1.5s infinite;"><i class="fas fa-spinner fa-spin"></i> Uploading to YouTube...</span>`;
+                        } else {
+                            statusBadge = `<span style="background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#6ee7b7; padding:3px 10px; border-radius:12px; font-size:11px; font-weight:700;"><i class="fas fa-file-video"></i> Local Recording</span>`;
+                        }
+
+                        const safeTitle = (r.title || 'Recorded Lecture').replace(/'/g, "\\'");
+                        const safeCourse = (r.courseName || 'Lecture').replace(/'/g, "\\'");
+                        const safeCenter = (r.centerName || 'Coaching Center').replace(/'/g, "\\'");
+                        const sessId = r.sessionId || '';
+                        const ytId = r.youtubeVideoId || '';
+
+                        return `
+                            <div style="background:#1e293b; border:1px solid var(--border-subtle); border-radius:14px; padding:16px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+                                <div>
+                                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+                                        <h4 style="font-size:15px; color:#ffffff; font-weight:700; margin:0;"><i class="fas fa-chalkboard-user" style="color:var(--gold); margin-right:6px;"></i> ${r.title}</h4>
+                                        ${statusBadge}
+                                    </div>
+                                    <div style="font-size:12px; color:#94a3b8;">
+                                        <span>${r.courseName || 'Lecture'}</span> • <span>${r.centerName || 'Coaching Center'}</span> • <span style="color:var(--gold);"><i class="far fa-clock"></i> ${dateStr}</span>
+                                    </div>
+                                </div>
+                                <div style="display:flex; gap:8px; align-items:center;">
+                                    <button onclick="openTeacherLecturePreview('${encodeURIComponent(playUrl)}', '${safeTitle}', '${safeCourse}', '${safeCenter}', '${sessId}', '${ytId}')" class="btn-aurora btn-gold" style="font-size:12px; padding:7px 16px;">
+                                        <i class="fas fa-play"></i> Watch / Preview
+                                    </button>
+                                    ${playUrl && !isYt ? `
+                                        <a href="${playUrl}" download class="btn-aurora" style="font-size:12px; padding:7px 12px; background:rgba(255,255,255,0.06); color:#38bdf8;" title="Download High-Def Video">
+                                            <i class="fas fa-download"></i>
+                                        </a>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                } else {
+                    container.innerHTML = `
+                        <div style="text-align:center; padding:28px; color:#64748b; font-size:13px;">
+                            <i class="fas fa-video-slash" style="font-size:32px; margin-bottom:10px; display:block; color:#475569;"></i>
+                            No past lectures archived yet. When you end a live class, it will automatically appear here!
+                        </div>
+                    `;
+                }
+            } catch(e) {
+                container.innerHTML = `<div style="text-align:center; padding:16px; color:#ef4444; font-size:12px;">Error loading lectures: ${e.message}</div>`;
+            }
+        }
+
+        function openTeacherLecturePreview(videoUrlEncoded, title, course, center, classId, ytId) {
+            const videoUrl = decodeURIComponent(videoUrlEncoded || '').trim();
+            const modal = document.getElementById('teacherLecturePreviewModal');
+            document.getElementById('tlpTitle').textContent = title;
+            document.getElementById('tlpSub').innerHTML = `<strong>${course}</strong> • ${center}`;
+
+            const video = document.getElementById('tlpVideoPlayer');
+            const iframe = document.getElementById('tlpIframePlayer');
+            const placeholder = document.getElementById('tlpLoadingPlaceholder');
+            const statusBadge = document.getElementById('tlpUploadBadge');
+            const ytLink = document.getElementById('tlpYoutubeDirectLink');
+            const dBtn = document.getElementById('tlpDownloadBtn');
+
+            video.style.display = 'none';
+            video.src = '';
+            iframe.style.display = 'none';
+            iframe.src = 'about:blank';
+            placeholder.style.display = 'none';
+            if (teacherPreviewPollTimer) clearInterval(teacherPreviewPollTimer);
+
+            modal.style.display = 'flex';
+
+            let resolvedYtId = ytId;
+            if (!resolvedYtId && videoUrl) {
+                const match = videoUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|live\/|shorts\/))([\w-]{11})/);
+                if (match) resolvedYtId = match[1];
+            }
+
+            if (resolvedYtId) {
+                iframe.src = `https://www.youtube-nocookie.com/embed/${resolvedYtId}?autoplay=1`;
+                iframe.style.display = 'block';
+                statusBadge.innerHTML = `<span style="background:rgba(239,68,68,0.2); border:1px solid #ef4444; color:#fca5a5; padding:4px 12px; border-radius:12px; font-size:12px; font-weight:700;"><i class="fab fa-youtube"></i> Published to Official YouTube Channel</span>`;
+                ytLink.href = `https://www.youtube.com/watch?v=${resolvedYtId}`;
+                ytLink.style.display = 'inline-flex';
+                dBtn.style.display = 'none';
+            } else if (videoUrl && (videoUrl.endsWith('.webm') || videoUrl.endsWith('.mp4') || videoUrl.includes('/data/recordings/'))) {
+                video.src = videoUrl;
+                video.style.display = 'block';
+                video.play().catch(() => {});
+                statusBadge.innerHTML = `<span style="background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#6ee7b7; padding:4px 12px; border-radius:12px; font-size:12px; font-weight:700;"><i class="fas fa-file-video"></i> High-Definition Local Recording</span>`;
+                dBtn.href = videoUrl;
+                dBtn.style.display = 'inline-flex';
+                ytLink.style.display = 'none';
+
+                if (classId) {
+                    const checkUpload = async () => {
+                        try {
+                            const res = await fetch(`/api/live/upload-status/${classId}?_t=` + Date.now());
+                            const data = await res.json();
+                            if (data.success) {
+                                if (data.status === 'completed' && data.youtubeVideoId) {
+                                    statusBadge.innerHTML = `<span style="background:rgba(239,68,68,0.2); border:1px solid #ef4444; color:#fca5a5; padding:4px 12px; border-radius:12px; font-size:12px; font-weight:700;"><i class="fab fa-youtube"></i> Uploaded to YouTube!</span>`;
+                                    ytLink.href = data.youtubeWatchUrl || `https://www.youtube.com/watch?v=${data.youtubeVideoId}`;
+                                    ytLink.style.display = 'inline-flex';
+                                    if (teacherPreviewPollTimer) clearInterval(teacherPreviewPollTimer);
+                                } else if (data.status === 'uploading') {
+                                    statusBadge.innerHTML = `<span style="background:rgba(234,179,8,0.2); border:1px solid #eab308; color:#fde047; padding:4px 12px; border-radius:12px; font-size:12px; font-weight:700; animation:pulse-live 1.5s infinite;"><i class="fas fa-spinner fa-spin"></i> Uploading to YouTube (${data.progress || 30}%)...</span>`;
+                                }
+                            }
+                        } catch(e) {}
+                    };
+                    checkUpload();
+                    teacherPreviewPollTimer = setInterval(checkUpload, 3500);
+                }
+            } else {
+                placeholder.innerHTML = `
+                    <div style="text-align:center; padding:30px; color:#cbd5e1;">
+                        <i class="fas fa-video-slash" style="font-size:44px; color:#ef4444; margin-bottom:12px; display:block;"></i>
+                        <strong style="font-size:15px; color:#ffffff;">No Video Recording Available</strong>
+                        <p style="font-size:12px; color:#94a3b8; margin-top:6px;">इस सेशन की कोई वीडियो रिकॉर्डिंग उपलब्ध नहीं है।</p>
+                    </div>
+                `;
+                placeholder.style.display = 'block';
+                statusBadge.innerHTML = '';
+                ytLink.style.display = 'none';
+                dBtn.style.display = 'none';
+            }
+        }
+
+        function closeTeacherLecturePreview() {
+            const modal = document.getElementById('teacherLecturePreviewModal');
+            if (modal) modal.style.display = 'none';
+            const video = document.getElementById('tlpVideoPlayer');
+            const iframe = document.getElementById('tlpIframePlayer');
+            if (video) { video.pause(); video.src = ''; }
+            if (iframe) { iframe.src = 'about:blank'; }
+            if (teacherPreviewPollTimer) clearInterval(teacherPreviewPollTimer);
+        }
+
+        // Profile Edit Modal with Teacher ID, Password & Photo
+        function openEditProfileModal() {
+            if (!currentTeacher) return;
+            document.getElementById('editTeacherId').value = currentTeacher.teacherId || '';
+            document.getElementById('editName').value = currentTeacher.name || '';
+            document.getElementById('editSubject').value = currentTeacher.subject || '';
+            document.getElementById('editQual').value = currentTeacher.qualification || '';
+            document.getElementById('editExp').value = currentTeacher.experience || '';
+            document.getElementById('editBio').value = currentTeacher.bio || '';
+            document.getElementById('editPassword').value = '';
+            document.getElementById('editPhotoPreview').src = currentTeacher.photo || '/data/branding/logo.png';
+            selectedTeacherPhotoBase64 = '';
+            document.getElementById('editProfileModal').style.display = 'flex';
+        }
+
+        function closeEditProfileModal() {
+            document.getElementById('editProfileModal').style.display = 'none';
+        }
+
+        function togglePasswordVisibility(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (input.type === 'password') {
+                input.type = 'text';
+                btn.innerHTML = '<i class="fas fa-eye-slash"></i>';
+            } else {
+                input.type = 'password';
+                btn.innerHTML = '<i class="fas fa-eye"></i>';
+            }
+        }
+
+        function handleTeacherPhotoSelect(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                selectedTeacherPhotoBase64 = evt.target.result;
+                document.getElementById('editPhotoPreview').src = selectedTeacherPhotoBase64;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function saveTeacherProfile(e) {
+            e.preventDefault();
+            const teacherId = document.getElementById('editTeacherId').value.trim();
+            const name = document.getElementById('editName').value.trim();
+            const subject = document.getElementById('editSubject').value.trim();
+            const qualification = document.getElementById('editQual').value.trim();
+            const experience = document.getElementById('editExp').value.trim();
+            const bio = document.getElementById('editBio').value.trim();
+            const password = document.getElementById('editPassword').value.trim();
+
+            if (!teacherId || !name || !subject) {
+                alert('Teacher ID, Name, and Subject are required fields.');
+                return;
+            }
+
+            const payload = {
+                teacherId,
+                name,
+                subject,
+                qualification,
+                experience,
+                bio
+            };
+            if (password) payload.password = password;
+            if (selectedTeacherPhotoBase64) payload.photo = selectedTeacherPhotoBase64;
+
+            try {
+                const res = await fetch('/api/teacher/profile', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${teacherToken}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success && data.teacher) {
+                    currentTeacher = data.teacher;
+                    if (data.token) {
+                        teacherToken = data.token;
+                        localStorage.setItem('bbcc_teacher_token', teacherToken);
+                    }
+                    renderTeacherProfile(currentTeacher, null);
+                    closeEditProfileModal();
+                    showToast('Teacher ID, Password & Profile updated successfully!', 'check-circle', '#10b981');
+                } else {
+                    alert(data.message || 'Failed to update profile');
+                }
+            } catch (err) {
+                alert('Profile update error: ' + err.message);
+            }
+        }
+
+        function teacherLogout() {
+            if (isLiveBroadcasting) {
+                if (!confirm('You are currently broadcasting! Do you want to end stream and logout?')) return;
+                endLiveClass();
+            }
+            localStorage.removeItem('bbcc_teacher_token');
+            teacherToken = '';
+            currentTeacher = null;
+            if (localStream) {
+                localStream.getTracks().forEach(t => t.stop());
+                localStream = null;
+            }
+            showLoginView();
+        }
+
+        function openTeacherManualModal() {
+            const m = document.getElementById('teacherManualModal');
+            if (m) m.style.display = 'flex';
+        }
+
+        function closeTeacherManualModal() {
+            const m = document.getElementById('teacherManualModal');
+            if (m) m.style.display = 'none';
+        }
+    </script>
+
+    <!-- TEACHER LECTURE PREVIEW MODAL -->
+    <div id="teacherLecturePreviewModal" style="display:none; position:fixed; inset:0; background:rgba(3,7,18,0.92); backdrop-filter:blur(14px); z-index:10000; align-items:center; justify-content:center; padding:16px;">
+        <div style="background:#0f172a; border:1px solid rgba(251,191,36,0.3); border-radius:18px; max-width:840px; width:100%; overflow:hidden; box-shadow:0 25px 60px rgba(0,0,0,0.8);">
+            <div style="padding:16px 22px; background:rgba(255,255,255,0.03); border-bottom:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center;">
+                <div>
+                    <h3 id="tlpTitle" style="font-size:16px; color:#ffffff; font-weight:700; margin:0;">Recorded Lecture Preview</h3>
+                    <div id="tlpSub" style="font-size:12px; color:#94a3b8; margin-top:2px;"></div>
+                </div>
+                <button type="button" onclick="closeTeacherLecturePreview()" style="background:transparent; border:none; color:#94a3b8; font-size:20px; cursor:pointer; padding:4px 8px;">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div style="position:relative; width:100%; height:440px; background:#000000; display:flex; align-items:center; justify-content:center;">
+                <video id="tlpVideoPlayer" controls playsinline style="width:100%; height:100%; object-fit:contain; display:none;"></video>
+                <iframe id="tlpIframePlayer" style="width:100%; height:100%; border:none; display:none;" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+                <div id="tlpLoadingPlaceholder" style="display:none;"></div>
+            </div>
+            <div style="padding:14px 22px; background:rgba(255,255,255,0.02); border-top:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div id="tlpUploadBadge"></div>
+                <div style="display:flex; gap:10px;">
+                    <a id="tlpYoutubeDirectLink" href="#" target="_blank" class="btn-aurora" style="background:#ef4444; color:#ffffff; font-size:12.5px; padding:7px 16px; text-decoration:none; display:none;">
+                        <i class="fab fa-youtube"></i> Watch on YouTube
+                    </a>
+                    <a id="tlpDownloadBtn" href="#" download class="btn-aurora btn-outline" style="font-size:12.5px; padding:7px 14px; text-decoration:none; display:none;">
+                        <i class="fas fa-download"></i> Download Video
+                    </a>
+                    <button type="button" onclick="closeTeacherLecturePreview()" class="btn-aurora btn-outline" style="font-size:12.5px; padding:7px 16px;">
+                        Close
+                    </button>
+                </div>
+    <!-- ============================================================
+         TEACHER STUDIO USER MANUAL & SOP MODAL
+         ============================================================ -->
+    <div id="teacherManualModal" style="display:none; position:fixed; inset:0; background:rgba(3,7,18,0.92); backdrop-filter:blur(14px); z-index:10005; align-items:center; justify-content:center; padding:16px;">
+        <div style="background:linear-gradient(145deg, #0f172a 0%, #060a14 100%); border:2px solid var(--border-glow); border-radius:24px; max-width:860px; width:100%; max-height:90vh; overflow-y:auto; padding:28px; box-shadow:0 25px 60px rgba(0,0,0,0.85); color:#ffffff;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px; border-bottom:2px solid var(--border-glow); padding-bottom:16px;">
+                <div>
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--aurora-gold); font-weight:800; margin-bottom:4px;">
+                        <i class="fas fa-shield-halved"></i> Faculty Standard Operating Procedure (SOP)
+                    </div>
+                    <h2 style="font-family:'Cinzel',serif; font-size:22px; color:#ffffff; margin:0; display:flex; align-items:center; gap:10px;">
+                        <i class="fas fa-book-open" style="color:var(--aurora-gold);"></i> Teacher Studio Manual & Streaming Guide
+                    </h2>
+                    <p style="font-size:12.5px; color:#94a3b8; margin:4px 0 0 0;">
+                        Operational guidance for Universal Login, 1-Click Live Broadcast, YouTube Auto-Linking, Student Doubts & Auto-Upload.
+                    </p>
+                </div>
+                <button type="button" onclick="closeTeacherManualModal()" style="background:none; border:none; color:#cbd5e1; font-size:24px; cursor:pointer; padding:4px 8px; border-radius:6px;">✕</button>
+            </div>
+
+            <!-- Quick Action Links Bar -->
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:22px; background:rgba(255,255,255,0.03); border:1px solid rgba(251,191,36,0.25); border-radius:12px; padding:12px 16px; align-items:center; justify-content:space-between;">
+                <span style="font-size:12px; color:#cbd5e1; font-weight:700;">
+                    <i class="fas fa-file-circle-check" style="color:#10b981;"></i> Complete Platform User Manual Available:
+                </span>
+                <div style="display:flex; gap:8px;">
+                    <a href="/BBCC_Platform_User_Manual.pdf" download="BBCC_Platform_User_Manual.pdf" class="btn-aurora" style="padding:6px 14px; font-size:12px; background:rgba(245,158,11,0.2); border:1px solid #f59e0b; color:#fbbf24;">
+                        <i class="fas fa-file-pdf"></i> Download PDF
+                    </a>
+                    <a href="/user-manual.html#sec-teacher" target="_blank" class="btn-aurora" style="padding:6px 14px; font-size:12px; background:rgba(56,189,248,0.2); border:1px solid #38bdf8; color:#7dd3fc;">
+                        <i class="fas fa-arrow-up-right-from-square"></i> Open Web Manual
+                    </a>
+                    <button type="button" onclick="window.print()" class="btn-aurora" style="padding:6px 14px; font-size:12px; background:rgba(255,255,255,0.06); color:#cbd5e1;">
+                        <i class="fas fa-print"></i> Print
+                    </button>
+                </div>
+            </div>
+
+            <!-- SOP Section 1: Universal Faculty Login -->
+            <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="font-size:15px; color:#38bdf8; margin:0; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-id-badge"></i> 1. Universal Faculty Login
+                    </h3>
+                    <span style="font-size:10.5px; background:rgba(56,189,248,0.15); color:#7dd3fc; padding:2px 8px; border-radius:10px; font-weight:700;">Login SOP</span>
+                </div>
+                <p style="font-size:12.5px; color:#cbd5e1; line-height:1.6; margin:0 0 10px 0;">
+                    शिक्षक अपने कोचिंग डायरेक्टर द्वारा दिए गए Teacher ID (जैसे TCH-1024) या पंजीकृत मोबाइल नंबर और पासवर्ड (डिफ़ॉल्ट: teach123) से किसी भी डिवाइस पर सीधे लॉगिन कर सकते हैं।
+                </p>
+                <div style="background:rgba(0,0,0,0.3); border-left:3px solid #38bdf8; border-radius:0 8px 8px 0; padding:10px 14px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                    <strong style="color:#ffffff;">लॉगिन के बाद:</strong><br>
+                    • आपके केंद्र का नाम, आपका विषय और आपका प्रोफ़ाइल विवरण स्वतः लोड हो जाता है।<br>
+                    • यदि आप पासवर्ड बदलना चाहें तो ऊपर प्रोफ़ाइल सेटिंग्स में जाकर कभी भी नया पासवर्ड सुरक्षित कर सकते हैं।
+                </div>
+            </div>
+
+            <!-- SOP Section 2: 1-Click Live Broadcast & Resilient Fallback -->
+            <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="font-size:15px; color:#ef4444; margin:0; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-tower-broadcast"></i> 2. 1-Click Live Broadcast (कैमरा व माइक स्वतः सक्रिय)
+                    </h3>
+                    <span style="font-size:10.5px; background:rgba(239,68,68,0.15); color:#fca5a5; padding:2px 8px; border-radius:10px; font-weight:700;">Audio-Video Resilient</span>
+                </div>
+                <p style="font-size:12.5px; color:#cbd5e1; line-height:1.6; margin:0 0 10px 0;">
+                    किसी जटिल सॉफ्टवेयर (जैसे OBS) की ज़रूरत नहीं है! ब्राउज़र में ही <strong>"🔴 Start Live Class"</strong> पर क्लिक करें। कैमरा और माइक स्वतः कनेक्ट हो जाते हैं।
+                </p>
+                <div style="background:rgba(0,0,0,0.3); border-left:3px solid #ef4444; border-radius:0 8px 8px 0; padding:10px 14px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                    <strong style="color:#ffffff;">स्मार्ट फॉलबैक:</strong><br>
+                    • यदि किसी तकनीकी कारण से माइक्रोफ़ोन व्यस्त हो, तब भी वीडियो क्लास चलती रहेगी और स्क्रीन पर वॉर्निंग दिखेगी।<br>
+                    • शिक्षक जब चाहें तब क्लास के बीच में माइक या कैमरा म्यूट/अनम्यूट कर सकते हैं।
+                </div>
+            </div>
+
+            <!-- SOP Section 3: Automatic YouTube Integration -->
+            <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="font-size:15px; color:#f59e0b; margin:0; display:flex; align-items:center; gap:8px;">
+                        <i class="fab fa-youtube"></i> 3. 100% Zero Copy-Paste YouTube Live Integration
+                    </h3>
+                    <span style="font-size:10.5px; background:rgba(245,158,11,0.15); color:#fcd34d; padding:2px 8px; border-radius:10px; font-weight:700;">Auto YouTube</span>
+                </div>
+                <p style="font-size:12.5px; color:#cbd5e1; line-height:1.6; margin:0 0 10px 0;">
+                    शिक्षकों को यूट्यूब से लिंक कॉपी करने या किसी स्ट्रीम-की को पेस्ट करने की बिल्कुल भी ज़रूरत नहीं है।
+                </p>
+                <div style="background:rgba(0,0,0,0.3); border-left:3px solid #f59e0b; border-radius:0 8px 8px 0; padding:10px 14px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                    <strong style="color:#ffffff;">सिस्टम कार्यप्रणाली:</strong><br>
+                    • जैसे ही आप लाइव क्लास शुरू करते हैं, सिस्टम स्वतः YouTube Live से लिंक कर लेता है।<br>
+                    • यदि आपके पास पहले से कोई विशेष YouTube लिंक हो तभी आप उसे भरें, अन्यथा खाली छोड़ दें — सिस्टम सब कुछ स्वतः संभालता है।
+                </div>
+            </div>
+
+            <!-- SOP Section 4: Live Student Doubt Board -->
+            <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="font-size:15px; color:#10b981; margin:0; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-comments"></i> 4. Live Student Doubt Board & Interactive Chat
+                    </h3>
+                    <span style="font-size:10.5px; background:rgba(16,185,129,0.15); color:#6ee7b7; padding:2px 8px; border-radius:10px; font-weight:700;">Real-Time</span>
+                </div>
+                <p style="font-size:12.5px; color:#cbd5e1; line-height:1.6; margin:0 0 10px 0;">
+                    लाइव क्लास के दौरान छात्र जो भी सवाल या शंका पूछते हैं, वे सीधे शिक्षक की स्क्रीन पर दाईं ओर ऑटो-स्क्रॉल के साथ दिखाई देते हैं।
+                </p>
+                <div style="background:rgba(0,0,0,0.3); border-left:3px solid #10b981; border-radius:0 8px 8px 0; padding:10px 14px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                    <strong style="color:#ffffff;">सुविधाएं:</strong><br>
+                    • छात्र का नाम और रोल नंबर साफ़-साफ़ दिखता है।<br>
+                    • नया डाउट आने पर हल्का साउन्ड अलर्ट मिलता है ताकि शिक्षक का ध्यान तुरंत सवाल पर जाए।
+                </div>
+            </div>
+
+            <!-- SOP Section 5: Low-Bandwidth Frame Relay for Rural Students -->
+            <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="font-size:15px; color:#a855f7; margin:0; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-network-wired"></i> 5. Low-Bandwidth Frame Relay (2G/3G ग्रामीण इंटरनेट सपोर्ट)
+                    </h3>
+                    <span style="font-size:10.5px; background:rgba(168,85,247,0.15); color:#d8b4fe; padding:2px 8px; border-radius:10px; font-weight:700;">Smart Compression</span>
+                </div>
+                <p style="font-size:12.5px; color:#cbd5e1; line-height:1.6; margin:0 0 10px 0;">
+                    गाँव-देहात और कमजोर इंटरनेट वाले क्षेत्रों के छात्रों के लिए विशेष फ्रेम रिले तकनीक।
+                </p>
+                <div style="background:rgba(0,0,0,0.3); border-left:3px solid #a855f7; border-radius:0 8px 8px 0; padding:10px 14px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                    <strong style="color:#ffffff;">लाभ:</strong><br>
+                    • वीडियो को ऑप्टिमाइज़्ड फ़्रेम के रूप में स्ट्रीम किया जाता है जिससे धीमी गति वाले मोबाइल नेटवर्क पर भी क्लास बिना बफ़रिंग के चलती रहती है।
+                </div>
+            </div>
+
+            <!-- SOP Section 6: End Class & Auto Recording Upload -->
+            <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="font-size:15px; color:#ec4899; margin:0; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-cloud-arrow-up"></i> 6. Class Finalization & Automatic YouTube Upload
+                    </h3>
+                    <span style="font-size:10.5px; background:rgba(236,72,153,0.15); color:#f472b6; padding:2px 8px; border-radius:10px; font-weight:700;">Auto Archival</span>
+                </div>
+                <p style="font-size:12.5px; color:#cbd5e1; line-height:1.6; margin:0 0 10px 0;">
+                    जब आप <strong>"🔴 End Live Class"</strong> बटन दबाते हैं, तो पूरा लेक्चर अपने-आप रिकॉर्ड होकर सुरक्षित हो जाता है।
+                </p>
+                <div style="background:rgba(0,0,0,0.3); border-left:3px solid #ec4899; border-radius:0 8px 8px 0; padding:10px 14px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                    <strong style="color:#ffffff;">स्वतः प्रक्रिया:</strong><br>
+                    • बैकग्राउंड में उच्च गुणवत्ता की WebM वीडियो फ़ाइल तैयार होती है।<br>
+                    • वीडियो सीधे यूट्यूब चैनल पर अपलोड हो जाती है और स्टूडेंट पोर्टल के <em>"Revision Vault"</em> में जुड़ जाती है ताकि अनुपस्थित छात्र बाद में कभी भी पढ़ सकें।
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid var(--border-glow); padding-top:16px;">
+                <button type="button" onclick="closeTeacherManualModal()" class="btn-aurora btn-gold" style="padding:9px 24px;">
+                    <i class="fas fa-check"></i> Close Manual
+                </button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

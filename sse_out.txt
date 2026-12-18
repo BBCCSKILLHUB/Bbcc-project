@@ -1,0 +1,2 @@
+﻿data: {"col":"connected","ts":1797611846379}
+

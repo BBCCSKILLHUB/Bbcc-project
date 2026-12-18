@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>स्टूडेंट डैशबोर्ड (Student Portal) — BBCC SKILL HUB</title>
+    <link rel="icon" type="image/png" href="/data/branding/logo.png">
+
+    <!-- Fonts & Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+    <style>
+        :root {
+            --cosmic-dark: #030712;
+            --cosmic-card: rgba(15, 23, 42, 0.85);
+            --aurora-gold: #fbbf24;
+            --aurora-gold-light: #fef3c7;
+            --aurora-cyan: #38bdf8;
+            --aurora-emerald: #10b981;
+            --border-subtle: rgba(255, 255, 255, 0.1);
+            --border-glow: rgba(251, 191, 36, 0.4);
+            --text-main: #f8fafc;
+            --text-slate: #94a3b8;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', -apple-system, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--cosmic-dark);
+            color: var(--text-main);
+            min-height: 100vh;
+            background-image: 
+                radial-gradient(circle at 10% 15%, rgba(56, 189, 248, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 90% 85%, rgba(251, 191, 36, 0.06) 0%, transparent 45%);
+            background-attachment: fixed;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Top Navbar */
+        .dash-nav {
+            background: rgba(3, 7, 18, 0.85);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 14px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .nav-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: #ffffff;
+        }
+
+        .nav-logo {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            object-fit: contain;
+            border: 1px solid var(--border-subtle);
+        }
+
+        .nav-title-box h1 {
+            font-family: 'Cinzel', serif;
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            color: #ffffff;
+        }
+
+        .nav-title-box span {
+            font-size: 11px;
+            color: var(--aurora-gold);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn-dash {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 18px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-dash-outline {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-subtle);
+            color: #ffffff;
+        }
+        .btn-dash-outline:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-dash-gold {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #030712;
+            font-weight: 700;
+            border: none;
+            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.25);
+        }
+        .btn-dash-gold:hover {
+            background: linear-gradient(135deg, #fbbf24, #f59e0b);
+            transform: translateY(-1px);
+        }
+
+        /* Container Layout */
+        .dash-container {
+            max-width: 1280px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 24px;
+            flex: 1;
+        }
+
+        /* Header Hero Card */
+        .hero-banner {
+            background: var(--cosmic-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 20px;
+            padding: 24px 28px;
+            margin-bottom: 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .user-info-area {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+        }
+
+        .user-avatar-circle {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(56, 189, 248, 0.2));
+            border: 2px solid var(--aurora-gold);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            color: var(--aurora-gold);
+        }
+
+        .user-name-title {
+            font-size: 22px;
+            font-weight: 800;
+            color: #ffffff;
+            margin-bottom: 4px;
+        }
+
+        .user-meta-sub {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            font-size: 13px;
+            color: var(--text-slate);
+            flex-wrap: wrap;
+        }
+
+        .user-meta-sub span {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 11.5px;
+            font-weight: 700;
+        }
+        .pill-enrolled {
+            background: rgba(16, 185, 129, 0.15);
+            border: 1px solid var(--aurora-emerald);
+            color: #6ee7b7;
+        }
+        .pill-visitor {
+            background: rgba(168, 85, 247, 0.15);
+            border: 1px solid #a855f7;
+            color: #c084fc;
+        }
+
+        /* College Vidya Style Tabs Navigation */
+        .dash-nav-tabs {
+            display: flex;
+            gap: 10px;
+            border-bottom: 1px solid var(--border-subtle);
+            padding-bottom: 14px;
+            margin-bottom: 24px;
+            overflow-x: auto;
+        }
+
+        .tab-btn {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-slate);
+            padding: 12px 20px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+        }
+
+        .tab-btn:hover {
+            background: rgba(255, 255, 255, 0.08);
+            color: #ffffff;
+        }
+
+        .tab-btn.active {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(245, 158, 11, 0.05));
+            border-color: var(--aurora-gold);
+            color: var(--aurora-gold);
+            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.15);
+        }
+
+        /* Cards & Section Styling */
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+
+        .card-panel {
+            background: var(--cosmic-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 18px;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .panel-title {
+            font-family: 'Cinzel', serif;
+            font-size: 19px;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* Form Inputs */
+        .input-group {
+            margin-bottom: 16px;
+        }
+        .input-label {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #cbd5e1;
+            margin-bottom: 6px;
+        }
+        .text-input {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 10px;
+            background: rgba(3, 7, 18, 0.6);
+            border: 1px solid var(--border-subtle);
+            color: #ffffff;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .text-input:focus {
+            border-color: var(--aurora-gold);
+        }
+
+        /* Coaching Center Cards */
+        .centers-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 20px;
+        }
+
+        .center-card {
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.2s, border-color 0.2s;
+        }
+        .center-card:hover {
+            transform: translateY(-3px);
+            border-color: var(--aurora-gold);
+        }
+
+        .center-card-header {
+            padding: 18px 20px;
+            border-bottom: 1px solid var(--border-subtle);
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .center-card-name {
+            font-size: 17px;
+            font-weight: 800;
+            color: #ffffff;
+            margin-bottom: 6px;
+        }
+
+        .center-card-dir {
+            font-size: 13px;
+            color: var(--aurora-gold);
+            font-weight: 600;
+        }
+
+        .center-card-body {
+            padding: 18px 20px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            font-size: 13px;
+            color: var(--text-slate);
+        }
+
+        .center-card-footer {
+            padding: 14px 20px;
+            border-top: 1px solid var(--border-subtle);
+            background: rgba(0, 0, 0, 0.2);
+            display: flex;
+            gap: 10px;
+        }
+
+        /* Library Cards */
+        .library-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+        }
+
+        .book-card {
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            transition: all 0.2s ease;
+        }
+        .book-card:hover {
+            border-color: var(--aurora-cyan);
+            transform: translateY(-2px);
+        }
+
+        .book-type-badge {
+            align-self: flex-start;
+            padding: 3px 8px;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            background: rgba(56, 189, 248, 0.15);
+            color: var(--aurora-cyan);
+            border: 1px solid var(--aurora-cyan);
+            margin-bottom: 12px;
+        }
+
+        .book-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 6px;
+            line-height: 1.4;
+        }
+
+        .book-meta {
+            font-size: 12.5px;
+            color: var(--text-slate);
+            margin-bottom: 16px;
+        }
+
+        .book-actions {
+            margin-top: auto;
+            display: flex;
+            gap: 8px;
+        }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(8px);
+            z-index: 999;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .modal-box {
+            background: #0f172a;
+            border: 1px solid var(--border-glow);
+            border-radius: 18px;
+            width: 100%;
+            max-width: 800px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+        }
+        .modal-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.2);
+        }
+        .modal-body {
+            padding: 24px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        @media (max-width: 768px) {
+            .dash-container { padding: 16px; }
+            .hero-banner { padding: 18px; }
+            .user-info-area { flex-direction: column; align-items: flex-start; }
+            .hide-mobile { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Top Navigation -->
+    <header class="dash-nav">
+        <a href="/" class="nav-brand">
+            <img src="/data/branding/logo.png" alt="BBCC Logo" class="nav-logo">
+            <div class="nav-title-box">
+                <h1>BBCC SKILL HUB</h1>
+                <span>Student Back-Office &amp; Learning Portal</span>
+            </div>
+        </a>
+
+        <div class="nav-actions">
+            <a href="/" class="btn-dash btn-dash-outline">
+                <i class="fas fa-house"></i> <span class="hide-mobile">Home Page</span>
+            </a>
+            <button type="button" onclick="logoutStudent()" class="btn-dash" style="background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#fca5a5;">
+                <i class="fas fa-arrow-right-from-bracket"></i> Logout
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="dash-container">
+
+        <!-- Hero User Profile Card -->
+        <section class="hero-banner">
+            <div class="user-info-area">
+                <div class="user-avatar-circle" id="userAvatarIcon">
+                    <i class="fas fa-user-graduate"></i>
+                </div>
+                <div>
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+                        <span id="userAccountStatusBadge" class="status-pill pill-visitor">
+                            <i class="fas fa-globe"></i> Direct BBCC Visitor
+                        </span>
+                        <span id="userRollBadge" style="font-family:monospace; font-size:12px; color:var(--aurora-gold); font-weight:800; background:rgba(251,191,36,0.12); padding:3px 8px; border-radius:6px; border:1px solid rgba(251,191,36,0.3);">
+                            ROLL: BBCC-STU
+                        </span>
+                    </div>
+                    <h2 class="user-name-title" id="displayUserName">Welcome, Student!</h2>
+                    <div class="user-meta-sub">
+                        <span id="displayUserEmail"><i class="fas fa-envelope"></i> student@bbcc.org</span>
+                        <span id="displayUserPhone"><i class="fas fa-phone"></i> +91 9876543210</span>
+                        <span id="displayUserCenter"><i class="fas fa-building-columns"></i> Center: Loading...</span>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:10px;">
+                <button type="button" onclick="switchTab('explore')" class="btn-dash btn-dash-gold">
+                    <i class="fas fa-compass"></i> Explore Coaching
+                </button>
+            </div>
+        </section>
+
+        <!-- College Vidya Style Tabs Navigation -->
+        <nav class="dash-nav-tabs">
+            <button class="tab-btn active" id="tabBtnProfile" onclick="switchTab('profile')">
+                <i class="fas fa-id-card"></i> 1. My Profile
+            </button>
+            <button class="tab-btn" id="tabBtnEnrolled" onclick="switchTab('enrolled')">
+                <i class="fas fa-building-columns"></i> 2. My Enrolled Coaching
+            </button>
+            <button class="tab-btn" id="tabBtnExplore" onclick="switchTab('explore')">
+                <i class="fas fa-compass"></i> 3. Explore Coaching Centers
+            </button>
+            <button class="tab-btn" id="tabBtnLibrary" onclick="switchTab('library')">
+                <i class="fas fa-book-bookmark"></i> 4. BBCC E-Library (<span id="statBookCount">0</span>)
+            </button>
+            <button class="tab-btn" id="tabBtnSeries" onclick="switchTab('series')">
+                <i class="fas fa-layer-group"></i> 5. Study Series (<span id="statSeriesCount">0</span>)
+            </button>
+        </nav>
+
+        <!-- ================= TAB 1: MY PROFILE ================= -->
+        <section id="viewProfileSection" class="tab-content active">
+            <div class="card-panel">
+                <div class="panel-header">
+                    <div class="panel-title">
+                        <i class="fas fa-user-pen" style="color:var(--aurora-gold);"></i> Student Profile &amp; Identity Details
+                    </div>
+                    <span style="font-size:12.5px; color:#10b981; font-weight:700;"><i class="fas fa-circle-check"></i> Email Verified Account</span>
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:20px; margin-bottom:20px;">
+                    <div class="input-group">
+                        <label class="input-label">Full Name</label>
+                        <input type="text" id="profStudentName" class="text-input" placeholder="Your full name">
+                    </div>
+                    <div class="input-group">
+                        <label class="input-label">Official Email Address (Primary Identity)</label>
+                        <input type="email" id="profStudentEmail" class="text-input" disabled style="background:rgba(0,0,0,0.4); opacity:0.8; cursor:not-allowed;">
+                    </div>
+                    <div class="input-group">
+                        <label class="input-label">Contact / WhatsApp Number</label>
+                        <input type="tel" id="profStudentPhone" class="text-input" placeholder="10-digit mobile number">
+                    </div>
+                    <div class="input-group">
+                        <label class="input-label">Student Roll Number / BBCC ID</label>
+                        <input type="text" id="profStudentRoll" class="text-input" disabled style="background:rgba(0,0,0,0.4); opacity:0.8; color:var(--aurora-gold); font-family:monospace; font-weight:700;">
+                    </div>
+                    <div class="input-group">
+                        <label class="input-label">Registration Type</label>
+                        <input type="text" id="profStudentType" class="text-input" disabled style="background:rgba(0,0,0,0.4); opacity:0.8; font-weight:700;">
+                    </div>
+                    <div class="input-group">
+                        <label class="input-label">Enrolled Coaching Center</label>
+                        <input type="text" id="profStudentCenter" class="text-input" disabled style="background:rgba(0,0,0,0.4); opacity:0.8;">
+                    </div>
+                </div>
+
+                <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+                    <button type="button" onclick="saveProfileChanges()" class="btn-dash btn-dash-gold" style="padding:11px 26px;">
+                        <i class="fas fa-floppy-disk"></i> Save Profile Details
+                    </button>
+                    <button type="button" onclick="viewStudentIDCard()" class="btn-dash" style="background:#0284c7; color:#fff; padding:11px 22px; border:none; border-radius:8px; font-weight:700; cursor:pointer;">
+                        <i class="fas fa-id-card"></i> View &amp; Print Official ID Card
+                    </button>
+                    <span id="profSaveNotice" style="font-size:13px; font-weight:600;"></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB 2: MY ENROLLED COACHING ================= -->
+        <section id="viewEnrolledSection" class="tab-content">
+            <div id="enrolledCoachingContainer">
+                <!-- Dynamically Rendered -->
+            </div>
+        </section>
+
+        <!-- ================= TAB 3: EXPLORE COACHING CENTERS ================= -->
+        <section id="viewExploreSection" class="tab-content">
+            <div class="card-panel">
+                <div class="panel-header">
+                    <div class="panel-title">
+                        <i class="fas fa-school" style="color:var(--aurora-cyan);"></i> Explore Verified Coaching Institutes
+                    </div>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <input type="text" id="centerSearchInput" oninput="filterExploreCenters(this.value)" placeholder="Search by name, city, courses..." class="text-input" style="max-width:280px;">
+                    </div>
+                </div>
+
+                <div class="centers-grid" id="exploreCentersGrid">
+                    <div style="grid-column:1/-1; text-align:center; padding:40px; color:#94a3b8;">
+                        <i class="fas fa-spinner fa-spin" style="font-size:24px; color:var(--aurora-cyan);"></i>
+                        <p style="margin-top:10px;">Loading verified coaching centers...</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB 4: BBCC E-LIBRARY ================= -->
+        <section id="viewLibrarySection" class="tab-content">
+            <div class="card-panel">
+                <div class="panel-header">
+                    <div class="panel-title">
+                        <i class="fas fa-book-bookmark" style="color:var(--aurora-gold);"></i> My E-Library &amp; Study Notes
+                    </div>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                        <input type="text" id="libFilterInput" oninput="filterLibraryBooks(this.value)" placeholder="Search in your notes (subject, title)..." class="text-input" style="max-width:280px;">
+                    </div>
+                </div>
+
+                <div id="dashUnlockedSeriesBanner" style="display:none; margin-bottom:18px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.35); border-radius:12px; padding:12px 16px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <div style="font-size:13px; color:#7dd3fc; font-weight:700;"><i class="fas fa-layer-group"></i> आपकी Daily Study Series व Day-Wise Notes PDF यहाँ उपलब्ध हैं।</div>
+                    <button type="button" onclick="switchTab('series')" class="btn-dash btn-dash-gold" style="padding:7px 14px; font-size:12px;">📚 Open Study Series</button>
+                </div>
+
+                <div class="library-grid" id="libraryCardsGrid">
+                    <div style="grid-column:1/-1; text-align:center; padding:40px; color:#94a3b8;">
+                        <i class="fas fa-spinner fa-spin" style="font-size:24px; color:var(--aurora-gold);"></i>
+                        <p style="margin-top:10px;">Loading your study notes from vault...</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB 5: DAILY STUDY SERIES ================= -->
+        <section id="viewSeriesSection" class="tab-content">
+            <div class="card-panel">
+                <div class="panel-header">
+                    <div class="panel-title">
+                        <i class="fas fa-layer-group" style="color:var(--aurora-cyan);"></i> Daily Study Series &amp; Day-Wise Notes PDF
+                    </div>
+                    <button type="button" onclick="loadStudentSeries()" class="btn-dash btn-dash-outline" style="padding:7px 14px; font-size:12px;">
+                        <i class="fas fa-rotate"></i> Refresh Series
+                    </button>
+                </div>
+                <div id="studentSeriesContainer" style="display:flex; flex-direction:column; gap:18px;">
+                    <div style="text-align:center; padding:34px; color:#94a3b8;">Loading Study Series...</div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- PDF Preview Modal -->
+    <div id="pdfPreviewModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <i class="fas fa-file-pdf" style="color:#ef4444; font-size:20px;"></i>
+                    <h3 id="previewPdfTitle" style="font-size:16px; color:#ffffff; margin:0;">PDF Preview</h3>
+                </div>
+                <button type="button" onclick="closePdfPreview()" style="background:none; border:none; color:#cbd5e1; font-size:20px; cursor:pointer;">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </div>
+            <div class="modal-body" style="padding:0; height:70vh;">
+                <iframe id="pdfPreviewIframe" src="about:blank" style="width:100%; height:100%; border:none;"></iframe>
+            </div>
+        </div>
+    </div>
+
+    <!-- Center Profile Modal -->
+    <div id="centerProfileModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <i class="fas fa-school" style="color:var(--aurora-cyan); font-size:20px;"></i>
+                    <h3 id="modalCenterName" style="font-size:17px; color:#ffffff; margin:0;">Institute Details</h3>
+                </div>
+                <button type="button" onclick="closeCenterModal()" style="background:none; border:none; color:#cbd5e1; font-size:20px; cursor:pointer;">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </div>
+            <div class="modal-body" id="modalCenterBody">
+                <!-- Dynamically populated -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let myLibraryBooks = [];
+        let cachedCenters = [];
+        let currentUser = null;
+
+        function checkAuthOrRedirect() {
+            const token = localStorage.getItem('bbcc_auth_token');
+            if (!token) {
+                alert('Session expired or not logged in. Please log in with OTP.');
+                window.location.href = '/login';
+                return false;
+            }
+            return token;
+        }
+
+        async function loadStudentDashboard() {
+            const token = checkAuthOrRedirect();
+            if (!token) return;
+
+            try {
+                const res = await fetch(`/api/user/my-library?token=${encodeURIComponent(token)}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await res.json();
+
+                if (!res.ok || !data.success) {
+                    alert(data.message || 'Session expired. Please log in again.');
+                    localStorage.removeItem('bbcc_auth_token');
+                    window.location.href = '/login';
+                    return;
+                }
+
+                currentUser = data.user;
+                myLibraryBooks = data.library || [];
+
+                // 1. Render Hero User Info
+                const displayName = currentUser.name || currentUser.email.split('@')[0];
+                document.getElementById('displayUserName').textContent = `Hello, ${displayName}!`;
+                document.getElementById('displayUserEmail').innerHTML = `<i class="fas fa-envelope"></i> ${currentUser.email}`;
+                
+                if (currentUser.phone) {
+                    document.getElementById('displayUserPhone').innerHTML = `<i class="fas fa-phone"></i> +91 ${currentUser.phone}`;
+                } else {
+                    document.getElementById('displayUserPhone').style.display = 'none';
+                }
+
+                const rollNo = currentUser.rollNo || 'BBCC-STU-' + (currentUser.id ? currentUser.id.slice(-5) : '001');
+                document.getElementById('userRollBadge').textContent = `ROLL: ${rollNo}`;
+
+                const isCoaching = (currentUser.admissionType === 'coaching' || (currentUser.coachingId && currentUser.coachingId !== 'bbcc_visitor'));
+                const statusBadge = document.getElementById('userAccountStatusBadge');
+                if (isCoaching) {
+                    statusBadge.className = 'status-pill pill-enrolled';
+                    statusBadge.innerHTML = '<i class="fas fa-building-columns"></i> Enrolled in Coaching';
+                    document.getElementById('displayUserCenter').innerHTML = `<i class="fas fa-building-columns"></i> Center: ${currentUser.centerName || 'Affiliated Center'}`;
+                } else {
+                    statusBadge.className = 'status-pill pill-visitor';
+                    statusBadge.innerHTML = '<i class="fas fa-globe"></i> Direct BBCC Visitor';
+                    document.getElementById('displayUserCenter').innerHTML = '<i class="fas fa-globe"></i> BBCC Direct Visitor';
+                }
+
+                // 2. Render Profile Form
+                document.getElementById('profStudentName').value = currentUser.name || '';
+                document.getElementById('profStudentEmail').value = currentUser.email || '';
+                document.getElementById('profStudentPhone').value = currentUser.phone || '';
+                document.getElementById('profStudentRoll').value = rollNo;
+                document.getElementById('profStudentType').value = isCoaching ? 'Coaching Enrolled Student' : 'BBCC Direct Visitor';
+                document.getElementById('profStudentCenter').value = currentUser.centerName || (isCoaching ? 'Affiliated Institute' : 'BBCC Direct Visitor (No Center Link)');
+
+                // 3. Render Enrolled Coaching Tab
+                renderEnrolledCoachingTab(currentUser.enrolledCoaching, isCoaching);
+
+                // 4. Render Stats & Library
+                document.getElementById('statBookCount').textContent = myLibraryBooks.length;
+                renderLibraryCards(myLibraryBooks);
+
+                // 5. Load Explore Centers & Study Series
+                loadExploreCenters();
+                loadStudentSeries();
+
+            } catch (err) {
+                console.error('Error loading student dashboard:', err);
+            }
+        }
+
+        function renderEnrolledCoachingTab(center, isCoaching) {
+            const container = document.getElementById('enrolledCoachingContainer');
+            if (!container) return;
+
+            if (isCoaching && center) {
+                const coursesHtml = (center.courses && center.courses.length > 0)
+                    ? center.courses.map(c => `
+                        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px; margin-bottom:8px;">
+                            <div style="font-weight:700; color:#ffffff;">${c.name}</div>
+                            <div style="font-size:12px; color:#94a3b8;">Duration: ${c.duration || 'Full Session'} &bull; Fee: ₹${c.fee || 'Regular'}</div>
+                        </div>
+                    `).join('')
+                    : '<p style="color:#94a3b8; font-size:13px;">Curriculum details available at campus reception desk.</p>';
+
+                container.innerHTML = `
+                    <div class="card-panel" style="border-color:rgba(16,185,129,0.35); background:linear-gradient(135deg, rgba(16,185,129,0.06), rgba(15,23,42,0.9));">
+                        <div class="panel-header">
+                            <div>
+                                <span style="background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid #10b981; font-size:11px; font-weight:800; padding:3px 10px; border-radius:12px; text-transform:uppercase;">
+                                    <i class="fas fa-circle-check"></i> Official Affiliated Campus
+                                </span>
+                                <h2 style="font-size:22px; font-weight:800; color:#ffffff; margin:10px 0 4px 0;">${center.centerName}</h2>
+                                <p style="color:var(--aurora-gold); font-size:14px; font-weight:600; margin:0;">
+                                    <i class="fas fa-user-tie"></i> Director: ${center.directorName || 'Head of Center'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:16px; margin:20px 0;">
+                            <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:16px;">
+                                <div style="font-size:12px; color:#94a3b8; font-weight:700; text-transform:uppercase;"><i class="fas fa-clock" style="color:var(--aurora-cyan);"></i> Batch Schedules</div>
+                                <div style="font-size:14px; color:#ffffff; font-weight:700; margin-top:6px;">${center.batchTiming || 'Morning (8:00 AM - 11:30 AM)'}</div>
+                                <div style="font-size:12px; color:#cbd5e1; margin-top:2px;">Evening Batches: 4:00 PM - 7:30 PM</div>
+                            </div>
+
+                            <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:16px;">
+                                <div style="font-size:12px; color:#94a3b8; font-weight:700; text-transform:uppercase;"><i class="fas fa-phone" style="color:#10b981;"></i> Director Desk &amp; Help</div>
+                                <div style="font-size:14px; color:#ffffff; font-weight:700; margin-top:6px;">+91 ${center.contactNumber || '9876543210'}</div>
+                                <div style="font-size:12px; color:#cbd5e1; margin-top:2px;">WhatsApp: +91 ${center.whatsappNumber || center.contactNumber || '9876543210'}</div>
+                            </div>
+
+                            <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:16px;">
+                                <div style="font-size:12px; color:#94a3b8; font-weight:700; text-transform:uppercase;"><i class="fas fa-location-dot" style="color:#f43f5e;"></i> Campus Address</div>
+                                <div style="font-size:13.5px; color:#ffffff; font-weight:600; margin-top:6px;">${center.address || 'Bihar, India'}</div>
+                            </div>
+                        </div>
+
+                        <div style="margin-top:24px;">
+                            <h3 style="font-size:16px; color:#ffffff; font-weight:700; margin-bottom:12px;">Active Academic Programs in this Center:</h3>
+                            ${coursesHtml}
+                        </div>
+                    </div>
+                `;
+            } else {
+                // Direct BBCC Visitor notice
+                container.innerHTML = `
+                    <div class="card-panel" style="text-align:center; padding:48px 24px;">
+                        <div style="width:72px; height:72px; border-radius:50%; background:rgba(168,85,247,0.15); border:1px solid #a855f7; color:#c084fc; font-size:32px; display:flex; align-items:center; justify-content:center; margin:0 auto 16px;">
+                            <i class="fas fa-globe"></i>
+                        </div>
+                        <h2 style="font-family:'Cinzel',serif; font-size:22px; color:#ffffff; margin-bottom:8px;">You are currently a BBCC Direct Visitor</h2>
+                        <p style="color:#94a3b8; font-size:14px; max-width:540px; margin:0 auto 24px; line-height:1.6;">
+                            You have 100% online access to our Global E-Library and store materials. If you would like to join regular classroom sessions, practical labs, or batch mentoring, you can enroll in any verified partner coaching center.
+                        </p>
+                        <button type="button" onclick="switchTab('explore')" class="btn-dash btn-dash-gold" style="font-size:14px; padding:12px 28px;">
+                            <i class="fas fa-compass"></i> Explore Certified Coaching Centers
+                        </button>
+                    </div>
+                `;
+            }
+        }
+
+        async function loadExploreCenters() {
+            try {
+                const res = await fetch('/api/public/centers');
+                const data = await res.json();
+                if (data.success && Array.isArray(data.centers)) {
+                    cachedCenters = data.centers;
+                    renderExploreCenters(cachedCenters);
+                }
+            } catch(e) {
+                console.error('Failed to load centers:', e);
+            }
+        }
+
+        function filterExploreCenters(query) {
+            const q = (query || '').toLowerCase().trim();
+            if (!q) {
+                renderExploreCenters(cachedCenters);
+                return;
+            }
+            const filtered = cachedCenters.filter(c => 
+                (c.centerName && c.centerName.toLowerCase().includes(q)) ||
+                (c.directorName && c.directorName.toLowerCase().includes(q)) ||
+                (c.city && c.city.toLowerCase().includes(q)) ||
+                (c.address && c.address.toLowerCase().includes(q))
+            );
+            renderExploreCenters(filtered);
+        }
+
+        function renderExploreCenters(centers) {
+            const grid = document.getElementById('exploreCentersGrid');
+            if (!grid) return;
+
+            if (centers.length === 0) {
+                grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:40px; color:#94a3b8;">No matching coaching centers found.</div>';
+                return;
+            }
+
+            grid.innerHTML = centers.map((c, idx) => {
+                const rating = c.rating || 4.9;
+                const reviews = c.reviewsCount || 100 + (idx * 45);
+                const coursesPreview = (c.courses && c.courses.length > 0) 
+                    ? c.courses.slice(0, 2).map(cs => cs.name).join(', ') 
+                    : 'Board Exam Foundation, ADCA Computer Diploma';
+
+                return `
+                    <div class="center-card">
+                        <div class="center-card-header">
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                                <div class="center-card-name">${c.centerName}</div>
+                                <span style="background:rgba(251,191,36,0.15); color:var(--aurora-gold); border:1px solid rgba(251,191,36,0.3); font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px; white-space:nowrap;">
+                                    ★ ${rating}
+                                </span>
+                            </div>
+                            <div class="center-card-dir"><i class="fas fa-user-tie"></i> ${c.directorName || 'Center Director'}</div>
+                        </div>
+
+                        <div class="center-card-body">
+                            <div><i class="fas fa-location-dot" style="color:#f43f5e; margin-right:6px;"></i> ${c.city || 'Bihar'}, India</div>
+                            <div style="font-size:12.5px; background:rgba(255,255,255,0.03); padding:8px 10px; border-radius:8px; border:1px dashed var(--border-subtle);">
+                                <b style="color:#cbd5e1; display:block; margin-bottom:2px;">Programs:</b>
+                                ${coursesPreview}
+                            </div>
+                        </div>
+
+                        <div class="center-card-footer">
+                            <button type="button" onclick="openCenterModal('${c._id || c.id}')" class="btn-dash btn-dash-gold" style="width:100%; justify-content:center; font-size:13px; padding:10px;">
+                                <i class="fas fa-circle-info"></i> View Campus Profile
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openCenterModal(centerId) {
+            const center = cachedCenters.find(c => (c._id === centerId || c.id === centerId));
+            if (!center) return;
+
+            document.getElementById('modalCenterName').textContent = center.centerName;
+            const coursesList = (center.courses && center.courses.length > 0)
+                ? center.courses.map(c => `<li style="margin-bottom:6px;"><b>${c.name}</b> - ${c.duration || 'Session'} (₹${c.fee || 'Affordable'})</li>`).join('')
+                : '<li>Class 9th & 10th Foundation</li><li>ADCA / DCA Computer Diploma</li><li>Competitive Exam Mentorship</li>';
+
+            document.getElementById('modalCenterBody').innerHTML = `
+                <div style="margin-bottom:16px;">
+                    <div style="font-size:13px; color:var(--aurora-gold); font-weight:700;"><i class="fas fa-user-tie"></i> Director: ${center.directorName || 'Head of Center'}</div>
+                    <div style="font-size:13px; color:#cbd5e1; margin-top:4px;"><i class="fas fa-location-dot"></i> ${center.address || center.city + ', Bihar, India'}</div>
+                    <div style="font-size:13px; color:#cbd5e1; margin-top:4px;"><i class="fas fa-phone"></i> Contact: +91 ${center.contactNumber || '9876543210'}</div>
+                </div>
+                <hr style="border:none; border-top:1px solid var(--border-subtle); margin:16px 0;">
+                <h4 style="font-size:15px; color:#ffffff; margin-bottom:10px;">Academic Courses &amp; Admission:</h4>
+                <ul style="color:#cbd5e1; font-size:13.5px; padding-left:20px; line-height:1.6;">
+                    ${coursesList}
+                </ul>
+                <div style="margin-top:24px; text-align:right;">
+                    <a href="tel:${center.contactNumber || '9876543210'}" class="btn-dash btn-dash-gold" style="display:inline-flex;">
+                        <i class="fas fa-phone"></i> Call Institute Desk
+                    </a>
+                </div>
+            `;
+
+            document.getElementById('centerProfileModal').style.display = 'flex';
+        }
+
+        function closeCenterModal() {
+            document.getElementById('centerProfileModal').style.display = 'none';
+        }
+
+        function renderLibraryCards(books) {
+            const grid = document.getElementById('libraryCardsGrid');
+            if (!books || books.length === 0) {
+                grid.innerHTML = `
+                    <div style="grid-column:1/-1; text-align:center; padding:48px 20px;">
+                        <div style="width:64px; height:64px; border-radius:50%; background:rgba(251,191,36,0.15); border:1px solid var(--aurora-gold); color:var(--aurora-gold); font-size:28px; display:flex; align-items:center; justify-content:center; margin:0 auto 16px;">
+                            <i class="fas fa-book-open"></i>
+                        </div>
+                        <h3 style="color:#ffffff; font-size:18px; margin-bottom:6px;">Your E-Library Vault is Empty</h3>
+                        <p style="color:#94a3b8; font-size:13.5px; max-width:440px; margin:0 auto 20px;">
+                            You have not unlocked any study notes yet. Explore our verified notes store from the home page.
+                        </p>
+                        <a href="/#elibrary" class="btn-dash btn-dash-gold" style="display:inline-flex;">
+                            <i class="fas fa-magnifying-glass"></i> Browse E-Library Store
+                        </a>
+                    </div>
+                `;
+                return;
+            }
+
+            const token = localStorage.getItem('bbcc_auth_token') || '';
+
+            grid.innerHTML = books.map(b => {
+                const downloadLink = b.downloadUrl || `/api/pay/download-file?docId=${encodeURIComponent(b.docId)}&token=${encodeURIComponent(token)}`;
+                const safeTitle = (b.title || '').replace(/'/g, "\\'");
+
+                return `
+                    <div class="book-card">
+                        <span class="book-type-badge">PDF DOCUMENT</span>
+                        <h4 class="book-title">${b.title}</h4>
+                        <div class="book-meta">
+                            <div><i class="fas fa-layer-group" style="color:var(--aurora-gold);"></i> ${b.classLevel || 'All Classes'} &bull; ${b.subject || 'General'}</div>
+                        </div>
+                        <div class="book-actions">
+                            <button type="button" onclick="openPdfPreview('${downloadLink}', '${safeTitle}')" class="btn-dash btn-dash-gold" style="flex:1; justify-content:center; padding:9px 12px; font-size:12.5px;">
+                                <i class="fas fa-eye"></i> Read Online
+                            </button>
+                            <a href="${downloadLink}" download class="btn-dash btn-dash-outline" style="padding:9px 12px; font-size:12.5px;">
+                                <i class="fas fa-download"></i>
+                            </a>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function filterLibraryBooks(query) {
+            const q = (query || '').toLowerCase().trim();
+            if (!q) {
+                renderLibraryCards(myLibraryBooks);
+                return;
+            }
+            const filtered = myLibraryBooks.filter(b => 
+                (b.title && b.title.toLowerCase().includes(q)) ||
+                (b.subject && b.subject.toLowerCase().includes(q)) ||
+                (b.classLevel && b.classLevel.toLowerCase().includes(q))
+            );
+            renderLibraryCards(filtered);
+        }
+
+        function escDashHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+        }
+
+        let studentSeriesCache = [];
+
+        async function loadStudentSeries() {
+            const container = document.getElementById('studentSeriesContainer');
+            const token = localStorage.getItem('bbcc_auth_token') || localStorage.getItem('bbcc_token') || '';
+            try {
+                const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+                const res = await fetch('/api/public/series?_t=' + Date.now(), { cache: 'no-store', headers });
+                const data = await res.json();
+                studentSeriesCache = (data.success && Array.isArray(data.series)) ? data.series : [];
+                const unlockedCount = studentSeriesCache.filter(s => s.isUnlocked).length;
+                const cntEl = document.getElementById('statSeriesCount');
+                if (cntEl) cntEl.textContent = unlockedCount + '/' + studentSeriesCache.length;
+                const bannerEl = document.getElementById('dashUnlockedSeriesBanner');
+                if (bannerEl) bannerEl.style.display = studentSeriesCache.length > 0 ? 'flex' : 'none';
+                renderStudentSeries();
+            } catch (e) {
+                if (container) container.innerHTML = '<div style="text-align:center; padding:24px; color:#94a3b8;">Could not load study series.</div>';
+            }
+        }
+
+        function renderStudentSeries() {
+            const container = document.getElementById('studentSeriesContainer');
+            if (!container) return;
+            if (!studentSeriesCache || studentSeriesCache.length === 0) {
+                container.innerHTML = '<div style="text-align:center; padding:30px; color:#94a3b8;">अभी कोई Study Series उपलब्ध नहीं है।</div>';
+                return;
+            }
+            const token = localStorage.getItem('bbcc_auth_token') || localStorage.getItem('bbcc_token') || '';
+            let localCodes = {};
+            try { localCodes = JSON.parse(localStorage.getItem('bbcc_series_codes') || '{}'); } catch (e) {}
+
+            container.innerHTML = studentSeriesCache.map(s => {
+                const isUnlocked = Boolean(s.isUnlocked || localCodes[s._id]);
+                const fee = Math.max(0, Number(s.unlockFee) || 0);
+                const days = Array.isArray(s.days) ? s.days : [];
+                const daysHtml = days.length === 0
+                    ? '<div style="color:#94a3b8; font-size:12.5px; padding:10px 0;">जल्द ही Day 1 नोट्स अपलोड किए जाएंगे।</div>'
+                    : `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px; margin-top:14px;">
+                        ${days.map(d => {
+                            const qs = [];
+                            if (token) qs.push('token=' + encodeURIComponent(token));
+                            if (localCodes[s._id]) qs.push('code=' + encodeURIComponent(localCodes[s._id]));
+                            const pdfUrl = `/api/public/series/${encodeURIComponent(s._id)}/day/${encodeURIComponent(d._id)}/pdf` + (qs.length ? '?' + qs.join('&') : '');
+                            const dlUrl = pdfUrl + (qs.length ? '&download=1' : '?download=1');
+                            const safeTitle = escDashHtml(d.title || (d.dayLabel + ' Notes PDF'));
+                            return `
+                                <div style="background:rgba(15,23,42,0.92); border:1px solid rgba(255,255,255,0.12); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between;">
+                                    <div style="padding:12px; background:linear-gradient(135deg, #020617 0%, #1e3a8a 70%, #0f172a 100%); border-bottom:1.5px solid #fbbf24; text-align:center;">
+                                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                            <span style="background:rgba(251,191,36,0.2); border:1px solid #fbbf24; color:#fbbf24; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:800;">${escDashHtml(d.dayLabel || 'Day 1')}</span>
+                                            <span style="font-size:10.5px; font-weight:800; color:${isUnlocked ? '#6ee7b7' : '#fca5a5'};">${isUnlocked ? '🔓 Open' : `🔒 ₹${fee}`}</span>
+                                        </div>
+                                        <img src="/data/branding/logo.png" alt="BBCC" style="width:46px; height:46px; border-radius:10px; background:#fff; padding:3px; object-fit:contain; border:1.5px solid #fbbf24; margin-bottom:5px;" onerror="this.src='/logo.png'">
+                                        <div style="font-size:12px; font-weight:800; color:#fbbf24;">${escDashHtml(s.name)}</div>
+                                    </div>
+                                    <div style="padding:12px; display:flex; flex-direction:column; gap:8px;">
+                                        ${d.date ? `<div style="font-size:11px; color:#94a3b8;">📅 ${escDashHtml(d.date)}</div>` : ''}
+                                        <div style="font-size:13px; font-weight:700; color:#f8fafc;">${safeTitle}</div>
+                                        ${isUnlocked ? `
+                                            <div style="display:flex; gap:8px;">
+                                                <button type="button" onclick="openPdfPreview('${escDashHtml(pdfUrl)}', '${safeTitle}')" class="btn-dash btn-dash-gold" style="flex:1; justify-content:center; padding:7px 10px; font-size:12px;">
+                                                    <i class="fas fa-eye"></i> Read PDF
+                                                </button>
+                                                <a href="${escDashHtml(dlUrl)}" download="${escDashHtml(d.fileName || 'notes.pdf')}" class="btn-dash btn-dash-outline" style="padding:7px 11px; font-size:12px;">
+                                                    <i class="fas fa-download"></i>
+                                                </a>
+                                            </div>
+                                        ` : `<div style="font-size:11.5px; color:#fbbf24; font-weight:700;">🔒 ऊपर से Unlock Code डालें या Buy करें</div>`}
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>`;
+
+                return `
+                    <div style="background:rgba(255,255,255,0.03); border:1.5px solid ${isUnlocked ? 'rgba(16,185,129,0.4)' : 'rgba(251,191,36,0.35)'}; border-radius:16px; padding:16px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                <img src="/data/branding/logo.png" alt="BBCC" style="width:36px; height:36px; border-radius:9px; background:#fff; padding:2px; object-fit:contain;" onerror="this.src='/logo.png'">
+                                <div>
+                                    <div style="font-size:16px; font-weight:800; color:#ffffff;">📘 ${escDashHtml(s.name)}</div>
+                                    <div style="font-size:12px; color:#94a3b8;">${escDashHtml(s.category || 'All Classes')} &bull; ${days.length} Day(s) ${s.description ? '&bull; ' + escDashHtml(s.description) : ''}</div>
+                                </div>
+                            </div>
+                            <div>
+                                ${isUnlocked
+                                    ? '<span style="background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#6ee7b7; padding:5px 12px; border-radius:999px; font-size:12px; font-weight:800;">✅ ACCESS ENABLED</span>'
+                                    : `<span style="background:rgba(251,191,36,0.2); border:1px solid #fbbf24; color:#fbbf24; padding:5px 12px; border-radius:999px; font-size:12px; font-weight:800;">🔒 Unlock Fee: ₹${fee}</span>`}
+                            </div>
+                        </div>
+
+                        ${!isUnlocked ? `
+                            <div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.25); padding:10px 12px; border-radius:12px;">
+                                <input type="text" id="dashCodeInput_${escDashHtml(s._id)}" placeholder="Admin Unlock Code डालें" class="text-input" style="max-width:210px; padding:7px 11px; font-size:12px; font-family:monospace; text-transform:uppercase;">
+                                <button type="button" onclick="unlockDashSeriesWithCode('${escDashHtml(s._id)}')" class="btn-dash btn-dash-outline" style="padding:7px 14px; font-size:12px; border-color:#38bdf8; color:#7dd3fc;">
+                                    🔑 Verify Code
+                                </button>
+                                <button type="button" onclick="buyDashSeriesOnline('${escDashHtml(s._id)}')" class="btn-dash btn-dash-gold" style="padding:7px 16px; font-size:12px;">
+                                    ⚡ ${fee > 0 ? `Buy Now ₹${fee}` : 'Activate Free'}
+                                </button>
+                            </div>
+                        ` : ''}
+
+                        ${daysHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function unlockDashSeriesWithCode(seriesId) {
+            const inp = document.getElementById('dashCodeInput_' + seriesId);
+            const code = (inp ? inp.value : '').trim();
+            if (!code) { alert('कृपया Admin Unlock Code दर्ज करें।'); return; }
+            const token = localStorage.getItem('bbcc_auth_token') || localStorage.getItem('bbcc_token') || '';
+            try {
+                const res = await fetch(`/api/public/series/${encodeURIComponent(seriesId)}/verify-code`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                    body: JSON.stringify({ code })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) { alert(data.message || 'गलत कोड!'); return; }
+                try {
+                    const m = JSON.parse(localStorage.getItem('bbcc_series_codes') || '{}');
+                    m[seriesId] = code.toUpperCase();
+                    localStorage.setItem('bbcc_series_codes', JSON.stringify(m));
+                } catch (e) {}
+                alert(data.message);
+                await loadStudentSeries();
+            } catch (e) { alert('Error: ' + e.message); }
+        }
+
+        async function buyDashSeriesOnline(seriesId) {
+            const token = localStorage.getItem('bbcc_auth_token') || localStorage.getItem('bbcc_token') || '';
+            if (!token) { window.location.href = '/login'; return; }
+            try {
+                const res = await fetch(`/api/student/series/${encodeURIComponent(seriesId)}/create-order`, {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) { alert(data.message || 'Order failed'); return; }
+                if (data.free) { alert(data.message); await loadStudentSeries(); return; }
+                if (typeof Razorpay === 'undefined') { alert('Payment gateway script loading or blocked. Please refresh.'); return; }
+                const rzp = new Razorpay({
+                    key: data.keyId,
+                    amount: data.amountInPaise || Math.round((Number(data.amount) || 0) * 100),
+                    currency: 'INR',
+                    name: 'BBCC SKILL HUB',
+                    description: 'Study Series: ' + (data.seriesName || 'Notes'),
+                    order_id: data.orderId,
+                    handler: async function(response) {
+                        const vRes = await fetch(`/api/student/series/${encodeURIComponent(seriesId)}/verify-payment`, {
+                            method: 'POST',
+                            headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+                            body: JSON.stringify(response)
+                        });
+                        const vData = await vRes.json();
+                        if (vRes.ok && vData.success) {
+                            alert(vData.message + (vData.unlockCode ? `\n\n🔑 Unlock Code: ${vData.unlockCode}` : ''));
+                            await loadStudentSeries();
+                        } else {
+                            alert(vData.message || 'Verification failed');
+                        }
+                    },
+                    prefill: { name: data.studentName || '', email: data.studentEmail || '', contact: data.studentPhone || '' },
+                    theme: { color: '#fbbf24' }
+                });
+                rzp.open();
+            } catch (e) { alert('Order error: ' + e.message); }
+        }
+
+        function switchTab(tab) {
+            const tabs = ['profile', 'enrolled', 'explore', 'library', 'series'];
+            tabs.forEach(t => {
+                const btn = document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1));
+                const sec = document.getElementById('view' + t.charAt(0).toUpperCase() + t.slice(1) + 'Section');
+                if (btn) btn.classList.remove('active');
+                if (sec) sec.classList.remove('active');
+            });
+
+            const activeBtn = document.getElementById('tabBtn' + tab.charAt(0).toUpperCase() + tab.slice(1));
+            const activeSec = document.getElementById('view' + tab.charAt(0).toUpperCase() + tab.slice(1) + 'Section');
+            if (activeBtn) activeBtn.classList.add('active');
+            if (activeSec) activeSec.classList.add('active');
+        }
+
+        async function saveProfileChanges() {
+            const token = localStorage.getItem('bbcc_auth_token');
+            if (!token) return;
+
+            const name = document.getElementById('profStudentName').value.trim();
+            const phone = document.getElementById('profStudentPhone').value.trim();
+            const notice = document.getElementById('profSaveNotice');
+
+            if (!name) {
+                alert('Please enter your full name');
+                return;
+            }
+
+            notice.style.color = '#38bdf8';
+            notice.textContent = 'Saving changes...';
+
+            try {
+                const res = await fetch('/api/user/update-profile', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ name, phone, token })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    notice.style.color = '#34d399';
+                    notice.textContent = 'Profile successfully updated!';
+                    localStorage.setItem('bbcc_student_name', name);
+                    document.getElementById('displayUserName').textContent = `Hello, ${name}!`;
+                    setTimeout(() => { notice.textContent = ''; }, 3000);
+                } else {
+                    notice.style.color = '#f87171';
+                    notice.textContent = data.message || 'Error updating profile';
+                }
+            } catch(e) {
+                notice.style.color = '#f87171';
+                notice.textContent = 'Error: ' + e.message;
+            }
+        }
+
+        function openPdfPreview(url, title) {
+            document.getElementById('previewPdfTitle').textContent = title;
+            document.getElementById('pdfPreviewIframe').src = url;
+            document.getElementById('pdfPreviewModal').style.display = 'flex';
+        }
+
+        function closePdfPreview() {
+            document.getElementById('pdfPreviewIframe').src = 'about:blank';
+            document.getElementById('pdfPreviewModal').style.display = 'none';
+        }
+
+        function logoutStudent() {
+            if (confirm('Are you sure you want to log out of BBCC Skill Hub?')) {
+                localStorage.removeItem('bbcc_auth_token');
+                localStorage.removeItem('bbcc_user_email');
+                localStorage.removeItem('bbcc_user_role');
+                window.location.href = '/';
+            }
+        }
+
+        // Student ID Card Generator & Viewer
+        function viewStudentIDCard() {
+            const name = document.getElementById('profStudentName').value || localStorage.getItem('bbcc_student_name') || 'Student';
+            const email = document.getElementById('profStudentEmail').value || localStorage.getItem('bbcc_user_email') || 'student@bbcc.org';
+            const roll = document.getElementById('profStudentRoll').value || 'BBCC-STU-ACTIVE';
+            const phone = document.getElementById('profStudentPhone').value || 'N/A';
+            const center = document.getElementById('profStudentCenter').value || 'Bal Bharti Coaching Center (HQ)';
+
+            const container = document.getElementById('printableIdCardContainer');
+            container.innerHTML = `
+                <div style="width:340px; margin:0 auto; background:linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border:2px solid #38bdf8; border-radius:16px; overflow:hidden; box-shadow:0 15px 35px rgba(0,0,0,0.4); color:#ffffff; font-family:'Outfit', sans-serif; text-align:center;">
+                    <div style="background:linear-gradient(90deg, #1d4ed8, #2563eb); padding:14px; display:flex; align-items:center; justify-content:center; gap:10px;">
+                        <img src="/data/branding/logo.png" style="width:32px; height:32px; object-fit:contain;" onerror="this.src='/logo.png'">
+                        <div style="text-align:left;">
+                            <div style="font-size:14px; font-weight:900; letter-spacing:0.5px;">BBCC SKILL HUB</div>
+                            <div style="font-size:9.5px; opacity:0.85;">Official Student Identity Card</div>
+                        </div>
+                    </div>
+                    <div style="padding:18px;">
+                        <div style="width:72px; height:72px; margin:0 auto 10px; border-radius:50%; background:linear-gradient(135deg, #fbbf24, #f59e0b); display:flex; align-items:center; justify-content:center; font-size:32px; border:2px solid #ffffff;">
+                            🎓
+                        </div>
+                        <h3 style="font-size:18px; font-weight:800; color:#38bdf8; margin:0;">${name}</h3>
+                        <div style="font-size:12px; color:#fbbf24; font-family:monospace; font-weight:700; margin-top:2px;">ROLL: ${roll}</div>
+                        <div style="margin-top:14px; text-align:left; font-size:11.5px; background:rgba(255,255,255,0.05); padding:10px 14px; border-radius:8px; display:flex; flex-direction:column; gap:4px;">
+                            <div><b>Center:</b> <span style="color:#cbd5e1;">${center}</span></div>
+                            <div><b>Email:</b> <span style="color:#cbd5e1;">${email}</span></div>
+                            <div><b>Phone:</b> <span style="color:#cbd5e1;">${phone}</span></div>
+                            <div><b>Validity:</b> <span style="color:#10b981;">2026 - 2027 Academic Session</span></div>
+                        </div>
+                    </div>
+                    <div style="background:rgba(0,0,0,0.4); padding:8px; font-size:9.5px; color:#94a3b8; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center; padding:8px 16px;">
+                        <span>Authorized By BBCC Directorate</span>
+                        <span style="color:#fbbf24; font-weight:700;">Santosh Sir</span>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('studentIdModal').style.display = 'flex';
+        }
+
+        function closeStudentIDModal() {
+            document.getElementById('studentIdModal').style.display = 'none';
+        }
+
+        function printStudentID() {
+            window.print();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadStudentDashboard();
+        });
+    </script>
+
+    <!-- Student ID Card Modal -->
+    <div id="studentIdModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999999; align-items:center; justify-content:center; padding:16px; backdrop-filter:blur(6px);">
+        <div style="background:#0f172a; border:1px solid rgba(255,255,255,0.15); border-radius:16px; max-width:440px; width:100%; max-height:92vh; overflow-y:auto; padding:24px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                <h3 style="color:#38bdf8; font-size:16px; margin:0;"><i class="fas fa-id-card"></i> Official Student ID Card</h3>
+                <div style="display:flex; gap:10px;">
+                    <button type="button" onclick="printStudentID()" class="btn-dash btn-dash-gold" style="padding:6px 14px; font-size:12px; border:none; cursor:pointer; border-radius:6px;">
+                        <i class="fas fa-print"></i> Print
+                    </button>
+                    <button type="button" onclick="closeStudentIDModal()" style="background:rgba(255,255,255,0.1); border:none; color:#fff; width:30px; height:30px; border-radius:50%; cursor:pointer;">✕</button>
+                </div>
+            </div>
+            <div id="printableIdCardContainer"></div>
+        </div>
+    </div>
+
+    <!-- Bharti AI Assistant (Admin Controlled via Bharti AI Manager) -->
+    <script src="/bharti-widget.js" data-role="student"></script>
+</body>
+</html>

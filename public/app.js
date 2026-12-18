@@ -1,117 +1,117 @@
 (() => {
-'use strict';
-const $ = (s, r = document) => r.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { token: null, user: null, cfg: {}, pubLib: { books: [], series: [] }, pendingAction: null };
-try { S.token = localStorage.getItem('bbcc_t'); } catch (e) {}
-const ROLE = { admin: 'Admin', director: 'Director', teacher: 'Teacher', student: 'Student' };
-const DIRECTOR_PERMS = [
-  ['students_view', '🎓 Students देखें'],
-  ['students_manage', '✏️ Students जोड़ें/Edit/Block/Notice/Fee'],
-  ['library_manage', '📚 E-Library & Series जोड़ें/Edit'],
-  ['access_grant', '🔓 E-Book/Series Access दें'],
-  ['enquiries', '📩 Enquiries देखें/हटाएं'],
-  ['complaints', '🆘 शिकायतें देखें व हल करें'],
-  ['bharti_chat', '🤖 BHARTI लाइव चैट जवाब दें'],
-  ['teachers_manage', '👨‍🏫 Teachers जोड़ें/मैनेज करें'],
-  ['payments_view', '💳 Student Transactions देखें'],
-  ['settings_site', '⚙️ Website/App & BHARTI Prompt Setting'],
-  ['database_manage', '🗄️ Database Explorer / Clear'],
-  ['push_send', '🔔 Student Push Notification भेजें']
-];
-const hasPerm = (k) => Boolean(S.user && (S.user.role === 'admin' || (S.user.role === 'director' && S.user.permissions && S.user.permissions[k] === true)));
-const hasAnyMenuPerm = () => Boolean(S.user && (S.user.role === 'admin' || S.user.role === 'teacher' || (S.user.role === 'director' && (hasPerm('settings_site') || hasPerm('teachers_manage') || hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant') || hasPerm('complaints') || hasPerm('database_manage') || hasPerm('push_send')))));
-const T = [
-  ['dash', '🏠', 'Home'],
-  ['students', '🎓', 'Students'],
-  ['library', '📚', 'Library'],
-  ['payments', '💳', 'Payments'],
-  ['menu', '☰', 'Menu'],
-  ['profile', '👤', 'Profile']
-];
-function getNavKeys(u) {
-  if (!u) return [];
-  if (u.role === 'admin') return ['dash', 'students', 'library', 'menu', 'profile'];
-  if (u.role === 'director') {
-    const keys = ['dash'];
-    if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant')) keys.push('students');
-    keys.push('library');
-    if (hasAnyMenuPerm()) keys.push('menu');
-    keys.push('profile');
-    return keys;
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const S = { token: null, user: null, cfg: {}, pubLib: { books: [], series: [] }, pendingAction: null };
+  try { S.token = localStorage.getItem('bbcc_t'); } catch (e) { }
+  const ROLE = { admin: 'Admin', director: 'Director', teacher: 'Teacher', student: 'Student' };
+  const DIRECTOR_PERMS = [
+    ['students_view', '🎓 Students देखें'],
+    ['students_manage', '✏️ Students जोड़ें/Edit/Block/Notice/Fee'],
+    ['library_manage', '📚 E-Library & Series जोड़ें/Edit'],
+    ['access_grant', '🔓 E-Book/Series Access दें'],
+    ['enquiries', '📩 Enquiries देखें/हटाएं'],
+    ['complaints', '🆘 शिकायतें देखें व हल करें'],
+    ['bharti_chat', '🤖 BHARTI लाइव चैट जवाब दें'],
+    ['teachers_manage', '👨‍🏫 Teachers जोड़ें/मैनेज करें'],
+    ['payments_view', '💳 Student Transactions देखें'],
+    ['settings_site', '⚙️ Website/App & BHARTI Prompt Setting'],
+    ['database_manage', '🗄️ Database Explorer / Clear'],
+    ['push_send', '🔔 Student Push Notification भेजें']
+  ];
+  const hasPerm = (k) => Boolean(S.user && (S.user.role === 'admin' || (S.user.role === 'director' && S.user.permissions && S.user.permissions[k] === true)));
+  const hasAnyMenuPerm = () => Boolean(S.user && (S.user.role === 'admin' || S.user.role === 'teacher' || (S.user.role === 'director' && (hasPerm('settings_site') || hasPerm('teachers_manage') || hasPerm('students_view') || hasPerm('students_manage') || hasPerm('library_manage') || hasPerm('access_grant') || hasPerm('enquiries') || hasPerm('complaints') || hasPerm('bharti_chat') || hasPerm('payments_view') || hasPerm('database_manage') || hasPerm('push_send')))));
+  const T = [
+    ['dash', '🏠', 'Home'],
+    ['students', '🎓', 'Students'],
+    ['library', '📚', 'Library'],
+    ['payments', '💳', 'Payments'],
+    ['menu', '☰', 'Menu'],
+    ['profile', '👤', 'Profile']
+  ];
+  function getNavKeys(u) {
+    if (!u) return [];
+    if (u.role === 'admin') return ['dash', 'students', 'library', 'menu', 'profile'];
+    if (u.role === 'director') {
+      const keys = ['dash'];
+      if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant')) keys.push('students');
+      keys.push('library');
+      if (hasAnyMenuPerm()) keys.push('menu');
+      keys.push('profile');
+      return keys;
+    }
+    if (u.role === 'teacher') return ['dash', 'students', 'library', 'menu', 'profile'];
+    return ['dash', 'library', 'payments', 'profile'];
   }
-  if (u.role === 'teacher') return ['dash', 'students', 'library', 'menu', 'profile'];
-  return ['dash', 'library', 'payments', 'profile'];
-}
-const app = $('#app');
-let gsiReady = false;
-let sliderTimer = null;
-let menuActiveTab = 'setting';
+  const app = $('#app');
+  let gsiReady = false;
+  let sliderTimer = null;
+  let menuActiveTab = 'setting';
 
-function isAppMode() {
-  if (window.__isBbccAppMode) return true;
-  try {
-    const q = new URLSearchParams(location.search);
-    if (q.get('source') === 'pwa' || q.get('app') === '1' || location.pathname === '/app') return true;
-    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
-    if (window.navigator.standalone === true) return true;
-  } catch (e) {}
-  return false;
-}
-
-// ------------------------------------------------------------ helpers
-async function api(path, o = {}) {
-  const h = { 'Content-Type': 'application/json' };
-  if (S.token) h.Authorization = 'Bearer ' + S.token;
-  let r;
-  try { r = await fetch('/api' + path, { method: o.method || 'GET', headers: h, body: o.body ? JSON.stringify(o.body) : undefined }); }
-  catch (e) { const er = new Error('इंटरनेट कनेक्शन जांचें'); er.status = 0; throw er; }
-  let j = {};
-  try { j = await r.json(); } catch (e) {}
-  if (!r.ok) {
-    if (r.status === 401 && S.user) logout(true);
-    const er = new Error(j.message || 'कुछ गड़बड़ हुई'); er.status = r.status; throw er;
+  function isAppMode() {
+    if (window.__isBbccAppMode) return true;
+    try {
+      const q = new URLSearchParams(location.search);
+      if (q.get('source') === 'pwa' || q.get('app') === '1' || location.pathname === '/app') return true;
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+      if (window.navigator.standalone === true) return true;
+    } catch (e) { }
+    return false;
   }
-  return j;
-}
-let tt;
-function toast(msg, type = '') {
-  const t = $('#toast'); t.textContent = msg; t.className = 'show ' + type;
-  clearTimeout(tt); tt = setTimeout(() => (t.className = ''), 3200);
-  if (type === 'err' && navigator.vibrate) navigator.vibrate(60);
-}
-const fmt = (d) => { try { return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
-const init = (n) => esc((n || '?').trim().charAt(0).toUpperCase());
-const readB64 = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(file); });
-const fmtBytes = (b) => { const n = Number(b) || 0; return n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : (Math.max(1, Math.round(n / 1024)) + ' KB'); };
 
-function compressPhoto(file, maxDim = 320, quality = 0.72) {
-  return new Promise((res, rej) => {
-    const fr = new FileReader();
-    fr.onerror = () => rej(new Error('फोटो पढ़ने में त्रुटि'));
-    fr.onload = () => {
-      const img = new Image();
-      img.onerror = () => rej(new Error('सही इमेज चुनें (JPG/PNG/WEBP)'));
-      img.onload = () => {
-        const w = img.width || 320, h = img.height || 320;
-        const scale = Math.min(1, maxDim / Math.max(w, h));
-        const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
-        const c = document.createElement('canvas');
-        c.width = cw; c.height = ch;
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, cw, ch);
-        ctx.drawImage(img, 0, 0, cw, ch);
-        res(c.toDataURL('image/jpeg', quality));
+  // ------------------------------------------------------------ helpers
+  async function api(path, o = {}) {
+    const h = { 'Content-Type': 'application/json' };
+    if (S.token) h.Authorization = 'Bearer ' + S.token;
+    let r;
+    try { r = await fetch('/api' + path, { method: o.method || 'GET', headers: h, body: o.body ? JSON.stringify(o.body) : undefined }); }
+    catch (e) { const er = new Error('इंटरनेट कनेक्शन जांचें'); er.status = 0; throw er; }
+    let j = {};
+    try { j = await r.json(); } catch (e) { }
+    if (!r.ok) {
+      if (r.status === 401 && S.user) logout(true);
+      const er = new Error(j.message || 'कुछ गड़बड़ हुई'); er.status = r.status; throw er;
+    }
+    return j;
+  }
+  let tt;
+  function toast(msg, type = '') {
+    const t = $('#toast'); t.textContent = msg; t.className = 'show ' + type;
+    clearTimeout(tt); tt = setTimeout(() => (t.className = ''), 3200);
+    if (type === 'err' && navigator.vibrate) navigator.vibrate(60);
+  }
+  const fmt = (d) => { try { return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
+  const init = (n) => esc((n || '?').trim().charAt(0).toUpperCase());
+  const readB64 = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(file); });
+  const fmtBytes = (b) => { const n = Number(b) || 0; return n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : (Math.max(1, Math.round(n / 1024)) + ' KB'); };
+
+  function compressPhoto(file, maxDim = 320, quality = 0.72) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onerror = () => rej(new Error('फोटो पढ़ने में त्रुटि'));
+      fr.onload = () => {
+        const img = new Image();
+        img.onerror = () => rej(new Error('सही इमेज चुनें (JPG/PNG/WEBP)'));
+        img.onload = () => {
+          const w = img.width || 320, h = img.height || 320;
+          const scale = Math.min(1, maxDim / Math.max(w, h));
+          const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+          const c = document.createElement('canvas');
+          c.width = cw; c.height = ch;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(img, 0, 0, cw, ch);
+          res(c.toDataURL('image/jpeg', quality));
+        };
+        img.src = String(fr.result);
       };
-      img.src = String(fr.result);
-    };
-    fr.readAsDataURL(file);
-  });
-}
+      fr.readAsDataURL(file);
+    });
+  }
 
-function photoFieldHtml(curUrl = '', labelTxt = '📸 प्रोफ़ाइल फोटो (Auto Compress होकर अपलोड होगी)') {
-  return `<div class="photo-up-row">
+  function photoFieldHtml(curUrl = '', labelTxt = '📸 प्रोफ़ाइल फोटो (Auto Compress होकर अपलोड होगी)') {
+    return `<div class="photo-up-row">
     <img class="photo-up-prev" data-photo-prev src="${esc(curUrl || '/icons/icon-192.png')}" alt="">
     <div style="flex:1;min-width:0">
       <label style="margin:0 0 4px">${labelTxt}</label>
@@ -120,260 +120,260 @@ function photoFieldHtml(curUrl = '', labelTxt = '📸 प्रोफ़ाइ�
       <small class="mut" data-photo-status>${curUrl ? '✅ वर्तमान फोटो सेव है (बदलने के लिए नया चुनें)' : 'ऑटो-कम्प्रेस (छोटे साइज़ में सेव होगा)'}</small>
     </div>
   </div>`;
-}
+  }
 
-function bindPhotoFields(root = document) {
-  root.querySelectorAll('.photo-up-row').forEach((wrap) => {
-    const inp = $('[data-photo-file]', wrap);
-    const hid = $('input[name="photoData"]', wrap);
-    const prev = $('[data-photo-prev]', wrap);
-    const st = $('[data-photo-status]', wrap);
-    if (!inp || !hid) return;
-    inp.addEventListener('change', async () => {
-      const f = inp.files && inp.files[0];
-      if (!f) return;
-      try {
-        if (st) st.textContent = '⏳ फोटो कम्प्रेस हो रही है...';
-        const dataUrl = await compressPhoto(f, 320, 0.72);
-        hid.value = dataUrl;
-        if (prev) prev.src = dataUrl;
-        const kb = Math.round((dataUrl.length * 3) / 4 / 1024);
-        if (st) st.textContent = `✅ कम्प्रेस तैयार (~${kb} KB)`;
-      } catch (e) {
-        if (st) st.textContent = '❌ ' + e.message;
-        toast(e.message, 'err');
-      }
-    });
-  });
-}
-
-function sheet(html, center = false) {
-  const ov = document.createElement('div');
-  ov.className = 'ov' + (center ? ' center' : '');
-  ov.innerHTML = `<div class="sheet">${center ? '' : '<div class="grab"></div>'}${html}</div>`;
-  document.body.appendChild(ov);
-  bindPhotoFields(ov);
-  bindCourseCombos(ov);
-  ov.close = () => { ov.classList.add('closing'); ov.firstChild.classList.add('closing'); setTimeout(() => ov.remove(), 220); };
-  ov.addEventListener('click', (e) => { if (e.target === ov) ov.close(); });
-  return ov;
-}
-function onForm(ov, fn) {
-  const f = $('form', ov); if (!f) return;
-  f.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const b = $('button[type=submit]', f) || $('.btn', f);
-    if (b) b.disabled = true;
-    try { await fn(Object.fromEntries(new FormData(f)), f); }
-    catch (er) { toast(er.message, 'err'); }
-    finally { if (b) b.disabled = false; }
-  });
-}
-document.addEventListener('click', (e) => {
-  const b = e.target.closest('.btn'); if (!b) return;
-  const r = document.createElement('span'), d = Math.max(b.clientWidth, b.clientHeight), p = b.getBoundingClientRect();
-  r.className = 'rip'; r.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - p.left - d / 2}px;top:${e.clientY - p.top - d / 2}px`;
-  b.appendChild(r); setTimeout(() => r.remove(), 600);
-  if (navigator.vibrate) navigator.vibrate(8);
-});
-function countUp(el, to) {
-  if (isNaN(Number(to))) { el.textContent = to; return; }
-  const t0 = performance.now(), dur = 750;
-  (function f(t) { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(Number(to) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);
-}
-const COURSE_LIST = [
-  'BSEB Class 1st', 'BSEB Class 2nd', 'BSEB Class 3rd', 'BSEB Class 4th', 'BSEB Class 5th',
-  'BSEB Class 6th', 'BSEB Class 7th', 'BSEB Class 8', 'BSEB Class 9th', 'BSEB Class 10th (Matric)',
-  'BSEB Class 11th - Arts / Humanities', 'BSEB Class 12th (Inter) - Arts / Humanities',
-  'CBSE Class 1st', 'CBSE Class 2nd', 'CBSE Class 3rd', 'CBSE Class 4th', 'CBSE Class 5th',
-  'CBSE Class 6th', 'CBSE Class 7th', 'CBSE Class 8th', 'CBSE Class 9th', 'CBSE Class 10th',
-  'CBSE Class 11th - Arts / Humanities', 'CBSE Class 12th - Arts / Humanities',
-  'Bachelor of Arts B.A. (Hons / Major) Sem 1 to Sem 8 (4 Years)',
-  'BCC – Basic Computer Course (3 Months)',
-  'DCA – Diploma in Computer Applications (6 Months)',
-  'ADCA – Advanced Diploma in Computer Applications (1 Year)',
-  'DFA – Diploma in Financial Accounting (6 Months)',
-  'CCC – Course on Computer Concepts (NIELIT)',
-  'MS Office Specialist (Word, Excel, PowerPoint)',
-  'Tally Prime with GST (3–6 Months)',
-  'Hindi & English Typing (Kruti Dev / Mangal / Remington Gail)',
-  'DTP – Desktop Publishing (Photoshop, CorelDRAW, PageMaker)',
-  'PGDCA – Post Graduate Diploma in Computer Applications (1 Year)',
-  'Hardware & Networking (Computer Repairing, OS Installation, LAN Setup)',
-  'Graphic Design (Canva, Photoshop, Illustrator)',
-  'Video Editing (CapCut, Premiere Pro, After Effects)',
-  'Digital Marketing & SEO',
-  'C & C++ Programming',
-  'Python Programming',
-  'Java Programming',
-  'Web Designing (HTML, CSS, JavaScript)',
-  'Full-Stack Web Development (React, Node.js, MongoDB / SQL)',
-  'App Development (Android / Flutter)',
-  'Ethical Hacking & Cybersecurity',
-  'Data Science & Machine Learning',
-  'Artificial Intelligence (AI) & Prompt Engineering',
-  'Cloud Computing (AWS, Google Cloud, Azure)',
-  'Database Management (MySQL, MongoDB, Oracle)',
-  'BCA – Bachelor of Computer Applications (3–4 Years)',
-  'B.Sc. (IT / CS) – Bachelor of Science in IT / Computer Science (3–4 Years)',
-  'B.Tech (CSE / IT) – Bachelor of Technology (4 Years)',
-  'MCA – Master of Computer Applications (2 Years)',
-  'M.Sc. (IT / CS) – Master of Science in IT / Computer Science (2 Years)'
-];
-
-function bindCourseCombos(root = document) {
-  root.querySelectorAll('.course-ac-wrap').forEach((wrap) => {
-    const inp = $('input[name="course"]', wrap);
-    const listEl = $('.course-ac-list', wrap);
-    if (!inp || !listEl) return;
-    const renderOpts = () => {
-      const q = (inp.value || '').trim().toLowerCase();
-      const hits = COURSE_LIST.filter((c) => !q || c.toLowerCase().includes(q));
-      listEl.innerHTML = hits.length
-        ? hits.map((c) => `<button type="button" class="course-ac-item" data-cval="${esc(c)}">${esc(c)}</button>`).join('')
-        : `<div class="mut" style="padding:8px 10px;font-size:.78rem">सूची में नहीं मिला — आपका लिखा <b>"${esc(inp.value)}"</b> ही सेव होगा ✅</div>`;
-      listEl.querySelectorAll('[data-cval]').forEach((b) => {
-        b.onmousedown = (e) => { e.preventDefault(); inp.value = b.dataset.cval; listEl.classList.remove('open'); };
-        b.onclick = () => { inp.value = b.dataset.cval; listEl.classList.remove('open'); };
+  function bindPhotoFields(root = document) {
+    root.querySelectorAll('.photo-up-row').forEach((wrap) => {
+      const inp = $('[data-photo-file]', wrap);
+      const hid = $('input[name="photoData"]', wrap);
+      const prev = $('[data-photo-prev]', wrap);
+      const st = $('[data-photo-status]', wrap);
+      if (!inp || !hid) return;
+      inp.addEventListener('change', async () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        try {
+          if (st) st.textContent = '⏳ फोटो कम्प्रेस हो रही है...';
+          const dataUrl = await compressPhoto(f, 320, 0.72);
+          hid.value = dataUrl;
+          if (prev) prev.src = dataUrl;
+          const kb = Math.round((dataUrl.length * 3) / 4 / 1024);
+          if (st) st.textContent = `✅ कम्प्रेस तैयार (~${kb} KB)`;
+        } catch (e) {
+          if (st) st.textContent = '❌ ' + e.message;
+          toast(e.message, 'err');
+        }
       });
-    };
-    inp.addEventListener('focus', () => { renderOpts(); listEl.classList.add('open'); });
-    inp.addEventListener('input', () => { renderOpts(); listEl.classList.add('open'); });
-    inp.addEventListener('blur', () => { setTimeout(() => listEl.classList.remove('open'), 180); });
-  });
-}
+    });
+  }
 
-const fld = (n, l, v = '', t = 'text', ex = '') => `<label>${l}</label><input name="${n}" type="${t}" value="${esc(v)}" ${ex}>`;
-function stuFields(s = {}, o = {}) {
-  const reqExtra = o.reqAll ? 'required' : '';
-  return photoFieldHtml(s.photoUrl || '', '📸 छात्र का फोटो (Auto Compress)') +
-    fld('name', 'पूरा नाम *', s.name, 'text', 'required maxlength="80"') +
-    fld('fatherName', 'पिता का नाम' + (o.reqAll ? ' *' : ''), s.fatherName, 'text', `${reqExtra} maxlength="80"`) +
-    fld('phone', 'मोबाइल नंबर *', s.phone, 'tel', 'required inputmode="numeric" maxlength="10" pattern="\\d{10}"') +
-    (o.noEmail ? '' : fld('email', o.lockEmail ? 'Verified Email (लॉक्ड)' : 'Email (वैकल्पिक)', s.email, 'email', o.lockEmail ? 'readonly' : '')) +
-    `<label>Course / Class${o.reqAll ? ' *' : ''} (चुनें या टाइप करें)</label>
+  function sheet(html, center = false) {
+    const ov = document.createElement('div');
+    ov.className = 'ov' + (center ? ' center' : '');
+    ov.innerHTML = `<div class="sheet">${center ? '' : '<div class="grab"></div>'}${html}</div>`;
+    document.body.appendChild(ov);
+    bindPhotoFields(ov);
+    bindCourseCombos(ov);
+    ov.close = () => { ov.classList.add('closing'); ov.firstChild.classList.add('closing'); setTimeout(() => ov.remove(), 220); };
+    ov.addEventListener('click', (e) => { if (e.target === ov) ov.close(); });
+    return ov;
+  }
+  function onForm(ov, fn) {
+    const f = $('form', ov); if (!f) return;
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = $('button[type=submit]', f) || $('.btn', f);
+      if (b) b.disabled = true;
+      try { await fn(Object.fromEntries(new FormData(f)), f); }
+      catch (er) { toast(er.message, 'err'); }
+      finally { if (b) b.disabled = false; }
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.btn'); if (!b) return;
+    const r = document.createElement('span'), d = Math.max(b.clientWidth, b.clientHeight), p = b.getBoundingClientRect();
+    r.className = 'rip'; r.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - p.left - d / 2}px;top:${e.clientY - p.top - d / 2}px`;
+    b.appendChild(r); setTimeout(() => r.remove(), 600);
+    if (navigator.vibrate) navigator.vibrate(8);
+  });
+  function countUp(el, to) {
+    if (isNaN(Number(to))) { el.textContent = to; return; }
+    const t0 = performance.now(), dur = 750;
+    (function f(t) { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(Number(to) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);
+  }
+  const COURSE_LIST = [
+    'BSEB Class 1st', 'BSEB Class 2nd', 'BSEB Class 3rd', 'BSEB Class 4th', 'BSEB Class 5th',
+    'BSEB Class 6th', 'BSEB Class 7th', 'BSEB Class 8', 'BSEB Class 9th', 'BSEB Class 10th (Matric)',
+    'BSEB Class 11th - Arts / Humanities', 'BSEB Class 12th (Inter) - Arts / Humanities',
+    'CBSE Class 1st', 'CBSE Class 2nd', 'CBSE Class 3rd', 'CBSE Class 4th', 'CBSE Class 5th',
+    'CBSE Class 6th', 'CBSE Class 7th', 'CBSE Class 8th', 'CBSE Class 9th', 'CBSE Class 10th',
+    'CBSE Class 11th - Arts / Humanities', 'CBSE Class 12th - Arts / Humanities',
+    'Bachelor of Arts B.A. (Hons / Major) Sem 1 to Sem 8 (4 Years)',
+    'BCC – Basic Computer Course (3 Months)',
+    'DCA – Diploma in Computer Applications (6 Months)',
+    'ADCA – Advanced Diploma in Computer Applications (1 Year)',
+    'DFA – Diploma in Financial Accounting (6 Months)',
+    'CCC – Course on Computer Concepts (NIELIT)',
+    'MS Office Specialist (Word, Excel, PowerPoint)',
+    'Tally Prime with GST (3–6 Months)',
+    'Hindi & English Typing (Kruti Dev / Mangal / Remington Gail)',
+    'DTP – Desktop Publishing (Photoshop, CorelDRAW, PageMaker)',
+    'PGDCA – Post Graduate Diploma in Computer Applications (1 Year)',
+    'Hardware & Networking (Computer Repairing, OS Installation, LAN Setup)',
+    'Graphic Design (Canva, Photoshop, Illustrator)',
+    'Video Editing (CapCut, Premiere Pro, After Effects)',
+    'Digital Marketing & SEO',
+    'C & C++ Programming',
+    'Python Programming',
+    'Java Programming',
+    'Web Designing (HTML, CSS, JavaScript)',
+    'Full-Stack Web Development (React, Node.js, MongoDB / SQL)',
+    'App Development (Android / Flutter)',
+    'Ethical Hacking & Cybersecurity',
+    'Data Science & Machine Learning',
+    'Artificial Intelligence (AI) & Prompt Engineering',
+    'Cloud Computing (AWS, Google Cloud, Azure)',
+    'Database Management (MySQL, MongoDB, Oracle)',
+    'BCA – Bachelor of Computer Applications (3–4 Years)',
+    'B.Sc. (IT / CS) – Bachelor of Science in IT / Computer Science (3–4 Years)',
+    'B.Tech (CSE / IT) – Bachelor of Technology (4 Years)',
+    'MCA – Master of Computer Applications (2 Years)',
+    'M.Sc. (IT / CS) – Master of Science in IT / Computer Science (2 Years)'
+  ];
+
+  function bindCourseCombos(root = document) {
+    root.querySelectorAll('.course-ac-wrap').forEach((wrap) => {
+      const inp = $('input[name="course"]', wrap);
+      const listEl = $('.course-ac-list', wrap);
+      if (!inp || !listEl) return;
+      const renderOpts = () => {
+        const q = (inp.value || '').trim().toLowerCase();
+        const hits = COURSE_LIST.filter((c) => !q || c.toLowerCase().includes(q));
+        listEl.innerHTML = hits.length
+          ? hits.map((c) => `<button type="button" class="course-ac-item" data-cval="${esc(c)}">${esc(c)}</button>`).join('')
+          : `<div class="mut" style="padding:8px 10px;font-size:.78rem">सूची में नहीं मिला — आपका लिखा <b>"${esc(inp.value)}"</b> ही सेव होगा ✅</div>`;
+        listEl.querySelectorAll('[data-cval]').forEach((b) => {
+          b.onmousedown = (e) => { e.preventDefault(); inp.value = b.dataset.cval; listEl.classList.remove('open'); };
+          b.onclick = () => { inp.value = b.dataset.cval; listEl.classList.remove('open'); };
+        });
+      };
+      inp.addEventListener('focus', () => { renderOpts(); listEl.classList.add('open'); });
+      inp.addEventListener('input', () => { renderOpts(); listEl.classList.add('open'); });
+      inp.addEventListener('blur', () => { setTimeout(() => listEl.classList.remove('open'), 180); });
+    });
+  }
+
+  const fld = (n, l, v = '', t = 'text', ex = '') => `<label>${l}</label><input name="${n}" type="${t}" value="${esc(v)}" ${ex}>`;
+  function stuFields(s = {}, o = {}) {
+    const reqExtra = o.reqAll ? 'required' : '';
+    return photoFieldHtml(s.photoUrl || '', '📸 छात्र का फोटो (Auto Compress)') +
+      fld('name', 'पूरा नाम *', s.name, 'text', 'required maxlength="80"') +
+      fld('fatherName', 'पिता का नाम' + (o.reqAll ? ' *' : ''), s.fatherName, 'text', `${reqExtra} maxlength="80"`) +
+      fld('phone', 'मोबाइल नंबर *', s.phone, 'tel', 'required inputmode="numeric" maxlength="10" pattern="\\d{10}"') +
+      (o.noEmail ? '' : fld('email', o.lockEmail ? 'Verified Email (लॉक्ड)' : 'Email (वैकल्पिक)', s.email, 'email', o.lockEmail ? 'readonly' : '')) +
+      `<label>Course / Class${o.reqAll ? ' *' : ''} (चुनें या टाइप करें)</label>
      <div class="course-ac-wrap">
        <input name="course" type="text" value="${esc(s.course || '')}" ${reqExtra} maxlength="100" autocomplete="off" placeholder="Class / Course चुनें या लिखें (जैसे BSEB Class 10th, ADCA)">
        <div class="course-ac-list"></div>
      </div>` +
-    `<label>पूरा पता${o.reqAll ? ' *' : ''}</label><textarea name="address" rows="2" maxlength="250" ${reqExtra} placeholder="गांव / मोहल्ला, शहर, पिनकोड">${esc(s.address)}</textarea>` +
-    (o.pw ? fld('password', o.pw === 'opt' ? 'नया पासवर्ड (सिर्फ बदलना हो तो)' : (o.pw === 'otpOpt' ? 'नया पासवर्ड (वैकल्पिक, कम से कम 6 अक्षर)' : 'पासवर्ड * (कम से कम 6 अक्षर)'), '', 'password', (o.pw === 'opt' || o.pw === 'otpOpt') ? 'minlength="6"' : 'required minlength="6"') : '') +
-    (o.status ? `<label>Account Status (Block / Active)</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active (चालू)</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Blocked / बंद</option></select>` : '') +
-    (o.adminMeta ? `<label>📢 छात्र के लिए विशेष नोटिस (Dashboard पर दिखेगा)</label><textarea name="specialNotice" rows="2" maxlength="500" placeholder="जैसे: कल फीस जमा करें / टेस्ट की तैयारी रखें">${esc(s.specialNotice || '')}</textarea>` +
-      fld('offlineDueFee', '💰 ऑफ़लाइन कोचिंग बकाया फीस (₹)', String(Number(s.offlineDueFee) || 0), 'number', 'min="0"') +
-      fld('offlineDueNote', 'बकाया विवरण (जैसे: Oct-Nov Monthly Fee)', s.offlineDueNote || '', 'text', 'maxlength="200"') : '');
-}
-const kv = (pairs) => `<div class="kv">${pairs.filter((p) => p[1]).map((p) => `<span>${p[0]}</span><span>${esc(p[1])}</span>`).join('')}</div>`;
-
-// ------------------------------------------------------------ Razorpay Loader & Payment Flow
-function loadRazorpaySdk() {
-  if (window.Razorpay) return Promise.resolve();
-  return new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    s.onload = () => res();
-    s.onerror = () => rej(new Error('Razorpay SDK लोड नहीं हो पाया'));
-    document.head.appendChild(s);
-  });
-}
-
-async function payAndUnlock(kind, item, onDone) {
-  try {
-    const ord = await api('/pay/order', { method: 'POST', body: { kind, targetId: item ? item.id : '' } });
-    if (ord.alreadyUnlocked) {
-      S.user = ord.user || S.user;
-      toast('यह पहले से अनलॉक है ✅', 'ok');
-      if (onDone) onDone();
-      return;
-    }
-    await loadRazorpaySdk();
-    const rz = new window.Razorpay({
-      key: ord.keyId,
-      amount: ord.amount,
-      currency: ord.currency || 'INR',
-      name: (S.cfg.site && S.cfg.site.boardTitle) || 'BBCC SKILL HUB',
-      description: kind === 'due_fee' ? ord.title : `Unlock: ${ord.title}`,
-      order_id: ord.orderId,
-      prefill: {
-        name: S.user.name || '',
-        email: S.user.email || '',
-        contact: S.user.phone || ''
-      },
-      theme: { color: '#f5c542' },
-      handler: async function (resp) {
-        try {
-          const ver = await api('/pay/verify', { method: 'POST', body: resp });
-          if (ver.user) S.user = ver.user;
-          toast(ver.message || 'भुगतान सफल ✅', 'ok');
-          if (onDone) onDone();
-        } catch (er) {
-          toast(er.message, 'err');
-        }
-      }
-    });
-    rz.open();
-  } catch (e) {
-    toast(e.message, 'err');
+      `<label>पूरा पता${o.reqAll ? ' *' : ''}</label><textarea name="address" rows="2" maxlength="250" ${reqExtra} placeholder="गांव / मोहल्ला, शहर, पिनकोड">${esc(s.address)}</textarea>` +
+      (o.pw ? fld('password', o.pw === 'opt' ? 'नया पासवर्ड (सिर्फ बदलना हो तो)' : (o.pw === 'otpOpt' ? 'नया पासवर्ड (वैकल्पिक, कम से कम 6 अक्षर)' : 'पासवर्ड * (कम से कम 6 अक्षर)'), '', 'password', (o.pw === 'opt' || o.pw === 'otpOpt') ? 'minlength="6"' : 'required minlength="6"') : '') +
+      (o.status ? `<label>Account Status (Block / Active)</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active (चालू)</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Blocked / बंद</option></select>` : '') +
+      (o.adminMeta ? `<label>📢 छात्र के लिए विशेष नोटिस (Dashboard पर दिखेगा)</label><textarea name="specialNotice" rows="2" maxlength="500" placeholder="जैसे: कल फीस जमा करें / टेस्ट की तैयारी रखें">${esc(s.specialNotice || '')}</textarea>` +
+        fld('offlineDueFee', '💰 ऑफ़लाइन कोचिंग बकाया फीस (₹)', String(Number(s.offlineDueFee) || 0), 'number', 'min="0"') +
+        fld('offlineDueNote', 'बकाया विवरण (जैसे: Oct-Nov Monthly Fee)', s.offlineDueNote || '', 'text', 'maxlength="200"') : '');
   }
-}
+  const kv = (pairs) => `<div class="kv">${pairs.filter((p) => p[1]).map((p) => `<span>${p[0]}</span><span>${esc(p[1])}</span>`).join('')}</div>`;
 
-// ------------------------------------------------------------ In-App Document & PDF Viewer (opens inside App, never jumps out)
-let pdfJsPromise = null;
-function ensurePdfJs() {
-  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
-  if (pdfJsPromise) return pdfJsPromise;
-  pdfJsPromise = new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-    s.onload = () => {
-      if (window.pdfjsLib) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-        res(window.pdfjsLib);
-      } else rej(new Error('PDF renderer unavailable'));
-    };
-    s.onerror = () => rej(new Error('PDF renderer load failed'));
-    document.head.appendChild(s);
-  });
-  return pdfJsPromise;
-}
+  // ------------------------------------------------------------ Razorpay Loader & Payment Flow
+  function loadRazorpaySdk() {
+    if (window.Razorpay) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      s.onload = () => res();
+      s.onerror = () => rej(new Error('Razorpay SDK लोड नहीं हो पाया'));
+      document.head.appendChild(s);
+    });
+  }
 
-function toEmbedLink(url) {
-  try {
-    const u = new URL(url);
-    if (u.hostname.includes('youtube.com') && u.searchParams.get('v')) {
-      return 'https://www.youtube.com/embed/' + encodeURIComponent(u.searchParams.get('v'));
+  async function payAndUnlock(kind, item, onDone) {
+    try {
+      const ord = await api('/pay/order', { method: 'POST', body: { kind, targetId: item ? item.id : '' } });
+      if (ord.alreadyUnlocked) {
+        S.user = ord.user || S.user;
+        toast('यह पहले से अनलॉक है ✅', 'ok');
+        if (onDone) onDone();
+        return;
+      }
+      await loadRazorpaySdk();
+      const rz = new window.Razorpay({
+        key: ord.keyId,
+        amount: ord.amount,
+        currency: ord.currency || 'INR',
+        name: (S.cfg.site && S.cfg.site.boardTitle) || 'BBCC SKILL HUB',
+        description: kind === 'due_fee' ? ord.title : `Unlock: ${ord.title}`,
+        order_id: ord.orderId,
+        prefill: {
+          name: S.user.name || '',
+          email: S.user.email || '',
+          contact: S.user.phone || ''
+        },
+        theme: { color: '#f5c542' },
+        handler: async function (resp) {
+          try {
+            const ver = await api('/pay/verify', { method: 'POST', body: resp });
+            if (ver.user) S.user = ver.user;
+            toast(ver.message || 'भुगतान सफल ✅', 'ok');
+            if (onDone) onDone();
+          } catch (er) {
+            toast(er.message, 'err');
+          }
+        }
+      });
+      rz.open();
+    } catch (e) {
+      toast(e.message, 'err');
     }
-    if (u.hostname === 'youtu.be' && u.pathname.length > 1) {
-      return 'https://www.youtube.com/embed/' + encodeURIComponent(u.pathname.slice(1));
-    }
-    const gMatch = /\/file\/d\/([^/]+)/.exec(u.pathname);
-    if (u.hostname.includes('drive.google.com') && gMatch) {
-      return `https://drive.google.com/file/d/${gMatch[1]}/preview`;
-    }
-  } catch (e) {}
-  return url;
-}
+  }
 
-async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '' }) {
-  const ov = document.createElement('div');
-  ov.className = 'doc-viewer-ov';
-  const isStudent = S.user && S.user.role === 'student';
-  const isPdf = mime === 'application/pdf' || /\.pdf$/i.test(fileName) || /\.pdf($|\?)/i.test(url);
-  const isImg = /^image\//i.test(mime) || /\.(png|jpe?g|webp|gif)($|\?)/i.test(fileName);
-  const isTxt = mime === 'text/plain' || /\.txt$/i.test(fileName);
+  // ------------------------------------------------------------ In-App Document & PDF Viewer (opens inside App, never jumps out)
+  let pdfJsPromise = null;
+  function ensurePdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (pdfJsPromise) return pdfJsPromise;
+    pdfJsPromise = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      s.onload = () => {
+        if (window.pdfjsLib) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          res(window.pdfjsLib);
+        } else rej(new Error('PDF renderer unavailable'));
+      };
+      s.onerror = () => rej(new Error('PDF renderer load failed'));
+      document.head.appendChild(s);
+    });
+    return pdfJsPromise;
+  }
 
-  let scale = 1.2;
-  let pdfDoc = null;
-  let renderVersion = 0;
+  function toEmbedLink(url) {
+    try {
+      const u = new URL(url);
+      if (u.hostname.includes('youtube.com') && u.searchParams.get('v')) {
+        return 'https://www.youtube.com/embed/' + encodeURIComponent(u.searchParams.get('v'));
+      }
+      if (u.hostname === 'youtu.be' && u.pathname.length > 1) {
+        return 'https://www.youtube.com/embed/' + encodeURIComponent(u.pathname.slice(1));
+      }
+      const gMatch = /\/file\/d\/([^/]+)/.exec(u.pathname);
+      if (u.hostname.includes('drive.google.com') && gMatch) {
+        return `https://drive.google.com/file/d/${gMatch[1]}/preview`;
+      }
+    } catch (e) { }
+    return url;
+  }
 
-  ov.innerHTML = `
+  async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '' }) {
+    const ov = document.createElement('div');
+    ov.className = 'doc-viewer-ov';
+    const isStudent = S.user && S.user.role === 'student';
+    const isPdf = mime === 'application/pdf' || /\.pdf$/i.test(fileName) || /\.pdf($|\?)/i.test(url);
+    const isImg = /^image\//i.test(mime) || /\.(png|jpe?g|webp|gif)($|\?)/i.test(fileName);
+    const isTxt = mime === 'text/plain' || /\.txt$/i.test(fileName);
+
+    let scale = 1.2;
+    let pdfDoc = null;
+    let renderVersion = 0;
+
+    ov.innerHTML = `
     <div class="doc-viewer-bar">
       <div class="doc-viewer-title">📖 ${esc(title || fileName || 'Document')}</div>
       <div class="doc-viewer-acts">
         ${isPdf ? '<button type="button" class="pill-btn" id="dvZoomOut">－</button><button type="button" class="pill-btn" id="dvZoomIn">＋</button>' : ''}
         ${isStudent
-          ? '<span class="tag lock">🔒 View-Only (No Download)</span>'
-          : `<a href="${esc(url)}" download="${esc(fileName || 'document')}" class="pill-btn" style="text-decoration:none">⬇️ Save</a>`}
+        ? '<span class="tag lock">🔒 View-Only (No Download)</span>'
+        : `<a href="${esc(url)}" download="${esc(fileName || 'document')}" class="pill-btn" style="text-decoration:none">⬇️ Save</a>`}
         <button type="button" class="pill-btn" style="border-color:var(--bad);color:#fca5a5" id="dvClose">✕ बंद करें</button>
       </div>
     </div>
@@ -381,198 +381,200 @@ async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '
       <div class="mut" style="padding:30px">⏳ डॉक्यूमेंट ऐप में खुल रहा है...</div>
     </div>
   `;
-  document.body.appendChild(ov);
-  const body = $('#dvBody', ov);
-  const onKeyBlock = (e) => {
-    if (isStudent && ((e.ctrlKey || e.metaKey) && ['s', 'p', 'u', 'c'].includes(String(e.key || '').toLowerCase()))) {
-      e.preventDefault();
-      toast('सुरक्षा कारणों से Student के लिए डाउनलोड/सेव/प्रिंट बंद है 🔒', 'err');
+    document.body.appendChild(ov);
+    const body = $('#dvBody', ov);
+    const onKeyBlock = (e) => {
+      if (isStudent && ((e.ctrlKey || e.metaKey) && ['s', 'p', 'u', 'c'].includes(String(e.key || '').toLowerCase()))) {
+        e.preventDefault();
+        toast('सुरक्षा कारणों से Student के लिए डाउनलोड/सेव/प्रिंट बंद है 🔒', 'err');
+      }
+    };
+    if (isStudent) {
+      ov.addEventListener('contextmenu', (e) => { e.preventDefault(); toast('सुरक्षा: Right-click व Save बंद है 🔒', 'err'); });
+      ov.addEventListener('dragstart', (e) => e.preventDefault());
+      window.addEventListener('keydown', onKeyBlock);
     }
-  };
-  if (isStudent) {
-    ov.addEventListener('contextmenu', (e) => { e.preventDefault(); toast('सुरक्षा: Right-click व Save बंद है 🔒', 'err'); });
-    ov.addEventListener('dragstart', (e) => e.preventDefault());
-    window.addEventListener('keydown', onKeyBlock);
-  }
-  $('#dvClose', ov).onclick = () => { renderVersion++; window.removeEventListener('keydown', onKeyBlock); ov.remove(); };
+    $('#dvClose', ov).onclick = () => { renderVersion++; window.removeEventListener('keydown', onKeyBlock); ov.remove(); };
 
-  if (kind === 'link') {
-    const embedUrl = toEmbedLink(url);
-    body.innerHTML = `<iframe src="${esc(embedUrl)}" allow="autoplay; fullscreen"></iframe>
+    if (kind === 'link') {
+      const embedUrl = toEmbedLink(url);
+      body.innerHTML = `<iframe src="${esc(embedUrl)}" allow="autoplay; fullscreen"></iframe>
       ${isStudent ? '<div class="mut" style="font-size:.78rem">🔒 यह सामग्री सिर्फ ऐप में पढ़ने के लिए है</div>' : `<a href="${esc(url)}" target="_blank" rel="noopener" class="btn ghost sm">↗ यदि फ्रेम लोड न हो तो यहाँ से खोलें</a>`}`;
-    return;
-  }
-
-  if (isImg) {
-    body.innerHTML = `<img src="${esc(url)}" alt="${esc(title)}" draggable="false" style="max-width:100%;max-height:85dvh;object-fit:contain;border-radius:12px">`;
-    return;
-  }
-
-  if (isTxt) {
-    try {
-      const txt = await (await fetch(url)).text();
-      body.innerHTML = `<pre style="width:100%;max-width:860px;white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.06);padding:16px;border-radius:14px;color:#e2e8f0;line-height:1.6">${esc(txt)}</pre>`;
-    } catch (e) {
-      body.innerHTML = isStudent ? '<div class="empty"><big>🔒</big>फाइल लोड नहीं हो सकी।</div>' : `<iframe src="${esc(url)}"></iframe>`;
+      return;
     }
-    return;
-  }
 
-  if (isPdf) {
-    async function renderPdfPages() {
-      const myVer = ++renderVersion;
-      if (!pdfDoc) return;
-      body.innerHTML = `<div class="mut" style="font-size:.78rem">कुल पेज: ${pdfDoc.numPages} • Zoom: ${Math.round(scale * 100)}% ${isStudent ? '• 🔒 View Only' : ''}</div>`;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const fitScale = Math.max(0.6, ((body.clientWidth - 28) / 600) * scale);
-      for (let i = 1; i <= pdfDoc.numPages; i++) {
-        if (myVer !== renderVersion) return;
-        const page = await pdfDoc.getPage(i);
-        const vp = page.getViewport({ scale: fitScale });
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.floor(vp.width * dpr);
-        canvas.height = Math.floor(vp.height * dpr);
-        canvas.style.width = Math.floor(vp.width) + 'px';
-        canvas.style.height = Math.floor(vp.height) + 'px';
-        body.appendChild(canvas);
-        const ctx = canvas.getContext('2d');
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        await page.render({ canvasContext: ctx, viewport: vp }).promise;
-        if (isStudent && S.user) {
-          ctx.save();
-          ctx.translate(vp.width / 2, vp.height / 2);
-          ctx.rotate(-0.45);
-          ctx.font = 'bold 16px system-ui, sans-serif';
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
-          ctx.textAlign = 'center';
-          ctx.fillText(`BBCC SKILL HUB • ${S.user.name} (${S.user.roll || 'Student'})`, 0, 0);
-          ctx.restore();
+    if (isImg) {
+      body.innerHTML = `<img src="${esc(url)}" alt="${esc(title)}" draggable="false" style="max-width:100%;max-height:85dvh;object-fit:contain;border-radius:12px">`;
+      return;
+    }
+
+    if (isTxt) {
+      try {
+        const txt = await (await fetch(url)).text();
+        body.innerHTML = `<pre style="width:100%;max-width:860px;white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.06);padding:16px;border-radius:14px;color:#e2e8f0;line-height:1.6">${esc(txt)}</pre>`;
+      } catch (e) {
+        body.innerHTML = isStudent ? '<div class="empty"><big>🔒</big>फाइल लोड नहीं हो सकी।</div>' : `<iframe src="${esc(url)}"></iframe>`;
+      }
+      return;
+    }
+
+    if (isPdf) {
+      async function renderPdfPages() {
+        const myVer = ++renderVersion;
+        if (!pdfDoc) return;
+        body.innerHTML = `<div class="mut" style="font-size:.78rem">कुल पेज: ${pdfDoc.numPages} • Zoom: ${Math.round(scale * 100)}% ${isStudent ? '• 🔒 View Only' : ''}</div>`;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const fitScale = Math.max(0.6, ((body.clientWidth - 28) / 600) * scale);
+        for (let i = 1; i <= pdfDoc.numPages; i++) {
+          if (myVer !== renderVersion) return;
+          const page = await pdfDoc.getPage(i);
+          const vp = page.getViewport({ scale: fitScale });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.floor(vp.width * dpr);
+          canvas.height = Math.floor(vp.height * dpr);
+          canvas.style.width = Math.floor(vp.width) + 'px';
+          canvas.style.height = Math.floor(vp.height) + 'px';
+          body.appendChild(canvas);
+          const ctx = canvas.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          if (isStudent && S.user) {
+            ctx.save();
+            ctx.translate(vp.width / 2, vp.height / 2);
+            ctx.rotate(-0.45);
+            ctx.font = 'bold 16px system-ui, sans-serif';
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+            ctx.textAlign = 'center';
+            ctx.fillText(`BBCC SKILL HUB • ${S.user.name} (${S.user.roll || 'Student'})`, 0, 0);
+            ctx.restore();
+          }
         }
       }
+      try {
+        const [lib, resp] = await Promise.all([ensurePdfJs(), fetch(url)]);
+        if (!resp.ok) throw new Error('PDF fetch failed');
+        const buf = await resp.arrayBuffer();
+        pdfDoc = await lib.getDocument({ data: buf }).promise;
+        await renderPdfPages();
+        $('#dvZoomIn', ov).onclick = () => { scale = Math.min(2.4, scale + 0.25); renderPdfPages(); };
+        $('#dvZoomOut', ov).onclick = () => { scale = Math.max(0.65, scale - 0.25); renderPdfPages(); };
+      } catch (e) {
+        body.innerHTML = isStudent
+          ? '<div class="empty"><big>🔒</big>PDF ऐप में लोड नहीं हो सका। कृपया दोबारा खोलें।</div>'
+          : `<iframe src="${esc(url)}#toolbar=0"></iframe>`;
+      }
+      return;
     }
-    try {
-      const [lib, resp] = await Promise.all([ensurePdfJs(), fetch(url)]);
-      if (!resp.ok) throw new Error('PDF fetch failed');
-      const buf = await resp.arrayBuffer();
-      pdfDoc = await lib.getDocument({ data: buf }).promise;
-      await renderPdfPages();
-      $('#dvZoomIn', ov).onclick = () => { scale = Math.min(2.4, scale + 0.25); renderPdfPages(); };
-      $('#dvZoomOut', ov).onclick = () => { scale = Math.max(0.65, scale - 0.25); renderPdfPages(); };
-    } catch (e) {
-      body.innerHTML = isStudent
-        ? '<div class="empty"><big>🔒</big>PDF ऐप में लोड नहीं हो सका। कृपया दोबारा खोलें।</div>'
-        : `<iframe src="${esc(url)}#toolbar=0"></iframe>`;
-    }
-    return;
-  }
 
-  // Fallback for Word/PPT/Excel
-  body.innerHTML = `<div class="card" style="max-width:460px;text-align:center;margin-top:30px">
+    // Fallback for Word/PPT/Excel
+    body.innerHTML = `<div class="card" style="max-width:460px;text-align:center;margin-top:30px">
     <h3>📄 ${esc(fileName || title)}</h3>
     <p class="mut">यह फ़ाइल प्रकार सीधे ब्राउज़र में प्रीव्यू नहीं होता। आप इसे नीचे से खोल/सेव कर सकते हैं।</p>
     <a href="${esc(url)}" download="${esc(fileName || 'file')}" class="btn block">⬇️ फ़ाइल खोलें / Download</a>
   </div>`;
-}
-
-// ------------------------------------------------------------ auth flow
-function loggedIn(r) {
-  S.token = r.token; S.user = r.user;
-  try { localStorage.setItem('bbcc_t', r.token); } catch (e) {}
-  document.querySelectorAll('.ov, .doc-viewer-ov').forEach((o) => o.remove());
-  shell();
-  const next = S.pendingAction;
-  S.pendingAction = null;
-  if (next === 'library') location.hash = '#/library';
-  else location.hash = '#/dash';
-  go();
-  subscribePushIfPossible(false);
-  const rIcons = { admin: '🛡️ Admin', director: '👔 Director', teacher: '👨‍🏫 Teacher', student: '🎓 Student' };
-  toast(`स्वागत है, ${r.user.name.split(' ')[0]} (${rIcons[r.user.role] || r.user.role}) 👋`, 'ok');
-}
-function logout(expired) {
-  S.token = null; S.user = null;
-  try { localStorage.removeItem('bbcc_t'); } catch (e) {}
-  if (window.google && gsiReady) google.accounts.id.disableAutoSelect();
-  location.hash = '';
-  if (isAppMode()) home(true);
-  else websiteHome(false);
-  if (expired) toast('Session खत्म हो गया, फिर से login करें', 'err');
-}
-function handleAuthResponse(res, currentSheet) {
-  if (res && res.needsRegistration && res.regToken) {
-    if (currentSheet) currentSheet.remove();
-    verifiedRegSheet(res);
-    return;
   }
-  loggedIn(res);
-}
-function onGoogle(resp) {
-  api('/google', { method: 'POST', body: { credential: resp.credential } })
-    .then((r) => handleAuthResponse(r, $('.ov')))
-    .catch((e) => toast(e.message, 'err'));
-}
-function loadGsi() {
-  if (!S.cfg.googleClientId || window.__gsi) return;
-  window.__gsi = 1;
-  const s = document.createElement('script');
-  s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
-  s.onload = () => {
-    google.accounts.id.initialize({ client_id: S.cfg.googleClientId, callback: onGoogle, cancel_on_tap_outside: false });
-    gsiReady = true;
-    if (!S.user && isAppMode()) { google.accounts.id.prompt(); drawGbtn(); }
-    else drawGbtn();
-  };
-  document.head.appendChild(s);
-}
-function drawGbtn() {
-  const el = $('#gbtn');
-  if (el && gsiReady) {
-    el.innerHTML = '';
-    google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: Math.min(300, el.clientWidth || 300) });
-  }
-}
 
-function verifiedRegSheet(res) {
-  const gUser = res.googleUser || {};
-  const label = res.authType === 'otp' ? 'Email OTP Verified' : 'Google One-Tap Verified';
-  const ov = sheet(`<h3>🎓 छात्र रजिस्ट्रेशन पूरा करें</h3>
+  // ------------------------------------------------------------ auth flow
+  function loggedIn(r) {
+    S.token = r.token; S.user = r.user;
+    try { localStorage.setItem('bbcc_t', r.token); } catch (e) { }
+    document.querySelectorAll('.ov, .doc-viewer-ov').forEach((o) => o.remove());
+    shell();
+    const next = S.pendingAction;
+    S.pendingAction = null;
+    if (next === 'library') location.hash = '#/library';
+    else location.hash = '#/dash';
+    go();
+    subscribePushIfPossible(false);
+    startLiveDbSync();
+    const rIcons = { admin: '🛡️ Admin', director: '👔 Director', teacher: '👨‍🏫 Teacher', student: '🎓 Student' };
+    toast(`स्वागत है, ${r.user.name.split(' ')[0]} (${rIcons[r.user.role] || r.user.role}) 👋`, 'ok');
+  }
+  function logout(expired) {
+    S.token = null; S.user = null;
+    try { localStorage.removeItem('bbcc_t'); } catch (e) { }
+    if (window.google && gsiReady) google.accounts.id.disableAutoSelect();
+    location.hash = '';
+    if (isAppMode()) home(true);
+    else websiteHome(false);
+    startLiveDbSync();
+    if (expired) toast('Session खत्म हो गया, फिर से login करें', 'err');
+  }
+  function handleAuthResponse(res, currentSheet) {
+    if (res && res.needsRegistration && res.regToken) {
+      if (currentSheet) currentSheet.remove();
+      verifiedRegSheet(res);
+      return;
+    }
+    loggedIn(res);
+  }
+  function onGoogle(resp) {
+    api('/google', { method: 'POST', body: { credential: resp.credential } })
+      .then((r) => handleAuthResponse(r, $('.ov')))
+      .catch((e) => toast(e.message, 'err'));
+  }
+  function loadGsi() {
+    if (!S.cfg.googleClientId || window.__gsi) return;
+    window.__gsi = 1;
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+    s.onload = () => {
+      google.accounts.id.initialize({ client_id: S.cfg.googleClientId, callback: onGoogle, cancel_on_tap_outside: false });
+      gsiReady = true;
+      if (!S.user && isAppMode()) { google.accounts.id.prompt(); drawGbtn(); }
+      else drawGbtn();
+    };
+    document.head.appendChild(s);
+  }
+  function drawGbtn() {
+    const el = $('#gbtn');
+    if (el && gsiReady) {
+      el.innerHTML = '';
+      google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: Math.min(300, el.clientWidth || 300) });
+    }
+  }
+
+  function verifiedRegSheet(res) {
+    const gUser = res.googleUser || {};
+    const label = res.authType === 'otp' ? 'Email OTP Verified' : 'Google One-Tap Verified';
+    const ov = sheet(`<h3>🎓 छात्र रजिस्ट्रेशन पूरा करें</h3>
     <div class="verified-pill"><span>✅ ${label}: <b>${esc(gUser.email)}</b></span><span>🔒 Locked</span></div>
     <p class="mut">आपका अकाउंट अभी डेटाबेस में रजिस्टर नहीं है। कृपया आगे बढ़ने के लिए सभी जानकारी भरें:</p>
     <form>${stuFields({ name: gUser.name || '', email: gUser.email || '' }, { lockEmail: true, reqAll: true, pw: 'otpOpt' })}
     <button type="submit" class="btn block">✅ रजिस्ट्रेशन पूरा करें</button></form>`);
-  onForm(ov, async (d) => {
-    const out = await api('/register/verified', { method: 'POST', body: Object.assign({ regToken: res.regToken }, d) });
-    loggedIn(out);
-  });
-}
+    onForm(ov, async (d) => {
+      const out = await api('/register/verified', { method: 'POST', body: Object.assign({ regToken: res.regToken }, d) });
+      loggedIn(out);
+    });
+  }
 
-function attachRoleDetector(inputEl, pillEl) {
-  if (!inputEl || !pillEl) return;
-  let tm = null;
-  inputEl.addEventListener('input', () => {
-    clearTimeout(tm);
-    const val = (inputEl.value || '').trim();
-    if (!val.includes('@') || !/^\S+@\S+\.\S+$/.test(val)) {
-      pillEl.classList.remove('show');
-      pillEl.textContent = '';
-      return;
-    }
-    tm = setTimeout(async () => {
-      try {
-        const res = await api('/auth/identify', { method: 'POST', body: { email: val } });
-        if (res && res.valid && res.label) {
-          pillEl.textContent = res.label;
-          pillEl.classList.add('show');
-        } else {
-          pillEl.classList.remove('show');
-        }
-      } catch (e) {}
-    }, 300);
-  });
-}
+  function attachRoleDetector(inputEl, pillEl) {
+    if (!inputEl || !pillEl) return;
+    let tm = null;
+    inputEl.addEventListener('input', () => {
+      clearTimeout(tm);
+      const val = (inputEl.value || '').trim();
+      if (!val.includes('@') || !/^\S+@\S+\.\S+$/.test(val)) {
+        pillEl.classList.remove('show');
+        pillEl.textContent = '';
+        return;
+      }
+      tm = setTimeout(async () => {
+        try {
+          const res = await api('/auth/identify', { method: 'POST', body: { email: val } });
+          if (res && res.valid && res.label) {
+            pillEl.textContent = res.label;
+            pillEl.classList.add('show');
+          } else {
+            pillEl.classList.remove('show');
+          }
+        } catch (e) { }
+      }, 300);
+    });
+  }
 
-function buildLoginMarkup(titleNote = '') {
-  return `<h3>🔐 Portal Login</h3>
+  function buildLoginMarkup(titleNote = '') {
+    return `<h3>🔐 Portal Login</h3>
     <p class="mut">${titleNote ? esc(titleNote) : 'अपनी Email डालते ही पहचान हो जाएगी कि आप Admin, Director, Teacher या Student हैं।'}</p>
     ${S.cfg.googleClientId ? '<div id="gbtn"></div><div class="divider">या</div>' : ''}
     <div class="auth-tabs">
@@ -603,98 +605,98 @@ function buildLoginMarkup(titleNote = '') {
       </div>
     </div>
     <p class="mut" style="text-align:center;margin-bottom:0;margin-top:12px">नए छात्र हैं? <a href="#" data-reg>Student Registration करें</a></p>`;
-}
+  }
 
-function wireLoginEvents(root, closeCurrent = null) {
-  attachRoleDetector($('#pwIdInp', root), $('#pwRolePill', root));
-  attachRoleDetector($('#otpEmailInp', root), $('#otpRolePill', root));
+  function wireLoginEvents(root, closeCurrent = null) {
+    attachRoleDetector($('#pwIdInp', root), $('#pwRolePill', root));
+    attachRoleDetector($('#otpEmailInp', root), $('#otpRolePill', root));
 
-  const pwF = $('#pwLoginForm', root);
-  pwF.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const b = $('button[type=submit]', pwF); if (b) b.disabled = true;
-    try {
-      const d = Object.fromEntries(new FormData(pwF));
-      handleAuthResponse(await api('/login', { method: 'POST', body: { id: d.id, password: d.password } }), closeCurrent);
-    } catch (er) { toast(er.message, 'err'); }
-    finally { if (b) b.disabled = false; }
-  });
+    const pwF = $('#pwLoginForm', root);
+    pwF.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = $('button[type=submit]', pwF); if (b) b.disabled = true;
+      try {
+        const d = Object.fromEntries(new FormData(pwF));
+        handleAuthResponse(await api('/login', { method: 'POST', body: { id: d.id, password: d.password } }), closeCurrent);
+      } catch (er) { toast(er.message, 'err'); }
+      finally { if (b) b.disabled = false; }
+    });
 
-  const tPw = $('#tabPwBtn', root), tOtp = $('#tabOtpBtn', root), pPw = $('#pwLoginPane', root), pOtp = $('#otpLoginPane', root);
-  tPw.onclick = () => { tPw.classList.add('on'); tOtp.classList.remove('on'); pPw.style.display = 'block'; pOtp.style.display = 'none'; };
-  tOtp.onclick = () => { tOtp.classList.add('on'); tPw.classList.remove('on'); pOtp.style.display = 'block'; pPw.style.display = 'none'; };
+    const tPw = $('#tabPwBtn', root), tOtp = $('#tabOtpBtn', root), pPw = $('#pwLoginPane', root), pOtp = $('#otpLoginPane', root);
+    tPw.onclick = () => { tPw.classList.add('on'); tOtp.classList.remove('on'); pPw.style.display = 'block'; pOtp.style.display = 'none'; };
+    tOtp.onclick = () => { tOtp.classList.add('on'); tPw.classList.remove('on'); pOtp.style.display = 'block'; pPw.style.display = 'none'; };
 
-  let activeOtpEmail = '';
-  $('#btnSendOtp', root).onclick = async () => {
-    const email = ($('#otpEmailInp', root).value || '').trim().toLowerCase();
-    if (!/^\S+@\S+\.\S+$/.test(email)) return toast('सही Email पता लिखें', 'err');
-    const b = $('#btnSendOtp', root); b.disabled = true; b.textContent = 'भेजा जा रहा है...';
-    try {
-      const r = await api('/otp/send', { method: 'POST', body: { email } });
-      activeOtpEmail = email;
-      $('#otpStep1', root).style.display = 'none';
-      $('#otpStep2', root).style.display = 'block';
-      $('#otpSentBadge', root).textContent = '📩 OTP भेजा गया: ' + email;
-      toast(r.message || 'OTP भेज दिया गया ✅', 'ok');
-    } catch (er) { toast(er.message, 'err'); }
-    finally { b.disabled = false; b.textContent = '📩 Email पर OTP भेजें'; }
-  };
-  $('#btnOtpBack', root).onclick = () => { $('#otpStep2', root).style.display = 'none'; $('#otpStep1', root).style.display = 'block'; };
-  $('#btnVerifyOtp', root).onclick = async () => {
-    const otp = ($('#otpCodeInp', root).value || '').trim();
-    if (!/^\d{4,8}$/.test(otp)) return toast('सही OTP कोड डालें', 'err');
-    const b = $('#btnVerifyOtp', root); b.disabled = true; b.textContent = 'जाँच हो रही है...';
-    try {
-      const r = await api('/otp/verify', { method: 'POST', body: { email: activeOtpEmail, otp } });
-      handleAuthResponse(r, closeCurrent);
-    } catch (er) { toast(er.message, 'err'); }
-    finally { b.disabled = false; b.textContent = '✅ OTP वेरीफाई करें'; }
-  };
+    let activeOtpEmail = '';
+    $('#btnSendOtp', root).onclick = async () => {
+      const email = ($('#otpEmailInp', root).value || '').trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(email)) return toast('सही Email पता लिखें', 'err');
+      const b = $('#btnSendOtp', root); b.disabled = true; b.textContent = 'भेजा जा रहा है...';
+      try {
+        const r = await api('/otp/send', { method: 'POST', body: { email } });
+        activeOtpEmail = email;
+        $('#otpStep1', root).style.display = 'none';
+        $('#otpStep2', root).style.display = 'block';
+        $('#otpSentBadge', root).textContent = '📩 OTP भेजा गया: ' + email;
+        toast(r.message || 'OTP भेज दिया गया ✅', 'ok');
+      } catch (er) { toast(er.message, 'err'); }
+      finally { b.disabled = false; b.textContent = '📩 Email पर OTP भेजें'; }
+    };
+    $('#btnOtpBack', root).onclick = () => { $('#otpStep2', root).style.display = 'none'; $('#otpStep1', root).style.display = 'block'; };
+    $('#btnVerifyOtp', root).onclick = async () => {
+      const otp = ($('#otpCodeInp', root).value || '').trim();
+      if (!/^\d{4,8}$/.test(otp)) return toast('सही OTP कोड डालें', 'err');
+      const b = $('#btnVerifyOtp', root); b.disabled = true; b.textContent = 'जाँच हो रही है...';
+      try {
+        const r = await api('/otp/verify', { method: 'POST', body: { email: activeOtpEmail, otp } });
+        handleAuthResponse(r, closeCurrent);
+      } catch (er) { toast(er.message, 'err'); }
+      finally { b.disabled = false; b.textContent = '✅ OTP वेरीफाई करें'; }
+    };
 
-  $('[data-reg]', root).onclick = (e) => {
-    e.preventDefault();
-    if (closeCurrent) closeCurrent.remove();
-    registerSheet();
-  };
-  if (gsiReady) google.accounts.id.prompt();
-  setTimeout(drawGbtn, 50);
-}
+    $('[data-reg]', root).onclick = (e) => {
+      e.preventDefault();
+      if (closeCurrent) closeCurrent.remove();
+      registerSheet();
+    };
+    if (gsiReady) google.accounts.id.prompt();
+    setTimeout(drawGbtn, 50);
+  }
 
-function loginSheet(titleNote = '') {
-  loadGsi();
-  const ov = sheet(buildLoginMarkup(titleNote));
-  wireLoginEvents(ov, ov);
-}
-function registerSheet() {
-  const ov = sheet(`<h3>🎓 Student Registration</h3><p class="mut">अपनी जानकारी भरें, आपका Roll No. अपने-आप बन जाएगा।</p><form>${stuFields({}, { pw: 'req', reqAll: true })}<button type="submit" class="btn block">Register करें</button></form>
+  function loginSheet(titleNote = '') {
+    loadGsi();
+    const ov = sheet(buildLoginMarkup(titleNote));
+    wireLoginEvents(ov, ov);
+  }
+  function registerSheet() {
+    const ov = sheet(`<h3>🎓 Student Registration</h3><p class="mut">अपनी जानकारी भरें, आपका Roll No. अपने-आप बन जाएगा।</p><form>${stuFields({}, { pw: 'req', reqAll: true })}<button type="submit" class="btn block">Register करें</button></form>
     <p class="mut" style="text-align:center;margin-bottom:0">पहले से रजिस्टर हैं? <a href="#" data-log>Login</a></p>`);
-  onForm(ov, async (d) => loggedIn(await api('/register', { method: 'POST', body: d })));
-  $('[data-log]', ov).onclick = (e) => { e.preventDefault(); ov.remove(); loginSheet(); };
-}
-function setupSheet() {
-  const ov = sheet(`<h3>🛡️ पहला Admin बनाएं</h3><p class="mut">यह सिर्फ एक बार होगा। इसी से आप पूरा सिस्टम चलाएंगे।</p><form>
+    onForm(ov, async (d) => loggedIn(await api('/register', { method: 'POST', body: d })));
+    $('[data-log]', ov).onclick = (e) => { e.preventDefault(); ov.remove(); loginSheet(); };
+  }
+  function setupSheet() {
+    const ov = sheet(`<h3>🛡️ पहला Admin बनाएं</h3><p class="mut">यह सिर्फ एक बार होगा। इसी से आप पूरा सिस्टम चलाएंगे।</p><form>
     ${fld('name', 'आपका नाम *', '', 'text', 'required')}${fld('username', 'Username * (अंग्रेज़ी में, जैसे admin)', '', 'text', 'required pattern="[A-Za-z0-9_.]{3,40}" autocapitalize="none"')}
     ${fld('password', 'पासवर्ड * (कम से कम 6 अक्षर)', '', 'password', 'required minlength="6"')}<button type="submit" class="btn block">Admin बनाएं</button></form>`);
-  onForm(ov, async (d) => loggedIn(await api('/setup', { method: 'POST', body: d })));
-}
-function installGuideSheet() {
-  sheet(`<h3>📲 BBCC Hub Android App इंस्टॉल करें</h3>
+    onForm(ov, async (d) => loggedIn(await api('/setup', { method: 'POST', body: d })));
+  }
+  function installGuideSheet() {
+    sheet(`<h3>📲 BBCC Hub Android App इंस्टॉल करें</h3>
     <p class="mut">इंस्टॉल करने के बाद होम स्क्रीन से खोलने पर ऐप सीधे Full-Screen Login और Dashboard के साथ खुलेगा।</p>
     <div class="card" style="--i:0"><b>Android Chrome में:</b><p class="mut" style="margin:6px 0 0;line-height:1.6">1. ब्राउज़र के ऊपर दाईं ओर <b>⋮ (3 डॉट्स)</b> दबाएं<br>2. <b>Install app</b> या <b>Add to Home screen</b> चुनें<br>3. <b>Install</b> पर टैप करें</p></div>
     <div class="card" style="--i:1"><b>iPhone Safari में:</b><p class="mut" style="margin:6px 0 0;line-height:1.6">नीचे <b>Share (⬆️)</b> दबाकर <b>Add to Home Screen</b> चुनें</p></div>`);
-}
-async function handleInstallClick() {
-  if (window.__bbccInstall && window.__bbccInstall.isReady()) {
-    const ok = await window.__bbccInstall.promptInstall();
-    if (ok) toast('BBCC Hub App इंस्टॉल हो रहा है 🎉', 'ok');
-    return;
   }
-  installGuideSheet();
-}
+  async function handleInstallClick() {
+    if (window.__bbccInstall && window.__bbccInstall.isReady()) {
+      const ok = await window.__bbccInstall.promptInstall();
+      if (ok) toast('BBCC Hub App इंस्टॉल हो रहा है 🎉', 'ok');
+      return;
+    }
+    installGuideSheet();
+  }
 
-// ------------------------------------------------------------ Admission Enquiry Form & Popup
-function buildEnquiryFormHtml(isModal = false) {
-  return `
+  // ------------------------------------------------------------ Admission Enquiry Form & Popup
+  function buildEnquiryFormHtml(isModal = false) {
+    return `
     ${isModal ? '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0;color:var(--blue)">📩 Admission Enquiry Form</h3><button type="button" class="pill-btn" data-close-enq>✕</button></div>' : ''}
     <p class="mut" style="margin-top:0">अपनी जानकारी भरें — सीधे Admin व Director डेस्क पर सुरक्षित संदेश पहुँच जाएगा।</p>
     <form class="enqFormEl">
@@ -717,57 +719,57 @@ function buildEnquiryFormHtml(isModal = false) {
     </form>
     <div class="enqResultEl" style="display:none;margin-top:14px;padding:14px;border-radius:14px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4)"></div>
   `;
-}
-
-function bindEnquiryContainer(container, ov) {
-  const form = $('.enqFormEl', container);
-  const resBox = $('.enqResultEl', container);
-  if (!form) return;
-  if (ov && $('[data-close-enq]', container)) {
-    $('[data-close-enq]', container).onclick = () => ov.close();
   }
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = $('button[type=submit]', form);
-    const oldTxt = btn.textContent;
-    btn.disabled = true; btn.textContent = 'भेजा जा रहा है...';
-    try {
-      const payload = Object.fromEntries(new FormData(form));
-      const res = await api('/enquiry', { method: 'POST', body: payload });
-      form.reset();
-      resBox.style.display = 'block';
-      resBox.innerHTML = `<div style="font-weight:700;color:#6ee7b7">✅ ${esc(res.message)}</div>
-        <div style="margin-top:8px"><button type="button" class="btn sm" data-open-bh-enq>🤖 BHARTI AI से तुरंत बात करें</button></div>`;
-      if ($('[data-open-bh-enq]', resBox)) $('[data-open-bh-enq]', resBox).onclick = () => openBhartiChat();
-      toast('Enquiry सेव हो गई ✅', 'ok');
-    } catch (er) {
-      toast(er.message, 'err');
-    } finally {
-      btn.disabled = false; btn.textContent = oldTxt;
+
+  function bindEnquiryContainer(container, ov) {
+    const form = $('.enqFormEl', container);
+    const resBox = $('.enqResultEl', container);
+    if (!form) return;
+    if (ov && $('[data-close-enq]', container)) {
+      $('[data-close-enq]', container).onclick = () => ov.close();
     }
-  });
-}
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('button[type=submit]', form);
+      const oldTxt = btn.textContent;
+      btn.disabled = true; btn.textContent = 'भेजा जा रहा है...';
+      try {
+        const payload = Object.fromEntries(new FormData(form));
+        const res = await api('/enquiry', { method: 'POST', body: payload });
+        form.reset();
+        resBox.style.display = 'block';
+        resBox.innerHTML = `<div style="font-weight:700;color:#6ee7b7">✅ ${esc(res.message)}</div>
+        <div style="margin-top:8px"><button type="button" class="btn sm" data-open-bh-enq>🤖 BHARTI AI से तुरंत बात करें</button></div>`;
+        if ($('[data-open-bh-enq]', resBox)) $('[data-open-bh-enq]', resBox).onclick = () => openBhartiChat();
+        toast('Enquiry सेव हो गई ✅', 'ok');
+      } catch (er) {
+        toast(er.message, 'err');
+      } finally {
+        btn.disabled = false; btn.textContent = oldTxt;
+      }
+    });
+  }
 
-function openEnquiryPopup() {
-  const ov = sheet(buildEnquiryFormHtml(true), true);
-  bindEnquiryContainer(ov, ov);
-}
+  function openEnquiryPopup() {
+    const ov = sheet(buildEnquiryFormHtml(true), true);
+    bindEnquiryContainer(ov, ov);
+  }
 
-// ------------------------------------------------------------ website index page (public visitors)
-async function websiteHome(autoPopup = true) {
-  document.body.classList.add('site-mode');
-  document.title = 'bbcc skill hub.com — Bal Bharti Coaching Center | Santosh Sir (Director & Admin)';
-  clearInterval(sliderTimer);
-  const site = S.cfg.site || {};
-  const st = S.cfg.stats || { students: 0, teachers: 0, library: 0 };
-  const loggedInName = S.user ? esc(S.user.name.split(' ')[0]) : '';
-  const slides = Array.isArray(site.slides) && site.slides.length ? site.slides : [];
-  const courses = Array.isArray(site.courses) ? site.courses : [];
-  const founder = site.founder || {};
-  const directors = Array.isArray(site.directors) ? site.directors : [];
-  const logoUrl = site.logoUrl || '/logo.png';
+  // ------------------------------------------------------------ website index page (public visitors)
+  async function websiteHome(autoPopup = true) {
+    document.body.classList.add('site-mode');
+    document.title = 'bbcc skill hub.com — Bal Bharti Coaching Center | Santosh Sir (Director & Admin)';
+    clearInterval(sliderTimer);
+    const site = S.cfg.site || {};
+    const st = S.cfg.stats || { students: 0, teachers: 0, library: 0 };
+    const loggedInName = S.user ? esc(S.user.name.split(' ')[0]) : '';
+    const slides = Array.isArray(site.slides) && site.slides.length ? site.slides : [];
+    const courses = Array.isArray(site.courses) ? site.courses : [];
+    const founder = site.founder || {};
+    const directors = Array.isArray(site.directors) ? site.directors : [];
+    const logoUrl = site.logoUrl || '/logo.png';
 
-  app.innerHTML = `
+    app.innerHTML = `
     <div class="site-notice">${esc(site.noticeText || '📢 Admissions Open 2026-27 • Help Desk: BHARTI AI Chat')}</div>
     <header class="site-nav">
       <a href="/" class="site-nav-brand">
@@ -786,8 +788,8 @@ async function websiteHome(autoPopup = true) {
         <a href="#elibrary" class="btn ghost site-btn-sm">📚 E-Library</a>
         <button class="btn ghost site-btn-sm" id="wInstallTop">📲 App</button>
         ${S.user
-          ? `${hasAnyMenuPerm() ? '<button class="pill-btn gear" id="wGearTop" title="Menu">☰ Menu</button>' : ''}<button class="btn site-btn-sm" id="wDash">📊 ${loggedInName}</button><button class="btn red site-btn-sm" id="wLogout">Logout</button>`
-          : `<button class="btn ghost site-btn-sm" id="wRegTop">🎓 Register</button><button class="btn site-btn-sm" id="wLoginTop">🔐 Login</button>`}
+        ? `${hasAnyMenuPerm() ? '<button class="pill-btn gear" id="wGearTop" title="Menu">☰ Menu</button>' : ''}<button class="btn site-btn-sm" id="wDash">📊 ${loggedInName}</button><button class="btn red site-btn-sm" id="wLogout">Logout</button>`
+        : `<button class="btn ghost site-btn-sm" id="wRegTop">🎓 Register</button><button class="btn site-btn-sm" id="wLoginTop">🔐 Login</button>`}
       </div>
     </header>
 
@@ -810,10 +812,10 @@ async function websiteHome(autoPopup = true) {
               </div>
               <div class="slide-dir-wrap">
                 ${sl.personName
-                  ? `<img class="slide-dir-img" src="${esc(sl.imageUrl || '/santosh_sir.jpeg')}" alt="${esc(sl.personName)}" onerror="this.src='/icons/icon-192.png'">
+            ? `<img class="slide-dir-img" src="${esc(sl.imageUrl || '/santosh_sir.jpeg')}" alt="${esc(sl.personName)}" onerror="this.src='/icons/icon-192.png'">
                      <h3 style="margin:12px 0 2px;color:var(--gold)">${esc(sl.personName)}</h3>
                      ${sl.personRole ? `<span class="mut">${esc(sl.personRole)}</span>` : ''}`
-                  : `<img class="slide-banner-img" src="${esc(sl.imageUrl || '/data/banners/bbcc_special_offer_banner.svg')}" alt="${esc(sl.title)}" onerror="this.src='/santosh_sir.jpeg'">`}
+            : `<img class="slide-banner-img" src="${esc(sl.imageUrl || '/data/banners/bbcc_special_offer_banner.svg')}" alt="${esc(sl.title)}" onerror="this.src='/santosh_sir.jpeg'">`}
               </div>
             </div>
           `).join('')}
@@ -839,8 +841,8 @@ async function websiteHome(autoPopup = true) {
             <p>सभी अध्ययन नोट्स, PDF बुक्स और Day-Wise सीरीज़ — खोलने या अनलॉक करने के लिए क्लिक करें 🔒</p>
           </div>
           ${S.user
-            ? `<button class="btn sm" id="wOpenFullLib">📚 अपनी Library खोलें</button>`
-            : `<button class="btn sm" id="wLibLoginBtn">🔐 Login कर अनलॉक करें</button>`}
+        ? `<button class="btn sm" id="wOpenFullLib">📚 अपनी Library खोलें</button>`
+        : `<button class="btn sm" id="wLibLoginBtn">🔐 Login कर अनलॉक करें</button>`}
         </div>
         <div id="pubMagicSeriesWrap"></div>
         <div class="lib-pub-grid" id="pubLibGrid">
@@ -924,75 +926,75 @@ async function websiteHome(autoPopup = true) {
     </main>
   `;
 
-  // Slider controls
-  let curSlide = 0;
-  const totalSlides = Math.max(1, slides.length);
-  const track = $('#promoTrack');
-  const dots = document.querySelectorAll('#sliderDots button');
-  function goSlide(idx) {
-    curSlide = (idx + totalSlides) % totalSlides;
-    if (track) track.style.transform = `translateX(-${curSlide * 100}%)`;
-    dots.forEach((d, i) => d.classList.toggle('on', i === curSlide));
-  }
-  $('#slidePrev').onclick = () => goSlide(curSlide - 1);
-  $('#slideNext').onclick = () => goSlide(curSlide + 1);
-  dots.forEach((d) => { d.onclick = () => goSlide(Number(d.dataset.idx)); });
-  document.querySelectorAll('[data-slide-cta]').forEach((b) => {
-    b.onclick = () => {
-      const i = Number(b.dataset.slideCta);
-      if (i === 0) registerSheet();
-      else if (i === 1) openEnquiryPopup();
-      else handleInstallClick();
-    };
-  });
-  if (totalSlides > 1) sliderTimer = setInterval(() => goSlide(curSlide + 1), 4500);
-
-  // Header & Footer buttons
-  $('#wBhartiTop').onclick = () => openBhartiChat();
-  if ($('#wStatBharti')) $('#wStatBharti').onclick = () => openBhartiChat();
-  $('#wInstallTop').onclick = handleInstallClick;
-  if ($('#wGearTop')) $('#wGearTop').onclick = () => { location.hash = '#/menu'; shell(); go(); };
-  if ($('#wDash')) $('#wDash').onclick = () => { location.hash = '#/dash'; shell(); go(); };
-  if ($('#wLogout')) $('#wLogout').onclick = () => logout();
-  if ($('#wLoginTop')) $('#wLoginTop').onclick = () => loginSheet();
-  if ($('#wRegTop')) $('#wRegTop').onclick = registerSheet;
-  if ($('#wOpenFullLib')) $('#wOpenFullLib').onclick = () => { location.hash = '#/library'; shell(); go(); };
-  if ($('#wLibLoginBtn')) $('#wLibLoginBtn').onclick = () => { S.pendingAction = 'library'; loginSheet('E-Library खोलने के लिए लॉगिन करें'); };
-  $('#wFootLogin').onclick = (e) => { e.preventDefault(); S.user ? (location.hash = '#/dash', shell(), go()) : loginSheet(); };
-  $('#wFootEnq').onclick = (e) => { e.preventDefault(); openEnquiryPopup(); };
-  if ($('#wFootHelp')) $('#wFootHelp').onclick = (e) => { e.preventDefault(); openBhartiChat(); };
-
-  bindEnquiryContainer($('#inlineEnqWrap'), null);
-  loadPublicLibraryGrid();
-  ensureBhartiFab(true);
-
-  // Auto pop-up Enquiry Form on Website Open (once per session)
-  if (autoPopup && !S.user) {
-    let shown = false;
-    try { shown = sessionStorage.getItem('bbcc_enq_popup') === '1'; } catch (e) {}
-    if (!shown) {
-      try { sessionStorage.setItem('bbcc_enq_popup', '1'); } catch (e) {}
-      setTimeout(() => { if (!document.querySelector('.ov')) openEnquiryPopup(); }, 550);
+    // Slider controls
+    let curSlide = 0;
+    const totalSlides = Math.max(1, slides.length);
+    const track = $('#promoTrack');
+    const dots = document.querySelectorAll('#sliderDots button');
+    function goSlide(idx) {
+      curSlide = (idx + totalSlides) % totalSlides;
+      if (track) track.style.transform = `translateX(-${curSlide * 100}%)`;
+      dots.forEach((d, i) => d.classList.toggle('on', i === curSlide));
     }
+    $('#slidePrev').onclick = () => goSlide(curSlide - 1);
+    $('#slideNext').onclick = () => goSlide(curSlide + 1);
+    dots.forEach((d) => { d.onclick = () => goSlide(Number(d.dataset.idx)); });
+    document.querySelectorAll('[data-slide-cta]').forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.slideCta);
+        if (i === 0) registerSheet();
+        else if (i === 1) openEnquiryPopup();
+        else handleInstallClick();
+      };
+    });
+    if (totalSlides > 1) sliderTimer = setInterval(() => goSlide(curSlide + 1), 4500);
+
+    // Header & Footer buttons
+    $('#wBhartiTop').onclick = () => openBhartiChat();
+    if ($('#wStatBharti')) $('#wStatBharti').onclick = () => openBhartiChat();
+    $('#wInstallTop').onclick = handleInstallClick;
+    if ($('#wGearTop')) $('#wGearTop').onclick = () => { location.hash = '#/menu'; shell(); go(); };
+    if ($('#wDash')) $('#wDash').onclick = () => { location.hash = '#/dash'; shell(); go(); };
+    if ($('#wLogout')) $('#wLogout').onclick = () => logout();
+    if ($('#wLoginTop')) $('#wLoginTop').onclick = () => loginSheet();
+    if ($('#wRegTop')) $('#wRegTop').onclick = registerSheet;
+    if ($('#wOpenFullLib')) $('#wOpenFullLib').onclick = () => { location.hash = '#/library'; shell(); go(); };
+    if ($('#wLibLoginBtn')) $('#wLibLoginBtn').onclick = () => { S.pendingAction = 'library'; loginSheet('E-Library खोलने के लिए लॉगिन करें'); };
+    $('#wFootLogin').onclick = (e) => { e.preventDefault(); S.user ? (location.hash = '#/dash', shell(), go()) : loginSheet(); };
+    $('#wFootEnq').onclick = (e) => { e.preventDefault(); openEnquiryPopup(); };
+    if ($('#wFootHelp')) $('#wFootHelp').onclick = (e) => { e.preventDefault(); openBhartiChat(); };
+
+    bindEnquiryContainer($('#inlineEnqWrap'), null);
+    loadPublicLibraryGrid();
+    ensureBhartiFab(true);
+
+    // Auto pop-up Enquiry Form on Website Open (once per session)
+    if (autoPopup && !S.user) {
+      let shown = false;
+      try { shown = sessionStorage.getItem('bbcc_enq_popup') === '1'; } catch (e) { }
+      if (!shown) {
+        try { sessionStorage.setItem('bbcc_enq_popup', '1'); } catch (e) { }
+        setTimeout(() => { if (!document.querySelector('.ov')) openEnquiryPopup(); }, 550);
+      }
+    }
+
+    loadGsi();
   }
 
-  loadGsi();
-}
+  async function loadPublicLibraryGrid() {
+    const grid = $('#pubLibGrid');
+    const magicWrap = $('#pubMagicSeriesWrap');
+    if (!grid) return;
+    try {
+      const data = await api('/public/library');
+      S.pubLib = data;
+      const seriesList = data.series || [];
+      const booksList = data.books || [];
 
-async function loadPublicLibraryGrid() {
-  const grid = $('#pubLibGrid');
-  const magicWrap = $('#pubMagicSeriesWrap');
-  if (!grid) return;
-  try {
-    const data = await api('/public/library');
-    S.pubLib = data;
-    const seriesList = data.series || [];
-    const booksList = data.books || [];
-
-    if (magicWrap) {
-      if (seriesList.length > 0) {
-        const names = seriesList.slice(0, 2).map((s) => esc(s.title)).join(' • ');
-        magicWrap.innerHTML = `<div class="magic-banner" id="pubMagicClick">
+      if (magicWrap) {
+        if (seriesList.length > 0) {
+          const names = seriesList.slice(0, 2).map((s) => esc(s.title)).join(' • ');
+          magicWrap.innerHTML = `<div class="magic-banner" id="pubMagicClick">
           <div>
             <span class="magic-spark-pill">✨ LIVE E-BOOK SERIES चल रही है</span>
             <h3 style="margin:6px 0 2px;color:#fef08a">${names}${seriesList.length > 2 ? ` (+${seriesList.length - 2} और)` : ''}</h3>
@@ -1000,38 +1002,38 @@ async function loadPublicLibraryGrid() {
           </div>
           <span class="btn sm">${S.user ? '📂 अभी खोलें ➔' : '🔐 अनलॉक करें ➔'}</span>
         </div>`;
-        $('#pubMagicClick').onclick = () => {
-          if (!S.user) { S.pendingAction = 'library'; loginSheet('चल रही E-Book Series खोलने के लिए पहले Login करें'); return; }
-          location.hash = '#/library'; shell(); go();
-        };
-      } else {
-        magicWrap.innerHTML = '';
+          $('#pubMagicClick').onclick = () => {
+            if (!S.user) { S.pendingAction = 'library'; loginSheet('चल रही E-Book Series खोलने के लिए पहले Login करें'); return; }
+            location.hash = '#/library'; shell(); go();
+          };
+        } else {
+          magicWrap.innerHTML = '';
+        }
       }
-    }
 
-    const cards = [];
-    seriesList.forEach((s) => cards.push({ type: 'series', doc: s }));
-    booksList.forEach((b) => cards.push({ type: 'library', doc: b }));
+      const cards = [];
+      seriesList.forEach((s) => cards.push({ type: 'series', doc: s }));
+      booksList.forEach((b) => cards.push({ type: 'library', doc: b }));
 
-    if (cards.length === 0) {
-      grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><big>📚</big>अभी E-Library में कोई बुक या सीरीज़ अपलोड नहीं की गई है।</div>';
-      return;
-    }
+      if (cards.length === 0) {
+        grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><big>📚</big>अभी E-Library में कोई बुक या सीरीज़ अपलोड नहीं की गई है।</div>';
+        return;
+      }
 
-    grid.innerHTML = cards.map(({ type, doc }) => {
-      const price = Number(doc.price) || 0;
-      const isFree = price <= 0;
-      const unlocked = S.user && (
-        S.user.role !== 'student' ||
-        isFree ||
-        (type === 'library' && (S.user.unlockedLibrary || []).includes(doc.id)) ||
-        (type === 'series' && (S.user.unlockedSeries || []).includes(doc.id))
-      );
-      const badge = unlocked
-        ? '<span class="tag open">🔓 Unlocked</span>'
-        : `<span class="tag lock">🔒 Locked${price > 0 ? ' • ₹' + price : ' • Login करें'}</span>`;
-      const icon = type === 'series' ? '📁' : '📕';
-      return `
+      grid.innerHTML = cards.map(({ type, doc }) => {
+        const price = Number(doc.price) || 0;
+        const isFree = price <= 0;
+        const unlocked = S.user && (
+          S.user.role !== 'student' ||
+          isFree ||
+          (type === 'library' && (S.user.unlockedLibrary || []).includes(doc.id)) ||
+          (type === 'series' && (S.user.unlockedSeries || []).includes(doc.id))
+        );
+        const badge = unlocked
+          ? '<span class="tag open">🔓 Unlocked</span>'
+          : `<span class="tag lock">🔒 Locked${price > 0 ? ' • ₹' + price : ' • Login करें'}</span>`;
+        const icon = type === 'series' ? '📁' : '📕';
+        return `
         <div class="lib-pub-card${type === 'series' ? ' magic-series' : ''}" data-pub-type="${type}" data-pub-id="${esc(doc.id)}">
           <div class="lib-pub-top">
             <div class="lib-pub-cover">${doc.coverUrl ? `<img src="${esc(doc.coverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:11px">` : icon}</div>
@@ -1050,32 +1052,32 @@ async function loadPublicLibraryGrid() {
           </div>
         </div>
       `;
-    }).join('');
+      }).join('');
 
-    grid.querySelectorAll('.lib-pub-card').forEach((el) => {
-      el.onclick = () => {
-        if (!S.user) {
-          S.pendingAction = 'library';
-          loginSheet('यह E-Book / नोट्स पढ़ने के लिए पहले Login या रजिस्टर करें');
-          return;
-        }
-        location.hash = '#/library';
-        shell();
-        go();
-      };
-    });
-  } catch (e) {
-    grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(e.message)}</div>`;
+      grid.querySelectorAll('.lib-pub-card').forEach((el) => {
+        el.onclick = () => {
+          if (!S.user) {
+            S.pendingAction = 'library';
+            loginSheet('यह E-Book / नोट्स पढ़ने के लिए पहले Login या रजिस्टर करें');
+            return;
+          }
+          location.hash = '#/library';
+          shell();
+          go();
+        };
+      });
+    } catch (e) {
+      grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(e.message)}</div>`;
+    }
   }
-}
 
-// ------------------------------------------------------------ app logged-out home (installed PWA: auto full-screen Web App Login)
-function home() {
-  clearInterval(sliderTimer);
-  ensureBhartiFab(false);
-  document.body.classList.remove('site-mode');
-  const site = S.cfg.site || {};
-  app.innerHTML = `<div class="app-auth-screen">
+  // ------------------------------------------------------------ app logged-out home (installed PWA: auto full-screen Web App Login)
+  function home() {
+    clearInterval(sliderTimer);
+    ensureBhartiFab(false);
+    document.body.classList.remove('site-mode');
+    const site = S.cfg.site || {};
+    app.innerHTML = `<div class="app-auth-screen">
     <div style="text-align:center;margin-bottom:16px">
       <img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="BBCC" style="width:76px;height:76px;border-radius:22px;box-shadow:0 10px 30px rgba(245,197,66,.3)" onerror="this.src='/icons/icon-192.png'">
       <h2 style="margin:10px 0 2px;color:var(--gold)">${esc(site.boardTitle || 'BBCC SKILL HUB')}</h2>
@@ -1087,128 +1089,128 @@ function home() {
     </div>
     <button type="button" class="pill-btn" id="appWebToggle" style="margin-top:14px">🌐 Coaching Website देखें</button>
   </div>`;
-  loadGsi();
-  wireLoginEvents($('#appLoginCard'), null);
-  if ($('#bSetup')) $('#bSetup').onclick = setupSheet;
-  $('#appWebToggle').onclick = () => websiteHome(false);
-  if (S.cfg.needSetup) setTimeout(setupSheet, 350);
-}
+    loadGsi();
+    wireLoginEvents($('#appLoginCard'), null);
+    if ($('#bSetup')) $('#bSetup').onclick = setupSheet;
+    $('#appWebToggle').onclick = () => websiteHome(false);
+    if (S.cfg.needSetup) setTimeout(setupSheet, 350);
+  }
 
-// ------------------------------------------------------------ logged-in shell & router
-function shell() {
-  clearInterval(sliderTimer);
-  document.body.classList.remove('site-mode');
-  const r = S.user.role;
-  const site = S.cfg.site || {};
-  const navKeys = getNavKeys(S.user);
-  const menuBtn = hasAnyMenuPerm() ? '<button class="pill-btn gear" id="adminMenuBtn" title="System Menu">☰ Menu</button>' : '';
-  const webBack = '<button class="pill-btn" id="backSiteBtn" title="Website Index">🌐 Site</button>';
-  app.innerHTML = `<header class="top"><div class="brand"><img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="" onerror="this.src='/icons/icon-192.png'"><b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${menuBtn}${webBack}<span class="pill r-${r}">${ROLE[r] || r}</span></div></header>
+  // ------------------------------------------------------------ logged-in shell & router
+  function shell() {
+    clearInterval(sliderTimer);
+    document.body.classList.remove('site-mode');
+    const r = S.user.role;
+    const site = S.cfg.site || {};
+    const navKeys = getNavKeys(S.user);
+    const menuBtn = hasAnyMenuPerm() ? '<button class="pill-btn gear" id="adminMenuBtn" title="System Menu">☰ Menu</button>' : '';
+    const webBack = '<button class="pill-btn" id="backSiteBtn" title="Website Index">🌐 Site</button>';
+    app.innerHTML = `<header class="top"><div class="brand"><img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="" onerror="this.src='/icons/icon-192.png'"><b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${menuBtn}${webBack}<span class="pill r-${r}">${ROLE[r] || r}</span></div></header>
     <main id="view"></main>
     <nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>`;
-  if ($('#backSiteBtn')) {
-    $('#backSiteBtn').onclick = () => { location.hash = ''; websiteHome(false); };
+    if ($('#backSiteBtn')) {
+      $('#backSiteBtn').onclick = () => { location.hash = ''; websiteHome(false); };
+    }
+    if ($('#adminMenuBtn')) {
+      $('#adminMenuBtn').onclick = () => { location.hash = '#/menu'; go(); };
+    }
+    ensureBhartiFab(!S.user || S.user.role === 'student');
   }
-  if ($('#adminMenuBtn')) {
-    $('#adminMenuBtn').onclick = () => { location.hash = '#/menu'; go(); };
+  let pendingOpenChatId = '';
+  let pendingJoinLive = false;
+  const LIVE_PEER_ID = 'lp_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  function go() {
+    if (!S.user) return;
+    if (!isAppMode() && (!location.hash || location.hash === '#')) {
+      websiteHome(false);
+      return;
+    }
+    const rawHash = location.hash.replace('#/', '');
+    const qIdx = rawHash.indexOf('?');
+    let k = (qIdx >= 0 ? rawHash.slice(0, qIdx) : rawHash) || 'dash';
+    if (qIdx >= 0) {
+      try {
+        const params = new URLSearchParams(rawHash.slice(qIdx + 1));
+        const oc = params.get('openChat');
+        if (oc) pendingOpenChatId = oc;
+        if (params.get('joinLive') === '1') pendingJoinLive = true;
+      } catch (e) { }
+    }
+    if (k === 'settings' || k === 'staff') {
+      if (k === 'staff') menuActiveTab = S.user.role === 'admin' ? 'director' : 'teacher';
+      else menuActiveTab = 'setting';
+      k = 'menu';
+    }
+    const navKeys = getNavKeys(S.user);
+    const allowedExtra = ['payments'];
+    if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
+    if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
+    if (!$('#view')) shell();
+    document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
+    const v = $('#view'); v.scrollTop = 0;
+    window.__reloadActiveView = null;
+    ({ dash: vDash, students: vStudents, library: vLibrary, payments: vPayments, menu: vMenu, profile: vProfile })[k](v);
   }
-  ensureBhartiFab(!S.user || S.user.role === 'student');
-}
-let pendingOpenChatId = '';
-let pendingJoinLive = false;
-const LIVE_PEER_ID = 'lp_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-function go() {
-  if (!S.user) return;
-  if (!isAppMode() && (!location.hash || location.hash === '#')) {
-    websiteHome(false);
-    return;
+  window.addEventListener('hashchange', () => {
+    if (S.user) go();
+  });
+  const skel = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+
+  // ------------------------------------------------------------ views
+  const stuRow = (s, i) => `<div class="row" data-s="${esc(s.id)}" style="--i:${i}"><div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${esc(s.course || 'Course नहीं भरा')} • ${esc(s.phone || '-')}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : `<span class="tag">${esc(s.roll)}</span>`}</div>`;
+  const libIcon = (it) => it.kind === 'link' ? '🔗' : it.mime === 'application/pdf' ? '📕' : /^image/.test(it.mime || '') ? '🖼️' : '📄';
+  const libRow = (it, i) => {
+    const statusTag = it.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(it.price) || 0}</span>`;
+    return `<div class="row" data-l="${esc(it.id)}" style="--i:${i}"><div class="av" style="background:var(--card);color:inherit;font-size:1.4rem">${it.coverUrl ? `<img src="${esc(it.coverUrl)}" alt="">` : libIcon(it)}</div><div class="tx"><b>${esc(it.title)}</b><small>${esc(it.subject || 'General')} • ${esc(it.byName)} • ${fmt(it.createdAt)}</small></div>${statusTag}</div>`;
+  };
+  const seriesRow = (sr, i) => {
+    const statusTag = sr.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(sr.price) || 0}</span>`;
+    return `<div class="row magic-series" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(245,197,66,.18);color:var(--gold);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '📁'}</div><div class="tx"><b>✨ ${esc(sr.title)}</b><small>${esc(sr.subject || 'Series')} • 📂 ${(sr.days || []).length} फ़ाइलें / Days</small></div>${statusTag}</div>`;
+  };
+  const enqRow = (e, i) => `<div class="row" data-eq="${esc(e.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.18);color:var(--blue)">📩</div><div class="tx"><b>${esc(e.name)} • ${esc(e.phone)}</b><small>${esc(e.studentClass)} • ${esc(e.message)} • ${fmt(e.createdAt)}</small></div><span class="tag">SMS</span></div>`;
+  const cmpRow = (c, i) => `<div class="row" data-cmp="${esc(c.id)}" style="--i:${i}"><div class="av" style="background:rgba(248,113,113,.16);color:#fca5a5">🆘</div><div class="tx"><b>${esc(c.subject)}</b><small>${esc(c.studentName)} ${c.roll ? '(' + esc(c.roll) + ')' : ''} • ${esc(c.message)}</small></div>${c.status === 'resolved' ? '<span class="tag open">✅ हल</span>' : '<span class="tag lock">Open</span>'}</div>`;
+  const payRow = (p, i) => `<div class="row" style="cursor:default;--i:${i}"><div class="av" style="background:${p.status === 'paid' ? 'rgba(52,211,153,.18);color:var(--ok)' : 'rgba(245,197,66,.16);color:var(--gold)'}">${p.status === 'paid' ? '✅' : '⏳'}</div><div class="tx"><b>${esc(p.userName || 'Student')} • ₹${esc(p.amount)}</b><small>${esc(p.title || p.kind)}${p.paymentId ? ' • ' + esc(p.paymentId) : ''} • ${fmt(p.paidAt || p.createdAt)}</small></div><span class="tag ${p.status === 'paid' ? 'open' : 'lock'}">${p.status === 'paid' ? 'Paid' : 'Pending'}</span></div>`;
+
+  function openStudentHelpSheet() {
+    openBhartiChat();
   }
-  const rawHash = location.hash.replace('#/', '');
-  const qIdx = rawHash.indexOf('?');
-  let k = (qIdx >= 0 ? rawHash.slice(0, qIdx) : rawHash) || 'dash';
-  if (qIdx >= 0) {
+
+  // ------------------------------------------------------------ BHARTI AI & Live Director/Teacher Chat
+  function getBhartiSessionKey() {
     try {
-      const params = new URLSearchParams(rawHash.slice(qIdx + 1));
-      const oc = params.get('openChat');
-      if (oc) pendingOpenChatId = oc;
-      if (params.get('joinLive') === '1') pendingJoinLive = true;
-    } catch (e) {}
+      let k = localStorage.getItem('bbcc_bharti_sk');
+      if (!k) { k = 'sk_' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('bbcc_bharti_sk', k); }
+      return k;
+    } catch (e) { return 'sk_guest'; }
   }
-  if (k === 'settings' || k === 'staff') {
-    if (k === 'staff') menuActiveTab = S.user.role === 'admin' ? 'director' : 'teacher';
-    else menuActiveTab = 'setting';
-    k = 'menu';
+
+  function formatBhartiText(t) {
+    return esc(t || '')
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/\*([^*]+)\*/g, '<i>$1</i>')
+      .replace(/\n/g, '<br>');
   }
-  const navKeys = getNavKeys(S.user);
-  const allowedExtra = ['payments'];
-  if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
-  if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
-  if (!$('#view')) shell();
-  document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
-  const v = $('#view'); v.scrollTop = 0;
-  window.__reloadActiveView = null;
-  ({ dash: vDash, students: vStudents, library: vLibrary, payments: vPayments, menu: vMenu, profile: vProfile })[k](v);
-}
-window.addEventListener('hashchange', () => {
-  if (S.user) go();
-});
-const skel = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
 
-// ------------------------------------------------------------ views
-const stuRow = (s, i) => `<div class="row" data-s="${esc(s.id)}" style="--i:${i}"><div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${esc(s.course || 'Course नहीं भरा')} • ${esc(s.phone || '-')}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : `<span class="tag">${esc(s.roll)}</span>`}</div>`;
-const libIcon = (it) => it.kind === 'link' ? '🔗' : it.mime === 'application/pdf' ? '📕' : /^image/.test(it.mime || '') ? '🖼️' : '📄';
-const libRow = (it, i) => {
-  const statusTag = it.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(it.price) || 0}</span>`;
-  return `<div class="row" data-l="${esc(it.id)}" style="--i:${i}"><div class="av" style="background:var(--card);color:inherit;font-size:1.4rem">${it.coverUrl ? `<img src="${esc(it.coverUrl)}" alt="">` : libIcon(it)}</div><div class="tx"><b>${esc(it.title)}</b><small>${esc(it.subject || 'General')} • ${esc(it.byName)} • ${fmt(it.createdAt)}</small></div>${statusTag}</div>`;
-};
-const seriesRow = (sr, i) => {
-  const statusTag = sr.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(sr.price) || 0}</span>`;
-  return `<div class="row magic-series" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(245,197,66,.18);color:var(--gold);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '📁'}</div><div class="tx"><b>✨ ${esc(sr.title)}</b><small>${esc(sr.subject || 'Series')} • 📂 ${(sr.days || []).length} फ़ाइलें / Days</small></div>${statusTag}</div>`;
-};
-const enqRow = (e, i) => `<div class="row" data-eq="${esc(e.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.18);color:var(--blue)">📩</div><div class="tx"><b>${esc(e.name)} • ${esc(e.phone)}</b><small>${esc(e.studentClass)} • ${esc(e.message)} • ${fmt(e.createdAt)}</small></div><span class="tag">SMS</span></div>`;
-const cmpRow = (c, i) => `<div class="row" data-cmp="${esc(c.id)}" style="--i:${i}"><div class="av" style="background:rgba(248,113,113,.16);color:#fca5a5">🆘</div><div class="tx"><b>${esc(c.subject)}</b><small>${esc(c.studentName)} ${c.roll ? '(' + esc(c.roll) + ')' : ''} • ${esc(c.message)}</small></div>${c.status === 'resolved' ? '<span class="tag open">✅ हल</span>' : '<span class="tag lock">Open</span>'}</div>`;
-const payRow = (p, i) => `<div class="row" style="cursor:default;--i:${i}"><div class="av" style="background:${p.status === 'paid' ? 'rgba(52,211,153,.18);color:var(--ok)' : 'rgba(245,197,66,.16);color:var(--gold)'}">${p.status === 'paid' ? '✅' : '⏳'}</div><div class="tx"><b>${esc(p.userName || 'Student')} • ₹${esc(p.amount)}</b><small>${esc(p.title || p.kind)}${p.paymentId ? ' • ' + esc(p.paymentId) : ''} • ${fmt(p.paidAt || p.createdAt)}</small></div><span class="tag ${p.status === 'paid' ? 'open' : 'lock'}">${p.status === 'paid' ? 'Paid' : 'Pending'}</span></div>`;
-
-function openStudentHelpSheet() {
-  openBhartiChat();
-}
-
-// ------------------------------------------------------------ BHARTI AI & Live Director/Teacher Chat
-function getBhartiSessionKey() {
-  try {
-    let k = localStorage.getItem('bbcc_bharti_sk');
-    if (!k) { k = 'sk_' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('bbcc_bharti_sk', k); }
-    return k;
-  } catch (e) { return 'sk_guest'; }
-}
-
-function formatBhartiText(t) {
-  return esc(t || '')
-    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/\*([^*]+)\*/g, '<i>$1</i>')
-    .replace(/\n/g, '<br>');
-}
-
-function ensureBhartiFab(show = true) {
-  let btn = $('#bhartiFab');
-  if (!show) { if (btn) btn.remove(); return; }
-  if (!btn) {
-    btn = document.createElement('button');
-    btn.id = 'bhartiFab';
-    btn.type = 'button';
-    btn.className = 'bharti-fab';
-    btn.innerHTML = '<img src="/bharti-avatar.jpg" alt="BHARTI" onerror="this.style.display=\'none\'"><span>BHARTI AI</span>';
-    btn.onclick = () => openBhartiChat();
-    document.body.appendChild(btn);
+  function ensureBhartiFab(show = true) {
+    let btn = $('#bhartiFab');
+    if (!show) { if (btn) btn.remove(); return; }
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'bhartiFab';
+      btn.type = 'button';
+      btn.className = 'bharti-fab';
+      btn.innerHTML = '<img src="/bharti-avatar.jpg" alt="BHARTI" onerror="this.style.display=\'none\'"><span>BHARTI AI</span>';
+      btn.onclick = () => openBhartiChat();
+      document.body.appendChild(btn);
+    }
   }
-}
 
-async function openBhartiChat() {
-  if ($('.bharti-ov')) return;
-  const sk = getBhartiSessionKey();
-  const ov = document.createElement('div');
-  ov.className = 'bharti-ov';
-  ov.innerHTML = `
+  async function openBhartiChat() {
+    if ($('.bharti-ov')) return;
+    const sk = getBhartiSessionKey();
+    const ov = document.createElement('div');
+    ov.className = 'bharti-ov';
+    ov.innerHTML = `
     <div class="bharti-win">
       <div class="bh-head">
         <div style="display:flex;align-items:center;gap:10px;min-width:0">
@@ -1232,216 +1234,216 @@ async function openBhartiChat() {
       </form>
     </div>
   `;
-  document.body.appendChild(ov);
+    document.body.appendChild(ov);
 
-  let state = { thread: null, teachers: [], aiEngine: {}, pollTm: null, typing: false, animateMsgId: '', typedText: '' };
-  let typeTimer = null;
-  const closeOv = () => { clearInterval(state.pollTm); clearInterval(typeTimer); window.__reloadActiveBharti = null; ov.remove(); };
-  $('#bhCloseBtn', ov).onclick = closeOv;
-  ov.addEventListener('click', (e) => { if (e.target === ov) closeOv(); });
+    let state = { thread: null, teachers: [], aiEngine: {}, pollTm: null, typing: false, animateMsgId: '', typedText: '' };
+    let typeTimer = null;
+    const closeOv = () => { clearInterval(state.pollTm); clearInterval(typeTimer); window.__reloadActiveBharti = null; ov.remove(); };
+    $('#bhCloseBtn', ov).onclick = closeOv;
+    ov.addEventListener('click', (e) => { if (e.target === ov) closeOv(); });
 
-  function renderStatusAndChips() {
-    const t = state.thread || {};
-    const pill = $('#bhStatusPill', ov);
-    if (t.mode === 'waiting_staff') {
-      pill.className = 'bh-status wait live-pulse';
-      pill.textContent = `⏳ ${t.targetStaffName || 'Admin / Director'} ऑनलाइन हो रहे हैं...`;
-    } else if (t.mode === 'live_connected') {
-      pill.className = 'bh-status';
-      pill.textContent = `🟢 Live Connected: ${t.targetStaffName || 'Admin / Director'}`;
-    } else {
-      pill.className = 'bh-status';
-      pill.textContent = '🟢 BHARTI Live • 24h Auto-Clear';
-    }
+    function renderStatusAndChips() {
+      const t = state.thread || {};
+      const pill = $('#bhStatusPill', ov);
+      if (t.mode === 'waiting_staff') {
+        pill.className = 'bh-status wait live-pulse';
+        pill.textContent = `⏳ ${t.targetStaffName || 'Admin / Director'} ऑनलाइन हो रहे हैं...`;
+      } else if (t.mode === 'live_connected') {
+        pill.className = 'bh-status';
+        pill.textContent = `🟢 Live Connected: ${t.targetStaffName || 'Admin / Director'}`;
+      } else {
+        pill.className = 'bh-status';
+        pill.textContent = '🟢 BHARTI Live • 24h Auto-Clear';
+      }
 
-    const qb = $('#bhQuickBar', ov);
-    if (S.user) {
-      qb.innerHTML = `
+      const qb = $('#bhQuickBar', ov);
+      if (S.user) {
+        qb.innerHTML = `
         <button type="button" class="bh-chip gold" data-act="connect-teacher">👨‍🏫 Teacher से बात</button>
         <button type="button" class="bh-chip gold" data-act="connect-admin">🛡️ Admin / Director से बात</button>
         <button type="button" class="bh-chip" data-q="मेरी अपलोड PDF बुक से महत्वपूर्ण टॉपिक समझाएं">📖 PDF Study</button>
         ${(t.mode === 'waiting_staff' || t.mode === 'live_connected') ? '<button type="button" class="bh-chip" data-act="back-ai">🤖 वापस AI Mode</button>' : ''}
       `;
-    } else {
-      qb.innerHTML = `
+      } else {
+        qb.innerHTML = `
         <button type="button" class="bh-chip" data-q="कोचिंग के सभी Courses व बैच की जानकारी दें">📚 Courses</button>
         <button type="button" class="bh-chip" data-q="Director Santosh Sir और पते के बारे में बताएं">🏛️ Director</button>
         <button type="button" class="bh-chip" data-q="नया Admission और रजिस्ट्रेशन कैसे करें?">🎓 Admission</button>
         <button type="button" class="bh-chip gold" data-act="connect-admin">🛡️ Admin / Director Live Chat</button>
         ${(t.mode === 'waiting_staff' || t.mode === 'live_connected') ? '<button type="button" class="bh-chip" data-act="back-ai">🤖 वापस AI Mode</button>' : ''}
       `;
+      }
+      qb.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => sendChat({ message: b.dataset.q }); });
+      const cTch = $('[data-act="connect-teacher"]', qb);
+      if (cTch) cTch.onclick = openTeacherPickerOrConnect;
+      const cAdm = $('[data-act="connect-admin"]', qb);
+      if (cAdm) cAdm.onclick = () => sendChat({ connectRole: 'admin', message: 'कृपया Admin / Director को ऑनलाइन चैट में Active करें।' });
+      const bAi = $('[data-act="back-ai"]', qb);
+      if (bAi) bAi.onclick = async () => {
+        try {
+          const r = await api('/bharti/mode', { method: 'POST', body: { threadId: state.thread.id, sessionKey: sk, mode: 'ai' } });
+          state.thread = r.thread;
+          renderThread();
+          toast('BHARTI AI मोड वापस चालू हो गया 🤖', 'ok');
+        } catch (e) { toast(e.message, 'err'); }
+      };
     }
-    qb.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => sendChat({ message: b.dataset.q }); });
-    const cTch = $('[data-act="connect-teacher"]', qb);
-    if (cTch) cTch.onclick = openTeacherPickerOrConnect;
-    const cAdm = $('[data-act="connect-admin"]', qb);
-    if (cAdm) cAdm.onclick = () => sendChat({ connectRole: 'admin', message: 'कृपया Admin / Director को ऑनलाइन चैट में Active करें।' });
-    const bAi = $('[data-act="back-ai"]', qb);
-    if (bAi) bAi.onclick = async () => {
-      try {
-        const r = await api('/bharti/mode', { method: 'POST', body: { threadId: state.thread.id, sessionKey: sk, mode: 'ai' } });
-        state.thread = r.thread;
-        renderThread();
-        toast('BHARTI AI मोड वापस चालू हो गया 🤖', 'ok');
-      } catch (e) { toast(e.message, 'err'); }
-    };
-  }
 
-  function openTeacherPickerOrConnect() {
-    const tchs = (state.teachers || []).filter((x) => x.role === 'teacher');
-    if (!tchs.length) {
-      sendChat({ connectRole: 'teacher', message: 'कृपया मुझे Teacher से लाइव चैट में जोड़ें।' });
-      return;
-    }
-    const pk = sheet(`<h3>👨‍🏫 किस Teacher से बात करनी है?</h3>
+    function openTeacherPickerOrConnect() {
+      const tchs = (state.teachers || []).filter((x) => x.role === 'teacher');
+      if (!tchs.length) {
+        sendChat({ connectRole: 'teacher', message: 'कृपया मुझे Teacher से लाइव चैट में जोड़ें।' });
+        return;
+      }
+      const pk = sheet(`<h3>👨‍🏫 किस Teacher से बात करनी है?</h3>
       <p class="mut">चुनते ही उन Teacher को ईमेल अलर्ट जाएगा और वे यहीं चैट में जुड़ जाएंगे:</p>
       <button type="button" class="btn block" data-tid="" style="margin-bottom:8px">👨‍🏫 किसी भी उपलब्ध Teacher से जोड़ें</button>
       ${tchs.map((t) => `<button type="button" class="btn ghost block" data-tid="${esc(t.id)}" style="margin-bottom:8px">👨‍🏫 ${esc(t.name)}</button>`).join('')}`);
-    pk.querySelectorAll('[data-tid]').forEach((b) => {
-      b.onclick = () => {
-        const tid = b.dataset.tid;
-        pk.close();
-        sendChat({ connectRole: 'teacher', connectStaffId: tid, message: 'कृपया मुझे Teacher से लाइव चैट में जोड़ें।' });
-      };
-    });
-  }
+      pk.querySelectorAll('[data-tid]').forEach((b) => {
+        b.onclick = () => {
+          const tid = b.dataset.tid;
+          pk.close();
+          sendChat({ connectRole: 'teacher', connectStaffId: tid, message: 'कृपया मुझे Teacher से लाइव चैट में जोड़ें।' });
+        };
+      });
+    }
 
-  function renderThread() {
-    const body = $('#bhBody', ov);
-    const msgs = (state.thread && Array.isArray(state.thread.messages)) ? state.thread.messages : [];
-    const welcome = S.user
-      ? `नमस्ते **${S.user.name}**! मैं **BHARTI** (Director Desk AI Help) हूँ।\nआप मुझसे पढ़ाई, PDF बुक्स या कोई भी मदद पूछ सकते हैं — और यदि कोई समस्या हो तो मैं तुरंत **Admin / Director** को यहीं ऑनलाइन चैट में Active कर दूँगी! *(चैट हिस्ट्री 24 घंटे बाद स्वतः हट जाती है)*`
-      : `नमस्ते! **BBCC SKILL HUB (bbcc skill hub.com)** में आपका स्वागत है। 🙏\nमैं **BHARTI Help Desk** हूँ — कोर्स, फीस या एडमिशन के बारे में पूछें। जरूरत पड़ने पर मैं यहीं **Admin / Director** को लाइव चैट में जोड़ दूँगी! *(चैट हिस्ट्री 24 घंटे बाद स्वतः हट जाती है)*`;
+    function renderThread() {
+      const body = $('#bhBody', ov);
+      const msgs = (state.thread && Array.isArray(state.thread.messages)) ? state.thread.messages : [];
+      const welcome = S.user
+        ? `नमस्ते **${S.user.name}**! मैं **BHARTI** (Director Desk AI Help) हूँ।\nआप मुझसे पढ़ाई, PDF बुक्स या कोई भी मदद पूछ सकते हैं — और यदि कोई समस्या हो तो मैं तुरंत **Admin / Director** को यहीं ऑनलाइन चैट में Active कर दूँगी! *(चैट हिस्ट्री 24 घंटे बाद स्वतः हट जाती है)*`
+        : `नमस्ते! **BBCC SKILL HUB (bbcc skill hub.com)** में आपका स्वागत है। 🙏\nमैं **BHARTI Help Desk** हूँ — कोर्स, फीस या एडमिशन के बारे में पूछें। जरूरत पड़ने पर मैं यहीं **Admin / Director** को लाइव चैट में जोड़ दूँगी! *(चैट हिस्ट्री 24 घंटे बाद स्वतः हट जाती है)*`;
 
-    const allMsgs = [{ sender: 'bharti', senderName: 'BHARTI AI (Director Desk)', text: welcome }, ...msgs];
-    const htmlParts = allMsgs.map((m) => {
-      const displayTxt = (state.animateMsgId && m.id === state.animateMsgId) ? state.typedText : m.text;
-      return `
+      const allMsgs = [{ sender: 'bharti', senderName: 'BHARTI AI (Director Desk)', text: welcome }, ...msgs];
+      const htmlParts = allMsgs.map((m) => {
+        const displayTxt = (state.animateMsgId && m.id === state.animateMsgId) ? state.typedText : m.text;
+        return `
       <div class="bh-msg ${esc(m.sender || 'bharti')}" data-msg-id="${esc(m.id || '')}">
         <span class="bh-sender">${esc(m.senderName || (m.sender === 'user' ? 'आप' : 'BHARTI'))}</span>
         <div class="bh-msg-txt">${formatBhartiText(displayTxt)}</div>
         ${Array.isArray(m.matchedBooks) && m.matchedBooks.length ? `<div class="bh-books">${m.matchedBooks.map((b) => `<span class="tag ${b.unlocked ? 'open' : 'lock'}">📕 ${esc(b.title)}</span>`).join('')}</div>` : ''}
       </div>`;
-    });
-    if (state.typing) {
-      htmlParts.push('<div class="bh-msg bharti"><span class="bh-sender">BHARTI AI • टाइप कर रही हैं</span><div class="bh-typing"><i></i><i></i><i></i></div></div>');
-    }
-    body.innerHTML = htmlParts.join('');
-    body.scrollTop = body.scrollHeight;
-    renderStatusAndChips();
-  }
-
-  function animateReplyMessage(msgObj) {
-    if (!msgObj || !msgObj.id || !msgObj.text) { renderThread(); return; }
-    clearInterval(typeTimer);
-    const full = String(msgObj.text);
-    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) { state.animateMsgId = ''; renderThread(); return; }
-    state.animateMsgId = msgObj.id;
-    state.typedText = '';
-    renderThread();
-    let idx = 0;
-    const step = Math.max(2, Math.ceil(full.length / 55));
-    const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(msgObj.id) : String(msgObj.id).replace(/[^a-zA-Z0-9_-]/g, '\\$&');
-    typeTimer = setInterval(() => {
-      if (!document.body.contains(ov)) { clearInterval(typeTimer); return; }
-      idx = Math.min(full.length, idx + step);
-      state.typedText = full.slice(0, idx);
-      const node = ov.querySelector(`[data-msg-id="${safeId}"] .bh-msg-txt`);
-      const bodyEl = $('#bhBody', ov);
-      if (node) node.innerHTML = formatBhartiText(state.typedText);
-      if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
-      if (idx >= full.length) {
-        clearInterval(typeTimer);
-        state.animateMsgId = '';
-      }
-    }, 18);
-  }
-
-  async function refreshActiveThread() {
-    if (!document.body.contains(ov) || !state.thread) return;
-    try {
-      const r = await api(`/bharti/thread/${state.thread.id}?sessionKey=${encodeURIComponent(sk)}`);
-      if (r.thread && ((r.thread.messages || []).length !== (state.thread.messages || []).length || r.thread.mode !== state.thread.mode)) {
-        state.thread = r.thread;
-        renderThread();
-      }
-    } catch (e) {}
-  }
-  window.__reloadActiveBharti = refreshActiveThread;
-
-  async function sendChat({ message, connectRole = '', connectStaffId = '' }) {
-    const inp = $('#bhInput', ov);
-    const btn = $('#bhSendBtn', ov);
-    const guestName = $('#bhGuestName', ov) ? $('#bhGuestName', ov).value.trim() : '';
-    const guestPhone = $('#bhGuestPhone', ov) ? $('#bhGuestPhone', ov).value.trim() : '';
-    try {
-      if (guestName) localStorage.setItem('bbcc_gn', guestName);
-      if (guestPhone) localStorage.setItem('bbcc_gp', guestPhone);
-    } catch (e) {}
-
-    clearInterval(typeTimer);
-    state.animateMsgId = '';
-    if (state.thread) {
-      state.thread.messages = (state.thread.messages || []).concat([{ id: 'tmp_' + Date.now(), sender: 'user', senderName: S.user ? S.user.name : (guestName || 'आप'), text: message }]);
-    }
-    state.typing = true;
-    if (inp && !connectRole) inp.value = '';
-    renderThread();
-
-    btn.disabled = true;
-    try {
-      const r = await api('/bharti/chat', {
-        method: 'POST',
-        body: { sessionKey: sk, message, guestName, guestPhone, connectRole, connectStaffId }
       });
-      state.typing = false;
-      state.thread = r.thread;
-      animateReplyMessage(r.replyMsg);
+      if (state.typing) {
+        htmlParts.push('<div class="bh-msg bharti"><span class="bh-sender">BHARTI AI • टाइप कर रही हैं</span><div class="bh-typing"><i></i><i></i><i></i></div></div>');
+      }
+      body.innerHTML = htmlParts.join('');
+      body.scrollTop = body.scrollHeight;
+      renderStatusAndChips();
+    }
+
+    function animateReplyMessage(msgObj) {
+      if (!msgObj || !msgObj.id || !msgObj.text) { renderThread(); return; }
+      clearInterval(typeTimer);
+      const full = String(msgObj.text);
+      const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (prefersReduced) { state.animateMsgId = ''; renderThread(); return; }
+      state.animateMsgId = msgObj.id;
+      state.typedText = '';
+      renderThread();
+      let idx = 0;
+      const step = Math.max(2, Math.ceil(full.length / 55));
+      const safeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(msgObj.id) : String(msgObj.id).replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+      typeTimer = setInterval(() => {
+        if (!document.body.contains(ov)) { clearInterval(typeTimer); return; }
+        idx = Math.min(full.length, idx + step);
+        state.typedText = full.slice(0, idx);
+        const node = ov.querySelector(`[data-msg-id="${safeId}"] .bh-msg-txt`);
+        const bodyEl = $('#bhBody', ov);
+        if (node) node.innerHTML = formatBhartiText(state.typedText);
+        if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
+        if (idx >= full.length) {
+          clearInterval(typeTimer);
+          state.animateMsgId = '';
+        }
+      }, 18);
+    }
+
+    async function refreshActiveThread() {
+      if (!document.body.contains(ov) || !state.thread) return;
+      try {
+        const r = await api(`/bharti/thread/${state.thread.id}?sessionKey=${encodeURIComponent(sk)}`);
+        if (r.thread && ((r.thread.messages || []).length !== (state.thread.messages || []).length || r.thread.mode !== state.thread.mode)) {
+          state.thread = r.thread;
+          renderThread();
+        }
+      } catch (e) { }
+    }
+    window.__reloadActiveBharti = refreshActiveThread;
+
+    async function sendChat({ message, connectRole = '', connectStaffId = '' }) {
+      const inp = $('#bhInput', ov);
+      const btn = $('#bhSendBtn', ov);
+      const guestName = $('#bhGuestName', ov) ? $('#bhGuestName', ov).value.trim() : '';
+      const guestPhone = $('#bhGuestPhone', ov) ? $('#bhGuestPhone', ov).value.trim() : '';
+      try {
+        if (guestName) localStorage.setItem('bbcc_gn', guestName);
+        if (guestPhone) localStorage.setItem('bbcc_gp', guestPhone);
+      } catch (e) { }
+
+      clearInterval(typeTimer);
+      state.animateMsgId = '';
+      if (state.thread) {
+        state.thread.messages = (state.thread.messages || []).concat([{ id: 'tmp_' + Date.now(), sender: 'user', senderName: S.user ? S.user.name : (guestName || 'आप'), text: message }]);
+      }
+      state.typing = true;
+      if (inp && !connectRole) inp.value = '';
+      renderThread();
+
+      btn.disabled = true;
+      try {
+        const r = await api('/bharti/chat', {
+          method: 'POST',
+          body: { sessionKey: sk, message, guestName, guestPhone, connectRole, connectStaffId }
+        });
+        state.typing = false;
+        state.thread = r.thread;
+        animateReplyMessage(r.replyMsg);
+        setupLivePoll();
+      } catch (e) {
+        state.typing = false;
+        renderThread();
+        toast(e.message, 'err');
+      }
+      finally { btn.disabled = false; }
+    }
+
+    function setupLivePoll() {
+      clearInterval(state.pollTm);
+      if (!state.thread || !['waiting_staff', 'live_connected'].includes(state.thread.mode)) return;
+      state.pollTm = setInterval(() => {
+        if (!document.body.contains(ov)) { clearInterval(state.pollTm); return; }
+        if (document.hidden) return;
+        refreshActiveThread();
+      }, 4000);
+    }
+
+    $('#bhForm', ov).addEventListener('submit', (e) => {
+      e.preventDefault();
+      const txt = ($('#bhInput', ov).value || '').trim();
+      if (!txt) return;
+      sendChat({ message: txt });
+    });
+
+    try {
+      const initData = await api(`/bharti/init?sessionKey=${encodeURIComponent(sk)}`);
+      state.thread = initData.thread;
+      state.teachers = initData.teachers || [];
+      state.aiEngine = initData.aiEngine || {};
+      renderThread();
       setupLivePoll();
     } catch (e) {
-      state.typing = false;
-      renderThread();
-      toast(e.message, 'err');
+      $('#bhBody', ov).innerHTML = `<div class="empty">${esc(e.message)}</div>`;
     }
-    finally { btn.disabled = false; }
   }
 
-  function setupLivePoll() {
-    clearInterval(state.pollTm);
-    if (!state.thread || !['waiting_staff', 'live_connected'].includes(state.thread.mode)) return;
-    state.pollTm = setInterval(() => {
-      if (!document.body.contains(ov)) { clearInterval(state.pollTm); return; }
-      if (document.hidden) return;
-      refreshActiveThread();
-    }, 4000);
-  }
-
-  $('#bhForm', ov).addEventListener('submit', (e) => {
-    e.preventDefault();
-    const txt = ($('#bhInput', ov).value || '').trim();
-    if (!txt) return;
-    sendChat({ message: txt });
-  });
-
-  try {
-    const initData = await api(`/bharti/init?sessionKey=${encodeURIComponent(sk)}`);
-    state.thread = initData.thread;
-    state.teachers = initData.teachers || [];
-    state.aiEngine = initData.aiEngine || {};
-    renderThread();
-    setupLivePoll();
-  } catch (e) {
-    $('#bhBody', ov).innerHTML = `<div class="empty">${esc(e.message)}</div>`;
-  }
-}
-
-function openStaffLiveChatSheet(initialThread) {
-  if (!initialThread) return;
-  let cur = initialThread;
-  const ov = document.createElement('div');
-  ov.className = 'bharti-ov';
-  ov.innerHTML = `
+  function openStaffLiveChatSheet(initialThread) {
+    if (!initialThread) return;
+    let cur = initialThread;
+    const ov = document.createElement('div');
+    ov.className = 'bharti-ov';
+    ov.innerHTML = `
     <div class="bharti-win">
       <div class="bh-head">
         <div style="display:flex;align-items:center;gap:10px;min-width:0">
@@ -1463,115 +1465,115 @@ function openStaffLiveChatSheet(initialThread) {
       </form>
     </div>
   `;
-  document.body.appendChild(ov);
+    document.body.appendChild(ov);
 
-  let pollTm = null;
-  const closeOv = () => { clearInterval(pollTm); ov.remove(); if (location.hash === '#/dash') go(); };
-  $('#stCloseBtn', ov).onclick = closeOv;
-  ov.addEventListener('click', (e) => { if (e.target === ov) closeOv(); });
+    let pollTm = null;
+    const closeOv = () => { clearInterval(pollTm); ov.remove(); if (location.hash === '#/dash') go(); };
+    $('#stCloseBtn', ov).onclick = closeOv;
+    ov.addEventListener('click', (e) => { if (e.target === ov) closeOv(); });
 
-  function draw() {
-    const body = $('#stChatBody', ov);
-    const badge = $('#stChatBadge', ov);
-    badge.className = cur.mode === 'live_connected' ? 'bh-status' : 'bh-status wait';
-    badge.textContent = cur.mode === 'live_connected' ? '🟢 Live Connected' : '⏳ Waiting for Reply';
-    body.innerHTML = (cur.messages || []).map((m) => `
+    function draw() {
+      const body = $('#stChatBody', ov);
+      const badge = $('#stChatBadge', ov);
+      badge.className = cur.mode === 'live_connected' ? 'bh-status' : 'bh-status wait';
+      badge.textContent = cur.mode === 'live_connected' ? '🟢 Live Connected' : '⏳ Waiting for Reply';
+      body.innerHTML = (cur.messages || []).map((m) => `
       <div class="bh-msg ${esc(m.sender === 'user' ? 'user' : (m.sender || 'bharti'))}">
         <span class="bh-sender">${esc(m.senderName || m.sender)}</span>
         <div>${formatBhartiText(m.text)}</div>
       </div>
     `).join('') || '<div class="empty">कोई संदेश नहीं</div>';
-    body.scrollTop = body.scrollHeight;
+      body.scrollTop = body.scrollHeight;
+    }
+
+    $('#stChatForm', ov).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const inp = $('#stReplyInp', ov);
+      const btn = $('#stSendBtn', ov);
+      const text = (inp.value || '').trim();
+      if (!text) return;
+      btn.disabled = true;
+      try {
+        const r = await api(`/bharti/thread/${cur.id}/reply`, { method: 'POST', body: { text } });
+        cur = r.thread;
+        inp.value = '';
+        draw();
+        toast('जवाब भेज दिया गया ✅ (Student को सूचना भेजी गई)', 'ok');
+      } catch (er) { toast(er.message, 'err'); }
+      finally { btn.disabled = false; }
+    });
+
+    $('#stDoneBtn', ov).onclick = async () => {
+      try {
+        await api('/bharti/mode', { method: 'POST', body: { threadId: cur.id, mode: 'ai' } });
+        toast('लाइव चैट बंद होकर AI मोड पर लौट आई ✅', 'ok');
+        closeOv();
+      } catch (er) { toast(er.message, 'err'); }
+    };
+
+    draw();
+    const pollStaffThread = async () => {
+      if (!document.body.contains(ov)) { clearInterval(pollTm); return; }
+      if (document.hidden) return;
+      try {
+        const r = await api(`/bharti/thread/${cur.id}`);
+        if (r.thread && ((r.thread.messages || []).length !== (cur.messages || []).length || r.thread.mode !== cur.mode)) {
+          cur = r.thread;
+          draw();
+        }
+      } catch (e) { }
+    };
+    window.__reloadActiveBharti = pollStaffThread;
+    pollTm = setInterval(pollStaffThread, 4000);
   }
 
-  $('#stChatForm', ov).addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const inp = $('#stReplyInp', ov);
-    const btn = $('#stSendBtn', ov);
-    const text = (inp.value || '').trim();
-    if (!text) return;
-    btn.disabled = true;
-    try {
-      const r = await api(`/bharti/thread/${cur.id}/reply`, { method: 'POST', body: { text } });
-      cur = r.thread;
-      inp.value = '';
-      draw();
-      toast('जवाब भेज दिया गया ✅ (Student को सूचना भेजी गई)', 'ok');
-    } catch (er) { toast(er.message, 'err'); }
-    finally { btn.disabled = false; }
-  });
-
-  $('#stDoneBtn', ov).onclick = async () => {
-    try {
-      await api('/bharti/mode', { method: 'POST', body: { threadId: cur.id, mode: 'ai' } });
-      toast('लाइव चैट बंद होकर AI मोड पर लौट आई ✅', 'ok');
-      closeOv();
-    } catch (er) { toast(er.message, 'err'); }
-  };
-
-  draw();
-  const pollStaffThread = async () => {
-    if (!document.body.contains(ov)) { clearInterval(pollTm); return; }
-    if (document.hidden) return;
-    try {
-      const r = await api(`/bharti/thread/${cur.id}`);
-      if (r.thread && ((r.thread.messages || []).length !== (cur.messages || []).length || r.thread.mode !== cur.mode)) {
-        cur = r.thread;
-        draw();
-      }
-    } catch (e) {}
-  };
-  window.__reloadActiveBharti = pollStaffThread;
-  pollTm = setInterval(pollStaffThread, 4000);
-}
-
-function openComplaintModal() {
-  const ov = sheet(`<h3>🆘 मदद / शिकायत दर्ज करें</h3>
+  function openComplaintModal() {
+    const ov = sheet(`<h3>🆘 मदद / शिकायत दर्ज करें</h3>
     <p class="mut">आपकी शिकायत सीधे Admin Dashboard व Admin Email पर जाएगी।</p>
     <form>${fld('subject', 'विषय * (जैसे: नोट्स / फीस / क्लास मदद)', '', 'text', 'required maxlength="120"')}
     <label>समस्या / शिकायत विस्तार से लिखें *</label>
     <textarea name="message" rows="3" required maxlength="600" placeholder="अपनी समस्या लिखें..."></textarea>
     <button type="submit" class="btn block">📩 शिकायत / अनुरोध भेजें</button></form>`);
-  onForm(ov, async (d) => {
-    const r = await api('/complaints', { method: 'POST', body: d });
-    ov.close(); toast(r.message || 'शिकायत भेज दी गई ✅', 'ok'); go();
-  });
-}
+    onForm(ov, async (d) => {
+      const r = await api('/complaints', { method: 'POST', body: d });
+      ov.close(); toast(r.message || 'शिकायत भेज दी गई ✅', 'ok'); go();
+    });
+  }
 
-function complaintSheet(c) {
-  if (!c) return;
-  const adm = hasPerm('complaints');
-  const ov = sheet(`<h3>🆘 ${esc(c.subject)}</h3>
+  function complaintSheet(c) {
+    if (!c) return;
+    const adm = hasPerm('complaints');
+    const ov = sheet(`<h3>🆘 ${esc(c.subject)}</h3>
     ${kv([['Student', c.studentName + (c.roll ? ' (' + c.roll + ')' : '')], ['Mobile', c.phone], ['Email', c.email], ['स्थिति', c.status === 'resolved' ? '✅ Resolved' : '⏳ Open'], ['तारीख', fmt(c.createdAt)]])}
     <div class="card" style="margin:8px 0"><b>समस्या:</b><p class="mut" style="margin:6px 0 0;color:#e2e8f0">${esc(c.message)}</p></div>
     ${c.adminReply ? `<div class="card" style="border-color:rgba(52,211,153,.4);margin:8px 0"><b>Admin का जवाब:</b><p class="mut" style="margin:6px 0 0;color:#6ee7b7">${esc(c.adminReply)}</p></div>` : ''}
     ${adm ? `<form>${fld('adminReply', 'Admin का जवाब लिखें', c.adminReply || '', 'text', 'maxlength="500"')}
       <label>Status</label><select name="status"><option value="open" ${c.status !== 'resolved' ? 'selected' : ''}>Open</option><option value="resolved" ${c.status === 'resolved' ? 'selected' : ''}>Resolved (हल हो गया)</option></select>
       <div class="two"><button type="submit" class="btn">💾 Update</button><button type="button" class="btn red" data-dcmp>🗑️ हटाएं</button></div></form>` : ''}`);
-  if (adm) {
-    onForm(ov, async (d) => { await api('/complaints/' + c.id, { method: 'PUT', body: d }); ov.close(); toast('अपडेट हो गया ✅', 'ok'); go(); });
-    $('[data-dcmp]', ov).onclick = async () => {
-      if (!confirm('यह शिकायत हटाएं?')) return;
-      try { await api('/complaints/' + c.id, { method: 'DELETE' }); ov.close(); toast('हटाई गई', 'ok'); go(); } catch (e) { toast(e.message, 'err'); }
-    };
+    if (adm) {
+      onForm(ov, async (d) => { await api('/complaints/' + c.id, { method: 'PUT', body: d }); ov.close(); toast('अपडेट हो गया ✅', 'ok'); go(); });
+      $('[data-dcmp]', ov).onclick = async () => {
+        if (!confirm('यह शिकायत हटाएं?')) return;
+        try { await api('/complaints/' + c.id, { method: 'DELETE' }); ov.close(); toast('हटाई गई', 'ok'); go(); } catch (e) { toast(e.message, 'err'); }
+      };
+    }
   }
-}
 
-async function vDash(v) {
-  const u = S.user;
-  v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>${skel}</div>`;
-  const loadDash = async () => {
-    if (u.role === 'student') {
-      const [lib, ser, liveSt] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null }))]);
-      const liveNow = liveSt && liveSt.live;
-      const allSeries = ser.series || [];
-      const unlockedBooks = (lib.items || []).filter((i) => i.unlocked);
-      const unlockedSeries = allSeries.filter((s) => s.unlocked);
-      const lockedCount = (lib.items || []).filter((i) => !i.unlocked).length + allSeries.filter((s) => !s.unlocked).length;
-      const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
-      const autoNotices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
+  async function vDash(v) {
+    const u = S.user;
+    v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>${skel}</div>`;
+    const loadDash = async () => {
+      if (u.role === 'student') {
+        const [lib, ser, liveSt] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null }))]);
+        const liveNow = liveSt && liveSt.live;
+        const allSeries = ser.series || [];
+        const unlockedBooks = (lib.items || []).filter((i) => i.unlocked);
+        const unlockedSeries = allSeries.filter((s) => s.unlocked);
+        const lockedCount = (lib.items || []).filter((i) => !i.unlocked).length + allSeries.filter((s) => !s.unlocked).length;
+        const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
+        const autoNotices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
 
-      v.innerHTML = `<div class="page">
+        v.innerHTML = `<div class="page">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
           <div class="av" style="width:48px;height:48px;border-radius:16px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800;overflow:hidden">${S.user.photoUrl ? `<img src="${esc(S.user.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(S.user.name)}</div>
           <div style="flex:1;min-width:0"><h2 style="margin:0">नमस्ते, ${esc(S.user.name.split(' ')[0])} 👋</h2><small class="mut">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</small></div>
@@ -1658,47 +1660,47 @@ async function vDash(v) {
           <button type="button" class="btn sm" id="btnOpenHelp">🤖 BHARTI Help</button>
         </div>
       </div>`;
-      if ($('#btnViewLiveClass')) $('#btnViewLiveClass').onclick = () => openLiveViewerSheet(liveNow);
-      if (pendingJoinLive) {
-        pendingJoinLive = false;
-        try { history.replaceState(null, '', '#/dash'); } catch (e) {}
-        if (liveNow) openLiveViewerSheet(liveNow);
-        else toast('Live Class अभी समाप्त हो चुकी है', 'err');
-      }
-      if ($('#btnPayDueFee')) $('#btnPayDueFee').onclick = () => payAndUnlock('due_fee', null, () => go());
-      if ($('#btnStuBharti')) $('#btnStuBharti').onclick = () => openBhartiChat();
-      if ($('#btnEnablePush')) $('#btnEnablePush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
-      if ($('#btnQuickHelp')) $('#btnQuickHelp').onclick = () => openBhartiChat();
-      if ($('#btnOpenHelp')) $('#btnOpenHelp').onclick = () => openBhartiChat();
-      if ($('#stuMagicBanner')) $('#stuMagicBanner').onclick = () => { location.hash = '#/library'; go(); };
-      bindRows(v, [], lib.items, [], allSeries, []);
-    } else {
-      const canStu = u.role === 'admin' || u.role === 'teacher' || hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant');
-      const canEnq = u.role === 'admin' || u.role === 'teacher' || hasPerm('enquiries');
-      const canCmp = hasPerm('complaints');
-      const canChat = u.role === 'admin' || u.role === 'teacher' || hasPerm('bharti_chat');
-      const [st, sl, lib, eq, ser, cmp, liveRes, staffRes] = await Promise.all([
-        api('/stats'),
-        canStu ? api('/students').catch(() => ({ students: [] })) : Promise.resolve({ students: [] }),
-        api('/library'),
-        canEnq ? api('/enquiries').catch(() => ({ enquiries: [] })) : Promise.resolve({ enquiries: [] }),
-        api('/series').catch(() => ({ series: [] })),
-        canCmp ? api('/complaints').catch(() => ({ complaints: [] })) : Promise.resolve({ complaints: [] }),
-        canChat ? api('/bharti/live-requests').catch(() => ({ requests: [] })) : Promise.resolve({ requests: [] }),
-        u.role === 'admin' ? api('/staff').catch(() => ({ staff: [] })) : Promise.resolve({ staff: [] })
-      ]);
-      const liveClassCard = `<div class="card" style="border-color:rgba(239,68,68,.55);background:linear-gradient(135deg,rgba(239,68,68,.16),rgba(11,20,40,.94));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;--i:0">
+        if ($('#btnViewLiveClass')) $('#btnViewLiveClass').onclick = () => openLiveViewerSheet(liveNow);
+        if (pendingJoinLive) {
+          pendingJoinLive = false;
+          try { history.replaceState(null, '', '#/dash'); } catch (e) { }
+          if (liveNow) openLiveViewerSheet(liveNow);
+          else toast('Live Class अभी समाप्त हो चुकी है', 'err');
+        }
+        if ($('#btnPayDueFee')) $('#btnPayDueFee').onclick = () => payAndUnlock('due_fee', null, () => go());
+        if ($('#btnStuBharti')) $('#btnStuBharti').onclick = () => openBhartiChat();
+        if ($('#btnEnablePush')) $('#btnEnablePush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
+        if ($('#btnQuickHelp')) $('#btnQuickHelp').onclick = () => openBhartiChat();
+        if ($('#btnOpenHelp')) $('#btnOpenHelp').onclick = () => openBhartiChat();
+        if ($('#stuMagicBanner')) $('#stuMagicBanner').onclick = () => { location.hash = '#/library'; go(); };
+        bindRows(v, [], lib.items, [], allSeries, []);
+      } else {
+        const canStu = u.role === 'admin' || u.role === 'teacher' || hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant');
+        const canEnq = u.role === 'admin' || u.role === 'teacher' || hasPerm('enquiries');
+        const canCmp = hasPerm('complaints');
+        const canChat = u.role === 'admin' || u.role === 'teacher' || hasPerm('bharti_chat');
+        const [st, sl, lib, eq, ser, cmp, liveRes, staffRes] = await Promise.all([
+          api('/stats'),
+          canStu ? api('/students').catch(() => ({ students: [] })) : Promise.resolve({ students: [] }),
+          api('/library'),
+          canEnq ? api('/enquiries').catch(() => ({ enquiries: [] })) : Promise.resolve({ enquiries: [] }),
+          api('/series').catch(() => ({ series: [] })),
+          canCmp ? api('/complaints').catch(() => ({ complaints: [] })) : Promise.resolve({ complaints: [] }),
+          canChat ? api('/bharti/live-requests').catch(() => ({ requests: [] })) : Promise.resolve({ requests: [] }),
+          u.role === 'admin' ? api('/staff').catch(() => ({ staff: [] })) : Promise.resolve({ staff: [] })
+        ]);
+        const liveClassCard = `<div class="card" style="border-color:rgba(239,68,68,.55);background:linear-gradient(135deg,rgba(239,68,68,.16),rgba(11,20,40,.94));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;--i:0">
         <div>
           <b style="color:#fca5a5">🔴 Live Class Studio (Whiteboard + Screen Share + Record)</b>
           <div class="mut" style="font-size:.78rem">Pen/Marker Whiteboard या Screen Share से लाइव पढ़ाएं व लोकल फ़ाइल में रिकॉर्ड करें (No DB Load)</div>
         </div>
         <button type="button" class="btn sm" id="btnOpenLiveStudio" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🎥 Live Class शुरू करें</button>
       </div>`;
-      const menuCard = hasAnyMenuPerm() ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</b><div class="mut">सभी सेटिंग्स, Director Access, BHARTI Prompt और Database यहाँ खोलें</div></div><a href="#/menu" class="btn sm">☰ Menu</a></div>` : '';
-      const cmps = cmp.complaints || [];
-      const liveReqs = liveRes.requests || [];
-      const dirUsers = (staffRes.staff || []).filter((x) => x.role === 'director');
-      const dirDashCard = u.role === 'admin' ? `<div class="card" style="border-color:rgba(196,163,255,.45);--i:0">
+        const menuCard = hasAnyMenuPerm() ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</b><div class="mut">सभी सेटिंग्स, Director Access, BHARTI Prompt और Database यहाँ खोलें</div></div><a href="#/menu" class="btn sm">☰ Menu</a></div>` : '';
+        const cmps = cmp.complaints || [];
+        const liveReqs = liveRes.requests || [];
+        const dirUsers = (staffRes.staff || []).filter((x) => x.role === 'director');
+        const dirDashCard = u.role === 'admin' ? `<div class="card" style="border-color:rgba(196,163,255,.45);--i:0">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
           <div><b style="color:#c4a3ff">👔 Director Access Control (${dirUsers.length} Directors)</b><div class="mut" style="font-size:.78rem">किसे कौन-सा Feature इस्तेमाल करने की अनुमति है — यहाँ से चुनें</div></div>
           <button type="button" class="btn sm" id="dashOpenDirMenu">👔 Director Setting</button>
@@ -1713,7 +1715,7 @@ async function vDash(v) {
         }).join('') : '<div class="mut">अभी कोई Director अकाउंट नहीं बना है — Menu → Director Setting में जोड़ें।</div>'}
       </div>` : '';
 
-      v.innerHTML = `<div class="page"><h2>Dashboard <span class="live-dot">● Live Sync</span></h2>
+        v.innerHTML = `<div class="page"><h2>Dashboard <span class="live-dot">● Live Sync</span></h2>
         ${('Notification' in window && Notification.permission !== 'granted') ? `<div class="card" style="border-color:rgba(56,189,248,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;--i:0">
           <div><b>🔔 Live Chat &amp; App Alerts चालू करें</b><div class="mut" style="font-size:.78rem">कोई Student चैट करे तो तुरंत Push Notification पाएं (क्लिक पर सीधी चैट खुलेगी)</div></div>
           <button type="button" class="btn sm" id="btnEnableStaffPush">🔔 चालू करें</button>
@@ -1722,13 +1724,13 @@ async function vDash(v) {
         ${liveReqs.length ? `<div class="card" style="border-color:rgba(56,189,248,.65);background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(11,20,40,.94));--i:0">
           <h3 style="color:var(--blue);margin-bottom:8px">💬 Live Chat Requests — कोई आपसे बात करना चाहता है (${liveReqs.length})</h3>
           ${liveReqs.map((lr, idx) => {
-            const lastMsg = (lr.messages || []).slice(-1)[0];
-            return `<div class="row" data-bh-req="${esc(lr.id)}" style="--i:${idx};border-color:${lr.mode === 'waiting_staff' ? 'rgba(245,197,66,.55)' : 'rgba(52,211,153,.45)'}">
+          const lastMsg = (lr.messages || []).slice(-1)[0];
+          return `<div class="row" data-bh-req="${esc(lr.id)}" style="--i:${idx};border-color:${lr.mode === 'waiting_staff' ? 'rgba(245,197,66,.55)' : 'rgba(52,211,153,.45)'}">
               <div class="av" style="background:rgba(56,189,248,.2);color:var(--blue)">${lr.mode === 'waiting_staff' ? '🔔' : '💬'}</div>
               <div class="tx"><b>${esc(lr.userName || 'Visitor/Student')} ${lr.userRoll ? '(' + esc(lr.userRoll) + ')' : ''}</b><small>${lastMsg ? esc(lastMsg.text) : 'Live chat request'}</small></div>
               <span class="tag ${lr.mode === 'live_connected' ? 'open' : 'lock'}">${lr.mode === 'live_connected' ? '🟢 Connected' : '⏳ Reply करें'}</span>
             </div>`;
-          }).join('')}
+        }).join('')}
         </div>` : ''}
         <div class="grid g4"><div class="stat" style="--i:1"><b data-n="${st.students}">0</b><small>🎓 Students</small></div><div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
         <div class="stat" style="--i:3"><b data-n="${st.directors || 0}">0</b><small>👔 Directors</small></div><div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library</small></div></div>
@@ -1736,41 +1738,41 @@ async function vDash(v) {
         ${canEnq ? `<h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}` : ''}
         ${canStu ? `<h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}` : ''}
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
-      if ($('#btnOpenLiveStudio')) $('#btnOpenLiveStudio').onclick = openLiveStudioSheet;
-      if ($('#btnEnableStaffPush')) $('#btnEnableStaffPush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
-      if ($('#dashOpenDirMenu')) $('#dashOpenDirMenu').onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
-      v.querySelectorAll('[data-dash-dir]').forEach((el) => {
-        el.onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
-      });
-      v.querySelectorAll('[data-bh-req]').forEach((r) => (r.onclick = () => openStaffLiveChatSheet(liveReqs.find((x) => x.id === r.dataset.bhReq))));
-      bindRows(v, sl.students, lib.items, eq.enquiries, ser.series || [], cmps);
-      if (pendingOpenChatId && canChat) {
-        const cid = pendingOpenChatId;
-        pendingOpenChatId = '';
-        const matched = liveReqs.find((x) => x.id === cid);
-        if (matched) openStaffLiveChatSheet(matched);
-        else api('/bharti/thread/' + encodeURIComponent(cid)).then((tr) => { if (tr && tr.thread) openStaffLiveChatSheet(tr.thread); }).catch(() => {});
-        try { history.replaceState(null, '', '#/dash'); } catch (e) {}
+        if ($('#btnOpenLiveStudio')) $('#btnOpenLiveStudio').onclick = openLiveStudioSheet;
+        if ($('#btnEnableStaffPush')) $('#btnEnableStaffPush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
+        if ($('#dashOpenDirMenu')) $('#dashOpenDirMenu').onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
+        v.querySelectorAll('[data-dash-dir]').forEach((el) => {
+          el.onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
+        });
+        v.querySelectorAll('[data-bh-req]').forEach((r) => (r.onclick = () => openStaffLiveChatSheet(liveReqs.find((x) => x.id === r.dataset.bhReq))));
+        bindRows(v, sl.students, lib.items, eq.enquiries, ser.series || [], cmps);
+        if (pendingOpenChatId && canChat) {
+          const cid = pendingOpenChatId;
+          pendingOpenChatId = '';
+          const matched = liveReqs.find((x) => x.id === cid);
+          if (matched) openStaffLiveChatSheet(matched);
+          else api('/bharti/thread/' + encodeURIComponent(cid)).then((tr) => { if (tr && tr.thread) openStaffLiveChatSheet(tr.thread); }).catch(() => { });
+          try { history.replaceState(null, '', '#/dash'); } catch (e) { }
+        }
       }
-    }
-    v.querySelectorAll('[data-n]').forEach((el) => countUp(el, el.dataset.n));
-  };
-  try {
-    await loadDash();
-    window.__reloadActiveView = () => loadDash().catch(() => {});
-  } catch (e) { v.innerHTML = `<div class="empty"><big>😕</big>${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">दोबारा कोशिश</button></div>`; }
-}
+      v.querySelectorAll('[data-n]').forEach((el) => countUp(el, el.dataset.n));
+    };
+    try {
+      await loadDash();
+      window.__reloadActiveView = () => loadDash().catch(() => { });
+    } catch (e) { v.innerHTML = `<div class="empty"><big>😕</big>${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">दोबारा कोशिश</button></div>`; }
+  }
 
-async function vPayments(v) {
-  v = v || $('#view');
-  v.innerHTML = `<div class="page"><h2>💳 मेरी Transactions (Payment History) <span class="live-dot">● Live</span></h2>${skel}</div>`;
-  const loadPay = async () => {
-    const res = await api('/payments/my');
-    const pays = res.payments || [];
-    const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
-    const totalPaid = pays.filter((p) => p.status === 'paid').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-    const notices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
-    v.innerHTML = `<div class="page">
+  async function vPayments(v) {
+    v = v || $('#view');
+    v.innerHTML = `<div class="page"><h2>💳 मेरी Transactions (Payment History) <span class="live-dot">● Live</span></h2>${skel}</div>`;
+    const loadPay = async () => {
+      const res = await api('/payments/my');
+      const pays = res.payments || [];
+      const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
+      const totalPaid = pays.filter((p) => p.status === 'paid').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const notices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
+      v.innerHTML = `<div class="page">
       <h2>💳 मेरी Transactions (Payment History)</h2>
       ${due > 0 ? `<div class="card" style="border-color:rgba(248,113,113,.5);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
         <div><b>💰 बकाया ऑफ़लाइन फीस: ₹${due}</b>${S.user.offlineDueNote ? `<div class="mut">${esc(S.user.offlineDueNote)}</div>` : ''}</div>
@@ -1784,63 +1786,63 @@ async function vPayments(v) {
       <h3>📜 सिर्फ आपके द्वारा किए गए लेन-देन (${pays.length})</h3>
       ${pays.length ? pays.map(payRow).join('') : '<div class="empty"><big>💳</big>आपने अभी तक कोई ऑनलाइन पेमेंट नहीं किया है।</div>'}
     </div>`;
-    if ($('#btnTabPayDue')) $('#btnTabPayDue').onclick = () => payAndUnlock('due_fee', null, () => loadPay());
-  };
-  try {
-    await loadPay();
-    window.__reloadActiveView = () => loadPay().catch(() => {});
-  } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-}
-function bindRows(v, students, items, enquiries = [], seriesList = [], complaints = []) {
-  v.querySelectorAll('[data-s]').forEach((r) => (r.onclick = () => studentSheet(students.find((s) => s.id === r.dataset.s))));
-  v.querySelectorAll('[data-l]').forEach((r) => (r.onclick = () => libSheet(items.find((i) => i.id === r.dataset.l))));
-  v.querySelectorAll('[data-sr]').forEach((r) => (r.onclick = () => seriesSheet(seriesList.find((s) => s.id === r.dataset.sr))));
-  v.querySelectorAll('[data-eq]').forEach((r) => (r.onclick = () => enqSheet(enquiries.find((e) => e.id === r.dataset.eq))));
-  v.querySelectorAll('[data-cmp]').forEach((r) => (r.onclick = () => complaintSheet(complaints.find((c) => c.id === r.dataset.cmp))));
-}
-function enqSheet(e) {
-  if (!e) return;
-  const adm = hasPerm('enquiries');
-  const ov = sheet(`<h3>📩 Enquiry — ${esc(e.name)}</h3>${kv([['मोबाइल', e.phone], ['Course', e.studentClass], ['संदेश', e.message], ['तारीख', fmt(e.createdAt)]])}
+      if ($('#btnTabPayDue')) $('#btnTabPayDue').onclick = () => payAndUnlock('due_fee', null, () => loadPay());
+    };
+    try {
+      await loadPay();
+      window.__reloadActiveView = () => loadPay().catch(() => { });
+    } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  }
+  function bindRows(v, students, items, enquiries = [], seriesList = [], complaints = []) {
+    v.querySelectorAll('[data-s]').forEach((r) => (r.onclick = () => studentSheet(students.find((s) => s.id === r.dataset.s))));
+    v.querySelectorAll('[data-l]').forEach((r) => (r.onclick = () => libSheet(items.find((i) => i.id === r.dataset.l))));
+    v.querySelectorAll('[data-sr]').forEach((r) => (r.onclick = () => seriesSheet(seriesList.find((s) => s.id === r.dataset.sr))));
+    v.querySelectorAll('[data-eq]').forEach((r) => (r.onclick = () => enqSheet(enquiries.find((e) => e.id === r.dataset.eq))));
+    v.querySelectorAll('[data-cmp]').forEach((r) => (r.onclick = () => complaintSheet(complaints.find((c) => c.id === r.dataset.cmp))));
+  }
+  function enqSheet(e) {
+    if (!e) return;
+    const adm = hasPerm('enquiries');
+    const ov = sheet(`<h3>📩 Enquiry — ${esc(e.name)}</h3>${kv([['मोबाइल', e.phone], ['Course', e.studentClass], ['संदेश', e.message], ['तारीख', fmt(e.createdAt)]])}
     <div class="${adm ? 'two' : ''}"><a class="btn block" href="tel:${esc(e.phone)}">📞 कॉल करें</a>${adm ? '<button class="btn red" data-deq>🗑️ हटाएं</button>' : ''}</div>`);
-  if (adm) $('[data-deq]', ov).onclick = async () => {
-    try { await api('/enquiries/' + e.id, { method: 'DELETE' }); ov.close(); toast('Enquiry हटाई गई', 'ok'); go(); } catch (er) { toast(er.message, 'err'); }
-  };
-}
+    if (adm) $('[data-deq]', ov).onclick = async () => {
+      try { await api('/enquiries/' + e.id, { method: 'DELETE' }); ov.close(); toast('Enquiry हटाई गई', 'ok'); go(); } catch (er) { toast(er.message, 'err'); }
+    };
+  }
 
-// ------------------------------------------------------------ Students & Teacher/Admin Access Control
-async function vStudents(v) {
-  const canManage = hasPerm('students_manage');
-  const canGrant = hasPerm('access_grant') || S.user.role === 'teacher';
-  v = v || $('#view');
-  v.innerHTML = `<div class="page"><h2>Students <span class="live-dot">● Live</span></h2>${canGrant ? '<p class="mut">Student पर क्लिक करके E-Library / Series का Access या Notice / Due Fee सेट कर सकते हैं।</p>' : '<p class="mut">👁️ सिर्फ देखने के लिए।</p>'}<div class="search"><input id="q" placeholder="🔍 नाम, मोबाइल, Roll No. या Course खोजें"></div><div id="list">${skel}</div></div>${canManage ? '<button class="btn fab" id="add">＋</button>' : ''}`;
-  let all = [];
-  const draw = () => {
-    const q = $('#q').value.trim().toLowerCase();
-    const l = all.filter((s) => !q || [s.name, s.phone, s.roll, s.course, s.fatherName].join(' ').toLowerCase().includes(q));
-    $('#list').innerHTML = (l.length ? `<p class="mut">${l.length} Student</p>` + l.map(stuRow).join('') : '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>');
-    bindRows($('#list'), all, []);
-  };
-  try { all = (await api('/students')).students; draw(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-  $('#q').oninput = draw;
-  const reload = () => api('/students').then((r) => { all = r.students; draw(); });
-  window.__reloadStudents = reload;
-  window.__reloadActiveView = () => reload().catch(() => {});
-  if (canManage) $('#add').onclick = () => {
-    const ov = sheet(`<h3>＋ नया Student जोड़ें</h3><form>${stuFields({}, { pw: 'req' })}<button type="submit" class="btn block">Save करें</button></form>`);
-    onForm(ov, async (d) => { await api('/students', { method: 'POST', body: d }); ov.close(); toast('Student जुड़ गया ✅', 'ok'); reload(); });
-  };
-}
-function studentSheet(s) {
-  if (!s) return;
-  const adm = hasPerm('students_manage');
-  const canGrant = hasPerm('access_grant') || S.user.role === 'teacher';
-  const canPayView = hasPerm('payments_view');
-  const canContact = S.user.role === 'admin' || S.user.role === 'director';
-  const cleanPhone = String(s.phone || '').replace(/\D/g, '').slice(-10);
-  const smsTxt = encodeURIComponent(`नमस्ते ${s.name || 'Student'} (${s.roll || 'BBCC'}), BBCC Skill Hub की तरफ से सूचना।`);
-  const isBlk = s.status === 'inactive';
-  const ov = sheet(`<h3>${esc(s.name)} <span class="tag">${esc(s.roll)}</span> ${isBlk ? '<span class="tag off">बंद / Blocked</span>' : ''}</h3>
+  // ------------------------------------------------------------ Students & Teacher/Admin Access Control
+  async function vStudents(v) {
+    const canManage = hasPerm('students_manage');
+    const canGrant = hasPerm('access_grant') || S.user.role === 'teacher';
+    v = v || $('#view');
+    v.innerHTML = `<div class="page"><h2>Students <span class="live-dot">● Live</span></h2>${canGrant ? '<p class="mut">Student पर क्लिक करके E-Library / Series का Access या Notice / Due Fee सेट कर सकते हैं।</p>' : '<p class="mut">👁️ सिर्फ देखने के लिए।</p>'}<div class="search"><input id="q" placeholder="🔍 नाम, मोबाइल, Roll No. या Course खोजें"></div><div id="list">${skel}</div></div>${canManage ? '<button class="btn fab" id="add">＋</button>' : ''}`;
+    let all = [];
+    const draw = () => {
+      const q = $('#q').value.trim().toLowerCase();
+      const l = all.filter((s) => !q || [s.name, s.phone, s.roll, s.course, s.fatherName].join(' ').toLowerCase().includes(q));
+      $('#list').innerHTML = (l.length ? `<p class="mut">${l.length} Student</p>` + l.map(stuRow).join('') : '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>');
+      bindRows($('#list'), all, []);
+    };
+    try { all = (await api('/students')).students; draw(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    $('#q').oninput = draw;
+    const reload = () => api('/students').then((r) => { all = r.students; draw(); });
+    window.__reloadStudents = reload;
+    window.__reloadActiveView = () => reload().catch(() => { });
+    if (canManage) $('#add').onclick = () => {
+      const ov = sheet(`<h3>＋ नया Student जोड़ें</h3><form>${stuFields({}, { pw: 'req' })}<button type="submit" class="btn block">Save करें</button></form>`);
+      onForm(ov, async (d) => { await api('/students', { method: 'POST', body: d }); ov.close(); toast('Student जुड़ गया ✅', 'ok'); reload(); });
+    };
+  }
+  function studentSheet(s) {
+    if (!s) return;
+    const adm = hasPerm('students_manage');
+    const canGrant = hasPerm('access_grant') || S.user.role === 'teacher';
+    const canPayView = hasPerm('payments_view');
+    const canContact = S.user.role === 'admin' || S.user.role === 'director';
+    const cleanPhone = String(s.phone || '').replace(/\D/g, '').slice(-10);
+    const smsTxt = encodeURIComponent(`नमस्ते ${s.name || 'Student'} (${s.roll || 'BBCC'}), BBCC Skill Hub की तरफ से सूचना।`);
+    const isBlk = s.status === 'inactive';
+    const ov = sheet(`<h3>${esc(s.name)} <span class="tag">${esc(s.roll)}</span> ${isBlk ? '<span class="tag off">बंद / Blocked</span>' : ''}</h3>
     ${kv([['Course', s.course], ['Mobile', s.phone], ['Email', s.email], ['पिता', s.fatherName], ['पता', s.address], ['बकाया फीस', '₹' + (Number(s.offlineDueFee) || 0) + (s.offlineDueNote ? ' (' + s.offlineDueNote + ')' : '')], ['विशेष नोटिस', s.specialNotice], ['Registered', fmt(s.createdAt)]])}
     ${canContact && cleanPhone.length === 10 ? `<div class="help-fab-strip" style="margin:6px 0 10px">
       <a class="help-ic-btn" href="tel:+91${esc(cleanPhone)}"><span>📞</span>Call</a>
@@ -1851,61 +1853,61 @@ function studentSheet(s) {
     ${canPayView ? '<button class="btn ghost block" style="margin-bottom:8px" data-spay>💳 इस Student के Transactions देखें</button>' : ''}
     ${adm ? `<div class="two" style="margin-bottom:10px"><button class="btn ghost" data-meta>📢 Notice / Due Fee</button><button class="btn ${isBlk ? 'green' : 'red'}" data-blk>${isBlk ? '✅ Unblock करें' : '🚫 Block करें'}</button></div>
       <div class="two"><button class="btn ghost" data-e>✏️ Edit</button><button class="btn red" data-d>🗑️ Delete</button></div>` : ''}`);
-  if (canGrant) $('[data-acc]', ov).onclick = async () => {
-    ov.remove();
-    await grantAccessSheet(s);
-  };
-  if (canPayView && $('[data-spay]', ov)) $('[data-spay]', ov).onclick = async () => {
-    ov.remove();
-    const pv = sheet(`<h3>💳 Transactions — ${esc(s.name)} (${esc(s.roll)})</h3><div id="stuPayBox">${skel}</div>`);
-    try {
-      const r = await api('/payments?userId=' + encodeURIComponent(s.id));
-      const list = r.payments || [];
-      $('#stuPayBox', pv).innerHTML = list.length ? list.map(payRow).join('') : '<div class="empty"><big>💳</big>इस Student ने अभी कोई पेमेंट नहीं किया है।</div>';
-    } catch (e) { $('#stuPayBox', pv).innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-  };
-  if (!adm) return;
-  $('[data-meta]', ov).onclick = () => {
-    ov.remove();
-    const mv = sheet(`<h3>📢 नोटिस व 💰 ऑफ़लाइन फीस — ${esc(s.name)}</h3><form>
+    if (canGrant) $('[data-acc]', ov).onclick = async () => {
+      ov.remove();
+      await grantAccessSheet(s);
+    };
+    if (canPayView && $('[data-spay]', ov)) $('[data-spay]', ov).onclick = async () => {
+      ov.remove();
+      const pv = sheet(`<h3>💳 Transactions — ${esc(s.name)} (${esc(s.roll)})</h3><div id="stuPayBox">${skel}</div>`);
+      try {
+        const r = await api('/payments?userId=' + encodeURIComponent(s.id));
+        const list = r.payments || [];
+        $('#stuPayBox', pv).innerHTML = list.length ? list.map(payRow).join('') : '<div class="empty"><big>💳</big>इस Student ने अभी कोई पेमेंट नहीं किया है।</div>';
+      } catch (e) { $('#stuPayBox', pv).innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    };
+    if (!adm) return;
+    $('[data-meta]', ov).onclick = () => {
+      ov.remove();
+      const mv = sheet(`<h3>📢 नोटिस व 💰 ऑफ़लाइन फीस — ${esc(s.name)}</h3><form>
       <label>📢 छात्र के Dashboard के लिए विशेष नोटिस</label>
       <textarea name="specialNotice" rows="3" maxlength="500" placeholder="जो लिखेंगे वह छात्र के Dashboard पर ऊपर दिखेगा">${esc(s.specialNotice || '')}</textarea>
       ${fld('offlineDueFee', '💰 ऑफ़लाइन कोचिंग बकाया फीस (₹)', String(Number(s.offlineDueFee) || 0), 'number', 'min="0" required')}
       ${fld('offlineDueNote', 'फीस विवरण (जैसे: Oct-Dec Coaching Fee)', s.offlineDueNote || '', 'text', 'maxlength="200"')}
       <button type="submit" class="btn block">💾 Save करें</button></form>`);
-    onForm(mv, async (d) => {
-      await api(`/students/${s.id}/admin-meta`, { method: 'PUT', body: d });
-      mv.close(); toast('नोटिस व बकाया फीस अपडेट हो गई ✅', 'ok'); refresh();
-    });
-  };
-  $('[data-blk]', ov).onclick = async () => {
-    const next = isBlk ? 'active' : 'inactive';
-    if (!confirm(`${s.name} को ${isBlk ? 'Unblock (चालू)' : 'Block (बंद)'} करें?`)) return;
+      onForm(mv, async (d) => {
+        await api(`/students/${s.id}/admin-meta`, { method: 'PUT', body: d });
+        mv.close(); toast('नोटिस व बकाया फीस अपडेट हो गई ✅', 'ok'); refresh();
+      });
+    };
+    $('[data-blk]', ov).onclick = async () => {
+      const next = isBlk ? 'active' : 'inactive';
+      if (!confirm(`${s.name} को ${isBlk ? 'Unblock (चालू)' : 'Block (बंद)'} करें?`)) return;
+      try {
+        await api(`/students/${s.id}/admin-meta`, { method: 'PUT', body: { status: next } });
+        ov.close(); toast(isBlk ? 'Student Unblock हो गया ✅' : 'Student Block हो गया 🚫', 'ok'); refresh();
+      } catch (e) { toast(e.message, 'err'); }
+    };
+    $('[data-d]', ov).onclick = async () => {
+      if (!confirm(s.name + ' को हटाएं? यह वापस नहीं आएगा।')) return;
+      try { await api('/students/' + s.id, { method: 'DELETE' }); ov.close(); toast('हटा दिया गया', 'ok'); refresh(); } catch (e) { toast(e.message, 'err'); }
+    };
+    $('[data-e]', ov).onclick = () => {
+      ov.remove();
+      const ev = sheet(`<h3>✏️ ${esc(s.name)} को Edit करें</h3><form>${stuFields(s, { pw: 'opt', status: true, adminMeta: true })}<button type="submit" class="btn block">Save करें</button></form>`);
+      onForm(ev, async (d) => { await api('/students/' + s.id, { method: 'PUT', body: d }); ev.close(); toast('Save हो गया ✅', 'ok'); refresh(); });
+    };
+  }
+  async function grantAccessSheet(s) {
+    const ov = sheet(`<h3>🔓 Access Manager — ${esc(s.name)}</h3><div class="skel"></div>`);
     try {
-      await api(`/students/${s.id}/admin-meta`, { method: 'PUT', body: { status: next } });
-      ov.close(); toast(isBlk ? 'Student Unblock हो गया ✅' : 'Student Block हो गया 🚫', 'ok'); refresh();
-    } catch (e) { toast(e.message, 'err'); }
-  };
-  $('[data-d]', ov).onclick = async () => {
-    if (!confirm(s.name + ' को हटाएं? यह वापस नहीं आएगा।')) return;
-    try { await api('/students/' + s.id, { method: 'DELETE' }); ov.close(); toast('हटा दिया गया', 'ok'); refresh(); } catch (e) { toast(e.message, 'err'); }
-  };
-  $('[data-e]', ov).onclick = () => {
-    ov.remove();
-    const ev = sheet(`<h3>✏️ ${esc(s.name)} को Edit करें</h3><form>${stuFields(s, { pw: 'opt', status: true, adminMeta: true })}<button type="submit" class="btn block">Save करें</button></form>`);
-    onForm(ev, async (d) => { await api('/students/' + s.id, { method: 'PUT', body: d }); ev.close(); toast('Save हो गया ✅', 'ok'); refresh(); });
-  };
-}
-async function grantAccessSheet(s) {
-  const ov = sheet(`<h3>🔓 Access Manager — ${esc(s.name)}</h3><div class="skel"></div>`);
-  try {
-    const [lib, ser] = await Promise.all([api('/library'), api('/series')]);
-    const uLib = new Set(s.unlockedLibrary || []);
-    const uSer = new Set(s.unlockedSeries || []);
-    const books = (lib.items || []).filter((b) => (Number(b.price) || 0) > 0);
-    const series = (ser.series || []).filter((sr) => (Number(sr.price) || 0) > 0);
+      const [lib, ser] = await Promise.all([api('/library'), api('/series')]);
+      const uLib = new Set(s.unlockedLibrary || []);
+      const uSer = new Set(s.unlockedSeries || []);
+      const books = (lib.items || []).filter((b) => (Number(b.price) || 0) > 0);
+      const series = (ser.series || []).filter((sr) => (Number(sr.price) || 0) > 0);
 
-    ov.firstChild.innerHTML = `<div class="grab"></div>
+      ov.firstChild.innerHTML = `<div class="grab"></div>
       <h3>🔓 Access Manager — ${esc(s.name)} (${esc(s.roll)})</h3>
       <p class="mut">जो चुनेंगे वह इस Student के Dashboard पर बिना पेमेंट अनलॉक दिखेगा (₹0 वाली किताबें अपने-आप अनलॉक रहती हैं):</p>
       <form>
@@ -1914,27 +1916,27 @@ async function grantAccessSheet(s) {
         ${!series.length && !books.length ? '<div class="empty"><big>📚</big>अभी कोई Paid Book या Series नहीं है।</div>' : '<button type="submit" class="btn block" style="margin-top:10px">💾 Access Save करें</button>'}
       </form>`;
 
-    const f = $('form', ov);
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const unlockedSeries = Array.from(f.querySelectorAll('input[name="sr"]:checked')).map((c) => c.value);
-      const unlockedLibrary = Array.from(f.querySelectorAll('input[name="bk"]:checked')).map((c) => c.value);
-      await api(`/students/${s.id}/access`, { method: 'PUT', body: { unlockedLibrary, unlockedSeries } });
-      ov.close();
-      toast('Student का Access अपडेट हो गया ✅', 'ok');
-      refresh();
-    });
-  } catch (e) {
-    ov.close(); toast(e.message, 'err');
+      const f = $('form', ov);
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const unlockedSeries = Array.from(f.querySelectorAll('input[name="sr"]:checked')).map((c) => c.value);
+        const unlockedLibrary = Array.from(f.querySelectorAll('input[name="bk"]:checked')).map((c) => c.value);
+        await api(`/students/${s.id}/access`, { method: 'PUT', body: { unlockedLibrary, unlockedSeries } });
+        ov.close();
+        toast('Student का Access अपडेट हो गया ✅', 'ok');
+        refresh();
+      });
+    } catch (e) {
+      ov.close(); toast(e.message, 'err');
+    }
   }
-}
-function refresh() { if (window.__reloadStudents && location.hash === '#/students') window.__reloadStudents(); else go(); }
+  function refresh() { if (window.__reloadStudents && location.hash === '#/students') window.__reloadStudents(); else go(); }
 
-// ------------------------------------------------------------ E-Library & E-Book Series (Students CANNOT Upload)
-async function vLibrary(v) {
-  const canUpload = S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('library_manage');
-  v = v || $('#view');
-  v.innerHTML = `<div class="page"><h2>📚 Digital E-Library</h2>
+  // ------------------------------------------------------------ E-Library & E-Book Series (Students CANNOT Upload)
+  async function vLibrary(v) {
+    const canUpload = S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('library_manage');
+    v = v || $('#view');
+    v.innerHTML = `<div class="page"><h2>📚 Digital E-Library</h2>
     <div class="auth-tabs" style="max-width:360px">
       <button type="button" class="on" id="libTabBooks">📕 E-Books &amp; PDFs</button>
       <button type="button" id="libTabSeries">🗂️ E-Book Series</button>
@@ -1942,33 +1944,33 @@ async function vLibrary(v) {
     <div class="search"><input id="q" placeholder="🔍 नाम, विषय या लेखक खोजें"></div>
     <div id="list">${skel}</div></div>${canUpload ? '<button class="btn fab" id="add">＋</button>' : ''}`;
 
-  let books = [], seriesList = [], activeTab = 'books';
-  const draw = () => {
-    const q = $('#q').value.trim().toLowerCase();
-    if (activeTab === 'books') {
-      const l = books.filter((i) => !q || (i.title + ' ' + i.subject + ' ' + i.byName).toLowerCase().includes(q));
-      $('#list').innerHTML = l.length ? l.map(libRow).join('') : `<div class="empty"><big>📕</big>अभी कोई बुक नहीं है।${canUpload ? '<br>＋ दबाकर नई E-Book / PDF डालें।' : ''}</div>`;
-      bindRows($('#list'), [], books, [], []);
-    } else {
-      const l = seriesList.filter((i) => !q || (i.title + ' ' + i.subject).toLowerCase().includes(q));
-      $('#list').innerHTML = l.length ? l.map(seriesRow).join('') : `<div class="empty"><big>🗂️</big>अभी कोई E-Book Series नहीं है।${canUpload ? '<br>＋ दबाकर नई Series बनाएं।' : ''}</div>`;
-      bindRows($('#list'), [], [], [], seriesList);
-    }
-  };
-  const load = async () => {
-    const [r1, r2] = await Promise.all([api('/library'), api('/series')]);
-    books = r1.items || []; seriesList = r2.series || [];
-    draw();
-  };
-  window.__reloadLib = () => load().catch(() => {});
-  window.__reloadActiveView = () => load().catch(() => {});
-  $('#libTabBooks').onclick = () => { activeTab = 'books'; $('#libTabBooks').classList.add('on'); $('#libTabSeries').classList.remove('on'); draw(); };
-  $('#libTabSeries').onclick = () => { activeTab = 'series'; $('#libTabSeries').classList.add('on'); $('#libTabBooks').classList.remove('on'); draw(); };
-  try { await load(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-  $('#q').oninput = draw;
+    let books = [], seriesList = [], activeTab = 'books';
+    const draw = () => {
+      const q = $('#q').value.trim().toLowerCase();
+      if (activeTab === 'books') {
+        const l = books.filter((i) => !q || (i.title + ' ' + i.subject + ' ' + i.byName).toLowerCase().includes(q));
+        $('#list').innerHTML = l.length ? l.map(libRow).join('') : `<div class="empty"><big>📕</big>अभी कोई बुक नहीं है।${canUpload ? '<br>＋ दबाकर नई E-Book / PDF डालें।' : ''}</div>`;
+        bindRows($('#list'), [], books, [], []);
+      } else {
+        const l = seriesList.filter((i) => !q || (i.title + ' ' + i.subject).toLowerCase().includes(q));
+        $('#list').innerHTML = l.length ? l.map(seriesRow).join('') : `<div class="empty"><big>🗂️</big>अभी कोई E-Book Series नहीं है।${canUpload ? '<br>＋ दबाकर नई Series बनाएं।' : ''}</div>`;
+        bindRows($('#list'), [], [], [], seriesList);
+      }
+    };
+    const load = async () => {
+      const [r1, r2] = await Promise.all([api('/library'), api('/series')]);
+      books = r1.items || []; seriesList = r2.series || [];
+      draw();
+    };
+    window.__reloadLib = () => load().catch(() => { });
+    window.__reloadActiveView = () => load().catch(() => { });
+    $('#libTabBooks').onclick = () => { activeTab = 'books'; $('#libTabBooks').classList.add('on'); $('#libTabSeries').classList.remove('on'); draw(); };
+    $('#libTabSeries').onclick = () => { activeTab = 'series'; $('#libTabSeries').classList.add('on'); $('#libTabBooks').classList.remove('on'); draw(); };
+    try { await load(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    $('#q').oninput = draw;
 
-  if (canUpload) $('#add').onclick = () => {
-    const ov = sheet(`<h3>＋ E-Library में क्या जोड़ना है?</h3>
+    if (canUpload) $('#add').onclick = () => {
+      const ov = sheet(`<h3>＋ E-Library में क्या जोड़ना है?</h3>
       <div class="auth-tabs">
         <button type="button" class="on" id="upTypeBook">📕 Single E-Book / PDF</button>
         <button type="button" id="upTypeSeries">🗂️ नई E-Book Series</button>
@@ -1998,51 +2000,51 @@ async function vLibrary(v) {
         </form>
       </div>`);
 
-    $('#upTypeBook', ov).onclick = () => { $('#upTypeBook', ov).classList.add('on'); $('#upTypeSeries', ov).classList.remove('on'); $('#upBookWrap', ov).style.display = 'block'; $('#upSeriesWrap', ov).style.display = 'none'; };
-    $('#upTypeSeries', ov).onclick = () => { $('#upTypeSeries', ov).classList.add('on'); $('#upTypeBook', ov).classList.remove('on'); $('#upSeriesWrap', ov).style.display = 'block'; $('#upBookWrap', ov).style.display = 'none'; };
+      $('#upTypeBook', ov).onclick = () => { $('#upTypeBook', ov).classList.add('on'); $('#upTypeSeries', ov).classList.remove('on'); $('#upBookWrap', ov).style.display = 'block'; $('#upSeriesWrap', ov).style.display = 'none'; };
+      $('#upTypeSeries', ov).onclick = () => { $('#upTypeSeries', ov).classList.add('on'); $('#upTypeBook', ov).classList.remove('on'); $('#upSeriesWrap', ov).style.display = 'block'; $('#upBookWrap', ov).style.display = 'none'; };
 
-    const bf = $('#upBookForm', ov);
-    bf.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const b = $('button[type=submit]', bf); b.disabled = true;
-      try {
-        const d = Object.fromEntries(new FormData(bf));
-        const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
-        const cov = $('input[name="cover"]', bf).files[0];
-        if (cov) body.coverData = await readB64(cov);
-        const file = $('input[name="f"]', bf).files[0];
-        if (file) {
-          if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
-          const b64 = await readB64(file);
-          body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
-        } else body.link = d.link;
-        await api('/library', { method: 'POST', body });
-        ov.close(); toast('E-Book जुड़ गई ✅', 'ok'); window.__reloadLib();
-      } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
-    });
+      const bf = $('#upBookForm', ov);
+      bf.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const b = $('button[type=submit]', bf); b.disabled = true;
+        try {
+          const d = Object.fromEntries(new FormData(bf));
+          const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
+          const cov = $('input[name="cover"]', bf).files[0];
+          if (cov) body.coverData = await readB64(cov);
+          const file = $('input[name="f"]', bf).files[0];
+          if (file) {
+            if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
+            const b64 = await readB64(file);
+            body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
+          } else body.link = d.link;
+          await api('/library', { method: 'POST', body });
+          ov.close(); toast('E-Book जुड़ गई ✅', 'ok'); window.__reloadLib();
+        } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
+      });
 
-    const sf = $('#upSeriesForm', ov);
-    sf.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const b = $('button[type=submit]', sf); b.disabled = true;
-      try {
-        const d = Object.fromEntries(new FormData(sf));
-        const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
-        const cov = $('input[name="cover"]', sf).files[0];
-        if (cov) body.coverData = await readB64(cov);
-        const res = await api('/series', { method: 'POST', body });
-        ov.close(); toast('Series बन गई ✅ अब इसमें Day 1, Day 2 जोड़ें', 'ok');
-        await load();
-        if (res.series) seriesSheet(Object.assign({}, res.series, { unlocked: true }));
-      } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
-    });
-  };
-}
+      const sf = $('#upSeriesForm', ov);
+      sf.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const b = $('button[type=submit]', sf); b.disabled = true;
+        try {
+          const d = Object.fromEntries(new FormData(sf));
+          const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
+          const cov = $('input[name="cover"]', sf).files[0];
+          if (cov) body.coverData = await readB64(cov);
+          const res = await api('/series', { method: 'POST', body });
+          ov.close(); toast('Series बन गई ✅ अब इसमें Day 1, Day 2 जोड़ें', 'ok');
+          await load();
+          if (res.series) seriesSheet(Object.assign({}, res.series, { unlocked: true }));
+        } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
+      });
+    };
+  }
 
-function libSheet(it) {
-  if (!it) return;
-  const canDelete = S.user.role === 'admin' || (hasPerm('library_manage') && (S.user.role === 'director' || it.byId === S.user.id)) || (S.user.role === 'teacher' && it.byId === S.user.id);
-  const ov = sheet(`<h3>${libIcon(it)} ${esc(it.title)}</h3>
+  function libSheet(it) {
+    if (!it) return;
+    const canDelete = S.user.role === 'admin' || (hasPerm('library_manage') && (S.user.role === 'director' || it.byId === S.user.id)) || (S.user.role === 'teacher' && it.byId === S.user.id);
+    const ov = sheet(`<h3>${libIcon(it)} ${esc(it.title)}</h3>
     ${it.coverUrl ? `<img src="${esc(it.coverUrl)}" style="width:100%;max-height:180px;object-fit:contain;border-radius:14px;margin-bottom:10px;background:rgba(0,0,0,.3)" alt="">` : ''}
     ${it.description ? `<p class="mut">${esc(it.description)}</p>` : ''}
     ${kv([['विषय', it.subject], ['कीमत', (Number(it.price) || 0) > 0 ? '₹' + it.price : 'Free'], ['स्थिति', it.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड'], ['किसने डाला', it.byName], ['तारीख', fmt(it.createdAt)], ['फ़ाइल', it.fileName]])}
@@ -2053,32 +2055,32 @@ function libSheet(it) {
       ${canDelete ? '<button class="btn red" data-d>🗑️ हटाएं</button>' : ''}
     </div>`);
 
-  if (it.unlocked && $('[data-o]', ov)) {
-    $('[data-o]', ov).onclick = async () => {
-      try {
-        const url = it.kind === 'link' ? it.url : (await api('/files/' + it.fileId + '/link')).url;
-        ov.close();
-        openInAppDoc({ url, title: it.title, mime: it.mime || '', kind: it.kind, fileName: it.fileName || '' });
-      } catch (e) { toast(e.message, 'err'); }
-    };
+    if (it.unlocked && $('[data-o]', ov)) {
+      $('[data-o]', ov).onclick = async () => {
+        try {
+          const url = it.kind === 'link' ? it.url : (await api('/files/' + it.fileId + '/link')).url;
+          ov.close();
+          openInAppDoc({ url, title: it.title, mime: it.mime || '', kind: it.kind, fileName: it.fileName || '' });
+        } catch (e) { toast(e.message, 'err'); }
+      };
+    }
+    if (!it.unlocked && $('[data-pay]', ov)) {
+      $('[data-pay]', ov).onclick = () => payAndUnlock('library', it, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); });
+    }
+    if (canDelete && $('[data-d]', ov)) {
+      $('[data-d]', ov).onclick = async () => {
+        if (!confirm('इसे Library से हटाएं?')) return;
+        try { await api('/library/' + it.id, { method: 'DELETE' }); ov.close(); toast('हटा दिया गया', 'ok'); if (window.__reloadLib) window.__reloadLib(); else go(); } catch (e) { toast(e.message, 'err'); }
+      };
+    }
   }
-  if (!it.unlocked && $('[data-pay]', ov)) {
-    $('[data-pay]', ov).onclick = () => payAndUnlock('library', it, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); });
-  }
-  if (canDelete && $('[data-d]', ov)) {
-    $('[data-d]', ov).onclick = async () => {
-      if (!confirm('इसे Library से हटाएं?')) return;
-      try { await api('/library/' + it.id, { method: 'DELETE' }); ov.close(); toast('हटा दिया गया', 'ok'); if (window.__reloadLib) window.__reloadLib(); else go(); } catch (e) { toast(e.message, 'err'); }
-    };
-  }
-}
 
-function seriesSheet(sr) {
-  if (!sr) return;
-  const canEdit = S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('library_manage');
-  const canDelSeries = S.user.role === 'admin' || (hasPerm('library_manage') && (S.user.role === 'director' || sr.byId === S.user.id)) || (S.user.role === 'teacher' && sr.byId === S.user.id);
-  const days = Array.isArray(sr.days) ? sr.days : [];
-  const ov = sheet(`<h3>🗂️ ${esc(sr.title)}</h3>
+  function seriesSheet(sr) {
+    if (!sr) return;
+    const canEdit = S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('library_manage');
+    const canDelSeries = S.user.role === 'admin' || (hasPerm('library_manage') && (S.user.role === 'director' || sr.byId === S.user.id)) || (S.user.role === 'teacher' && sr.byId === S.user.id);
+    const days = Array.isArray(sr.days) ? sr.days : [];
+    const ov = sheet(`<h3>🗂️ ${esc(sr.title)}</h3>
     ${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" style="width:100%;max-height:170px;object-fit:contain;border-radius:14px;margin-bottom:10px;background:rgba(0,0,0,.3)" alt="">` : ''}
     ${sr.description ? `<p class="mut">${esc(sr.description)}</p>` : ''}
     ${kv([['विषय', sr.subject], ['कुल Days', String(days.length)], ['कीमत', (Number(sr.price) || 0) > 0 ? '₹' + sr.price : 'Free'], ['स्थिति', sr.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड']])}
@@ -2118,139 +2120,139 @@ function seriesSheet(sr) {
       </form>` : ''}
     ${canDelSeries ? '<button class="btn red block" style="margin-top:12px" data-del-sr>🗑️ पूरी Series हटाएं</button>' : ''}`);
 
-  if (!sr.unlocked && $('[data-pay-sr]', ov)) {
-    $('[data-pay-sr]', ov).onclick = () => payAndUnlock('series', sr, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); });
-  }
-  if (canDelSeries && $('[data-edit-sr]', ov)) {
-    $('[data-edit-sr]', ov).onclick = () => {
-      ov.remove();
-      const es = sheet(`<h3>✏️ Series Edit करें</h3><form>
+    if (!sr.unlocked && $('[data-pay-sr]', ov)) {
+      $('[data-pay-sr]', ov).onclick = () => payAndUnlock('series', sr, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); });
+    }
+    if (canDelSeries && $('[data-edit-sr]', ov)) {
+      $('[data-edit-sr]', ov).onclick = () => {
+        ov.remove();
+        const es = sheet(`<h3>✏️ Series Edit करें</h3><form>
         ${fld('title', 'सीरीज़ का नाम *', sr.title, 'text', 'required maxlength="120"')}
         ${fld('subject', 'विषय / कैटेगरी', sr.subject || '', 'text', 'maxlength="60"')}
         ${fld('price', 'कीमत (₹) — 0 मतलब Free', String(Number(sr.price) || 0), 'number', 'min="0" required')}
         <label>विवरण</label><textarea name="description" rows="2" maxlength="350">${esc(sr.description || '')}</textarea>
         <label>नया कवर फोटो (सिर्फ बदलना हो तो)</label><input name="cover" type="file" accept="image/*">
         <button type="submit" class="btn block">💾 Series Save करें</button></form>`);
-      const ef = $('form', es);
-      ef.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const b = $('button[type=submit]', ef); b.disabled = true;
-        try {
-          const d = Object.fromEntries(new FormData(ef));
-          const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
-          const cov = $('input[name="cover"]', ef).files[0];
-          if (cov) body.coverData = await readB64(cov);
-          await api('/series/' + sr.id, { method: 'PUT', body });
-          es.close(); toast('Series अपडेट हो गई ✅', 'ok');
-          if (window.__reloadLib) window.__reloadLib(); else go();
-        } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
-      });
-    };
-  }
-  ov.querySelectorAll('[data-edit-day]').forEach((b) => {
-    b.onclick = () => {
-      const d = days.find((x) => x.id === b.dataset.editDay);
-      if (!d) return;
-      ov.remove();
-      const ed = sheet(`<h3>✏️ Day ${esc(d.dayNo)} Edit करें</h3><form>
+        const ef = $('form', es);
+        ef.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const b = $('button[type=submit]', ef); b.disabled = true;
+          try {
+            const d = Object.fromEntries(new FormData(ef));
+            const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
+            const cov = $('input[name="cover"]', ef).files[0];
+            if (cov) body.coverData = await readB64(cov);
+            await api('/series/' + sr.id, { method: 'PUT', body });
+            es.close(); toast('Series अपडेट हो गई ✅', 'ok');
+            if (window.__reloadLib) window.__reloadLib(); else go();
+          } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
+        });
+      };
+    }
+    ov.querySelectorAll('[data-edit-day]').forEach((b) => {
+      b.onclick = () => {
+        const d = days.find((x) => x.id === b.dataset.editDay);
+        if (!d) return;
+        ov.remove();
+        const ed = sheet(`<h3>✏️ Day ${esc(d.dayNo)} Edit करें</h3><form>
         <div class="two">${fld('dayNo', 'Day Number', String(d.dayNo || 1), 'number', 'min="1" required')}${fld('date', 'तारीख', d.date || '', 'date')}</div>
         ${fld('title', 'Day का टॉपिक / नाम *', d.title, 'text', 'required maxlength="120"')}
         ${fld('link', 'नया लिंक (सिर्फ बदलना हो तो)', d.kind === 'link' ? d.url : '', 'url', 'placeholder="https://..."')}
         <label>या नया PDF / फ़ाइल चुनें (सिर्फ बदलना हो तो)</label><input name="f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx">
         <button type="submit" class="btn block">💾 Day Save करें</button></form>`);
-      const ef = $('form', ed);
-      ef.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const btn = $('button[type=submit]', ef); btn.disabled = true;
+        const ef = $('form', ed);
+        ef.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const btn = $('button[type=submit]', ef); btn.disabled = true;
+          try {
+            const fd = Object.fromEntries(new FormData(ef));
+            const body = { dayNo: Number(fd.dayNo) || 1, title: fd.title, date: fd.date };
+            const file = $('input[name="f"]', ef).files[0];
+            if (file) {
+              if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
+              const b64 = await readB64(file);
+              body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
+            } else if (fd.link) body.link = fd.link;
+            await api(`/series/${sr.id}/days/${d.id}`, { method: 'PUT', body });
+            ed.close(); toast('Day अपडेट हो गया ✅', 'ok');
+            if (window.__reloadLib) window.__reloadLib(); else go();
+          } catch (er) { toast(er.message, 'err'); } finally { btn.disabled = false; }
+        });
+      };
+    });
+    ov.querySelectorAll('[data-open-day]').forEach((b) => {
+      b.onclick = async () => {
+        const d = days.find((x) => x.id === b.dataset.openDay);
+        if (!d) return;
         try {
-          const fd = Object.fromEntries(new FormData(ef));
-          const body = { dayNo: Number(fd.dayNo) || 1, title: fd.title, date: fd.date };
-          const file = $('input[name="f"]', ef).files[0];
+          const url = d.kind === 'link' ? d.url : (await api('/files/' + d.fileId + '/link')).url;
+          ov.close();
+          openInAppDoc({ url, title: `Day ${d.dayNo || 1}: ${d.title}`, mime: d.mime || '', kind: d.kind, fileName: d.fileName || '' });
+        } catch (e) { toast(e.message, 'err'); }
+      };
+    });
+    ov.querySelectorAll('[data-del-day]').forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm('यह Day हटाएं?')) return;
+        try {
+          await api(`/series/${sr.id}/days/${b.dataset.delDay}`, { method: 'DELETE' });
+          ov.close(); toast('Day हटा दिया गया', 'ok');
+          if (window.__reloadLib) window.__reloadLib(); else go();
+        } catch (e) { toast(e.message, 'err'); }
+      };
+    });
+    if (canEdit && $('#addDayForm', ov)) {
+      const df = $('#addDayForm', ov);
+      df.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = $('button[type=submit]', df); btn.disabled = true;
+        try {
+          const d = Object.fromEntries(new FormData(df));
+          const body = { dayNo: Number(d.dayNo) || 1, title: d.title, date: d.date };
+          const file = $('input[name="f"]', df).files[0];
           if (file) {
             if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
             const b64 = await readB64(file);
             body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
-          } else if (fd.link) body.link = fd.link;
-          await api(`/series/${sr.id}/days/${d.id}`, { method: 'PUT', body });
-          ed.close(); toast('Day अपडेट हो गया ✅', 'ok');
+          } else body.link = d.link;
+          await api(`/series/${sr.id}/days`, { method: 'POST', body });
+          ov.close(); toast('Day जुड़ गया ✅', 'ok');
           if (window.__reloadLib) window.__reloadLib(); else go();
         } catch (er) { toast(er.message, 'err'); } finally { btn.disabled = false; }
       });
-    };
-  });
-  ov.querySelectorAll('[data-open-day]').forEach((b) => {
-    b.onclick = async () => {
-      const d = days.find((x) => x.id === b.dataset.openDay);
-      if (!d) return;
-      try {
-        const url = d.kind === 'link' ? d.url : (await api('/files/' + d.fileId + '/link')).url;
-        ov.close();
-        openInAppDoc({ url, title: `Day ${d.dayNo || 1}: ${d.title}`, mime: d.mime || '', kind: d.kind, fileName: d.fileName || '' });
-      } catch (e) { toast(e.message, 'err'); }
-    };
-  });
-  ov.querySelectorAll('[data-del-day]').forEach((b) => {
-    b.onclick = async () => {
-      if (!confirm('यह Day हटाएं?')) return;
-      try {
-        await api(`/series/${sr.id}/days/${b.dataset.delDay}`, { method: 'DELETE' });
-        ov.close(); toast('Day हटा दिया गया', 'ok');
-        if (window.__reloadLib) window.__reloadLib(); else go();
-      } catch (e) { toast(e.message, 'err'); }
-    };
-  });
-  if (canEdit && $('#addDayForm', ov)) {
-    const df = $('#addDayForm', ov);
-    df.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const btn = $('button[type=submit]', df); btn.disabled = true;
-      try {
-        const d = Object.fromEntries(new FormData(df));
-        const body = { dayNo: Number(d.dayNo) || 1, title: d.title, date: d.date };
-        const file = $('input[name="f"]', df).files[0];
-        if (file) {
-          if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
-          const b64 = await readB64(file);
-          body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
-        } else body.link = d.link;
-        await api(`/series/${sr.id}/days`, { method: 'POST', body });
-        ov.close(); toast('Day जुड़ गया ✅', 'ok');
-        if (window.__reloadLib) window.__reloadLib(); else go();
-      } catch (er) { toast(er.message, 'err'); } finally { btn.disabled = false; }
-    });
+    }
+    if (canDelSeries && $('[data-del-sr]', ov)) {
+      $('[data-del-sr]', ov).onclick = async () => {
+        if (!confirm('पूरी Series हटाएं?')) return;
+        try {
+          await api('/series/' + sr.id, { method: 'DELETE' });
+          ov.close(); toast('Series हटा दी गई', 'ok');
+          if (window.__reloadLib) window.__reloadLib(); else go();
+        } catch (e) { toast(e.message, 'err'); }
+      };
+    }
   }
-  if (canDelSeries && $('[data-del-sr]', ov)) {
-    $('[data-del-sr]', ov).onclick = async () => {
-      if (!confirm('पूरी Series हटाएं?')) return;
-      try {
-        await api('/series/' + sr.id, { method: 'DELETE' });
-        ov.close(); toast('Series हटा दी गई', 'ok');
-        if (window.__reloadLib) window.__reloadLib(); else go();
-      } catch (e) { toast(e.message, 'err'); }
-    };
-  }
-}
 
-// ------------------------------------------------------------ Unified System Menu (#/menu)
-// Sections: Setting (Site + BHARTI Prompt/Memory), Director Setting (Role + Permissions), Teacher Setting, Student Setting, Database Setting
-async function vMenu(v) {
-  v = v || $('#view');
-  const tabs = [];
-  if (S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('push_send')) tabs.push(['push', '🔔 Notification']);
-  if (hasPerm('settings_site')) tabs.push(['setting', '⚙️ Setting']);
-  if (S.user.role === 'admin') tabs.push(['director', '👔 Director Setting']);
-  if (hasPerm('teachers_manage')) tabs.push(['teacher', '👨‍🏫 Teacher Setting']);
-  if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant') || hasPerm('complaints')) {
-    tabs.push(['student', '🎓 Student Setting']);
-  }
-  if (hasPerm('database_manage')) tabs.push(['database', '🗄️ Database Setting']);
-  if (!tabs.length) {
-    v.innerHTML = `<div class="page"><div class="empty"><big>🔒</big>इस Menu का कोई अनुभाग आपके लिए चालू नहीं है।</div></div>`;
-    return;
-  }
-  if (!tabs.some((t) => t[0] === menuActiveTab)) menuActiveTab = tabs[0][0];
+  // ------------------------------------------------------------ Unified System Menu (#/menu)
+  // Sections: Setting (Site + BHARTI Prompt/Memory), Director Setting (Role + Permissions), Teacher Setting, Student Setting, Database Setting
+  async function vMenu(v) {
+    v = v || $('#view');
+    const tabs = [];
+    if (S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('push_send')) tabs.push(['push', '🔔 Notification']);
+    if (hasPerm('settings_site')) tabs.push(['setting', '⚙️ Setting']);
+    if (S.user.role === 'admin') tabs.push(['director', '👔 Director Setting']);
+    if (hasPerm('teachers_manage')) tabs.push(['teacher', '👨‍🏫 Teacher Setting']);
+    if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant') || hasPerm('complaints')) {
+      tabs.push(['student', '🎓 Student Setting']);
+    }
+    if (hasPerm('database_manage')) tabs.push(['database', '🗄️ Database Setting']);
+    if (!tabs.length) {
+      v.innerHTML = `<div class="page"><div class="empty"><big>🔒</big>इस Menu का कोई अनुभाग आपके लिए चालू नहीं है।</div></div>`;
+      return;
+    }
+    if (!tabs.some((t) => t[0] === menuActiveTab)) menuActiveTab = tabs[0][0];
 
-  v.innerHTML = `
+    v.innerHTML = `
     <div class="page">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
         <h2 style="margin:0">☰ System Menu <span class="live-dot">● Live Sync</span></h2>
@@ -2262,70 +2264,70 @@ async function vMenu(v) {
       <div id="menuBody">${skel}</div>
     </div>`;
 
-  const body = $('#menuBody', v);
-  v.querySelectorAll('[data-mtab]').forEach((b) => {
-    b.onclick = () => {
-      menuActiveTab = b.dataset.mtab;
-      v.querySelectorAll('[data-mtab]').forEach((x) => x.classList.toggle('on', x.dataset.mtab === menuActiveTab));
-      renderMenuTab();
-    };
-  });
+    const body = $('#menuBody', v);
+    v.querySelectorAll('[data-mtab]').forEach((b) => {
+      b.onclick = () => {
+        menuActiveTab = b.dataset.mtab;
+        v.querySelectorAll('[data-mtab]').forEach((x) => x.classList.toggle('on', x.dataset.mtab === menuActiveTab));
+        renderMenuTab();
+      };
+    });
 
-  async function renderMenuTab() {
-    window.__reloadActiveView = null;
-    if (menuActiveTab === 'push') return renderPushNotificationSection(body);
-    if (menuActiveTab === 'setting') return renderSettingSection(body);
-    if (menuActiveTab === 'director') return renderStaffSection(body, 'director');
-    if (menuActiveTab === 'teacher') return renderStaffSection(body, 'teacher');
-    if (menuActiveTab === 'student') return renderStudentMenuSection(body);
-    if (menuActiveTab === 'database') return renderDatabaseSection(body);
-  }
+    async function renderMenuTab() {
+      window.__reloadActiveView = null;
+      if (menuActiveTab === 'push') return renderPushNotificationSection(body);
+      if (menuActiveTab === 'setting') return renderSettingSection(body);
+      if (menuActiveTab === 'director') return renderStaffSection(body, 'director');
+      if (menuActiveTab === 'teacher') return renderStaffSection(body, 'teacher');
+      if (menuActiveTab === 'student') return renderStudentMenuSection(body);
+      if (menuActiveTab === 'database') return renderDatabaseSection(body);
+    }
 
-  // ---- 0. PUSH NOTIFICATION & PROMOTIONAL TEMPLATES (Admin, Director & Teacher)
-  async function renderPushNotificationSection(box) {
-    box.innerHTML = skel;
-    let students = [];
-    try { students = (await api('/students')).students || []; } catch (e) {}
+    // ---- 0. PUSH NOTIFICATION & PROMOTIONAL TEMPLATES (Admin, Director & Teacher)
+    async function renderPushNotificationSection(box) {
+      box.innerHTML = skel;
+      let students = [];
+      try { students = (await api('/students')).students || []; } catch (e) { }
 
-    const PROMO_TEMPLATES = [
-      {
-        id: 'batch',
-        label: '🎉 नया Batch Promo',
-        title: '🔥 नया Batch / महासंग्राम बैच शुरू — BBCC SKILL HUB',
-        body: '10th/12th Board व ADCA/DCA के नए बैच में एडमिशन शुरू! आज ही अपनी सीट पक्की करें और डिजिटल E-Library पाएं।',
-        url: '/#/library'
-      },
-      {
-        id: 'notes',
-        label: '📚 New PDF / Series',
-        title: '📚 नया PDF नोट्स व E-Book Series अपलोड हो गया!',
-        body: 'आपके कोर्स के नए महत्वपूर्ण प्रश्न और हैंडरिटन नोट्स E-Library में आ चुके हैं। अभी खोलकर पढ़ाई शुरू करें।',
-        url: '/#/library'
-      },
-      {
-        id: 'fees',
-        label: '💰 Fee / Due Promo',
-        title: '💳 मासिक / बकाया फीस सूचना — BBCC SKILL HUB',
-        body: 'कृपया अपनी कोचिंग फीस समय पर जमा करें — आप सीधे Payments टैब से सुरक्षित ऑनलाइन पेमेंट कर सकते हैं।',
-        url: '/#/payments'
-      },
-      {
-        id: 'test',
-        label: '📝 Sunday Test Alert',
-        title: '📝 साप्ताहिक टेस्ट एवं रिवीजन अलर्ट!',
-        body: 'इस रविवार सुबह विशेष टेस्ट आयोजित होगा। सभी छात्र-छात्राएं पूरी तैयारी के साथ समय पर उपस्थित हों।',
-        url: '/#/dash'
-      },
-      {
-        id: 'offer',
-        label: '✨ Special Offer Promo',
-        title: '🎁 विशेष स्कॉलरशिप व कोर्स ऑफर — BBCC SKILL HUB',
-        body: 'सीमित समय के लिए Computer (ADCA/DCA) व Crash Course पर विशेष लाभ! अभी पोर्टल पर चेक करें या BHARTI AI से पूछें।',
-        url: '/'
-      }
-    ];
+      const PROMO_TEMPLATES = [
+        {
+          id: 'batch',
+          label: '🎉 नया Batch Promo',
+          title: '🔥 नया Batch / महासंग्राम बैच शुरू — BBCC SKILL HUB',
+          body: '10th/12th Board व ADCA/DCA के नए बैच में एडमिशन शुरू! आज ही अपनी सीट पक्की करें और डिजिटल E-Library पाएं।',
+          url: '/#/library'
+        },
+        {
+          id: 'notes',
+          label: '📚 New PDF / Series',
+          title: '📚 नया PDF नोट्स व E-Book Series अपलोड हो गया!',
+          body: 'आपके कोर्स के नए महत्वपूर्ण प्रश्न और हैंडरिटन नोट्स E-Library में आ चुके हैं। अभी खोलकर पढ़ाई शुरू करें।',
+          url: '/#/library'
+        },
+        {
+          id: 'fees',
+          label: '💰 Fee / Due Promo',
+          title: '💳 मासिक / बकाया फीस सूचना — BBCC SKILL HUB',
+          body: 'कृपया अपनी कोचिंग फीस समय पर जमा करें — आप सीधे Payments टैब से सुरक्षित ऑनलाइन पेमेंट कर सकते हैं।',
+          url: '/#/payments'
+        },
+        {
+          id: 'test',
+          label: '📝 Sunday Test Alert',
+          title: '📝 साप्ताहिक टेस्ट एवं रिवीजन अलर्ट!',
+          body: 'इस रविवार सुबह विशेष टेस्ट आयोजित होगा। सभी छात्र-छात्राएं पूरी तैयारी के साथ समय पर उपस्थित हों।',
+          url: '/#/dash'
+        },
+        {
+          id: 'offer',
+          label: '✨ Special Offer Promo',
+          title: '🎁 विशेष स्कॉलरशिप व कोर्स ऑफर — BBCC SKILL HUB',
+          body: 'सीमित समय के लिए Computer (ADCA/DCA) व Crash Course पर विशेष लाभ! अभी पोर्टल पर चेक करें या BHARTI AI से पूछें।',
+          url: '/'
+        }
+      ];
 
-    box.innerHTML = `
+      box.innerHTML = `
       <div class="set-box" style="border-color:rgba(245,197,66,.5)">
         <h3>🔔 Push Notification भेजें (Promotional &amp; Student Alert)</h3>
         <p class="mut" style="margin:0 0 10px">Admin, Director या Teacher यहाँ से किसी एक Student या सभी Students के ऐप पर तुरंत Push Notification भेज सकते हैं।</p>
@@ -2366,70 +2368,70 @@ async function vMenu(v) {
         <div id="pnStatus" class="mut" style="margin-top:8px"></div>
       </div>`;
 
-    let targetMode = 'all';
-    const tAll = $('#pnTargetAll', box), tOne = $('#pnTargetOne', box), sWrap = $('#pnStudentWrap', box);
-    tAll.onclick = () => { targetMode = 'all'; tAll.classList.add('on'); tOne.classList.remove('on'); sWrap.style.display = 'none'; };
-    tOne.onclick = () => { targetMode = 'student'; tOne.classList.add('on'); tAll.classList.remove('on'); sWrap.style.display = 'block'; };
+      let targetMode = 'all';
+      const tAll = $('#pnTargetAll', box), tOne = $('#pnTargetOne', box), sWrap = $('#pnStudentWrap', box);
+      tAll.onclick = () => { targetMode = 'all'; tAll.classList.add('on'); tOne.classList.remove('on'); sWrap.style.display = 'none'; };
+      tOne.onclick = () => { targetMode = 'student'; tOne.classList.add('on'); tAll.classList.remove('on'); sWrap.style.display = 'block'; };
 
-    const sInp = $('#pnStuSearch', box), sSel = $('#pnStuSelect', box);
-    if (sInp && sSel) {
-      sInp.oninput = () => {
-        const q = sInp.value.trim().toLowerCase();
-        const list = students.filter((s) => !q || [s.name, s.roll, s.phone, s.course].join(' ').toLowerCase().includes(q));
-        sSel.innerHTML = list.length ? list.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.roll || s.phone || '-')}) — ${esc(s.course || 'BBCC')}</option>`).join('') : '<option value="">कोई Student नहीं मिला</option>';
-      };
+      const sInp = $('#pnStuSearch', box), sSel = $('#pnStuSelect', box);
+      if (sInp && sSel) {
+        sInp.oninput = () => {
+          const q = sInp.value.trim().toLowerCase();
+          const list = students.filter((s) => !q || [s.name, s.roll, s.phone, s.course].join(' ').toLowerCase().includes(q));
+          sSel.innerHTML = list.length ? list.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.roll || s.phone || '-')}) — ${esc(s.course || 'BBCC')}</option>`).join('') : '<option value="">कोई Student नहीं मिला</option>';
+        };
+      }
+
+      box.querySelectorAll('[data-ptpl]').forEach((b) => {
+        b.onclick = () => {
+          const tpl = PROMO_TEMPLATES.find((x) => x.id === b.dataset.ptpl);
+          if (!tpl) return;
+          $('#pnTitle', box).value = tpl.title;
+          $('#pnBody', box).value = tpl.body;
+          $('#pnUrl', box).value = tpl.url;
+          toast(`टेम्पलेट "${tpl.label}" भर दिया गया ✨`, 'ok');
+        };
+      });
+
+      $('#pnForm', box).addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = $('#pnSendBtn', box);
+        const stEl = $('#pnStatus', box);
+        const studentId = targetMode === 'student' ? ($('#pnStuSelect', box).value || '') : '';
+        if (targetMode === 'student' && !studentId) return toast('कृपया Student चुनें', 'err');
+        btn.disabled = true; btn.textContent = 'भेजा जा रहा है...';
+        try {
+          const res = await api('/push/send', {
+            method: 'POST',
+            body: {
+              target: targetMode,
+              studentId,
+              title: $('#pnTitle', box).value,
+              body: $('#pnBody', box).value,
+              url: $('#pnUrl', box).value
+            }
+          });
+          stEl.innerHTML = `<span style="color:#6ee7b7">✅ ${esc(res.message)}</span>`;
+          toast(res.message, 'ok');
+        } catch (er) {
+          stEl.innerHTML = `<span style="color:#fca5a5">❌ ${esc(er.message)}</span>`;
+          toast(er.message, 'err');
+        } finally {
+          btn.disabled = false; btn.textContent = '🔔 Push Notification भेजें';
+        }
+      });
     }
 
-    box.querySelectorAll('[data-ptpl]').forEach((b) => {
-      b.onclick = () => {
-        const tpl = PROMO_TEMPLATES.find((x) => x.id === b.dataset.ptpl);
-        if (!tpl) return;
-        $('#pnTitle', box).value = tpl.title;
-        $('#pnBody', box).value = tpl.body;
-        $('#pnUrl', box).value = tpl.url;
-        toast(`टेम्पलेट "${tpl.label}" भर दिया गया ✨`, 'ok');
-      };
-    });
-
-    $('#pnForm', box).addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const btn = $('#pnSendBtn', box);
-      const stEl = $('#pnStatus', box);
-      const studentId = targetMode === 'student' ? ($('#pnStuSelect', box).value || '') : '';
-      if (targetMode === 'student' && !studentId) return toast('कृपया Student चुनें', 'err');
-      btn.disabled = true; btn.textContent = 'भेजा जा रहा है...';
+    // ---- 1. SETTING SECTION (Site Settings + BHARTI AI Prompt & Memory)
+    async function renderSettingSection(box) {
+      box.innerHTML = skel;
       try {
-        const res = await api('/push/send', {
-          method: 'POST',
-          body: {
-            target: targetMode,
-            studentId,
-            title: $('#pnTitle', box).value,
-            body: $('#pnBody', box).value,
-            url: $('#pnUrl', box).value
-          }
-        });
-        stEl.innerHTML = `<span style="color:#6ee7b7">✅ ${esc(res.message)}</span>`;
-        toast(res.message, 'ok');
-      } catch (er) {
-        stEl.innerHTML = `<span style="color:#fca5a5">❌ ${esc(er.message)}</span>`;
-        toast(er.message, 'err');
-      } finally {
-        btn.disabled = false; btn.textContent = '🔔 Push Notification भेजें';
-      }
-    });
-  }
+        const [res, memRes] = await Promise.all([api('/settings'), api('/bharti/memory').catch(() => ({ items: [] }))]);
+        let st = JSON.parse(JSON.stringify(res.settings));
+        let memories = memRes.items || [];
 
-  // ---- 1. SETTING SECTION (Site Settings + BHARTI AI Prompt & Memory)
-  async function renderSettingSection(box) {
-    box.innerHTML = skel;
-    try {
-      const [res, memRes] = await Promise.all([api('/settings'), api('/bharti/memory').catch(() => ({ items: [] }))]);
-      let st = JSON.parse(JSON.stringify(res.settings));
-      let memories = memRes.items || [];
-
-      function paintSettings() {
-        box.innerHTML = `
+        function paintSettings() {
+          box.innerHTML = `
           <div class="set-box" style="border-color:rgba(245,197,66,.5)">
             <h3>🤖 BHARTI AI Prompt, Custom Knowledge व Memory</h3>
             <p class="mut" style="margin:0 0 8px">यहाँ संस्थान की जितनी भी जानकारी, फीस, बैच टाइमिंग, नियम या खास बातें लिखेंगे — BHARTI सीधे अपनी मेमोरी में याद रखकर वही जवाब देगी!</p>
@@ -2559,137 +2561,137 @@ async function vMenu(v) {
           <button type="button" class="btn block" id="btnSaveAllSettings" style="margin-bottom:20px">💾 सारी Settings Save करें</button>
         `;
 
-        async function collectDraft() {
-          st.bhartiCustomPrompt = $('#setBhartiPrompt', box).value;
-          st.boardTitle = $('#setTitle', box).value;
-          st.boardSubTitle = $('#setSub', box).value;
-          st.noticeText = $('#setNotice', box).value;
-          st.statStudentsOverride = $('#setStatStu', box).value;
-          st.statTeachersOverride = $('#setStatTch', box).value;
-          st.statLibraryOverride = $('#setStatLib', box).value;
-          st.deskTitle = $('#setDeskTitle', box).value;
-          st.deskSubTitle = $('#setDeskSub', box).value;
-          st.founder.badge = $('#setFBadge', box).value;
-          st.founder.name = $('#setFName', box).value;
-          st.founder.designation = $('#setFDesig', box).value;
-          st.founder.address = $('#setFAddr', box).value;
-          st.founder.message = $('#setFMsg', box).value;
+          async function collectDraft() {
+            st.bhartiCustomPrompt = $('#setBhartiPrompt', box).value;
+            st.boardTitle = $('#setTitle', box).value;
+            st.boardSubTitle = $('#setSub', box).value;
+            st.noticeText = $('#setNotice', box).value;
+            st.statStudentsOverride = $('#setStatStu', box).value;
+            st.statTeachersOverride = $('#setStatTch', box).value;
+            st.statLibraryOverride = $('#setStatLib', box).value;
+            st.deskTitle = $('#setDeskTitle', box).value;
+            st.deskSubTitle = $('#setDeskSub', box).value;
+            st.founder.badge = $('#setFBadge', box).value;
+            st.founder.name = $('#setFName', box).value;
+            st.founder.designation = $('#setFDesig', box).value;
+            st.founder.address = $('#setFAddr', box).value;
+            st.founder.message = $('#setFMsg', box).value;
 
-          const lf = $('#setLogoFile', box).files[0];
-          if (lf) st.logoData = await readB64(lf);
-          const ff = $('#setFounderFile', box).files[0];
-          if (ff) st.founder.photoData = await readB64(ff);
+            const lf = $('#setLogoFile', box).files[0];
+            if (lf) st.logoData = await readB64(lf);
+            const ff = $('#setFounderFile', box).files[0];
+            if (ff) st.founder.photoData = await readB64(ff);
 
-          const slItems = box.querySelectorAll('[data-sl]');
-          for (let i = 0; i < slItems.length; i++) {
-            const el = slItems[i];
-            st.slides[i].badge = $('.sl-badge', el).value;
-            st.slides[i].title = $('.sl-title', el).value;
-            st.slides[i].desc = $('.sl-desc', el).value;
-            st.slides[i].ctaText = $('.sl-cta', el).value;
-            st.slides[i].personName = $('.sl-pname', el).value;
-            st.slides[i].personRole = $('.sl-prole', el).value;
-            const imgF = $('.sl-imgfile', el).files[0];
-            if (imgF) st.slides[i].imageData = await readB64(imgF);
+            const slItems = box.querySelectorAll('[data-sl]');
+            for (let i = 0; i < slItems.length; i++) {
+              const el = slItems[i];
+              st.slides[i].badge = $('.sl-badge', el).value;
+              st.slides[i].title = $('.sl-title', el).value;
+              st.slides[i].desc = $('.sl-desc', el).value;
+              st.slides[i].ctaText = $('.sl-cta', el).value;
+              st.slides[i].personName = $('.sl-pname', el).value;
+              st.slides[i].personRole = $('.sl-prole', el).value;
+              const imgF = $('.sl-imgfile', el).files[0];
+              if (imgF) st.slides[i].imageData = await readB64(imgF);
+            }
+
+            const crItems = box.querySelectorAll('[data-cr]');
+            for (let i = 0; i < crItems.length; i++) {
+              const el = crItems[i];
+              st.courses[i].title = $('.cr-title', el).value;
+              st.courses[i].desc = $('.cr-desc', el).value;
+            }
+
+            const drItems = box.querySelectorAll('[data-dr]');
+            for (let i = 0; i < drItems.length; i++) {
+              const el = drItems[i];
+              st.directors[i].badge = $('.dr-badge', el).value;
+              st.directors[i].name = $('.dr-name', el).value;
+              st.directors[i].designation = $('.dr-desig', el).value;
+              st.directors[i].address = $('.dr-addr', el).value;
+              st.directors[i].message = $('.dr-msg', el).value;
+              const imgF = $('.dr-imgfile', el).files[0];
+              if (imgF) st.directors[i].photoData = await readB64(imgF);
+            }
           }
 
-          const crItems = box.querySelectorAll('[data-cr]');
-          for (let i = 0; i < crItems.length; i++) {
-            const el = crItems[i];
-            st.courses[i].title = $('.cr-title', el).value;
-            st.courses[i].desc = $('.cr-desc', el).value;
-          }
-
-          const drItems = box.querySelectorAll('[data-dr]');
-          for (let i = 0; i < drItems.length; i++) {
-            const el = drItems[i];
-            st.directors[i].badge = $('.dr-badge', el).value;
-            st.directors[i].name = $('.dr-name', el).value;
-            st.directors[i].designation = $('.dr-desig', el).value;
-            st.directors[i].address = $('.dr-addr', el).value;
-            st.directors[i].message = $('.dr-msg', el).value;
-            const imgF = $('.dr-imgfile', el).files[0];
-            if (imgF) st.directors[i].photoData = await readB64(imgF);
-          }
-        }
-
-        $('#btnSaveBhartiOnly', box).onclick = async () => {
-          const btn = $('#btnSaveBhartiOnly', box); btn.disabled = true;
-          try {
-            const txt = $('#setBhartiPrompt', box).value;
-            st.bhartiCustomPrompt = txt;
-            await api('/settings', { method: 'PUT', body: { bhartiCustomPrompt: txt } });
-            toast('BHARTI AI Prompt व Knowledge सेव हो गया ✅', 'ok');
-          } catch (er) { toast(er.message, 'err'); } finally { btn.disabled = false; }
-        };
-
-        $('#btnAddMem', box).onclick = async () => {
-          const q = ($('#memQInp', box).value || '').trim();
-          const a = ($('#memAInp', box).value || '').trim();
-          if (q.length < 3 || a.length < 4) return toast('सवाल और उत्तर दोनों लिखें', 'err');
-          try {
-            const r = await api('/bharti/memory', { method: 'POST', body: { question: q, answer: a } });
-            memories = r.items || [];
-            toast('BHARTI Memory में जुड़ गया ✅', 'ok');
-            paintSettings();
-          } catch (er) { toast(er.message, 'err'); }
-        };
-
-        box.querySelectorAll('[data-del-mem]').forEach((b) => {
-          b.onclick = async () => {
+          $('#btnSaveBhartiOnly', box).onclick = async () => {
+            const btn = $('#btnSaveBhartiOnly', box); btn.disabled = true;
             try {
-              await api('/bharti/memory/' + encodeURIComponent(b.dataset.delMem), { method: 'DELETE' });
-              memories = memories.filter((x) => x.id !== b.dataset.delMem);
+              const txt = $('#setBhartiPrompt', box).value;
+              st.bhartiCustomPrompt = txt;
+              await api('/settings', { method: 'PUT', body: { bhartiCustomPrompt: txt } });
+              toast('BHARTI AI Prompt व Knowledge सेव हो गया ✅', 'ok');
+            } catch (er) { toast(er.message, 'err'); } finally { btn.disabled = false; }
+          };
+
+          $('#btnAddMem', box).onclick = async () => {
+            const q = ($('#memQInp', box).value || '').trim();
+            const a = ($('#memAInp', box).value || '').trim();
+            if (q.length < 3 || a.length < 4) return toast('सवाल और उत्तर दोनों लिखें', 'err');
+            try {
+              const r = await api('/bharti/memory', { method: 'POST', body: { question: q, answer: a } });
+              memories = r.items || [];
+              toast('BHARTI Memory में जुड़ गया ✅', 'ok');
               paintSettings();
             } catch (er) { toast(er.message, 'err'); }
           };
-        });
 
-        $('#btnAddSlide', box).onclick = async () => { await collectDraft(); st.slides.push({ id: 'sl_' + Date.now(), badge: '🔥 Special Batch', title: 'नया प्रचार बैनर', desc: 'कोचिंग से जुड़ी नई जानकारी...', ctaText: '📞 अभी जुड़ें', personName: '', personRole: '', imageUrl: '/data/banners/ar_storefront_master.jpg' }); paintSettings(); };
-        box.querySelectorAll('[data-del-sl]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.slides.splice(Number(b.dataset.delSl), 1); paintSettings(); }; });
-        $('#btnAddCourse', box).onclick = async () => { await collectDraft(); st.courses.push({ id: 'c_' + Date.now(), title: '📘 नया कोर्स / बैच', desc: 'कोर्स की मुख्य विशेषताएं...' }); paintSettings(); };
-        box.querySelectorAll('[data-del-cr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.courses.splice(Number(b.dataset.delCr), 1); paintSettings(); }; });
-        $('#btnAddDir', box).onclick = async () => { await collectDraft(); st.directors.push({ id: 'dr_' + Date.now(), badge: '👔 Director', name: 'नए Director का नाम', designation: 'Director', address: 'Madhubani', message: '', photoUrl: '/santosh_sir.jpeg' }); paintSettings(); };
-        box.querySelectorAll('[data-del-dr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.directors.splice(Number(b.dataset.delDr), 1); paintSettings(); }; });
+          box.querySelectorAll('[data-del-mem]').forEach((b) => {
+            b.onclick = async () => {
+              try {
+                await api('/bharti/memory/' + encodeURIComponent(b.dataset.delMem), { method: 'DELETE' });
+                memories = memories.filter((x) => x.id !== b.dataset.delMem);
+                paintSettings();
+              } catch (er) { toast(er.message, 'err'); }
+            };
+          });
 
-        $('#btnSaveAllSettings', box).onclick = async () => {
-          const btn = $('#btnSaveAllSettings', box); btn.disabled = true; btn.textContent = 'सेव हो रहा है...';
-          try {
-            await collectDraft();
-            const out = await api('/settings', { method: 'PUT', body: st });
-            S.cfg.site = out.site;
-            S.cfg = await api('/config');
-            toast('सारी Settings सेव हो गई हैं ✅', 'ok');
-          } catch (er) { toast(er.message, 'err'); }
-          finally { btn.disabled = false; btn.textContent = '💾 सारी Settings Save करें'; }
-        };
+          $('#btnAddSlide', box).onclick = async () => { await collectDraft(); st.slides.push({ id: 'sl_' + Date.now(), badge: '🔥 Special Batch', title: 'नया प्रचार बैनर', desc: 'कोचिंग से जुड़ी नई जानकारी...', ctaText: '📞 अभी जुड़ें', personName: '', personRole: '', imageUrl: '/data/banners/ar_storefront_master.jpg' }); paintSettings(); };
+          box.querySelectorAll('[data-del-sl]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.slides.splice(Number(b.dataset.delSl), 1); paintSettings(); }; });
+          $('#btnAddCourse', box).onclick = async () => { await collectDraft(); st.courses.push({ id: 'c_' + Date.now(), title: '📘 नया कोर्स / बैच', desc: 'कोर्स की मुख्य विशेषताएं...' }); paintSettings(); };
+          box.querySelectorAll('[data-del-cr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.courses.splice(Number(b.dataset.delCr), 1); paintSettings(); }; });
+          $('#btnAddDir', box).onclick = async () => { await collectDraft(); st.directors.push({ id: 'dr_' + Date.now(), badge: '👔 Director', name: 'नए Director का नाम', designation: 'Director', address: 'Madhubani', message: '', photoUrl: '/santosh_sir.jpeg' }); paintSettings(); };
+          box.querySelectorAll('[data-del-dr]').forEach((b) => { b.onclick = async () => { await collectDraft(); st.directors.splice(Number(b.dataset.delDr), 1); paintSettings(); }; });
+
+          $('#btnSaveAllSettings', box).onclick = async () => {
+            const btn = $('#btnSaveAllSettings', box); btn.disabled = true; btn.textContent = 'सेव हो रहा है...';
+            try {
+              await collectDraft();
+              const out = await api('/settings', { method: 'PUT', body: st });
+              S.cfg.site = out.site;
+              S.cfg = await api('/config');
+              toast('सारी Settings सेव हो गई हैं ✅', 'ok');
+            } catch (er) { toast(er.message, 'err'); }
+            finally { btn.disabled = false; btn.textContent = '💾 सारी Settings Save करें'; }
+          };
+        }
+        paintSettings();
+      } catch (e) {
+        box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
       }
-      paintSettings();
-    } catch (e) {
-      box.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
     }
-  }
 
-  // ---- 2 & 3. DIRECTOR SETTING (with Permissions) & TEACHER SETTING
-  async function renderStaffSection(box, targetRole) {
-    box.innerHTML = skel;
-    const isDir = targetRole === 'director';
-    const permFields = (curPerms = {}) => `
+    // ---- 2 & 3. DIRECTOR SETTING (with Permissions) & TEACHER SETTING
+    async function renderStaffSection(box, targetRole) {
+      box.innerHTML = skel;
+      const isDir = targetRole === 'director';
+      const permFields = (curPerms = {}) => `
       <label style="margin-top:6px;color:var(--gold);font-weight:700">👔 Director Access Permissions (कौन-सा Feature चला सकते हैं?)</label>
       <div class="perm-grid">
         ${DIRECTOR_PERMS.map(([pk, pl]) => `<label class="perm-chk"><input type="checkbox" data-perm="${esc(pk)}" ${curPerms[pk] ? 'checked' : ''}><span>${pl}</span></label>`).join('')}
       </div>`;
 
-    const collectPerms = (rootEl) => {
-      const p = {};
-      rootEl.querySelectorAll('[data-perm]').forEach((c) => { p[c.dataset.perm] = c.checked; });
-      return p;
-    };
+      const collectPerms = (rootEl) => {
+        const p = {};
+        rootEl.querySelectorAll('[data-perm]').forEach((c) => { p[c.dataset.perm] = c.checked; });
+        return p;
+      };
 
-    let list = [];
-    const draw = () => {
-      const filtered = list.filter((x) => x.role === targetRole);
-      box.innerHTML = `
+      let list = [];
+      const draw = () => {
+        const filtered = list.filter((x) => x.role === targetRole);
+        box.innerHTML = `
         <div class="set-box" style="border-color:${isDir ? 'rgba(196,163,255,.45)' : 'rgba(56,189,248,.4)'}">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
             <div>
@@ -2699,21 +2701,21 @@ async function vMenu(v) {
             <button type="button" class="btn sm" id="btnAddStaffRole">＋ नया ${isDir ? 'Director' : 'Teacher'} जोड़ें</button>
           </div>
           ${filtered.length ? filtered.map((s, i) => {
-            const pCount = isDir ? Object.values(s.permissions || {}).filter(Boolean).length : 0;
-            return `<div class="row" data-st="${esc(s.id)}" style="--i:${i}">
+          const pCount = isDir ? Object.values(s.permissions || {}).filter(Boolean).length : 0;
+          return `<div class="row" data-st="${esc(s.id)}" style="--i:${i}">
               <div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div>
               <div class="tx"><b>${esc(s.name)}</b><small>${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}${isDir ? ` • ${pCount} Features Allowed` : ''}</small></div>
               ${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}<span class="pill r-${s.role}">${ROLE[s.role] || s.role}</span>
             </div>`;
-          }).join('') : `<div class="empty"><big>${isDir ? '👔' : '👨‍🏫'}</big>अभी कोई ${isDir ? 'Director' : 'Teacher'} नहीं जुड़ा है।</div>`}
+        }).join('') : `<div class="empty"><big>${isDir ? '👔' : '👨‍🏫'}</big>अभी कोई ${isDir ? 'Director' : 'Teacher'} नहीं जुड़ा है।</div>`}
         </div>`;
 
-      box.querySelectorAll('[data-st]').forEach((r) => {
-        r.onclick = () => openStaffEditModal(filtered.find((x) => x.id === r.dataset.st));
-      });
-      $('#btnAddStaffRole', box).onclick = () => {
-        const defPerms = { students_view: true, students_manage: true, library_manage: true, access_grant: true, enquiries: true, complaints: true, bharti_chat: true };
-        const ov = sheet(`<h3>＋ नया ${isDir ? 'Director' : 'Teacher'} जोड़ें</h3><form>
+        box.querySelectorAll('[data-st]').forEach((r) => {
+          r.onclick = () => openStaffEditModal(filtered.find((x) => x.id === r.dataset.st));
+        });
+        $('#btnAddStaffRole', box).onclick = () => {
+          const defPerms = { students_view: true, students_manage: true, library_manage: true, access_grant: true, enquiries: true, complaints: true, bharti_chat: true };
+          const ov = sheet(`<h3>＋ नया ${isDir ? 'Director' : 'Teacher'} जोड़ें</h3><form>
           ${photoFieldHtml('', `📸 ${isDir ? 'Director' : 'Teacher'} फोटो (Auto Compress)`)}
           ${fld('name', 'पूरा नाम *', '', 'text', 'required')}
           ${fld('email', 'Email * (Google One-Tap व OTP लॉगिन के लिए)', '', 'email', 'required placeholder="email@gmail.com"')}
@@ -2721,19 +2723,19 @@ async function vMenu(v) {
           ${fld('password', 'पासवर्ड (वैकल्पिक — कम से कम 6 अक्षर)', '', 'password', 'minlength="6"')}
           ${isDir ? permFields(defPerms) : ''}
           <button type="submit" class="btn block">💾 Save करें</button></form>`);
-        onForm(ov, async (d) => {
-          d.role = targetRole;
-          if (isDir) d.permissions = collectPerms(ov);
-          await api('/staff', { method: 'POST', body: d });
-          ov.close(); toast(`${isDir ? 'Director' : 'Teacher'} जुड़ गया ✅`, 'ok');
-          await loadList();
-        });
+          onForm(ov, async (d) => {
+            d.role = targetRole;
+            if (isDir) d.permissions = collectPerms(ov);
+            await api('/staff', { method: 'POST', body: d });
+            ov.close(); toast(`${isDir ? 'Director' : 'Teacher'} जुड़ गया ✅`, 'ok');
+            await loadList();
+          });
+        };
       };
-    };
 
-    function openStaffEditModal(s) {
-      if (!s) return;
-      const ov = sheet(`<h3>${esc(s.name)} <span class="pill r-${s.role}">${ROLE[s.role] || s.role}</span></h3><form>
+      function openStaffEditModal(s) {
+        if (!s) return;
+        const ov = sheet(`<h3>${esc(s.name)} <span class="pill r-${s.role}">${ROLE[s.role] || s.role}</span></h3><form>
         ${photoFieldHtml(s.photoUrl || '', `📸 ${isDir ? 'Director' : 'Teacher'} फोटो`)}
         ${fld('name', 'नाम', s.name, 'text', 'required')}
         ${fld('email', 'Email (Google One-Tap व OTP के लिए)', s.email || '', 'email')}
@@ -2741,36 +2743,36 @@ async function vMenu(v) {
         <label>Status</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Inactive (बंद)</option></select>
         ${isDir ? permFields(s.permissions || {}) : ''}
         <div class="two"><button type="submit" class="btn">💾 Save</button><button type="button" class="btn red" data-d>🗑️ हटाएं</button></div></form>`);
-      onForm(ov, async (d) => {
-        if (isDir) d.permissions = collectPerms(ov);
-        await api('/staff/' + s.id, { method: 'PUT', body: d });
-        ov.close(); toast('अपडेट हो गया ✅', 'ok');
-        await loadList();
-      });
-      $('[data-d]', ov).onclick = async () => {
-        if (!confirm(s.name + ' को हटाएं?')) return;
-        try { await api('/staff/' + s.id, { method: 'DELETE' }); ov.close(); toast('हटा दिया गया', 'ok'); await loadList(); } catch (e) { toast(e.message, 'err'); }
+        onForm(ov, async (d) => {
+          if (isDir) d.permissions = collectPerms(ov);
+          await api('/staff/' + s.id, { method: 'PUT', body: d });
+          ov.close(); toast('अपडेट हो गया ✅', 'ok');
+          await loadList();
+        });
+        $('[data-d]', ov).onclick = async () => {
+          if (!confirm(s.name + ' को हटाएं?')) return;
+          try { await api('/staff/' + s.id, { method: 'DELETE' }); ov.close(); toast('हटा दिया गया', 'ok'); await loadList(); } catch (e) { toast(e.message, 'err'); }
+        };
+      }
+
+      const loadList = async () => {
+        list = (await api('/staff')).staff || [];
+        draw();
       };
+      window.__reloadActiveView = () => loadList().catch(() => { });
+      try { await loadList(); } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     }
 
-    const loadList = async () => {
-      list = (await api('/staff')).staff || [];
-      draw();
-    };
-    window.__reloadActiveView = () => loadList().catch(() => {});
-    try { await loadList(); } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-  }
-
-  // ---- 4. STUDENT SETTING SECTION
-  async function renderStudentMenuSection(box) {
-    box.innerHTML = skel;
-    const canManage = hasPerm('students_manage');
-    const canCmp = hasPerm('complaints');
-    let allStu = [], cmps = [];
-    const draw = () => {
-      const q = ($('#mStuQ', box) ? $('#mStuQ', box).value : '').trim().toLowerCase();
-      const filtered = allStu.filter((s) => !q || [s.name, s.phone, s.roll, s.course].join(' ').toLowerCase().includes(q));
-      box.innerHTML = `
+    // ---- 4. STUDENT SETTING SECTION
+    async function renderStudentMenuSection(box) {
+      box.innerHTML = skel;
+      const canManage = hasPerm('students_manage');
+      const canCmp = hasPerm('complaints');
+      let allStu = [], cmps = [];
+      const draw = () => {
+        const q = ($('#mStuQ', box) ? $('#mStuQ', box).value : '').trim().toLowerCase();
+        const filtered = allStu.filter((s) => !q || [s.name, s.phone, s.roll, s.course].join(' ').toLowerCase().includes(q));
+        box.innerHTML = `
         <div class="set-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
             <h3 style="margin:0">🎓 Student Setting (Notice, Due Fee, Block &amp; Access)</h3>
@@ -2780,38 +2782,38 @@ async function vMenu(v) {
           <div id="mStuList">${filtered.length ? filtered.slice(0, 40).map(stuRow).join('') : '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>'}</div>
         </div>
         ${canCmp ? `<div class="set-box"><h3>🆘 छात्र शिकायतें (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.length ? cmps.slice(0, 15).map(cmpRow).join('') : '<div class="mut">कोई शिकायत नहीं है।</div>'}</div>` : ''}`;
-      bindRows(box, allStu, [], [], [], cmps);
-      const qEl = $('#mStuQ', box);
-      if (qEl) {
-        qEl.oninput = () => {
-          const val = qEl.value.trim().toLowerCase();
-          const list2 = allStu.filter((s) => !val || [s.name, s.phone, s.roll, s.course].join(' ').toLowerCase().includes(val));
-          $('#mStuList', box).innerHTML = list2.length ? list2.slice(0, 40).map(stuRow).join('') : '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>';
-          bindRows($('#mStuList', box), allStu, []);
+        bindRows(box, allStu, [], [], [], cmps);
+        const qEl = $('#mStuQ', box);
+        if (qEl) {
+          qEl.oninput = () => {
+            const val = qEl.value.trim().toLowerCase();
+            const list2 = allStu.filter((s) => !val || [s.name, s.phone, s.roll, s.course].join(' ').toLowerCase().includes(val));
+            $('#mStuList', box).innerHTML = list2.length ? list2.slice(0, 40).map(stuRow).join('') : '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>';
+            bindRows($('#mStuList', box), allStu, []);
+          };
+        }
+        if ($('#mBtnAddStu', box)) $('#mBtnAddStu', box).onclick = () => {
+          const ov = sheet(`<h3>＋ नया Student जोड़ें</h3><form>${stuFields({}, { pw: 'req' })}<button type="submit" class="btn block">Save करें</button></form>`);
+          onForm(ov, async (d) => { await api('/students', { method: 'POST', body: d }); ov.close(); toast('Student जुड़ गया ✅', 'ok'); loadStu(); });
         };
-      }
-      if ($('#mBtnAddStu', box)) $('#mBtnAddStu', box).onclick = () => {
-        const ov = sheet(`<h3>＋ नया Student जोड़ें</h3><form>${stuFields({}, { pw: 'req' })}<button type="submit" class="btn block">Save करें</button></form>`);
-        onForm(ov, async (d) => { await api('/students', { method: 'POST', body: d }); ov.close(); toast('Student जुड़ गया ✅', 'ok'); loadStu(); });
       };
-    };
-    const loadStu = async () => {
-      const [sRes, cRes] = await Promise.all([
-        (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant')) ? api('/students').catch(() => ({ students: [] })) : Promise.resolve({ students: [] }),
-        canCmp ? api('/complaints').catch(() => ({ complaints: [] })) : Promise.resolve({ complaints: [] })
-      ]);
-      allStu = sRes.students || [];
-      cmps = cRes.complaints || [];
-      draw();
-    };
-    window.__reloadStudents = loadStu;
-    window.__reloadActiveView = () => loadStu().catch(() => {});
-    try { await loadStu(); } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-  }
+      const loadStu = async () => {
+        const [sRes, cRes] = await Promise.all([
+          (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant')) ? api('/students').catch(() => ({ students: [] })) : Promise.resolve({ students: [] }),
+          canCmp ? api('/complaints').catch(() => ({ complaints: [] })) : Promise.resolve({ complaints: [] })
+        ]);
+        allStu = sRes.students || [];
+        cmps = cRes.complaints || [];
+        draw();
+      };
+      window.__reloadStudents = loadStu;
+      window.__reloadActiveView = () => loadStu().catch(() => { });
+      try { await loadStu(); } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    }
 
-  // ---- 5. DATABASE SETTING SECTION (File Explorer, Preview, Edit/Delete, Clear & 24h Chat Purge)
-  async function renderDatabaseSection(box) {
-    box.innerHTML = `
+    // ---- 5. DATABASE SETTING SECTION (File Explorer, Preview, Edit/Delete, Clear & 24h Chat Purge)
+    async function renderDatabaseSection(box) {
+      box.innerHTML = `
       <div class="set-box" style="border-color:rgba(248,113,113,.38)">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
           <h3 style="margin:0;color:#fca5a5">🗄️ Database Setting (Storage, Files व Cleanup)</h3>
@@ -2824,11 +2826,11 @@ async function vMenu(v) {
         <div id="dbStatsBox"><div class="skel"></div></div>
       </div>`;
 
-    async function openDbDocEditorModal(dbTarget, dbLabel, colName, item, reloadFolder) {
-      const doc = item.doc || {};
-      const imgUrl = doc.photoUrl || doc.coverUrl || doc.imageUrl || '';
-      const hasPreviewTarget = item.hasBinary || doc.fileId || imgUrl;
-      const ov = sheet(`
+      async function openDbDocEditorModal(dbTarget, dbLabel, colName, item, reloadFolder) {
+        const doc = item.doc || {};
+        const imgUrl = doc.photoUrl || doc.coverUrl || doc.imageUrl || '';
+        const hasPreviewTarget = item.hasBinary || doc.fileId || imgUrl;
+        const ov = sheet(`
         <h3>${item.mime === 'application/pdf' ? '📕' : (item.fileType === 'image' ? '🖼️' : '📄')} ${esc(item.label)} <span class="tag">${esc(colName)}</span></h3>
         <p class="mut" style="margin-bottom:8px">Database: <b>${esc(dbLabel)}</b> • ID: <code>${esc(item.id)}</code>${item.mime ? ` • टाइप: <b>${esc(item.mime)}</b>` : ''}</p>
         ${hasPreviewTarget ? `<div class="db-preview-box" id="dbPreviewBox"><div class="mut">⏳ फ़ाइल प्रीव्यू लोड हो रहा है...</div></div>` : ''}
@@ -2840,75 +2842,75 @@ async function vMenu(v) {
         </div>
       `);
 
-      if (hasPreviewTarget) {
-        const pv = $('#dbPreviewBox', ov);
-        if (imgUrl && !item.hasBinary && !doc.fileId) {
-          pv.innerHTML = `<div class="mut" style="margin-bottom:6px">🖼️ Photo Preview</div><img src="${esc(imgUrl)}" alt="Preview">`;
-        } else {
-          (async () => {
-            try {
-              const resp = await fetch(`/api/admin/db-file/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, {
-                headers: S.token ? { Authorization: 'Bearer ' + S.token } : {}
-              });
-              if (!resp.ok) throw new Error('प्रीव्यू उपलब्ध नहीं');
-              const mime = resp.headers.get('content-type') || item.mime || '';
-              const blob = await resp.blob();
-              const bUrl = URL.createObjectURL(blob);
-              if (mime.startsWith('image/')) {
-                pv.innerHTML = `<div class="mut" style="margin-bottom:6px">🖼️ Image File (${esc(mime)})</div><img src="${bUrl}" alt="Preview">`;
-              } else if (mime === 'application/pdf') {
-                pv.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="mut">📕 PDF File Preview</span><button type="button" class="btn sm" id="dbFullPdfBtn">📖 Full Screen खोलें</button></div><iframe src="${bUrl}"></iframe>`;
-                $('#dbFullPdfBtn', pv).onclick = () => openInAppDoc({ url: bUrl, title: item.label, mime: 'application/pdf', kind: 'file', fileName: doc.name || 'document.pdf' });
-              } else {
-                pv.innerHTML = `<div class="mut">📎 फ़ाइल प्रकार: <b>${esc(mime)}</b> (${fmtBytes(blob.size)})</div>`;
+        if (hasPreviewTarget) {
+          const pv = $('#dbPreviewBox', ov);
+          if (imgUrl && !item.hasBinary && !doc.fileId) {
+            pv.innerHTML = `<div class="mut" style="margin-bottom:6px">🖼️ Photo Preview</div><img src="${esc(imgUrl)}" alt="Preview">`;
+          } else {
+            (async () => {
+              try {
+                const resp = await fetch(`/api/admin/db-file/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, {
+                  headers: S.token ? { Authorization: 'Bearer ' + S.token } : {}
+                });
+                if (!resp.ok) throw new Error('प्रीव्यू उपलब्ध नहीं');
+                const mime = resp.headers.get('content-type') || item.mime || '';
+                const blob = await resp.blob();
+                const bUrl = URL.createObjectURL(blob);
+                if (mime.startsWith('image/')) {
+                  pv.innerHTML = `<div class="mut" style="margin-bottom:6px">🖼️ Image File (${esc(mime)})</div><img src="${bUrl}" alt="Preview">`;
+                } else if (mime === 'application/pdf') {
+                  pv.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="mut">📕 PDF File Preview</span><button type="button" class="btn sm" id="dbFullPdfBtn">📖 Full Screen खोलें</button></div><iframe src="${bUrl}"></iframe>`;
+                  $('#dbFullPdfBtn', pv).onclick = () => openInAppDoc({ url: bUrl, title: item.label, mime: 'application/pdf', kind: 'file', fileName: doc.name || 'document.pdf' });
+                } else {
+                  pv.innerHTML = `<div class="mut">📎 फ़ाइल प्रकार: <b>${esc(mime)}</b> (${fmtBytes(blob.size)})</div>`;
+                }
+              } catch (er) {
+                pv.innerHTML = `<div class="mut">${esc(er.message)}</div>`;
               }
-            } catch (er) {
-              pv.innerHTML = `<div class="mut">${esc(er.message)}</div>`;
-            }
-          })();
+            })();
+          }
         }
+        $('#dbDocSave', ov).onclick = async () => {
+          let parsed;
+          try { parsed = JSON.parse($('#dbJsonArea', ov).value); } catch (e) { return toast('JSON सिंटैक्स गलत है: ' + e.message, 'err'); }
+          const b = $('#dbDocSave', ov); b.disabled = true;
+          try {
+            await api(`/admin/db-doc/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, { method: 'PUT', body: { doc: parsed } });
+            ov.close(); toast('डेटा सफलतापूर्वक एडिट हो गया ✅', 'ok');
+            if (reloadFolder) reloadFolder();
+            loadDbStats();
+          } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
+        };
+        $('#dbDocDel', ov).onclick = async () => {
+          if (!confirm(`क्या आप वाकई "${item.label}" (${item.id}) को ${colName} से हटाना चाहते हैं?`)) return;
+          try {
+            await api(`/admin/db-doc/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+            ov.close(); toast('रिकॉर्ड डिलीट हो गया 🗑️', 'ok');
+            if (reloadFolder) reloadFolder();
+            loadDbStats();
+          } catch (er) { toast(er.message, 'err'); }
+        };
       }
-      $('#dbDocSave', ov).onclick = async () => {
-        let parsed;
-        try { parsed = JSON.parse($('#dbJsonArea', ov).value); } catch (e) { return toast('JSON सिंटैक्स गलत है: ' + e.message, 'err'); }
-        const b = $('#dbDocSave', ov); b.disabled = true;
-        try {
-          await api(`/admin/db-doc/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, { method: 'PUT', body: { doc: parsed } });
-          ov.close(); toast('डेटा सफलतापूर्वक एडिट हो गया ✅', 'ok');
-          if (reloadFolder) reloadFolder();
-          loadDbStats();
-        } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
-      };
-      $('#dbDocDel', ov).onclick = async () => {
-        if (!confirm(`क्या आप वाकई "${item.label}" (${item.id}) को ${colName} से हटाना चाहते हैं?`)) return;
-        try {
-          await api(`/admin/db-doc/${encodeURIComponent(dbTarget)}/${encodeURIComponent(colName)}/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
-          ov.close(); toast('रिकॉर्ड डिलीट हो गया 🗑️', 'ok');
-          if (reloadFolder) reloadFolder();
-          loadDbStats();
-        } catch (er) { toast(er.message, 'err'); }
-      };
-    }
 
-    async function openDbFolderModal(dbTarget, dbLabel, colName) {
-      const ov = sheet(`<h3>📁 ${esc(colName)} <span class="tag">${esc(dbLabel)}</span></h3><div id="dbFolderBody">${skel}</div>`);
-      async function reloadFolder() {
-        const bodyEl = $('#dbFolderBody', ov);
-        if (!bodyEl) return;
-        try {
-          const res = await api(`/admin/db-docs?dbTarget=${encodeURIComponent(dbTarget)}&col=${encodeURIComponent(colName)}`);
-          const docs = res.docs || [];
-          bodyEl.innerHTML = `
+      async function openDbFolderModal(dbTarget, dbLabel, colName) {
+        const ov = sheet(`<h3>📁 ${esc(colName)} <span class="tag">${esc(dbLabel)}</span></h3><div id="dbFolderBody">${skel}</div>`);
+        async function reloadFolder() {
+          const bodyEl = $('#dbFolderBody', ov);
+          if (!bodyEl) return;
+          try {
+            const res = await api(`/admin/db-docs?dbTarget=${encodeURIComponent(dbTarget)}&col=${encodeURIComponent(colName)}`);
+            const docs = res.docs || [];
+            bodyEl.innerHTML = `
             <div class="file-explorer-head"><span>📁 / ${esc(dbTarget)} / ${esc(colName)}</span><span>${docs.length} फ़ाइलें</span></div>
             <div class="search"><input id="dbSearchInp" placeholder="🔍 इस फ़ोल्डर में नाम, ईमेल या ID खोजें"></div>
             <div id="dbFilesList"></div>`;
-          const drawList = () => {
-            const q = ($('#dbSearchInp', bodyEl).value || '').trim().toLowerCase();
-            const filtered = docs.filter((d) => !q || `${d.label} ${d.sub} ${d.id}`.toLowerCase().includes(q));
-            $('#dbFilesList', bodyEl).innerHTML = filtered.length ? filtered.map((d) => {
-              const ic = d.mime === 'application/pdf' ? '📕' : (d.fileType === 'image' ? '🖼️' : (d.fileType === 'linked_file' ? '📂' : '📄'));
-              const badge = d.mime === 'application/pdf' ? 'PDF' : (d.fileType === 'image' ? 'PHOTO' : fmtBytes(d.bytes));
-              return `
+            const drawList = () => {
+              const q = ($('#dbSearchInp', bodyEl).value || '').trim().toLowerCase();
+              const filtered = docs.filter((d) => !q || `${d.label} ${d.sub} ${d.id}`.toLowerCase().includes(q));
+              $('#dbFilesList', bodyEl).innerHTML = filtered.length ? filtered.map((d) => {
+                const ic = d.mime === 'application/pdf' ? '📕' : (d.fileType === 'image' ? '🖼️' : (d.fileType === 'linked_file' ? '📂' : '📄'));
+                const badge = d.mime === 'application/pdf' ? 'PDF' : (d.fileType === 'image' ? 'PHOTO' : fmtBytes(d.bytes));
+                return `
               <div class="file-card" style="cursor:pointer" data-doc-id="${esc(d.id)}">
                 <div class="file-card-ic">${ic}</div>
                 <div class="file-card-meta">
@@ -2922,31 +2924,31 @@ async function vMenu(v) {
                 </div>
                 <span class="btn ghost sm">👁️ Preview / Edit</span>
               </div>`;
-            }).join('') : '<div class="empty"><big>📂</big>यह फ़ोल्डर खाली है</div>';
-            bodyEl.querySelectorAll('[data-doc-id]').forEach((el) => {
-              el.onclick = () => {
-                const item = docs.find((x) => x.id === el.dataset.docId);
-                if (item) openDbDocEditorModal(dbTarget, dbLabel, colName, item, reloadFolder);
-              };
-            });
-          };
-          $('#dbSearchInp', bodyEl).oninput = drawList;
-          drawList();
-        } catch (er) {
-          bodyEl.innerHTML = `<div class="empty">${esc(er.message)}</div>`;
+              }).join('') : '<div class="empty"><big>📂</big>यह फ़ोल्डर खाली है</div>';
+              bodyEl.querySelectorAll('[data-doc-id]').forEach((el) => {
+                el.onclick = () => {
+                  const item = docs.find((x) => x.id === el.dataset.docId);
+                  if (item) openDbDocEditorModal(dbTarget, dbLabel, colName, item, reloadFolder);
+                };
+              });
+            };
+            $('#dbSearchInp', bodyEl).oninput = drawList;
+            drawList();
+          } catch (er) {
+            bodyEl.innerHTML = `<div class="empty">${esc(er.message)}</div>`;
+          }
         }
+        reloadFolder();
       }
-      reloadFolder();
-    }
 
-    async function loadDbStats() {
-      const sBox = $('#dbStatsBox', box);
-      if (!sBox) return;
-      try {
-        const data = await api('/admin/db-stats');
-        const dbs = data.databases || [];
-        const colNames = ['enquiries', 'complaints', 'payments', 'otps', 'library', 'series', 'files', 'bharti_chats', 'bharti_memory', 'users', 'settings'];
-        sBox.innerHTML = dbs.map((dbItem) => `
+      async function loadDbStats() {
+        const sBox = $('#dbStatsBox', box);
+        if (!sBox) return;
+        try {
+          const data = await api('/admin/db-stats');
+          const dbs = data.databases || [];
+          const colNames = ['enquiries', 'complaints', 'payments', 'otps', 'library', 'series', 'files', 'bharti_chats', 'bharti_memory', 'users', 'settings'];
+          sBox.innerHTML = dbs.map((dbItem) => `
           <div class="db-box">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
               <b>${esc(dbItem.name)}</b>
@@ -2968,166 +2970,166 @@ async function vMenu(v) {
           <p class="mut" style="font-size:.76rem;margin-bottom:10px">🛡️ सुरक्षा: आपका वर्तमान Admin लॉगिन अकाउंट कभी डिलीट नहीं होगा।</p>
           <button type="button" class="btn red block" id="btnRunDbClear">🗑️ चयनित डेटाबेस डेटा खाली करें</button>
         `;
-        sBox.querySelectorAll('[data-open-col]').forEach((btn) => {
-          btn.onclick = () => openDbFolderModal(btn.dataset.openDb, btn.dataset.openLbl, btn.dataset.openCol);
-        });
-        $('#btnRunDbClear', sBox).onclick = async () => {
-          const dbTarget = $('#dbClearTarget', sBox).value;
-          const collections = Array.from(sBox.querySelectorAll('.db-chk-col:checked')).map((c) => c.value);
-          if (!collections.length) return toast('कम से कम 1 कलेक्शन चुनें', 'err');
-          if (!confirm(`चेतावनी! क्या आप वाकई ${dbTarget.toUpperCase()} से [${collections.join(', ')}] को खाली करना चाहते हैं?`)) return;
-          const b = $('#btnRunDbClear', sBox); b.disabled = true; b.textContent = 'साफ किया जा रहा है...';
-          try {
-            const r = await api('/admin/db-clear', { method: 'POST', body: { dbTarget, collections } });
-            toast(r.message || 'डेटाबेस साफ हो गया ✅', 'ok');
-            await loadDbStats();
-          } catch (er) { toast(er.message, 'err'); }
-          finally { if ($('#btnRunDbClear', sBox)) { $('#btnRunDbClear', sBox).disabled = false; $('#btnRunDbClear', sBox).textContent = '🗑️ चयनित डेटाबेस डेटा खाली करें'; } }
-        };
-      } catch (er) { sBox.innerHTML = `<div class="mut">${esc(er.message)}</div>`; }
+          sBox.querySelectorAll('[data-open-col]').forEach((btn) => {
+            btn.onclick = () => openDbFolderModal(btn.dataset.openDb, btn.dataset.openLbl, btn.dataset.openCol);
+          });
+          $('#btnRunDbClear', sBox).onclick = async () => {
+            const dbTarget = $('#dbClearTarget', sBox).value;
+            const collections = Array.from(sBox.querySelectorAll('.db-chk-col:checked')).map((c) => c.value);
+            if (!collections.length) return toast('कम से कम 1 कलेक्शन चुनें', 'err');
+            if (!confirm(`चेतावनी! क्या आप वाकई ${dbTarget.toUpperCase()} से [${collections.join(', ')}] को खाली करना चाहते हैं?`)) return;
+            const b = $('#btnRunDbClear', sBox); b.disabled = true; b.textContent = 'साफ किया जा रहा है...';
+            try {
+              const r = await api('/admin/db-clear', { method: 'POST', body: { dbTarget, collections } });
+              toast(r.message || 'डेटाबेस साफ हो गया ✅', 'ok');
+              await loadDbStats();
+            } catch (er) { toast(er.message, 'err'); }
+            finally { if ($('#btnRunDbClear', sBox)) { $('#btnRunDbClear', sBox).disabled = false; $('#btnRunDbClear', sBox).textContent = '🗑️ चयनित डेटाबेस डेटा खाली करें'; } }
+          };
+        } catch (er) { sBox.innerHTML = `<div class="mut">${esc(er.message)}</div>`; }
+      }
+      $('#btnRefreshDbStats', box).onclick = loadDbStats;
+      $('#btnPurge24h', box).onclick = async () => {
+        try { const r = await api('/admin/purge-chats', { method: 'POST' }); toast(r.message, 'ok'); loadDbStats(); } catch (er) { toast(er.message, 'err'); }
+      };
+      window.__reloadActiveView = () => loadDbStats().catch(() => { });
+      loadDbStats();
     }
-    $('#btnRefreshDbStats', box).onclick = loadDbStats;
-    $('#btnPurge24h', box).onclick = async () => {
-      try { const r = await api('/admin/purge-chats', { method: 'POST' }); toast(r.message, 'ok'); loadDbStats(); } catch (er) { toast(er.message, 'err'); }
-    };
-    window.__reloadActiveView = () => loadDbStats().catch(() => {});
-    loadDbStats();
+
+    renderMenuTab();
   }
 
-  renderMenuTab();
-}
-
-function vProfile(v) {
-  const u = S.user;
-  v.innerHTML = `<div class="page"><div class="card" style="text-align:center;--i:0"><div class="av row" style="margin:0 auto 10px;width:78px;height:78px;font-size:2rem;border-radius:24px;display:grid;place-items:center;padding:0;overflow:hidden;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800">${u.photoUrl ? `<img src="${esc(u.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(u.name)}</div>
+  function vProfile(v) {
+    const u = S.user;
+    v.innerHTML = `<div class="page"><div class="card" style="text-align:center;--i:0"><div class="av row" style="margin:0 auto 10px;width:78px;height:78px;font-size:2rem;border-radius:24px;display:grid;place-items:center;padding:0;overflow:hidden;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800">${u.photoUrl ? `<img src="${esc(u.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(u.name)}</div>
     <h3 style="margin:0">${esc(u.name)}</h3><span class="pill r-${u.role}">${ROLE[u.role] || u.role}</span></div>
     <div class="card" style="--i:1">${kv([['Roll No.', u.roll], ['Username', u.username], ['Mobile', u.phone], ['Email', u.email], ['Course', u.course], ['पिता', u.fatherName], ['पता', u.address]])}</div>
     ${hasAnyMenuPerm() ? '<a href="#/menu" class="btn block" style="margin-bottom:10px">☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</a>' : ''}
     <a href="#/payments" class="btn ghost block" style="margin-bottom:10px">💳 मेरी Transactions (Payment History)</a>
     <button class="btn ghost block" id="pe" style="margin-bottom:10px">✏️ जानकारी व फोटो बदलें</button><button class="btn ghost block" id="pp" style="margin-bottom:10px">🔑 पासवर्ड बदलें</button><button class="btn red block" id="po">🚪 Logout</button></div>`;
-  $('#po').onclick = () => logout();
-  $('#pe').onclick = () => {
-    const ov = sheet(`<h3>✏️ जानकारी व फोटो बदलें</h3><form>${u.role === 'student' ? stuFields(u, { noEmail: true }) : (photoFieldHtml(u.photoUrl || '', '📸 फोटो (Auto Compress)') + fld('name', 'नाम', u.name, 'text', 'required'))}<button type="submit" class="btn block">Save करें</button></form>`);
-    onForm(ov, async (d) => { S.user = (await api('/me', { method: 'PUT', body: d })).user; ov.close(); toast('Save हो गया ✅', 'ok'); go(); });
-  };
-  $('#pp').onclick = () => {
-    const ov = sheet(`<h3>🔑 पासवर्ड बदलें</h3><form>${fld('oldPassword', 'पुराना पासवर्ड', '', 'password')}${fld('newPassword', 'नया पासवर्ड (कम से कम 6)', '', 'password', 'required minlength="6"')}<button type="submit" class="btn block">बदलें</button></form>`);
-    onForm(ov, async (d) => { await api('/me/password', { method: 'POST', body: d }); ov.close(); toast('पासवर्ड बदल गया ✅', 'ok'); });
-  };
-}
+    $('#po').onclick = () => logout();
+    $('#pe').onclick = () => {
+      const ov = sheet(`<h3>✏️ जानकारी व फोटो बदलें</h3><form>${u.role === 'student' ? stuFields(u, { noEmail: true }) : (photoFieldHtml(u.photoUrl || '', '📸 फोटो (Auto Compress)') + fld('name', 'नाम', u.name, 'text', 'required'))}<button type="submit" class="btn block">Save करें</button></form>`);
+      onForm(ov, async (d) => { S.user = (await api('/me', { method: 'PUT', body: d })).user; ov.close(); toast('Save हो गया ✅', 'ok'); go(); });
+    };
+    $('#pp').onclick = () => {
+      const ov = sheet(`<h3>🔑 पासवर्ड बदलें</h3><form>${fld('oldPassword', 'पुराना पासवर्ड', '', 'password')}${fld('newPassword', 'नया पासवर्ड (कम से कम 6)', '', 'password', 'required minlength="6"')}<button type="submit" class="btn block">बदलें</button></form>`);
+      onForm(ov, async (d) => { await api('/me/password', { method: 'POST', body: d }); ov.close(); toast('पासवर्ड बदल गया ✅', 'ok'); });
+    };
+  }
 
-// ------------------------------------------------------------ Push Notifications + Real-time DB Sync via SSE
-function b64uToUint8(b64u) {
-  const pad = '='.repeat((4 - (b64u.length % 4)) % 4);
-  const raw = atob(String(b64u).replace(/-/g, '+').replace(/_/g, '/') + pad);
-  const out = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-  return out;
-}
+  // ------------------------------------------------------------ Push Notifications + Real-time DB Sync via SSE
+  function b64uToUint8(b64u) {
+    const pad = '='.repeat((4 - (b64u.length % 4)) % 4);
+    const raw = atob(String(b64u).replace(/-/g, '+').replace(/_/g, '/') + pad);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
 
-async function subscribePushIfPossible(askUser = false) {
-  try {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return false;
-    let perm = Notification.permission;
-    if (perm === 'denied') {
-      if (askUser) toast('ब्राउज़र सेटिंग्स से Notification अनुमति चालू करें', 'err');
+  async function subscribePushIfPossible(askUser = false) {
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return false;
+      let perm = Notification.permission;
+      if (perm === 'denied') {
+        if (askUser) toast('ब्राउज़र सेटिंग्स से Notification अनुमति चालू करें', 'err');
+        return false;
+      }
+      if (perm === 'default') {
+        if (!askUser && !isAppMode()) return false;
+        perm = await Notification.requestPermission();
+      }
+      if (perm !== 'granted') return false;
+      const reg = await navigator.serviceWorker.ready;
+      const { publicKey } = await api('/push/key');
+      if (!publicKey) return false;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToUint8(publicKey) });
+      }
+      await api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
+      if (askUser) toast('Push Notifications चालू हो गए हैं 🔔✅', 'ok');
+      return true;
+    } catch (e) {
+      if (askUser) toast('Push Notification सेटअप नहीं हो सका', 'err');
       return false;
     }
-    if (perm === 'default') {
-      if (!askUser && !isAppMode()) return false;
-      perm = await Notification.requestPermission();
-    }
-    if (perm !== 'granted') return false;
-    const reg = await navigator.serviceWorker.ready;
-    const { publicKey } = await api('/push/key');
-    if (!publicKey) return false;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToUint8(publicKey) });
-    }
-    await api('/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
-    if (askUser) toast('Push Notifications चालू हो गए हैं 🔔✅', 'ok');
-    return true;
-  } catch (e) {
-    if (askUser) toast('Push Notification सेटअप नहीं हो सका', 'err');
-    return false;
   }
-}
 
-let welcomePlayed = false;
-function playWelcomeVoiceAndBgm(userName = '') {
-  if (welcomePlayed) return;
-  const speakName = String(userName || '').trim();
-  const phrase = `Welcome to BBCC Skill Hub${speakName ? ', ' + speakName : ''}`;
-  const runAudio = () => {
+  let welcomePlayed = false;
+  function playWelcomeVoiceAndBgm(userName = '') {
     if (welcomePlayed) return;
-    welcomePlayed = true;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) {
-        const ctx = new AC();
-        if (ctx.state === 'suspended') {
-          welcomePlayed = false;
-          ctx.close().catch(() => {});
-          return false;
+    const speakName = String(userName || '').trim();
+    const phrase = `Welcome to BBCC Skill Hub${speakName ? ', ' + speakName : ''}`;
+    const runAudio = () => {
+      if (welcomePlayed) return;
+      welcomePlayed = true;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          const ctx = new AC();
+          if (ctx.state === 'suspended') {
+            welcomePlayed = false;
+            ctx.close().catch(() => { });
+            return false;
+          }
+          const now = ctx.currentTime;
+          const notes = [261.63, 329.63, 392.0, 523.25, 659.25];
+          notes.forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+            osc.frequency.setValueAtTime(freq, now + i * 0.18);
+            gain.gain.setValueAtTime(0.0001, now + i * 0.18);
+            gain.gain.linearRampToValueAtTime(0.055, now + i * 0.18 + 0.08);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + i * 0.18);
+            osc.stop(now + 3.25);
+          });
+          setTimeout(() => ctx.close().catch(() => { }), 3600);
         }
-        const now = ctx.currentTime;
-        const notes = [261.63, 329.63, 392.0, 523.25, 659.25];
-        notes.forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = i % 2 === 0 ? 'sine' : 'triangle';
-          osc.frequency.setValueAtTime(freq, now + i * 0.18);
-          gain.gain.setValueAtTime(0.0001, now + i * 0.18);
-          gain.gain.linearRampToValueAtTime(0.055, now + i * 0.18 + 0.08);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + i * 0.18);
-          osc.stop(now + 3.25);
-        });
-        setTimeout(() => ctx.close().catch(() => {}), 3600);
-      }
-    } catch (e) {}
-    try {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const ut = new SpeechSynthesisUtterance(phrase);
-        const voices = window.speechSynthesis.getVoices() || [];
-        const v = voices.find((x) => /en-IN/i.test(x.lang)) || voices.find((x) => /en/i.test(x.lang));
-        if (v) ut.voice = v;
-        ut.lang = (v && v.lang) || 'en-IN';
-        ut.rate = 0.95;
-        ut.pitch = 1.06;
-        ut.volume = 0.95;
-        window.speechSynthesis.speak(ut);
-      }
-    } catch (e) {}
-    return true;
-  };
-  if (runAudio() === false) {
-    const onTap = () => { runAudio(); };
-    window.addEventListener('pointerdown', onTap, { once: true });
-    window.addEventListener('keydown', onTap, { once: true });
-  }
-}
-
-async function ensureNotificationPromptOnOpen() {
-  if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
-  if (Notification.permission === 'granted') {
-    subscribePushIfPossible(false);
-    return;
-  }
-  const delay = isAppMode() ? 3150 : 900;
-  setTimeout(async () => {
-    if (Notification.permission === 'granted' || $('.ov[data-push-ask]')) return;
-    if (Notification.permission === 'default' && isAppMode()) {
-      const ok = await subscribePushIfPossible(false);
-      if (ok) return;
+      } catch (e) { }
+      try {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const ut = new SpeechSynthesisUtterance(phrase);
+          const voices = window.speechSynthesis.getVoices() || [];
+          const v = voices.find((x) => /en-IN/i.test(x.lang)) || voices.find((x) => /en/i.test(x.lang));
+          if (v) ut.voice = v;
+          ut.lang = (v && v.lang) || 'en-IN';
+          ut.rate = 0.95;
+          ut.pitch = 1.06;
+          ut.volume = 0.95;
+          window.speechSynthesis.speak(ut);
+        }
+      } catch (e) { }
+      return true;
+    };
+    if (runAudio() === false) {
+      const onTap = () => { runAudio(); };
+      window.addEventListener('pointerdown', onTap, { once: true });
+      window.addEventListener('keydown', onTap, { once: true });
     }
-    if (Notification.permission === 'granted' || $('.ov')) return;
-    const isDenied = Notification.permission === 'denied';
-    const ov = sheet(`
+  }
+
+  async function ensureNotificationPromptOnOpen() {
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
+    if (Notification.permission === 'granted') {
+      subscribePushIfPossible(false);
+      return;
+    }
+    const delay = isAppMode() ? 3150 : 900;
+    setTimeout(async () => {
+      if (Notification.permission === 'granted' || $('.ov[data-push-ask]')) return;
+      if (Notification.permission === 'default' && isAppMode()) {
+        const ok = await subscribePushIfPossible(false);
+        if (ok) return;
+      }
+      if (Notification.permission === 'granted' || $('.ov')) return;
+      const isDenied = Notification.permission === 'denied';
+      const ov = sheet(`
       <div style="text-align:center">
         <div style="font-size:2.2rem;margin-bottom:6px">🔔</div>
         <h3 style="margin:0 0 6px;color:var(--gold)">तुरंत Alerts (Notifications) चालू करें</h3>
@@ -3144,57 +3146,57 @@ async function ensureNotificationPromptOnOpen() {
           : '<button type="button" class="btn block" id="pnAskAllow">🔔 Allow Notifications</button>'}
         <button type="button" class="btn ghost block" id="pnAskLater" style="margin-top:8px">बाद में</button>
       </div>`, true);
-    ov.setAttribute('data-push-ask', '1');
-    const allowBtn = $('#pnAskAllow', ov), retryBtn = $('#pnAskRetry', ov);
-    if (allowBtn) allowBtn.onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) ov.close(); };
-    if (retryBtn) retryBtn.onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) ov.close(); else toast('अभी भी Allow नहीं है — Browser Lock/Site Settings से Allow करें', 'err'); };
-    $('#pnAskLater', ov).onclick = () => ov.close();
-  }, delay);
-}
+      ov.setAttribute('data-push-ask', '1');
+      const allowBtn = $('#pnAskAllow', ov), retryBtn = $('#pnAskRetry', ov);
+      if (allowBtn) allowBtn.onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) ov.close(); };
+      if (retryBtn) retryBtn.onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) ov.close(); else toast('अभी भी Allow नहीं है — Browser Lock/Site Settings से Allow करें', 'err'); };
+      $('#pnAskLater', ov).onclick = () => ov.close();
+    }, delay);
+  }
 
-// ------------------------------------------------------------ Live Class Studio (Host) & Media Player Viewer (Student) — Zero DB
-const RTC_CFG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+  // ------------------------------------------------------------ Live Class Studio (Host) & Media Player Viewer (Student) — Zero DB
+  const RTC_CFG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 
-function makeStageDraggable(boxEl, stageEl, onNormMove) {
-  if (!boxEl || !stageEl) return;
-  let active = false, sx = 0, sy = 0, sl = 0, st = 0;
-  boxEl.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    boxEl.setPointerCapture(e.pointerId);
-    active = true;
-    sx = e.clientX; sy = e.clientY;
-    sl = boxEl.offsetLeft; st = boxEl.offsetTop;
-  });
-  boxEl.addEventListener('pointermove', (e) => {
-    if (!active) return;
-    e.preventDefault();
-    const maxL = Math.max(0, stageEl.clientWidth - boxEl.offsetWidth);
-    const maxT = Math.max(0, stageEl.clientHeight - boxEl.offsetHeight);
-    const nl = Math.max(0, Math.min(maxL, sl + (e.clientX - sx)));
-    const nt = Math.max(0, Math.min(maxT, st + (e.clientY - sy)));
-    boxEl.style.left = nl + 'px';
-    boxEl.style.top = nt + 'px';
-    boxEl.style.right = 'auto';
-    boxEl.style.bottom = 'auto';
-    if (onNormMove) {
-      onNormMove(maxL > 0 ? nl / maxL : 0, maxT > 0 ? nt / maxT : 0);
-    }
-  });
-  const end = () => { active = false; };
-  boxEl.addEventListener('pointerup', end);
-  boxEl.addEventListener('pointercancel', end);
-}
+  function makeStageDraggable(boxEl, stageEl, onNormMove) {
+    if (!boxEl || !stageEl) return;
+    let active = false, sx = 0, sy = 0, sl = 0, st = 0;
+    boxEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      boxEl.setPointerCapture(e.pointerId);
+      active = true;
+      sx = e.clientX; sy = e.clientY;
+      sl = boxEl.offsetLeft; st = boxEl.offsetTop;
+    });
+    boxEl.addEventListener('pointermove', (e) => {
+      if (!active) return;
+      e.preventDefault();
+      const maxL = Math.max(0, stageEl.clientWidth - boxEl.offsetWidth);
+      const maxT = Math.max(0, stageEl.clientHeight - boxEl.offsetHeight);
+      const nl = Math.max(0, Math.min(maxL, sl + (e.clientX - sx)));
+      const nt = Math.max(0, Math.min(maxT, st + (e.clientY - sy)));
+      boxEl.style.left = nl + 'px';
+      boxEl.style.top = nt + 'px';
+      boxEl.style.right = 'auto';
+      boxEl.style.bottom = 'auto';
+      if (onNormMove) {
+        onNormMove(maxL > 0 ? nl / maxL : 0, maxT > 0 ? nt / maxT : 0);
+      }
+    });
+    const end = () => { active = false; };
+    boxEl.addEventListener('pointerup', end);
+    boxEl.addEventListener('pointercancel', end);
+  }
 
-async function openLiveStudioSheet() {
-  if ($('.live-ov')) return;
-  const startPortrait = window.innerHeight > window.innerWidth;
-  const initW = startPortrait ? 720 : 1280;
-  const initH = startPortrait ? 1280 : 720;
+  async function openLiveStudioSheet() {
+    if ($('.live-ov')) return;
+    const startPortrait = window.innerHeight > window.innerWidth;
+    const initW = startPortrait ? 720 : 1280;
+    const initH = startPortrait ? 1280 : 720;
 
-  const ov = document.createElement('div');
-  ov.className = 'live-ov';
-  ov.innerHTML = `
+    const ov = document.createElement('div');
+    ov.className = 'live-ov';
+    ov.innerHTML = `
     <div class="live-top">
       <div style="display:flex;align-items:center;gap:6px;min-width:0">
         <span class="live-badge" id="lvBadge">⚪ तैयार</span>
@@ -3248,430 +3250,430 @@ async function openLiveStudioSheet() {
       <canvas id="lvCanvas" width="${initW}" height="${initH}"></canvas>
       <video id="lvScreenVid" autoplay muted playsinline style="display:none"></video>
     </div>`;
-  document.body.appendChild(ov);
+    document.body.appendChild(ov);
 
-  const stage = $('#lvHostStage', ov);
-  const canvas = $('#lvCanvas', ov);
-  const ctx = canvas.getContext('2d');
-  const screenVid = $('#lvScreenVid', ov);
-  const camVid = $('#lvCamVid', ov);
-  const hostPipBox = $('#lvHostPipBox', ov);
+    const stage = $('#lvHostStage', ov);
+    const canvas = $('#lvCanvas', ov);
+    const ctx = canvas.getContext('2d');
+    const screenVid = $('#lvScreenVid', ov);
+    const camVid = $('#lvCamVid', ov);
+    const hostPipBox = $('#lvHostPipBox', ov);
 
-  // Offscreen drawing layer so Screen Share / Camera / Slides + Annotations stay crisp
-  const drawLayer = document.createElement('canvas');
-  drawLayer.width = initW; drawLayer.height = initH;
-  const dCtx = drawLayer.getContext('2d');
+    // Offscreen drawing layer so Screen Share / Camera / Slides + Annotations stay crisp
+    const drawLayer = document.createElement('canvas');
+    drawLayer.width = initW; drawLayer.height = initH;
+    const dCtx = drawLayer.getContext('2d');
 
-  let portrait = startPortrait;
-  let mode = 'wb'; // 'wb' | 'screen' | 'cam' | 'slide'
-  let slideImg = null;
-  let camPip = false;
-  let hostPipNorm = { rx: 0.94, ry: 0.94 };
-  let camFacing = 'user';
-  let boardBg = '#ffffff';
-  let tool = 'pen';
-  let color = '#0f172a';
-  let lineSize = 6;
-  let undoStack = [];
-  let drawing = false, lx = 0, ly = 0;
+    let portrait = startPortrait;
+    let mode = 'wb'; // 'wb' | 'screen' | 'cam' | 'slide'
+    let slideImg = null;
+    let camPip = false;
+    let hostPipNorm = { rx: 0.94, ry: 0.94 };
+    let camFacing = 'user';
+    let boardBg = '#ffffff';
+    let tool = 'pen';
+    let color = '#0f172a';
+    let lineSize = 6;
+    let undoStack = [];
+    let drawing = false, lx = 0, ly = 0;
 
-  let isLive = false;
-  let liveId = '';
-  let screenStream = null;
-  let camStream = null;
-  let micStream = null;
-  let micEnabled = true;
-  let audioCtx = null;
-  let audioDest = null;
-  let micSrc = null;
-  let sysSrc = null;
-  let compLoop = null;
-  let vidStream = null;
-  let outStream = null;
-  let recorder = null;
-  let recChunks = [];
-  let recTimer = null;
-  let recSec = 0;
-  const peers = new Map(); // viewerPeerId -> { pc, pendingIce, name, roll, micOn, camOn, audioEl, videoEl, camCard, audioSrc, normPos }
+    let isLive = false;
+    let liveId = '';
+    let screenStream = null;
+    let camStream = null;
+    let micStream = null;
+    let micEnabled = true;
+    let audioCtx = null;
+    let audioDest = null;
+    let micSrc = null;
+    let sysSrc = null;
+    let compLoop = null;
+    let vidStream = null;
+    let outStream = null;
+    let recorder = null;
+    let recChunks = [];
+    let recTimer = null;
+    let recSec = 0;
+    const peers = new Map(); // viewerPeerId -> { pc, pendingIce, name, roll, micOn, camOn, audioEl, videoEl, camCard, audioSrc, normPos }
 
-  makeStageDraggable(hostPipBox, stage, (rx, ry) => {
-    hostPipNorm = { rx, ry };
-  });
+    makeStageDraggable(hostPipBox, stage, (rx, ry) => {
+      hostPipNorm = { rx, ry };
+    });
 
-  const saveUndo = () => {
-    try {
-      undoStack.push(dCtx.getImageData(0, 0, drawLayer.width, drawLayer.height));
-      if (undoStack.length > 20) undoStack.shift();
-    } catch (e) {}
-  };
+    const saveUndo = () => {
+      try {
+        undoStack.push(dCtx.getImageData(0, 0, drawLayer.width, drawLayer.height));
+        if (undoStack.length > 20) undoStack.shift();
+      } catch (e) { }
+    };
 
-  function drawVidContain(srcEl, sw0, sh0) {
-    const vw = sw0 || 1280, vh = sh0 || 720;
-    const scale = Math.min(canvas.width / vw, canvas.height / vh);
-    const dw = vw * scale, dh = vh * scale;
-    ctx.drawImage(srcEl, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
-  }
-  function drawVidCover(srcEl, sw0, sh0) {
-    const vw = sw0 || 1280, vh = sh0 || 720;
-    const scale = Math.max(canvas.width / vw, canvas.height / vh);
-    const dw = vw * scale, dh = vh * scale;
-    ctx.drawImage(srcEl, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
-  }
-
-  function paintComposite() {
-    if (mode === 'screen' && screenStream && screenVid.readyState >= 2) {
-      ctx.fillStyle = '#020617';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      drawVidContain(screenVid, screenVid.videoWidth, screenVid.videoHeight);
-    } else if (mode === 'cam' && camStream && camVid.readyState >= 2) {
-      ctx.fillStyle = '#020617';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      drawVidCover(camVid, camVid.videoWidth, camVid.videoHeight);
-    } else if (mode === 'slide' && slideImg) {
-      ctx.fillStyle = '#020617';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      drawVidContain(slideImg, slideImg.naturalWidth, slideImg.naturalHeight);
-    } else {
-      ctx.fillStyle = boardBg;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    function drawVidContain(srcEl, sw0, sh0) {
+      const vw = sw0 || 1280, vh = sh0 || 720;
+      const scale = Math.min(canvas.width / vw, canvas.height / vh);
+      const dw = vw * scale, dh = vh * scale;
+      ctx.drawImage(srcEl, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
     }
-    ctx.drawImage(drawLayer, 0, 0);
-
-    // Draggable Host Camera PiP rendered into composite stream (synced with movable #lvHostPipBox)
-    if (mode !== 'cam' && camPip && camStream && camVid.readyState >= 2) {
-      const pw = Math.round(canvas.width * 0.25);
-      const ph = Math.round(pw * 0.68);
-      const pad = 16;
-      const px = Math.round(pad + Math.max(0, Math.min(1, hostPipNorm.rx)) * Math.max(0, canvas.width - pw - pad * 2));
-      const py = Math.round(pad + Math.max(0, Math.min(1, hostPipNorm.ry)) * Math.max(0, canvas.height - ph - pad * 2));
-      ctx.save();
-      ctx.fillStyle = '#050b18';
-      ctx.fillRect(px - 3, py - 3, pw + 6, ph + 6);
-      ctx.drawImage(camVid, px, py, pw, ph);
-      ctx.strokeStyle = '#f5c542';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(px, py, pw, ph);
-      ctx.restore();
+    function drawVidCover(srcEl, sw0, sh0) {
+      const vw = sw0 || 1280, vh = sh0 || 720;
+      const scale = Math.max(canvas.width / vw, canvas.height / vh);
+      const dw = vw * scale, dh = vh * scale;
+      ctx.drawImage(srcEl, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
     }
 
-    // Active Draggable Student Camera PiPs rendered into stream so everyone sees both Teacher & Student!
-    peers.forEach((p) => {
-      if (p.videoEl && p.videoEl.readyState >= 2 && p.camOn) {
-        const sw = Math.round(canvas.width * 0.22);
-        const sh = Math.round(sw * 0.68);
+    function paintComposite() {
+      if (mode === 'screen' && screenStream && screenVid.readyState >= 2) {
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        drawVidContain(screenVid, screenVid.videoWidth, screenVid.videoHeight);
+      } else if (mode === 'cam' && camStream && camVid.readyState >= 2) {
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        drawVidCover(camVid, camVid.videoWidth, camVid.videoHeight);
+      } else if (mode === 'slide' && slideImg) {
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        drawVidContain(slideImg, slideImg.naturalWidth, slideImg.naturalHeight);
+      } else {
+        ctx.fillStyle = boardBg;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      ctx.drawImage(drawLayer, 0, 0);
+
+      // Draggable Host Camera PiP rendered into composite stream (synced with movable #lvHostPipBox)
+      if (mode !== 'cam' && camPip && camStream && camVid.readyState >= 2) {
+        const pw = Math.round(canvas.width * 0.25);
+        const ph = Math.round(pw * 0.68);
         const pad = 16;
-        const pos = p.normPos || { rx: 0.04, ry: 0.04 };
-        const sx = Math.round(pad + Math.max(0, Math.min(1, pos.rx)) * Math.max(0, canvas.width - sw - pad * 2));
-        const sy = Math.round(pad + Math.max(0, Math.min(1, pos.ry)) * Math.max(0, canvas.height - sh - pad * 2));
+        const px = Math.round(pad + Math.max(0, Math.min(1, hostPipNorm.rx)) * Math.max(0, canvas.width - pw - pad * 2));
+        const py = Math.round(pad + Math.max(0, Math.min(1, hostPipNorm.ry)) * Math.max(0, canvas.height - ph - pad * 2));
         ctx.save();
         ctx.fillStyle = '#050b18';
-        ctx.fillRect(sx - 2, sy - 2, sw + 4, sh + 4);
-        ctx.drawImage(p.videoEl, sx, sy, sw, sh);
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(sx, sy, sw, sh);
+        ctx.fillRect(px - 3, py - 3, pw + 6, ph + 6);
+        ctx.drawImage(camVid, px, py, pw, ph);
+        ctx.strokeStyle = '#f5c542';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(px, py, pw, ph);
         ctx.restore();
       }
-    });
-  }
-  compLoop = setInterval(paintComposite, 40); // 25fps steady output
 
-  async function initAudioMix() {
-    if (outStream) return outStream;
-    vidStream = canvas.captureStream(25);
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new AC();
-      if (audioCtx.state === 'suspended') await audioCtx.resume().catch(() => {});
-      audioDest = audioCtx.createMediaStreamDestination();
-      const osc = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      g.gain.value = 0.00001; // keep-alive silent carrier
-      osc.connect(g); g.connect(audioDest); osc.start();
+      // Active Draggable Student Camera PiPs rendered into stream so everyone sees both Teacher & Student!
+      peers.forEach((p) => {
+        if (p.videoEl && p.videoEl.readyState >= 2 && p.camOn) {
+          const sw = Math.round(canvas.width * 0.22);
+          const sh = Math.round(sw * 0.68);
+          const pad = 16;
+          const pos = p.normPos || { rx: 0.04, ry: 0.04 };
+          const sx = Math.round(pad + Math.max(0, Math.min(1, pos.rx)) * Math.max(0, canvas.width - sw - pad * 2));
+          const sy = Math.round(pad + Math.max(0, Math.min(1, pos.ry)) * Math.max(0, canvas.height - sh - pad * 2));
+          ctx.save();
+          ctx.fillStyle = '#050b18';
+          ctx.fillRect(sx - 2, sy - 2, sw + 4, sh + 4);
+          ctx.drawImage(p.videoEl, sx, sy, sw, sh);
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(sx, sy, sw, sh);
+          ctx.restore();
+        }
+      });
+    }
+    compLoop = setInterval(paintComposite, 40); // 25fps steady output
+
+    async function initAudioMix() {
+      if (outStream) return outStream;
+      vidStream = canvas.captureStream(25);
       try {
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
-        micSrc = audioCtx.createMediaStreamSource(micStream);
-        micSrc.connect(audioDest);
-      } catch (e) {
-        micEnabled = false;
-        $('#lvMicBtn', ov).textContent = '🔇 No Mic';
-        $('#lvMicBtn', ov).classList.remove('on');
-      }
-      outStream = new MediaStream([...vidStream.getVideoTracks(), ...audioDest.stream.getAudioTracks()]);
-    } catch (e) {
-      outStream = vidStream;
-    }
-    return outStream;
-  }
-
-  $('#lvOrientBtn', ov).onclick = async () => {
-    if (recorder && recorder.state === 'recording') {
-      return toast('Orientation बदलने से पहले Recording रोकें', 'err');
-    }
-    portrait = !portrait;
-    const nw = portrait ? 720 : 1280;
-    const nh = portrait ? 1280 : 720;
-    $('#lvOrientBtn', ov).textContent = portrait ? '📱 9:16' : '🖥️ 16:9';
-    try {
-      const snap = document.createElement('canvas');
-      snap.width = drawLayer.width; snap.height = drawLayer.height;
-      snap.getContext('2d').drawImage(drawLayer, 0, 0);
-      canvas.width = nw; canvas.height = nh;
-      drawLayer.width = nw; drawLayer.height = nh;
-      dCtx.drawImage(snap, 0, 0, nw, nh);
-    } catch (e) {
-      canvas.width = nw; canvas.height = nh;
-      drawLayer.width = nw; drawLayer.height = nh;
-    }
-    if (vidStream) {
-      const newVTrack = canvas.captureStream(25).getVideoTracks()[0];
-      if (newVTrack) {
-        const audioTracks = outStream ? outStream.getAudioTracks() : [];
-        outStream = new MediaStream([newVTrack, ...audioTracks]);
-        peers.forEach((p) => {
-          const vs = p.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
-          if (vs) vs.replaceTrack(newVTrack).catch(() => {});
-        });
-      }
-    }
-    try {
-      if (screen.orientation && screen.orientation.lock) {
-        await screen.orientation.lock(portrait ? 'portrait' : 'landscape').catch(() => {});
-      }
-    } catch (e) {}
-  };
-
-  $('#lvHostFsBtn', ov).onclick = async () => {
-    try {
-      if (!document.fullscreenElement) await ov.requestFullscreen();
-      else await document.exitFullscreen();
-    } catch (e) { toast('Fullscreen इस ब्राउज़र में सीमित है', 'err'); }
-  };
-
-  // Drawing pointer events
-  const getPt = (e) => {
-    const r = canvas.getBoundingClientRect();
-    return {
-      x: ((e.clientX - r.left) / r.width) * canvas.width,
-      y: ((e.clientY - r.top) / r.height) * canvas.height
-    };
-  };
-  canvas.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
-    saveUndo();
-    drawing = true;
-    const p = getPt(e);
-    lx = p.x; ly = p.y;
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    if (!drawing) return;
-    const p = getPt(e);
-    dCtx.save();
-    dCtx.lineCap = 'round';
-    dCtx.lineJoin = 'round';
-    if (tool === 'eraser') {
-      dCtx.globalCompositeOperation = 'destination-out';
-      dCtx.lineWidth = Math.max(18, lineSize * 2.5);
-    } else if (tool === 'marker') {
-      dCtx.globalAlpha = 0.35;
-      dCtx.strokeStyle = color;
-      dCtx.lineWidth = Math.max(16, lineSize * 2.2);
-    } else {
-      dCtx.strokeStyle = color;
-      dCtx.lineWidth = lineSize;
-    }
-    dCtx.beginPath();
-    dCtx.moveTo(lx, ly);
-    dCtx.lineTo(p.x, p.y);
-    dCtx.stroke();
-    dCtx.restore();
-    lx = p.x; ly = p.y;
-  });
-  const endDraw = () => { drawing = false; };
-  canvas.addEventListener('pointerup', endDraw);
-  canvas.addEventListener('pointercancel', endDraw);
-
-  // Toolbars
-  ov.querySelectorAll('[data-tool]').forEach((b) => {
-    b.onclick = () => {
-      tool = b.dataset.tool;
-      ov.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === tool));
-    };
-  });
-  ov.querySelectorAll('[data-col]').forEach((b) => {
-    b.onclick = () => {
-      color = b.dataset.col;
-      if (tool === 'eraser') {
-        tool = 'pen';
-        ov.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === 'pen'));
-      }
-      ov.querySelectorAll('[data-col]').forEach((x) => x.classList.toggle('on', x.dataset.col === color));
-    };
-  });
-  $('#lvSize', ov).onchange = (e) => { lineSize = Number(e.target.value) || 6; };
-  $('#lvUndoBtn', ov).onclick = () => {
-    const prev = undoStack.pop();
-    if (prev) dCtx.putImageData(prev, 0, 0);
-  };
-  $('#lvClearBtn', ov).onclick = () => {
-    saveUndo();
-    dCtx.clearRect(0, 0, drawLayer.width, drawLayer.height);
-  };
-  $('#lvBgToggle', ov).onclick = () => {
-    boardBg = boardBg === '#ffffff' ? '#0b1220' : '#ffffff';
-    $('#lvBgToggle', ov).textContent = boardBg === '#ffffff' ? '🌙 Dark Board' : '☀️ White Board';
-    if (color === '#0f172a' && boardBg !== '#ffffff') color = '#ffffff';
-    else if (color === '#ffffff' && boardBg === '#ffffff') color = '#0f172a';
-  };
-  async function ensureHostCam() {
-    if (camStream && camStream.getVideoTracks().some((t) => t.readyState === 'live')) return true;
-    try {
-      if (camStream) camStream.getTracks().forEach((t) => t.stop());
-      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: camFacing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-      camVid.srcObject = camStream;
-      await camVid.play().catch(() => {});
-      return true;
-    } catch (e) {
-      toast('Camera चालू नहीं हो सका (अनुमति चेक करें)', 'err');
-      return false;
-    }
-  }
-  function updateSrcButtons() {
-    $('#lvSrcWb', ov).classList.toggle('on', mode === 'wb');
-    $('#lvSrcSc', ov).classList.toggle('on', mode === 'screen');
-    $('#lvSrcCam', ov).classList.toggle('on', mode === 'cam');
-    $('#lvSlideImgBtn', ov).classList.toggle('on', mode === 'slide');
-    $('#lvCamPipBtn', ov).classList.toggle('on', camPip && mode !== 'cam');
-    hostPipBox.style.display = (mode !== 'cam' && camPip && camStream) ? 'block' : 'none';
-  }
-  $('#lvSrcWb', ov).onclick = () => { mode = 'wb'; updateSrcButtons(); };
-  $('#lvSrcCam', ov).onclick = async () => {
-    if (!(await ensureHostCam())) return;
-    mode = 'cam';
-    updateSrcButtons();
-  };
-  $('#lvCamPipBtn', ov).onclick = async () => {
-    if (!camPip) {
-      if (!(await ensureHostCam())) return;
-      camPip = true;
-    } else {
-      camPip = false;
-      if (mode !== 'cam' && camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
-    }
-    updateSrcButtons();
-  };
-  $('#lvCamFlipBtn', ov).onclick = async () => {
-    camFacing = camFacing === 'user' ? 'environment' : 'user';
-    if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
-    if (mode === 'cam' || camPip) await ensureHostCam();
-  };
-  $('#lvSlideImgBtn', ov).onclick = () => $('#lvSlideFile', ov).click();
-  $('#lvSlideFile', ov).onchange = () => {
-    const f = $('#lvSlideFile', ov).files && $('#lvSlideFile', ov).files[0];
-    if (!f) return;
-    const fr = new FileReader();
-    fr.onload = () => {
-      const im = new Image();
-      im.onload = () => { slideImg = im; mode = 'slide'; updateSrcButtons(); toast('Slide / Photo लाइव बोर्ड पर लोड हो गया 🖼️', 'ok'); };
-      im.src = String(fr.result);
-    };
-    fr.readAsDataURL(f);
-  };
-  $('#lvSrcSc', ov).onclick = async () => {
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        return toast('इस मोबाइल/ऐप में OS Screen Share उपलब्ध नहीं है — ऊपर "🖼️ Slide" या "🖌️ Board + 📷 Cam" का उपयोग करें', 'err');
-      }
-      if (screenStream) screenStream.getTracks().forEach((t) => t.stop());
-      try {
-        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-      } catch (err1) {
-        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-      }
-      screenVid.srcObject = screenStream;
-      await screenVid.play().catch(() => {});
-      mode = 'screen';
-      updateSrcButtons();
-      if (audioCtx && audioDest && screenStream.getAudioTracks().length) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+        if (audioCtx.state === 'suspended') await audioCtx.resume().catch(() => { });
+        audioDest = audioCtx.createMediaStreamDestination();
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        g.gain.value = 0.00001; // keep-alive silent carrier
+        osc.connect(g); g.connect(audioDest); osc.start();
         try {
-          if (sysSrc) sysSrc.disconnect();
-          sysSrc = audioCtx.createMediaStreamSource(new MediaStream(screenStream.getAudioTracks()));
-          sysSrc.connect(audioDest);
-        } catch (e) {}
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
+          micSrc = audioCtx.createMediaStreamSource(micStream);
+          micSrc.connect(audioDest);
+        } catch (e) {
+          micEnabled = false;
+          $('#lvMicBtn', ov).textContent = '🔇 No Mic';
+          $('#lvMicBtn', ov).classList.remove('on');
+        }
+        outStream = new MediaStream([...vidStream.getVideoTracks(), ...audioDest.stream.getAudioTracks()]);
+      } catch (e) {
+        outStream = vidStream;
       }
-      screenStream.getVideoTracks()[0].onended = () => {
-        mode = 'wb';
+      return outStream;
+    }
+
+    $('#lvOrientBtn', ov).onclick = async () => {
+      if (recorder && recorder.state === 'recording') {
+        return toast('Orientation बदलने से पहले Recording रोकें', 'err');
+      }
+      portrait = !portrait;
+      const nw = portrait ? 720 : 1280;
+      const nh = portrait ? 1280 : 720;
+      $('#lvOrientBtn', ov).textContent = portrait ? '📱 9:16' : '🖥️ 16:9';
+      try {
+        const snap = document.createElement('canvas');
+        snap.width = drawLayer.width; snap.height = drawLayer.height;
+        snap.getContext('2d').drawImage(drawLayer, 0, 0);
+        canvas.width = nw; canvas.height = nh;
+        drawLayer.width = nw; drawLayer.height = nh;
+        dCtx.drawImage(snap, 0, 0, nw, nh);
+      } catch (e) {
+        canvas.width = nw; canvas.height = nh;
+        drawLayer.width = nw; drawLayer.height = nh;
+      }
+      if (vidStream) {
+        const newVTrack = canvas.captureStream(25).getVideoTracks()[0];
+        if (newVTrack) {
+          const audioTracks = outStream ? outStream.getAudioTracks() : [];
+          outStream = new MediaStream([newVTrack, ...audioTracks]);
+          peers.forEach((p) => {
+            const vs = p.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+            if (vs) vs.replaceTrack(newVTrack).catch(() => { });
+          });
+        }
+      }
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock(portrait ? 'portrait' : 'landscape').catch(() => { });
+        }
+      } catch (e) { }
+    };
+
+    $('#lvHostFsBtn', ov).onclick = async () => {
+      try {
+        if (!document.fullscreenElement) await ov.requestFullscreen();
+        else await document.exitFullscreen();
+      } catch (e) { toast('Fullscreen इस ब्राउज़र में सीमित है', 'err'); }
+    };
+
+    // Drawing pointer events
+    const getPt = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - r.left) / r.width) * canvas.width,
+        y: ((e.clientY - r.top) / r.height) * canvas.height
+      };
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      saveUndo();
+      drawing = true;
+      const p = getPt(e);
+      lx = p.x; ly = p.y;
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drawing) return;
+      const p = getPt(e);
+      dCtx.save();
+      dCtx.lineCap = 'round';
+      dCtx.lineJoin = 'round';
+      if (tool === 'eraser') {
+        dCtx.globalCompositeOperation = 'destination-out';
+        dCtx.lineWidth = Math.max(18, lineSize * 2.5);
+      } else if (tool === 'marker') {
+        dCtx.globalAlpha = 0.35;
+        dCtx.strokeStyle = color;
+        dCtx.lineWidth = Math.max(16, lineSize * 2.2);
+      } else {
+        dCtx.strokeStyle = color;
+        dCtx.lineWidth = lineSize;
+      }
+      dCtx.beginPath();
+      dCtx.moveTo(lx, ly);
+      dCtx.lineTo(p.x, p.y);
+      dCtx.stroke();
+      dCtx.restore();
+      lx = p.x; ly = p.y;
+    });
+    const endDraw = () => { drawing = false; };
+    canvas.addEventListener('pointerup', endDraw);
+    canvas.addEventListener('pointercancel', endDraw);
+
+    // Toolbars
+    ov.querySelectorAll('[data-tool]').forEach((b) => {
+      b.onclick = () => {
+        tool = b.dataset.tool;
+        ov.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === tool));
+      };
+    });
+    ov.querySelectorAll('[data-col]').forEach((b) => {
+      b.onclick = () => {
+        color = b.dataset.col;
+        if (tool === 'eraser') {
+          tool = 'pen';
+          ov.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === 'pen'));
+        }
+        ov.querySelectorAll('[data-col]').forEach((x) => x.classList.toggle('on', x.dataset.col === color));
+      };
+    });
+    $('#lvSize', ov).onchange = (e) => { lineSize = Number(e.target.value) || 6; };
+    $('#lvUndoBtn', ov).onclick = () => {
+      const prev = undoStack.pop();
+      if (prev) dCtx.putImageData(prev, 0, 0);
+    };
+    $('#lvClearBtn', ov).onclick = () => {
+      saveUndo();
+      dCtx.clearRect(0, 0, drawLayer.width, drawLayer.height);
+    };
+    $('#lvBgToggle', ov).onclick = () => {
+      boardBg = boardBg === '#ffffff' ? '#0b1220' : '#ffffff';
+      $('#lvBgToggle', ov).textContent = boardBg === '#ffffff' ? '🌙 Dark Board' : '☀️ White Board';
+      if (color === '#0f172a' && boardBg !== '#ffffff') color = '#ffffff';
+      else if (color === '#ffffff' && boardBg === '#ffffff') color = '#0f172a';
+    };
+    async function ensureHostCam() {
+      if (camStream && camStream.getVideoTracks().some((t) => t.readyState === 'live')) return true;
+      try {
+        if (camStream) camStream.getTracks().forEach((t) => t.stop());
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: camFacing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        camVid.srcObject = camStream;
+        await camVid.play().catch(() => { });
+        return true;
+      } catch (e) {
+        toast('Camera चालू नहीं हो सका (अनुमति चेक करें)', 'err');
+        return false;
+      }
+    }
+    function updateSrcButtons() {
+      $('#lvSrcWb', ov).classList.toggle('on', mode === 'wb');
+      $('#lvSrcSc', ov).classList.toggle('on', mode === 'screen');
+      $('#lvSrcCam', ov).classList.toggle('on', mode === 'cam');
+      $('#lvSlideImgBtn', ov).classList.toggle('on', mode === 'slide');
+      $('#lvCamPipBtn', ov).classList.toggle('on', camPip && mode !== 'cam');
+      hostPipBox.style.display = (mode !== 'cam' && camPip && camStream) ? 'block' : 'none';
+    }
+    $('#lvSrcWb', ov).onclick = () => { mode = 'wb'; updateSrcButtons(); };
+    $('#lvSrcCam', ov).onclick = async () => {
+      if (!(await ensureHostCam())) return;
+      mode = 'cam';
+      updateSrcButtons();
+    };
+    $('#lvCamPipBtn', ov).onclick = async () => {
+      if (!camPip) {
+        if (!(await ensureHostCam())) return;
+        camPip = true;
+      } else {
+        camPip = false;
+        if (mode !== 'cam' && camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+      }
+      updateSrcButtons();
+    };
+    $('#lvCamFlipBtn', ov).onclick = async () => {
+      camFacing = camFacing === 'user' ? 'environment' : 'user';
+      if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+      if (mode === 'cam' || camPip) await ensureHostCam();
+    };
+    $('#lvSlideImgBtn', ov).onclick = () => $('#lvSlideFile', ov).click();
+    $('#lvSlideFile', ov).onchange = () => {
+      const f = $('#lvSlideFile', ov).files && $('#lvSlideFile', ov).files[0];
+      if (!f) return;
+      const fr = new FileReader();
+      fr.onload = () => {
+        const im = new Image();
+        im.onload = () => { slideImg = im; mode = 'slide'; updateSrcButtons(); toast('Slide / Photo लाइव बोर्ड पर लोड हो गया 🖼️', 'ok'); };
+        im.src = String(fr.result);
+      };
+      fr.readAsDataURL(f);
+    };
+    $('#lvSrcSc', ov).onclick = async () => {
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+          return toast('इस मोबाइल/ऐप में OS Screen Share उपलब्ध नहीं है — ऊपर "🖼️ Slide" या "🖌️ Board + 📷 Cam" का उपयोग करें', 'err');
+        }
+        if (screenStream) screenStream.getTracks().forEach((t) => t.stop());
+        try {
+          screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        } catch (err1) {
+          screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+        }
+        screenVid.srcObject = screenStream;
+        await screenVid.play().catch(() => { });
+        mode = 'screen';
         updateSrcButtons();
-      };
-    } catch (e) {
-      toast('Screen Share शुरू नहीं हो सकी — Mobile पर "🖼️ Slide" या "📷 Camera" चुनें', 'err');
-    }
-  };
-  $('#lvMicBtn', ov).onclick = () => {
-    if (!micStream) return toast('Mic उपलब्ध नहीं है', 'err');
-    micEnabled = !micEnabled;
-    micStream.getAudioTracks().forEach((t) => { t.enabled = micEnabled; });
-    $('#lvMicBtn', ov).textContent = micEnabled ? '🎙️ Mic ON' : '🔇 Mic OFF';
-    $('#lvMicBtn', ov).classList.toggle('on', micEnabled);
-  };
+        if (audioCtx && audioDest && screenStream.getAudioTracks().length) {
+          try {
+            if (sysSrc) sysSrc.disconnect();
+            sysSrc = audioCtx.createMediaStreamSource(new MediaStream(screenStream.getAudioTracks()));
+            sysSrc.connect(audioDest);
+          } catch (e) { }
+        }
+        screenStream.getVideoTracks()[0].onended = () => {
+          mode = 'wb';
+          updateSrcButtons();
+        };
+      } catch (e) {
+        toast('Screen Share शुरू नहीं हो सकी — Mobile पर "🖼️ Slide" या "📷 Camera" चुनें', 'err');
+      }
+    };
+    $('#lvMicBtn', ov).onclick = () => {
+      if (!micStream) return toast('Mic उपलब्ध नहीं है', 'err');
+      micEnabled = !micEnabled;
+      micStream.getAudioTracks().forEach((t) => { t.enabled = micEnabled; });
+      $('#lvMicBtn', ov).textContent = micEnabled ? '🎙️ Mic ON' : '🔇 Mic OFF';
+      $('#lvMicBtn', ov).classList.toggle('on', micEnabled);
+    };
 
-  // Local Recording -> downloads direct .webm file to device (zero DB storage!)
-  $('#lvRecBtn', ov).onclick = async () => {
-    const btn = $('#lvRecBtn', ov);
-    if (recorder && recorder.state === 'recording') {
-      recorder.stop();
-      clearInterval(recTimer);
-      btn.textContent = '⏺️ Record';
-      btn.classList.remove('red');
-      return;
-    }
-    try {
-      const stream = await initAudioMix();
-      recChunks = [];
-      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus') ? 'video/webm;codecs=vp8,opus' : 'video/webm';
-      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1400000 });
-      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) recChunks.push(ev.data); };
-      recorder.onstop = () => {
-        const blob = new Blob(recChunks, { type: 'video/webm' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `BBCC-Live-Class-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.webm`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-        toast('Recording आपकी डिवाइस (Downloads) में सेव हो गई 💾✅', 'ok');
-      };
-      recorder.start(1000);
-      recSec = 0;
-      btn.classList.add('red');
-      btn.textContent = '⏹️ Save (00:00)';
-      recTimer = setInterval(() => {
-        recSec++;
-        const mm = String(Math.floor(recSec / 60)).padStart(2, '0');
-        const ss = String(recSec % 60).padStart(2, '0');
-        btn.textContent = `⏹️ Save (${mm}:${ss})`;
-      }, 1000);
-    } catch (e) { toast('Recording शुरू नहीं हो सकी', 'err'); }
-  };
+    // Local Recording -> downloads direct .webm file to device (zero DB storage!)
+    $('#lvRecBtn', ov).onclick = async () => {
+      const btn = $('#lvRecBtn', ov);
+      if (recorder && recorder.state === 'recording') {
+        recorder.stop();
+        clearInterval(recTimer);
+        btn.textContent = '⏺️ Record';
+        btn.classList.remove('red');
+        return;
+      }
+      try {
+        const stream = await initAudioMix();
+        recChunks = [];
+        const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus') ? 'video/webm;codecs=vp8,opus' : 'video/webm';
+        recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1400000 });
+        recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) recChunks.push(ev.data); };
+        recorder.onstop = () => {
+          const blob = new Blob(recChunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `BBCC-Live-Class-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.webm`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          toast('Recording आपकी डिवाइस (Downloads) में सेव हो गई 💾✅', 'ok');
+        };
+        recorder.start(1000);
+        recSec = 0;
+        btn.classList.add('red');
+        btn.textContent = '⏹️ Save (00:00)';
+        recTimer = setInterval(() => {
+          recSec++;
+          const mm = String(Math.floor(recSec / 60)).padStart(2, '0');
+          const ss = String(recSec % 60).padStart(2, '0');
+          btn.textContent = `⏹️ Save (${mm}:${ss})`;
+        }, 1000);
+      } catch (e) { toast('Recording शुरू नहीं हो सकी', 'err'); }
+    };
 
-  $('#lvViewers', ov).onclick = () => {
-    $('#lvStuDrawer', ov).classList.toggle('open');
-  };
+    $('#lvViewers', ov).onclick = () => {
+      $('#lvStuDrawer', ov).classList.toggle('open');
+    };
 
-  function renderViewerDrawer() {
-    const dr = $('#lvStuDrawer', ov);
-    if (!dr) return;
-    $('#lvViewers', ov).textContent = `👥 ${peers.size} Students ▾`;
-    if (!peers.size) {
-      dr.innerHTML = '<div class="mut" style="font-size:.76rem">कोई Student लाइव जुड़ेगा तो यहीं से उसका Mic व Camera खोल/बंद कर सकेंगे।</div>';
-      return;
-    }
-    const rows = [];
-    peers.forEach((p, pid) => {
-      rows.push(`
+    function renderViewerDrawer() {
+      const dr = $('#lvStuDrawer', ov);
+      if (!dr) return;
+      $('#lvViewers', ov).textContent = `👥 ${peers.size} Students ▾`;
+      if (!peers.size) {
+        dr.innerHTML = '<div class="mut" style="font-size:.76rem">कोई Student लाइव जुड़ेगा तो यहीं से उसका Mic व Camera खोल/बंद कर सकेंगे।</div>';
+        return;
+      }
+      const rows = [];
+      peers.forEach((p, pid) => {
+        rows.push(`
         <div class="live-stu-row">
           <div><b>🎓 ${esc(p.name || 'Student')}</b>${p.roll ? ` <span class="tag">${esc(p.roll)}</span>` : ''}</div>
           <div style="display:flex;gap:6px">
@@ -3679,180 +3681,180 @@ async function openLiveStudioSheet() {
             <button type="button" class="live-tool${p.camOn ? ' on' : ''}" data-scam="${esc(pid)}">${p.camOn ? '📷 Cam ON' : '📷 Cam'}</button>
           </div>
         </div>`);
-    });
-    dr.innerHTML = rows.join('');
-    dr.querySelectorAll('[data-smic]').forEach((b) => {
-      b.onclick = () => {
-        const pid = b.dataset.smic, entry = peers.get(pid);
-        if (!entry) return;
-        entry.micOn = !entry.micOn;
-        api('/live/signal', { method: 'POST', body: { kind: 'ctrl', fromPeer: LIVE_PEER_ID, toPeer: pid, payload: { mic: entry.micOn, cam: entry.camOn } } }).catch(() => {});
-        renderViewerDrawer();
-      };
-    });
-    dr.querySelectorAll('[data-scam]').forEach((b) => {
-      b.onclick = async () => {
-        const pid = b.dataset.scam, entry = peers.get(pid);
-        if (!entry) return;
-        entry.camOn = !entry.camOn;
-        if (entry.camOn && mode !== 'cam' && !camPip) {
-          if (await ensureHostCam()) { camPip = true; updateSrcButtons(); }
-        }
-        if (!entry.camOn && entry.camCard) { entry.camCard.remove(); entry.camCard = null; entry.videoEl = null; }
-        api('/live/signal', { method: 'POST', body: { kind: 'ctrl', fromPeer: LIVE_PEER_ID, toPeer: pid, payload: { mic: entry.micOn, cam: entry.camOn } } }).catch(() => {});
-        renderViewerDrawer();
-      };
-    });
-  }
-
-  function cleanupPeerEntry(entry) {
-    if (!entry) return;
-    try { entry.pc.close(); } catch (e) {}
-    if (entry.audioEl) entry.audioEl.remove();
-    if (entry.camCard) entry.camCard.remove();
-    if (entry.audioSrc) try { entry.audioSrc.disconnect(); } catch (e) {}
-  }
-
-  // WebRTC Host peer handler (supports Host->Student stream AND Student->Host Mic/Cam controlled by Staff)
-  async function handleLiveSignal(msg) {
-    if (!isLive || msg.liveId !== liveId) return;
-    const from = msg.fromPeer;
-    if (!from) return;
-    if (msg.kind === 'join') {
-      if (peers.has(from)) { cleanupPeerEntry(peers.get(from)); peers.delete(from); }
-      const pc = new RTCPeerConnection(RTC_CFG);
-      const entry = { pc, pendingIce: [], name: msg.fromName || 'Student', roll: '', micOn: false, camOn: false, audioEl: null, videoEl: null, camCard: null, audioSrc: null, normPos: { rx: 0.04, ry: 0.04 } };
-      peers.set(from, entry);
-      const stream = await initAudioMix();
-      stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
-      pc.onicecandidate = (ev) => {
-        if (ev.candidate) {
-          api('/live/signal', { method: 'POST', body: { kind: 'ice', fromPeer: LIVE_PEER_ID, toPeer: from, payload: ev.candidate } }).catch(() => {});
-        }
-      };
-      pc.ontrack = (ev) => {
-        const track = ev.track;
-        const st = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([track]);
-        if (track.kind === 'audio') {
-          if (!entry.audioEl) {
-            entry.audioEl = document.createElement('audio');
-            entry.audioEl.autoplay = true;
-            ov.appendChild(entry.audioEl);
+      });
+      dr.innerHTML = rows.join('');
+      dr.querySelectorAll('[data-smic]').forEach((b) => {
+        b.onclick = () => {
+          const pid = b.dataset.smic, entry = peers.get(pid);
+          if (!entry) return;
+          entry.micOn = !entry.micOn;
+          api('/live/signal', { method: 'POST', body: { kind: 'ctrl', fromPeer: LIVE_PEER_ID, toPeer: pid, payload: { mic: entry.micOn, cam: entry.camOn } } }).catch(() => { });
+          renderViewerDrawer();
+        };
+      });
+      dr.querySelectorAll('[data-scam]').forEach((b) => {
+        b.onclick = async () => {
+          const pid = b.dataset.scam, entry = peers.get(pid);
+          if (!entry) return;
+          entry.camOn = !entry.camOn;
+          if (entry.camOn && mode !== 'cam' && !camPip) {
+            if (await ensureHostCam()) { camPip = true; updateSrcButtons(); }
           }
-          entry.audioEl.srcObject = st;
-          entry.audioEl.play().catch(() => {});
-          if (audioCtx && audioDest && !entry.audioSrc) {
-            try { entry.audioSrc = audioCtx.createMediaStreamSource(st); entry.audioSrc.connect(audioDest); } catch (e) {}
-          }
-        } else if (track.kind === 'video') {
-          if (!entry.camCard) {
-            const card = document.createElement('div');
-            card.className = 'live-pip-box stu';
-            card.style.left = '12px';
-            card.style.top = '12px';
-            card.innerHTML = `<video autoplay muted playsinline></video><span class="live-pip-lbl">🎓 ${esc(entry.name)} (Move)</span>`;
-            stage.appendChild(card);
-            makeStageDraggable(card, stage, (rx, ry) => { entry.normPos = { rx, ry }; });
-            entry.camCard = card;
-            entry.videoEl = $('video', card);
-          }
-          entry.videoEl.srcObject = st;
-          entry.videoEl.play().catch(() => {});
-        }
-      };
-      renderViewerDrawer();
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      await api('/live/signal', { method: 'POST', body: { kind: 'offer', fromPeer: LIVE_PEER_ID, toPeer: from, payload: offer } }).catch(() => {});
-    } else if (msg.kind === 'answer' && msg.payload) {
-      const entry = peers.get(from);
-      if (entry) {
-        await entry.pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
-        for (const c of entry.pendingIce) await entry.pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
-        entry.pendingIce = [];
-      }
-    } else if (msg.kind === 'stu_offer' && msg.payload) {
-      const entry = peers.get(from);
-      if (entry) {
-        await entry.pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
-        const ans = await entry.pc.createAnswer();
-        await entry.pc.setLocalDescription(ans);
-        await api('/live/signal', { method: 'POST', body: { kind: 'stu_answer', fromPeer: LIVE_PEER_ID, toPeer: from, payload: ans } }).catch(() => {});
-      }
-    } else if (msg.kind === 'stu_media' && msg.payload) {
-      const entry = peers.get(from);
-      if (entry) {
-        entry.micOn = Boolean(msg.payload.mic);
-        entry.camOn = Boolean(msg.payload.cam);
-        if (!entry.camOn && entry.camCard) { entry.camCard.remove(); entry.camCard = null; entry.videoEl = null; }
-        renderViewerDrawer();
-      }
-    } else if (msg.kind === 'ice' && msg.payload) {
-      const entry = peers.get(from);
-      if (entry) {
-        if (entry.pc.remoteDescription) await entry.pc.addIceCandidate(new RTCIceCandidate(msg.payload)).catch(() => {});
-        else entry.pendingIce.push(msg.payload);
-      }
-    } else if (msg.kind === 'leave') {
-      const entry = peers.get(from);
-      if (entry) { cleanupPeerEntry(entry); peers.delete(from); renderViewerDrawer(); }
+          if (!entry.camOn && entry.camCard) { entry.camCard.remove(); entry.camCard = null; entry.videoEl = null; }
+          api('/live/signal', { method: 'POST', body: { kind: 'ctrl', fromPeer: LIVE_PEER_ID, toPeer: pid, payload: { mic: entry.micOn, cam: entry.camOn } } }).catch(() => { });
+          renderViewerDrawer();
+        };
+      });
     }
-  }
-  window.__onLiveSignal = handleLiveSignal;
 
-  $('#lvGoBtn', ov).onclick = async () => {
-    const btn = $('#lvGoBtn', ov);
-    const badge = $('#lvBadge', ov);
-    if (!isLive) {
-      btn.disabled = true;
-      try {
-        await initAudioMix();
-        const title = ($('#lvTitle', ov).value || '').trim() || 'Live Class';
-        const r = await api('/live/start', { method: 'POST', body: { title, hostPeerId: LIVE_PEER_ID } });
-        isLive = true;
-        liveId = r.live.id;
-        badge.className = 'live-badge on';
-        badge.textContent = '🔴 LIVE ON AIR';
-        btn.textContent = '⏹️ End Live';
-        toast('Live Class शुरू हो गई! सभी Students को Push Notification भेज दिया गया 🔴🔔', 'ok');
-      } catch (e) { toast(e.message, 'err'); }
-      finally { btn.disabled = false; }
-    } else {
-      await api('/live/stop', { method: 'POST' }).catch(() => {});
-      isLive = false;
+    function cleanupPeerEntry(entry) {
+      if (!entry) return;
+      try { entry.pc.close(); } catch (e) { }
+      if (entry.audioEl) entry.audioEl.remove();
+      if (entry.camCard) entry.camCard.remove();
+      if (entry.audioSrc) try { entry.audioSrc.disconnect(); } catch (e) { }
+    }
+
+    // WebRTC Host peer handler (supports Host->Student stream AND Student->Host Mic/Cam controlled by Staff)
+    async function handleLiveSignal(msg) {
+      if (!isLive || msg.liveId !== liveId) return;
+      const from = msg.fromPeer;
+      if (!from) return;
+      if (msg.kind === 'join') {
+        if (peers.has(from)) { cleanupPeerEntry(peers.get(from)); peers.delete(from); }
+        const pc = new RTCPeerConnection(RTC_CFG);
+        const entry = { pc, pendingIce: [], name: msg.fromName || 'Student', roll: '', micOn: false, camOn: false, audioEl: null, videoEl: null, camCard: null, audioSrc: null, normPos: { rx: 0.04, ry: 0.04 } };
+        peers.set(from, entry);
+        const stream = await initAudioMix();
+        stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
+        pc.onicecandidate = (ev) => {
+          if (ev.candidate) {
+            api('/live/signal', { method: 'POST', body: { kind: 'ice', fromPeer: LIVE_PEER_ID, toPeer: from, payload: ev.candidate } }).catch(() => { });
+          }
+        };
+        pc.ontrack = (ev) => {
+          const track = ev.track;
+          const st = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([track]);
+          if (track.kind === 'audio') {
+            if (!entry.audioEl) {
+              entry.audioEl = document.createElement('audio');
+              entry.audioEl.autoplay = true;
+              ov.appendChild(entry.audioEl);
+            }
+            entry.audioEl.srcObject = st;
+            entry.audioEl.play().catch(() => { });
+            if (audioCtx && audioDest && !entry.audioSrc) {
+              try { entry.audioSrc = audioCtx.createMediaStreamSource(st); entry.audioSrc.connect(audioDest); } catch (e) { }
+            }
+          } else if (track.kind === 'video') {
+            if (!entry.camCard) {
+              const card = document.createElement('div');
+              card.className = 'live-pip-box stu';
+              card.style.left = '12px';
+              card.style.top = '12px';
+              card.innerHTML = `<video autoplay muted playsinline></video><span class="live-pip-lbl">🎓 ${esc(entry.name)} (Move)</span>`;
+              stage.appendChild(card);
+              makeStageDraggable(card, stage, (rx, ry) => { entry.normPos = { rx, ry }; });
+              entry.camCard = card;
+              entry.videoEl = $('video', card);
+            }
+            entry.videoEl.srcObject = st;
+            entry.videoEl.play().catch(() => { });
+          }
+        };
+        renderViewerDrawer();
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await api('/live/signal', { method: 'POST', body: { kind: 'offer', fromPeer: LIVE_PEER_ID, toPeer: from, payload: offer } }).catch(() => { });
+      } else if (msg.kind === 'answer' && msg.payload) {
+        const entry = peers.get(from);
+        if (entry) {
+          await entry.pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+          for (const c of entry.pendingIce) await entry.pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => { });
+          entry.pendingIce = [];
+        }
+      } else if (msg.kind === 'stu_offer' && msg.payload) {
+        const entry = peers.get(from);
+        if (entry) {
+          await entry.pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+          const ans = await entry.pc.createAnswer();
+          await entry.pc.setLocalDescription(ans);
+          await api('/live/signal', { method: 'POST', body: { kind: 'stu_answer', fromPeer: LIVE_PEER_ID, toPeer: from, payload: ans } }).catch(() => { });
+        }
+      } else if (msg.kind === 'stu_media' && msg.payload) {
+        const entry = peers.get(from);
+        if (entry) {
+          entry.micOn = Boolean(msg.payload.mic);
+          entry.camOn = Boolean(msg.payload.cam);
+          if (!entry.camOn && entry.camCard) { entry.camCard.remove(); entry.camCard = null; entry.videoEl = null; }
+          renderViewerDrawer();
+        }
+      } else if (msg.kind === 'ice' && msg.payload) {
+        const entry = peers.get(from);
+        if (entry) {
+          if (entry.pc.remoteDescription) await entry.pc.addIceCandidate(new RTCIceCandidate(msg.payload)).catch(() => { });
+          else entry.pendingIce.push(msg.payload);
+        }
+      } else if (msg.kind === 'leave') {
+        const entry = peers.get(from);
+        if (entry) { cleanupPeerEntry(entry); peers.delete(from); renderViewerDrawer(); }
+      }
+    }
+    window.__onLiveSignal = handleLiveSignal;
+
+    $('#lvGoBtn', ov).onclick = async () => {
+      const btn = $('#lvGoBtn', ov);
+      const badge = $('#lvBadge', ov);
+      if (!isLive) {
+        btn.disabled = true;
+        try {
+          await initAudioMix();
+          const title = ($('#lvTitle', ov).value || '').trim() || 'Live Class';
+          const r = await api('/live/start', { method: 'POST', body: { title, hostPeerId: LIVE_PEER_ID } });
+          isLive = true;
+          liveId = r.live.id;
+          badge.className = 'live-badge on';
+          badge.textContent = '🔴 LIVE ON AIR';
+          btn.textContent = '⏹️ End Live';
+          toast('Live Class शुरू हो गई! सभी Students को Push Notification भेज दिया गया 🔴🔔', 'ok');
+        } catch (e) { toast(e.message, 'err'); }
+        finally { btn.disabled = false; }
+      } else {
+        await api('/live/stop', { method: 'POST' }).catch(() => { });
+        isLive = false;
+        peers.forEach(cleanupPeerEntry);
+        peers.clear();
+        renderViewerDrawer();
+        badge.className = 'live-badge';
+        badge.textContent = '⚪ समाप्त';
+        btn.textContent = '🔴 Go Live';
+        toast('Live Class समाप्त कर दी गई', 'ok');
+      }
+    };
+
+    $('#lvCloseBtn', ov).onclick = async () => {
+      if (recorder && recorder.state === 'recording') {
+        recorder.stop();
+        clearInterval(recTimer);
+      }
+      if (isLive) await api('/live/stop', { method: 'POST' }).catch(() => { });
+      clearInterval(compLoop);
+      if (window.__onLiveSignal === handleLiveSignal) window.__onLiveSignal = null;
       peers.forEach(cleanupPeerEntry);
       peers.clear();
-      renderViewerDrawer();
-      badge.className = 'live-badge';
-      badge.textContent = '⚪ समाप्त';
-      btn.textContent = '🔴 Go Live';
-      toast('Live Class समाप्त कर दी गई', 'ok');
-    }
-  };
+      if (screenStream) screenStream.getTracks().forEach((t) => t.stop());
+      if (camStream) camStream.getTracks().forEach((t) => t.stop());
+      if (micStream) micStream.getTracks().forEach((t) => t.stop());
+      if (audioCtx) audioCtx.close().catch(() => { });
+      ov.remove();
+    };
+  }
 
-  $('#lvCloseBtn', ov).onclick = async () => {
-    if (recorder && recorder.state === 'recording') {
-      recorder.stop();
-      clearInterval(recTimer);
-    }
-    if (isLive) await api('/live/stop', { method: 'POST' }).catch(() => {});
-    clearInterval(compLoop);
-    if (window.__onLiveSignal === handleLiveSignal) window.__onLiveSignal = null;
-    peers.forEach(cleanupPeerEntry);
-    peers.clear();
-    if (screenStream) screenStream.getTracks().forEach((t) => t.stop());
-    if (camStream) camStream.getTracks().forEach((t) => t.stop());
-    if (micStream) micStream.getTracks().forEach((t) => t.stop());
-    if (audioCtx) audioCtx.close().catch(() => {});
-    ov.remove();
-  };
-}
-
-function openLiveViewerSheet(liveInfo) {
-  if ($('.live-ov') || !liveInfo) return;
-  const ov = document.createElement('div');
-  ov.className = 'live-ov';
-  ov.innerHTML = `
+  function openLiveViewerSheet(liveInfo) {
+    if ($('.live-ov') || !liveInfo) return;
+    const ov = document.createElement('div');
+    ov.className = 'live-ov';
+    ov.innerHTML = `
     <div class="live-stage player-mode" id="lvStuStage">
       <div class="live-hud-top">
         <div style="display:flex;align-items:center;gap:8px;min-width:0">
@@ -3890,317 +3892,321 @@ function openLiveViewerSheet(liveInfo) {
         </div>
       </div>
     </div>`;
-  document.body.appendChild(ov);
+    document.body.appendChild(ov);
 
-  const stage = $('#lvStuStage', ov);
-  const vid = $('#lvRemoteVid', ov);
-  const selfBox = $('#lvSelfCamBox', ov);
-  const selfCam = $('#lvSelfCam', ov);
-  const stEl = $('#lvConnState', ov);
-  const mediaTag = $('#lvStuMediaTag', ov);
-  const centerPlay = $('#lvCenterPlay', ov);
-  const timerEl = $('#lvStuTimer', ov);
+    const stage = $('#lvStuStage', ov);
+    const vid = $('#lvRemoteVid', ov);
+    const selfBox = $('#lvSelfCamBox', ov);
+    const selfCam = $('#lvSelfCam', ov);
+    const stEl = $('#lvConnState', ov);
+    const mediaTag = $('#lvStuMediaTag', ov);
+    const centerPlay = $('#lvCenterPlay', ov);
+    const timerEl = $('#lvStuTimer', ov);
 
-  makeStageDraggable(selfBox, stage);
+    makeStageDraggable(selfBox, stage);
 
-  let pc = null;
-  let pendingIce = [];
-  let stuMicStream = null;
-  let stuCamStream = null;
-  let micSender = null;
-  let camSender = null;
-  let isFill = false;
-  let isLand = false;
-  let hudTm = null;
-  let sec = 0;
+    let pc = null;
+    let pendingIce = [];
+    let stuMicStream = null;
+    let stuCamStream = null;
+    let micSender = null;
+    let camSender = null;
+    let isFill = false;
+    let isLand = false;
+    let hudTm = null;
+    let sec = 0;
 
-  const liveClk = setInterval(() => {
-    sec++;
-    const m = String(Math.floor(sec / 60)).padStart(2, '0');
-    const s = String(sec % 60).padStart(2, '0');
-    timerEl.textContent = `🔴 LIVE • ${m}:${s}`;
-  }, 1000);
+    const liveClk = setInterval(() => {
+      sec++;
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      timerEl.textContent = `🔴 LIVE • ${m}:${s}`;
+    }, 1000);
 
-  function bumpHud() {
-    stage.classList.remove('hud-hidden');
-    clearTimeout(hudTm);
-    hudTm = setTimeout(() => { if (document.body.contains(ov)) stage.classList.add('hud-hidden'); }, 4500);
-  }
-  stage.addEventListener('click', (e) => {
-    if (e.target.closest('button,.live-pip-box')) { bumpHud(); return; }
-    if (stage.classList.contains('hud-hidden')) bumpHud();
-    else stage.classList.add('hud-hidden');
-  });
-  bumpHud();
-
-  function stopStuTracks() {
-    if (stuMicStream) { stuMicStream.getTracks().forEach((t) => t.stop()); stuMicStream = null; }
-    if (stuCamStream) { stuCamStream.getTracks().forEach((t) => t.stop()); stuCamStream = null; }
-    selfBox.style.display = 'none';
-    selfCam.srcObject = null;
-  }
-
-  async function applyHostControl({ mic, cam }) {
-    if (!pc) return;
-    let changed = false;
-    try {
-      if (mic) {
-        if (!stuMicStream) {
-          stuMicStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-          const tr = stuMicStream.getAudioTracks()[0];
-          if (micSender) await micSender.replaceTrack(tr);
-          else micSender = pc.addTrack(tr, stuMicStream);
-          changed = true;
-        }
-      } else if (stuMicStream) {
-        stuMicStream.getTracks().forEach((t) => t.stop());
-        stuMicStream = null;
-        if (micSender) try { pc.removeTrack(micSender); micSender = null; changed = true; } catch (e) {}
-      }
-
-      if (cam) {
-        if (!stuCamStream) {
-          stuCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 } }, audio: false });
-          const tr = stuCamStream.getVideoTracks()[0];
-          if (camSender) await camSender.replaceTrack(tr);
-          else camSender = pc.addTrack(tr, stuCamStream);
-          selfCam.srcObject = stuCamStream;
-          selfBox.style.display = 'block';
-          changed = true;
-        }
-      } else if (stuCamStream) {
-        stuCamStream.getTracks().forEach((t) => t.stop());
-        stuCamStream = null;
-        selfBox.style.display = 'none';
-        selfCam.srcObject = null;
-        if (camSender) try { pc.removeTrack(camSender); camSender = null; changed = true; } catch (e) {}
-      }
-
-      if (changed) {
-        const reoffer = await pc.createOffer();
-        await pc.setLocalDescription(reoffer);
-        await api('/live/signal', { method: 'POST', body: { kind: 'stu_offer', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: reoffer } });
-      }
-      const parts = [];
-      if (stuMicStream) parts.push('🎙️ Mic ON');
-      if (stuCamStream) parts.push('📷 Cam ON');
-      mediaTag.style.display = parts.length ? 'inline-block' : 'none';
-      mediaTag.textContent = parts.join(' • ');
-      if (parts.length) toast(`Faculty ने आपका ${parts.join(' व ')} चालू किया ✅`, 'ok');
-      else toast('Faculty ने आपका Mic/Camera बंद किया', 'ok');
-    } catch (e) {
-      toast('Mic/Camera अनुमति अस्वीकार या डिवाइस उपलब्ध नहीं', 'err');
+    function bumpHud() {
+      stage.classList.remove('hud-hidden');
+      clearTimeout(hudTm);
+      hudTm = setTimeout(() => { if (document.body.contains(ov)) stage.classList.add('hud-hidden'); }, 4500);
     }
-    api('/live/signal', { method: 'POST', body: { kind: 'stu_media', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: { mic: Boolean(stuMicStream), cam: Boolean(stuCamStream) } } }).catch(() => {});
-  }
+    stage.addEventListener('click', (e) => {
+      if (e.target.closest('button,.live-pip-box')) { bumpHud(); return; }
+      if (stage.classList.contains('hud-hidden')) bumpHud();
+      else stage.classList.add('hud-hidden');
+    });
+    bumpHud();
 
-  async function connectPeer() {
-    stopStuTracks();
-    micSender = null; camSender = null;
-    if (pc) { try { pc.close(); } catch (e) {} }
-    pendingIce = [];
-    stEl.textContent = '⏳ कनेक्ट...';
-    pc = new RTCPeerConnection(RTC_CFG);
-    pc.ontrack = (ev) => {
-      if (vid.srcObject !== ev.streams[0]) {
-        vid.srcObject = ev.streams[0];
-        vid.play().then(() => { centerPlay.style.display = 'none'; }).catch(() => {
-          vid.muted = true;
-          vid.play().catch(() => {});
-          centerPlay.style.display = 'block';
-          $('#lvSoundBtn', ov).textContent = '🔇 Unmute';
-          $('#lvSoundBtn', ov).classList.remove('on');
-        });
-      }
-      stEl.textContent = '🟢 HD Live';
-    };
-    pc.onicecandidate = (ev) => {
-      if (ev.candidate) {
-        api('/live/signal', { method: 'POST', body: { kind: 'ice', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: ev.candidate } }).catch(() => {});
-      }
-    };
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'connected') stEl.textContent = '🟢 HD Live';
-      else if (pc.connectionState === 'failed') stEl.textContent = '⚠️ 🔄 दबाएं';
-    };
-    await api('/live/signal', { method: 'POST', body: { kind: 'join', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId } }).catch(() => {});
-  }
-
-  const onSig = async (msg) => {
-    if (msg.liveId !== liveInfo.id || !pc) return;
-    if (msg.kind === 'offer' && msg.payload) {
-      await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
-      for (const c of pendingIce) await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
-      pendingIce = [];
-      const ans = await pc.createAnswer();
-      await pc.setLocalDescription(ans);
-      await api('/live/signal', { method: 'POST', body: { kind: 'answer', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: ans } }).catch(() => {});
-    } else if (msg.kind === 'stu_answer' && msg.payload) {
-      await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
-    } else if (msg.kind === 'ctrl' && msg.payload) {
-      await applyHostControl(msg.payload);
-    } else if (msg.kind === 'ice' && msg.payload) {
-      if (pc.remoteDescription) await pc.addIceCandidate(new RTCIceCandidate(msg.payload)).catch(() => {});
-      else pendingIce.push(msg.payload);
+    function stopStuTracks() {
+      if (stuMicStream) { stuMicStream.getTracks().forEach((t) => t.stop()); stuMicStream = null; }
+      if (stuCamStream) { stuCamStream.getTracks().forEach((t) => t.stop()); stuCamStream = null; }
+      selfBox.style.display = 'none';
+      selfCam.srcObject = null;
     }
-  };
-  const onLiveState = (msg) => {
-    if (msg.action === 'stop') {
-      toast('Live Class समाप्त हो गई ✅', 'ok');
-      closeViewer();
-    }
-  };
-  window.__onLiveSignal = onSig;
-  window.__onLiveClassState = onLiveState;
 
-  function closeViewer() {
-    clearInterval(liveClk);
-    clearTimeout(hudTm);
-    stopStuTracks();
-    try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) {}
-    api('/live/signal', { method: 'POST', body: { kind: 'leave', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId } }).catch(() => {});
-    if (window.__onLiveSignal === onSig) window.__onLiveSignal = null;
-    if (window.__onLiveClassState === onLiveState) window.__onLiveClassState = null;
-    if (pc) { try { pc.close(); } catch (e) {} }
-    ov.remove();
-  }
-
-  const unmuteAndPlay = () => {
-    vid.muted = false;
-    vid.play().catch(() => {});
-    centerPlay.style.display = 'none';
-    $('#lvSoundBtn', ov).textContent = '🔊 Sound';
-    $('#lvSoundBtn', ov).classList.add('on');
-  };
-  centerPlay.onclick = unmuteAndPlay;
-  $('#lvSoundBtn', ov).onclick = () => {
-    if (vid.muted) { unmuteAndPlay(); toast('Audio ON 🔊', 'ok'); }
-    else { vid.muted = true; $('#lvSoundBtn', ov).textContent = '🔇 Muted'; $('#lvSoundBtn', ov).classList.remove('on'); }
-  };
-  $('#lvFitBtn', ov).onclick = () => {
-    isFill = !isFill;
-    vid.classList.toggle('fill', isFill);
-    $('#lvFitBtn', ov).classList.toggle('on', isFill);
-    $('#lvFitBtn', ov).textContent = isFill ? '📺 Fit Screen' : '📺 Fill Screen';
-  };
-  $('#lvRotBtn', ov).onclick = async () => {
-    isLand = !isLand;
-    $('#lvRotBtn', ov).classList.toggle('on', isLand);
-    let locked = false;
-    try {
-      if (screen.orientation && screen.orientation.lock) {
-        if (isLand && !document.fullscreenElement) await ov.requestFullscreen().catch(() => {});
-        await screen.orientation.lock(isLand ? 'landscape' : 'portrait');
-        locked = true;
-      }
-    } catch (e) {}
-    if (!locked) ov.classList.toggle('force-land', isLand);
-  };
-  $('#lvStuFsBtn', ov).onclick = async () => {
-    try {
-      if (!document.fullscreenElement) { await ov.requestFullscreen(); $('#lvStuFsBtn', ov).classList.add('on'); }
-      else { await document.exitFullscreen(); $('#lvStuFsBtn', ov).classList.remove('on'); }
-    } catch (e) { toast('Fullscreen इस ब्राउज़र में सीमित है — Fill Screen या Rotate उपयोग करें', 'err'); }
-  };
-  $('#lvRejoinBtn', ov).onclick = connectPeer;
-  $('#lvStuClose', ov).onclick = closeViewer;
-  connectPeer();
-}
-
-// Native Android / TWA bridge to register or refresh FCM token with zero polling
-window.bbccRegisterFcmToken = async function (token, platform = 'android') {
-  if (!token) return false;
-  try {
-    await api('/fcm/register', { method: 'POST', body: { token: String(token), platform } });
-    return true;
-  } catch (e) { return false; }
-};
-
-let sseSyncTimer = null;
-function startLiveDbSync() {
-  if (typeof EventSource === 'undefined' || window.__bbccSse) return;
-  try {
-    const es = new EventSource('/api/events?peerId=' + encodeURIComponent(LIVE_PEER_ID));
-    window.__bbccSse = es;
-    es.onmessage = (ev) => {
-      let msg = {};
-      try { msg = JSON.parse(ev.data || '{}'); } catch (e) { return; }
-      if (!msg.col || msg.col === 'connected') return;
-      if (msg.col === 'live_sig') {
-        if (typeof window.__onLiveSignal === 'function') window.__onLiveSignal(msg);
-        return;
-      }
-      if (msg.col === 'live_class') {
-        if (typeof window.__onLiveClassState === 'function') window.__onLiveClassState(msg);
-        if (msg.action === 'start' && S.user && S.user.role === 'student') {
-          toast(`🔴 LIVE CLASS शुरू हुई: ${(msg.live && msg.live.title) || 'Live'}!`, 'ok');
-        }
-        if (typeof window.__reloadActiveView === 'function') window.__reloadActiveView();
-        return;
-      }
-      clearTimeout(sseSyncTimer);
-      sseSyncTimer = setTimeout(async () => {
-        if ((msg.col === 'library' || msg.col === 'series') && S.user && S.user.role === 'student') {
-          toast('📚 E-Library में नए Notes / PDF आए हैं!', 'ok');
-        }
-        if (msg.col === 'push_alert' && S.user) {
-          const forMe = (msg.target === 'student' && msg.targetUserId === S.user.id) || (msg.target === 'all' && S.user.role === 'student');
-          if (forMe && msg.title) toast(`🔔 ${msg.title}: ${msg.body || ''}`, 'ok');
-        }
-        if (msg.col === 'bharti_live_req' && S.user && (S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('bharti_chat'))) {
-          toast(`💬 Live Chat Request: ${msg.who || 'Student/Visitor'} आपसे बात करना चाहता है!`, 'ok');
-        }
-        if (msg.col === 'bharti_chats' && typeof window.__reloadActiveBharti === 'function') {
-          window.__reloadActiveBharti();
-        }
-        try { S.cfg = await api('/config'); } catch (e) {}
-        if (S.token) {
-          try { S.user = (await api('/me')).user; } catch (e) {}
-        }
-        if (document.body.classList.contains('site-mode')) {
-          if (!document.querySelector('.ov, .bharti-ov, .doc-viewer-ov') && typeof loadPublicLibraryGrid === 'function') {
-            loadPublicLibraryGrid();
+    async function applyHostControl({ mic, cam }) {
+      if (!pc) return;
+      let changed = false;
+      try {
+        if (mic) {
+          if (!stuMicStream) {
+            stuMicStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            const tr = stuMicStream.getAudioTracks()[0];
+            if (micSender) await micSender.replaceTrack(tr);
+            else micSender = pc.addTrack(tr, stuMicStream);
+            changed = true;
           }
+        } else if (stuMicStream) {
+          stuMicStream.getTracks().forEach((t) => t.stop());
+          stuMicStream = null;
+          if (micSender) try { pc.removeTrack(micSender); micSender = null; changed = true; } catch (e) { }
+        }
+
+        if (cam) {
+          if (!stuCamStream) {
+            stuCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 } }, audio: false });
+            const tr = stuCamStream.getVideoTracks()[0];
+            if (camSender) await camSender.replaceTrack(tr);
+            else camSender = pc.addTrack(tr, stuCamStream);
+            selfCam.srcObject = stuCamStream;
+            selfBox.style.display = 'block';
+            changed = true;
+          }
+        } else if (stuCamStream) {
+          stuCamStream.getTracks().forEach((t) => t.stop());
+          stuCamStream = null;
+          selfBox.style.display = 'none';
+          selfCam.srcObject = null;
+          if (camSender) try { pc.removeTrack(camSender); camSender = null; changed = true; } catch (e) { }
+        }
+
+        if (changed) {
+          const reoffer = await pc.createOffer();
+          await pc.setLocalDescription(reoffer);
+          await api('/live/signal', { method: 'POST', body: { kind: 'stu_offer', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: reoffer } });
+        }
+        const parts = [];
+        if (stuMicStream) parts.push('🎙️ Mic ON');
+        if (stuCamStream) parts.push('📷 Cam ON');
+        mediaTag.style.display = parts.length ? 'inline-block' : 'none';
+        mediaTag.textContent = parts.join(' • ');
+        if (parts.length) toast(`Faculty ने आपका ${parts.join(' व ')} चालू किया ✅`, 'ok');
+        else toast('Faculty ने आपका Mic/Camera बंद किया', 'ok');
+      } catch (e) {
+        toast('Mic/Camera अनुमति अस्वीकार या डिवाइस उपलब्ध नहीं', 'err');
+      }
+      api('/live/signal', { method: 'POST', body: { kind: 'stu_media', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: { mic: Boolean(stuMicStream), cam: Boolean(stuCamStream) } } }).catch(() => { });
+    }
+
+    async function connectPeer() {
+      stopStuTracks();
+      micSender = null; camSender = null;
+      if (pc) { try { pc.close(); } catch (e) { } }
+      pendingIce = [];
+      stEl.textContent = '⏳ कनेक्ट...';
+      pc = new RTCPeerConnection(RTC_CFG);
+      pc.ontrack = (ev) => {
+        if (vid.srcObject !== ev.streams[0]) {
+          vid.srcObject = ev.streams[0];
+          vid.play().then(() => { centerPlay.style.display = 'none'; }).catch(() => {
+            vid.muted = true;
+            vid.play().catch(() => { });
+            centerPlay.style.display = 'block';
+            $('#lvSoundBtn', ov).textContent = '🔇 Unmute';
+            $('#lvSoundBtn', ov).classList.remove('on');
+          });
+        }
+        stEl.textContent = '🟢 HD Live';
+      };
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate) {
+          api('/live/signal', { method: 'POST', body: { kind: 'ice', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: ev.candidate } }).catch(() => { });
+        }
+      };
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'connected') stEl.textContent = '🟢 HD Live';
+        else if (pc.connectionState === 'failed') stEl.textContent = '⚠️ 🔄 दबाएं';
+      };
+      await api('/live/signal', { method: 'POST', body: { kind: 'join', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId } }).catch(() => { });
+    }
+
+    const onSig = async (msg) => {
+      if (msg.liveId !== liveInfo.id || !pc) return;
+      if (msg.kind === 'offer' && msg.payload) {
+        await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+        for (const c of pendingIce) await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => { });
+        pendingIce = [];
+        const ans = await pc.createAnswer();
+        await pc.setLocalDescription(ans);
+        await api('/live/signal', { method: 'POST', body: { kind: 'answer', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: ans } }).catch(() => { });
+      } else if (msg.kind === 'stu_answer' && msg.payload) {
+        await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+      } else if (msg.kind === 'ctrl' && msg.payload) {
+        await applyHostControl(msg.payload);
+      } else if (msg.kind === 'ice' && msg.payload) {
+        if (pc.remoteDescription) await pc.addIceCandidate(new RTCIceCandidate(msg.payload)).catch(() => { });
+        else pendingIce.push(msg.payload);
+      }
+    };
+    const onLiveState = (msg) => {
+      if (msg.action === 'stop') {
+        toast('Live Class समाप्त हो गई ✅', 'ok');
+        closeViewer();
+      }
+    };
+    window.__onLiveSignal = onSig;
+    window.__onLiveClassState = onLiveState;
+
+    function closeViewer() {
+      clearInterval(liveClk);
+      clearTimeout(hudTm);
+      stopStuTracks();
+      try { if (document.fullscreenElement) document.exitFullscreen().catch(() => { }); } catch (e) { }
+      api('/live/signal', { method: 'POST', body: { kind: 'leave', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId } }).catch(() => { });
+      if (window.__onLiveSignal === onSig) window.__onLiveSignal = null;
+      if (window.__onLiveClassState === onLiveState) window.__onLiveClassState = null;
+      if (pc) { try { pc.close(); } catch (e) { } }
+      ov.remove();
+    }
+
+    const unmuteAndPlay = () => {
+      vid.muted = false;
+      vid.play().catch(() => { });
+      centerPlay.style.display = 'none';
+      $('#lvSoundBtn', ov).textContent = '🔊 Sound';
+      $('#lvSoundBtn', ov).classList.add('on');
+    };
+    centerPlay.onclick = unmuteAndPlay;
+    $('#lvSoundBtn', ov).onclick = () => {
+      if (vid.muted) { unmuteAndPlay(); toast('Audio ON 🔊', 'ok'); }
+      else { vid.muted = true; $('#lvSoundBtn', ov).textContent = '🔇 Muted'; $('#lvSoundBtn', ov).classList.remove('on'); }
+    };
+    $('#lvFitBtn', ov).onclick = () => {
+      isFill = !isFill;
+      vid.classList.toggle('fill', isFill);
+      $('#lvFitBtn', ov).classList.toggle('on', isFill);
+      $('#lvFitBtn', ov).textContent = isFill ? '📺 Fit Screen' : '📺 Fill Screen';
+    };
+    $('#lvRotBtn', ov).onclick = async () => {
+      isLand = !isLand;
+      $('#lvRotBtn', ov).classList.toggle('on', isLand);
+      let locked = false;
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          if (isLand && !document.fullscreenElement) await ov.requestFullscreen().catch(() => { });
+          await screen.orientation.lock(isLand ? 'landscape' : 'portrait');
+          locked = true;
+        }
+      } catch (e) { }
+      if (!locked) ov.classList.toggle('force-land', isLand);
+    };
+    $('#lvStuFsBtn', ov).onclick = async () => {
+      try {
+        if (!document.fullscreenElement) { await ov.requestFullscreen(); $('#lvStuFsBtn', ov).classList.add('on'); }
+        else { await document.exitFullscreen(); $('#lvStuFsBtn', ov).classList.remove('on'); }
+      } catch (e) { toast('Fullscreen इस ब्राउज़र में सीमित है — Fill Screen या Rotate उपयोग करें', 'err'); }
+    };
+    $('#lvRejoinBtn', ov).onclick = connectPeer;
+    $('#lvStuClose', ov).onclick = closeViewer;
+    connectPeer();
+  }
+
+  // Native Android / TWA bridge to register or refresh FCM token with zero polling
+  window.bbccRegisterFcmToken = async function (token, platform = 'android') {
+    if (!token) return false;
+    try {
+      await api('/fcm/register', { method: 'POST', body: { token: String(token), platform } });
+      return true;
+    } catch (e) { return false; }
+  };
+
+  let sseSyncTimer = null;
+  function startLiveDbSync() {
+    if (typeof EventSource === 'undefined') return;
+    if (window.__bbccSse) { try { window.__bbccSse.close(); } catch (e) { } window.__bbccSse = null; }
+    try {
+      const sseUrl = '/api/events?peerId=' + encodeURIComponent(LIVE_PEER_ID) + (S.token ? ('&token=' + encodeURIComponent(S.token)) : '');
+      const es = new EventSource(sseUrl);
+      window.__bbccSse = es;
+      es.onmessage = (ev) => {
+        let msg = {};
+        try { msg = JSON.parse(ev.data || '{}'); } catch (e) { return; }
+        if (!msg.col || msg.col === 'connected') return;
+        if (msg.col === 'live_sig') {
+          if (typeof window.__onLiveSignal === 'function') window.__onLiveSignal(msg);
           return;
         }
-        if (typeof window.__reloadActiveView === 'function') {
-          window.__reloadActiveView();
+        if (msg.col === 'live_class') {
+          if (typeof window.__onLiveClassState === 'function') window.__onLiveClassState(msg);
+          if (msg.action === 'start' && S.user && S.user.role === 'student') {
+            toast(`🔴 LIVE CLASS शुरू हुई: ${(msg.live && msg.live.title) || 'Live'}!`, 'ok');
+          }
+          if (typeof window.__reloadActiveView === 'function') window.__reloadActiveView();
+          return;
         }
-      }, 280);
-    };
-  } catch (e) {}
-}
-
-// ------------------------------------------------------------ boot
-(async function boot() {
-  const t0 = Date.now();
-  const appMode = isAppMode();
-  try { S.cfg = await api('/config'); } catch (e) { S.cfg = {}; }
-  if (S.token) {
-    try { S.user = (await api('/me')).user; }
-    catch (e) { if (e.status === 401) { S.token = null; try { localStorage.removeItem('bbcc_t'); } catch (x) {} } else toast(e.message, 'err'); }
+        clearTimeout(sseSyncTimer);
+        sseSyncTimer = setTimeout(async () => {
+          if ((msg.col === 'library' || msg.col === 'series') && S.user && S.user.role === 'student') {
+            toast('📚 E-Library में नए Notes / PDF आए हैं!', 'ok');
+          }
+          if (msg.col === 'push_alert' && S.user) {
+            const forMe = (msg.target === 'student' && msg.targetUserId === S.user.id) || (msg.target === 'all' && S.user.role === 'student');
+            if (forMe && msg.title) toast(`🔔 ${msg.title}: ${msg.body || ''}`, 'ok');
+          }
+          if (msg.col === 'bharti_live_req' && S.user && (S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('bharti_chat'))) {
+            toast(`💬 Live Chat Request: ${msg.who || 'Student/Visitor'} आपसे बात करना चाहता है!`, 'ok');
+          }
+          if (msg.col === 'bharti_chats' && typeof window.__reloadActiveBharti === 'function') {
+            window.__reloadActiveBharti();
+          }
+          if (['settings', 'library', 'series', 'users'].includes(msg.col)) {
+            try { S.cfg = await api('/config'); } catch (e) { }
+          }
+          if (S.token && ['users', 'payments'].includes(msg.col)) {
+            try { S.user = (await api('/me')).user; } catch (e) { }
+          }
+          if (document.body.classList.contains('site-mode')) {
+            if (!document.querySelector('.ov, .bharti-ov, .doc-viewer-ov') && typeof loadPublicLibraryGrid === 'function') {
+              loadPublicLibraryGrid();
+            }
+            return;
+          }
+          if (typeof window.__reloadActiveView === 'function') {
+            window.__reloadActiveView();
+          }
+        }, 280);
+      };
+    } catch (e) { }
   }
 
-  const wantsPortalRoute = /^#\/(dash|students|library|payments|menu|staff|profile|settings)/.test(location.hash);
+  // ------------------------------------------------------------ boot
+  (async function boot() {
+    const t0 = Date.now();
+    const appMode = isAppMode();
+    try { S.cfg = await api('/config'); } catch (e) { S.cfg = {}; }
+    if (S.token) {
+      try { S.user = (await api('/me')).user; }
+      catch (e) { if (e.status === 401) { S.token = null; try { localStorage.removeItem('bbcc_t'); } catch (x) { } } else toast(e.message, 'err'); }
+    }
 
-  if (appMode) {
-    const sp = $('#splash');
-    const site = (S.cfg && S.cfg.site) || {};
-    const leaders = [];
-    if (site.founder && (site.founder.name || site.founder.photoUrl)) {
-      leaders.push({ name: site.founder.name || 'श्री संतोष कुमार (Santosh Sir)', role: site.founder.designation || 'Founder & Director', photoUrl: site.founder.photoUrl || '/santosh_sir.jpeg' });
-    }
-    if (Array.isArray(site.directors)) {
-      site.directors.forEach((d) => {
-        if (d && (d.name || d.photoUrl)) leaders.push({ name: d.name || 'Director', role: d.designation || 'Director', photoUrl: d.photoUrl || '/santosh_sir.jpeg' });
-      });
-    }
-    if (!leaders.length) {
-      leaders.push({ name: 'श्री संतोष कुमार (Santosh Sir)', role: 'Founder & Managing Director', photoUrl: '/santosh_sir.jpeg' });
-    }
-    if (sp) {
-      const wName = S.user && S.user.name ? S.user.name : '';
-      sp.innerHTML = `
+    const wantsPortalRoute = /^#\/(dash|students|library|payments|menu|staff|profile|settings)/.test(location.hash);
+
+    if (appMode) {
+      const sp = $('#splash');
+      const site = (S.cfg && S.cfg.site) || {};
+      const leaders = [];
+      if (site.founder && (site.founder.name || site.founder.photoUrl)) {
+        leaders.push({ name: site.founder.name || 'श्री संतोष कुमार (Santosh Sir)', role: site.founder.designation || 'Founder & Director', photoUrl: site.founder.photoUrl || '/santosh_sir.jpeg' });
+      }
+      if (Array.isArray(site.directors)) {
+        site.directors.forEach((d) => {
+          if (d && (d.name || d.photoUrl)) leaders.push({ name: d.name || 'Director', role: d.designation || 'Director', photoUrl: d.photoUrl || '/santosh_sir.jpeg' });
+        });
+      }
+      if (!leaders.length) {
+        leaders.push({ name: 'श्री संतोष कुमार (Santosh Sir)', role: 'Founder & Managing Director', photoUrl: '/santosh_sir.jpeg' });
+      }
+      if (sp) {
+        const wName = S.user && S.user.name ? S.user.name : '';
+        sp.innerHTML = `
         <img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="BBCC" onerror="this.src='/icons/icon-192.png'">
         <h1>${esc(site.boardTitle || 'BBCC SKILL HUB')}</h1>
         <p>${esc(site.boardSubTitle || 'Bal Bharti Coaching Center')}</p>
@@ -4217,46 +4223,46 @@ function startLiveDbSync() {
           </div>
         </div>
         <div class="bar"><span></span></div>`;
-      if (leaders.length > 1) {
-        let sIdx = 0;
-        const stepMs = Math.max(600, Math.floor(2700 / leaders.length));
-        const spTm = setInterval(() => {
-          const tr = $('#spTrack', sp);
-          if (!tr) { clearInterval(spTm); return; }
-          sIdx = (sIdx + 1) % leaders.length;
-          tr.style.transform = `translateX(-${sIdx * 100}%)`;
-        }, stepMs);
-        setTimeout(() => clearInterval(spTm), 3000);
-      }
-    }
-    if (S.user) { shell(); go(); } else home();
-    setTimeout(() => { if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); } }, Math.max(0, 3000 - (Date.now() - t0)));
-  } else {
-    const s = $('#splash'); if (s) s.remove();
-    if (S.user && wantsPortalRoute) { shell(); go(); }
-    else websiteHome(true);
-  }
-  startLiveDbSync();
-  playWelcomeVoiceAndBgm(S.user ? S.user.name : '');
-  ensureNotificationPromptOnOpen();
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.addEventListener('message', (ev) => {
-      if (ev.data && ev.data.type === 'PUSH_NAV' && ev.data.url && S.user) {
-        const u = String(ev.data.url);
-        const hIdx = u.indexOf('#');
-        if (hIdx >= 0) {
-          location.hash = u.slice(hIdx);
-          go();
+        if (leaders.length > 1) {
+          let sIdx = 0;
+          const stepMs = Math.max(600, Math.floor(2700 / leaders.length));
+          const spTm = setInterval(() => {
+            const tr = $('#spTrack', sp);
+            if (!tr) { clearInterval(spTm); return; }
+            sIdx = (sIdx + 1) % leaders.length;
+            tr.style.transform = `translateX(-${sIdx * 100}%)`;
+          }, stepMs);
+          setTimeout(() => clearInterval(spTm), 3000);
         }
       }
-    });
-  }
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && S.token && typeof window.__reloadActiveView === 'function') {
-      api('/me').then((r) => { S.user = r.user; }).catch(() => {}).finally(() => {
-        if (typeof window.__reloadActiveView === 'function') window.__reloadActiveView();
+      if (S.user) { shell(); go(); } else home();
+      setTimeout(() => { if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); } }, Math.max(0, 3000 - (Date.now() - t0)));
+    } else {
+      const s = $('#splash'); if (s) s.remove();
+      if (S.user && wantsPortalRoute) { shell(); go(); }
+      else websiteHome(true);
+    }
+    startLiveDbSync();
+    playWelcomeVoiceAndBgm(S.user ? S.user.name : '');
+    ensureNotificationPromptOnOpen();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', (ev) => {
+        if (ev.data && ev.data.type === 'PUSH_NAV' && ev.data.url && S.user) {
+          const u = String(ev.data.url);
+          const hIdx = u.indexOf('#');
+          if (hIdx >= 0) {
+            location.hash = u.slice(hIdx);
+            go();
+          }
+        }
       });
     }
-  });
-})();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && S.token && typeof window.__reloadActiveView === 'function') {
+        api('/me').then((r) => { S.user = r.user; }).catch(() => { }).finally(() => {
+          if (typeof window.__reloadActiveView === 'function') window.__reloadActiveView();
+        });
+      }
+    });
+  })();
 })();

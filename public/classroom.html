@@ -1,0 +1,2113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Classroom Portal | BBCC SKILL HUB</title>
+    <link rel="icon" type="image/png" href="/data/branding/logo.png">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#080c14">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Cinzel:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root {
+            --bg-obsidian: #080c14;
+            --bg-card: #0f172a;
+            --bg-card-light: #162036;
+            --border-gold: rgba(245, 158, 11, 0.28);
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --gold: #f59e0b;
+            --gold-light: #fbbf24;
+            --gold-glow: rgba(245, 158, 11, 0.2);
+            --emerald: #10b981;
+            --emerald-glow: rgba(16, 185, 129, 0.25);
+            --cyan: #06b6d4;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --font-main: 'Plus Jakarta Sans', sans-serif;
+            --font-display: 'Cinzel', serif;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: var(--font-main);
+        }
+
+        body {
+            background-color: var(--bg-obsidian);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background-image:
+                radial-gradient(ellipse 80% 50% at 50% -20%, rgba(245, 158, 11, 0.08), transparent),
+                radial-gradient(circle at 10% 30%, rgba(6, 182, 212, 0.04), transparent),
+                radial-gradient(circle at 90% 70%, rgba(16, 185, 129, 0.04), transparent);
+            background-attachment: fixed;
+        }
+
+        /* Top Header */
+        header {
+            background: rgba(11, 16, 28, 0.85);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 16px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+
+        .header-logo {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            text-decoration: none;
+            color: inherit;
+        }
+
+        .logo-icon {
+            width: 44px;
+            height: 44px;
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            color: #080c14;
+            font-weight: 800;
+            box-shadow: 0 0 20px var(--gold-glow);
+        }
+
+        .logo-text h1 {
+            font-size: 19px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            background: linear-gradient(to right, #ffffff, #f59e0b);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .logo-text p {
+            font-size: 11px;
+            color: var(--text-muted);
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+        }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+        }
+
+        .nav-link {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .nav-link:hover {
+            color: var(--gold);
+        }
+
+        .btn-gold {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #080c14;
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 13px;
+            border: none;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 4px 16px var(--gold-glow);
+            transition: all 0.2s;
+        }
+
+        .btn-gold:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 22px rgba(245, 158, 11, 0.35);
+        }
+
+        /* Container */
+        .main-container {
+            flex: 1;
+            max-width: 1200px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 36px 20px 60px;
+        }
+
+        /* Login Card */
+        .login-section {
+            max-width: 480px;
+            margin: 40px auto;
+            background: var(--bg-card);
+            border: 1px solid var(--border-gold);
+            border-radius: 20px;
+            padding: 36px 32px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.5), 0 0 30px var(--gold-glow);
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .login-section::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #f59e0b, #06b6d4, #10b981);
+        }
+
+        .login-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid var(--border-gold);
+            padding: 6px 14px;
+            border-radius: 50px;
+            color: var(--gold);
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 18px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .login-title {
+            font-size: 26px;
+            font-weight: 800;
+            margin-bottom: 8px;
+            color: #ffffff;
+        }
+
+        .login-desc {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 28px;
+            line-height: 1.6;
+        }
+
+        .input-group {
+            text-align: left;
+            margin-bottom: 20px;
+        }
+
+        .input-group label {
+            display: block;
+            font-size: 12px;
+            font-weight: 700;
+            color: #e2e8f0;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .input-wrapper {
+            position: relative;
+        }
+
+        .input-wrapper i {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--gold);
+            font-size: 16px;
+        }
+
+        .input-field {
+            width: 100%;
+            padding: 14px 14px 14px 44px;
+            background: var(--bg-obsidian);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 600;
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        .input-field:focus {
+            border-color: var(--gold);
+            box-shadow: 0 0 14px var(--gold-glow);
+        }
+
+        .checkbox-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 24px;
+            text-align: left;
+            font-size: 13px;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .checkbox-row input[type="checkbox"] {
+            accent-color: var(--gold);
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+
+        .btn-submit-login {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #080c14;
+            font-size: 15px;
+            font-weight: 800;
+            border-radius: 12px;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 4px 18px var(--gold-glow);
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .btn-submit-login:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 24px rgba(245, 158, 11, 0.4);
+        }
+
+        .login-footer-text {
+            margin-top: 22px;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .login-footer-text a {
+            color: var(--gold);
+            text-decoration: none;
+            font-weight: 700;
+        }
+
+        .login-footer-text a:hover {
+            text-decoration: underline;
+        }
+
+        /* Classroom Dashboard UI */
+        .dashboard-section {
+            display: none;
+        }
+
+        .student-hero {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            border: 1px solid var(--border-gold);
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 30px;
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            gap: 24px;
+            align-items: center;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .student-avatar {
+            width: 96px;
+            height: 96px;
+            border-radius: 18px;
+            object-fit: cover;
+            border: 3px solid var(--gold);
+            box-shadow: 0 0 20px var(--gold-glow);
+            background: var(--bg-obsidian);
+        }
+
+        .student-info h2 {
+            font-size: 24px;
+            font-weight: 800;
+            color: #ffffff;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .badge-mode {
+            font-size: 11px;
+            font-weight: 800;
+            padding: 4px 10px;
+            border-radius: 20px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .badge-online {
+            background: rgba(6, 182, 212, 0.15);
+            color: var(--cyan);
+            border: 1px solid rgba(6, 182, 212, 0.3);
+        }
+
+        .badge-physical {
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--emerald);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        .student-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-top: 8px;
+        }
+
+        .student-meta span {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .student-meta strong {
+            color: #ffffff;
+        }
+
+        .hero-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .btn-outline {
+            background: transparent;
+            color: var(--text-main);
+            border: 1px solid var(--border-subtle);
+            padding: 10px 18px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn-outline:hover {
+            border-color: var(--gold);
+            color: var(--gold);
+        }
+
+        /* Mode Banner & Live Class Desk */
+        .live-class-card {
+            background: linear-gradient(135deg, rgba(6, 182, 212, 0.1) 0%, rgba(15, 23, 42, 0.95) 100%);
+            border: 1px solid rgba(6, 182, 212, 0.35);
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+            box-shadow: 0 10px 30px rgba(6, 182, 212, 0.12);
+        }
+
+        .live-class-card.physical-mode {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(15, 23, 42, 0.95) 100%);
+            border-color: rgba(16, 185, 129, 0.35);
+            box-shadow: 0 10px 30px rgba(16, 185, 129, 0.12);
+        }
+
+        .live-class-content h3 {
+            font-size: 22px;
+            font-weight: 800;
+            color: #ffffff;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .live-pulse {
+            width: 12px;
+            height: 12px;
+            background: #ef4444;
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 10px #ef4444;
+            animation: pulseAnim 1.4s infinite;
+        }
+
+        @keyframes pulseAnim {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1.1); box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        .live-class-content p {
+            font-size: 14px;
+            color: var(--text-muted);
+            line-height: 1.6;
+        }
+
+        .btn-live-launch {
+            background: linear-gradient(135deg, #06b6d4, #0284c7);
+            color: #ffffff;
+            padding: 16px 30px;
+            border-radius: 14px;
+            font-size: 15px;
+            font-weight: 800;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            white-space: nowrap;
+            box-shadow: 0 4px 20px rgba(6, 182, 212, 0.4);
+            transition: all 0.2s;
+            border: none;
+            cursor: pointer;
+        }
+
+        .btn-live-launch:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 28px rgba(6, 182, 212, 0.6);
+        }
+
+        .btn-physical-desk {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: #ffffff;
+            padding: 16px 26px;
+            border-radius: 14px;
+            font-size: 14px;
+            font-weight: 800;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            white-space: nowrap;
+            box-shadow: 0 4px 20px rgba(16, 185, 129, 0.4);
+        }
+
+        /* 2-Column Dashboard Grid */
+        .dash-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 28px;
+        }
+
+        .dash-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 18px;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .dash-card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .dash-card-header h4 {
+            font-size: 16px;
+            font-weight: 800;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .dash-card-header h4 i {
+            color: var(--gold);
+        }
+
+        /* Materials List */
+        .materials-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .material-item {
+            background: var(--bg-obsidian);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 14px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            transition: all 0.2s;
+        }
+
+        .material-item:hover {
+            border-color: var(--border-gold);
+            transform: translateX(4px);
+        }
+
+        .material-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: rgba(245, 158, 11, 0.12);
+            color: var(--gold);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+
+        .material-meta h5 {
+            font-size: 14px;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 4px;
+        }
+
+        .material-meta p {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .btn-download-sm {
+            background: var(--bg-card-light);
+            color: var(--gold);
+            border: 1px solid var(--border-gold);
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+
+        .btn-download-sm:hover {
+            background: var(--gold);
+            color: #080c14;
+        }
+
+        /* Institute Info Card */
+        .institute-card-inner {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+
+        .inst-logo {
+            width: 58px;
+            height: 58px;
+            border-radius: 12px;
+            object-fit: cover;
+            border: 1px solid var(--border-gold);
+            background: var(--bg-obsidian);
+        }
+
+        .inst-details h5 {
+            font-size: 15px;
+            font-weight: 800;
+            color: #ffffff;
+            margin-bottom: 4px;
+        }
+
+        .inst-details p {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .info-pill-row {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            font-size: 13px;
+        }
+
+        .info-pill {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 14px;
+            background: var(--bg-obsidian);
+            border-radius: 10px;
+            border: 1px solid var(--border-subtle);
+        }
+
+        .info-pill span {
+            color: var(--text-muted);
+        }
+
+        .info-pill strong {
+            color: #ffffff;
+        }
+
+        /* ID Card Modal / Printable Area */
+        #printableIdCard {
+            display: none;
+        }
+
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #printableIdCard, #printableIdCard * {
+                visibility: visible;
+            }
+            #printableIdCard {
+                display: block !important;
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background: #ffffff;
+                color: #000000;
+                padding: 20px;
+            }
+        }
+
+        /* Toast Notice */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: #1e293b;
+            border: 1px solid var(--border-gold);
+            color: #ffffff;
+            padding: 14px 22px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 600;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            display: none;
+            align-items: center;
+            gap: 10px;
+            z-index: 100;
+        }
+
+        /* Responsive */
+        @media (max-width: 868px) {
+            .student-hero {
+                grid-template-columns: 1fr;
+                text-align: center;
+            }
+            .student-avatar {
+                margin: 0 auto;
+            }
+            .student-meta {
+                justify-content: center;
+            }
+            .live-class-card {
+                flex-direction: column;
+                text-align: center;
+            }
+            .dash-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header>
+        <a href="/" class="header-logo">
+            <div class="logo-icon" style="overflow:hidden; padding:2px; background:rgba(255,255,255,0.04); border:1px solid rgba(251,191,36,0.3);">
+                <img src="/data/branding/logo.png" alt="BBCC Logo" style="width:100%; height:100%; object-fit:contain;" onerror="this.onerror=null; this.parentElement.innerText='B';">
+            </div>
+            <div class="logo-text">
+                <h1 id="headerBoardTitle">BBCC SKILL HUB</h1>
+                <p>Digital Student Classroom</p>
+            </div>
+        </a>
+        <div class="nav-links">
+            <button onclick="openStudentManualModal()" class="btn-outline" style="border-color:var(--accent-gold); color:var(--accent-gold); cursor:pointer; font-weight:700;" title="Open Student Classroom Guide & Manual">
+                <i class="fas fa-book-open-reader"></i> Student Guide & Manual
+            </button>
+            <a href="/BBCC_Platform_User_Manual.pdf" download="BBCC_Platform_User_Manual.pdf" class="btn-outline" style="border-color:rgba(245,158,11,0.4); color:#fbbf24;" title="Download Platform User Manual PDF">
+                <i class="fas fa-file-pdf"></i> PDF
+            </a>
+            <a href="/" class="nav-link"><i class="fas fa-home"></i> Home</a>
+            <a href="/about" class="nav-link"><i class="fas fa-info-circle"></i> About</a>
+            <button id="logoutBtn" class="btn-outline" style="display:none;" onclick="handleStudentLogout()">
+                <i class="fas fa-sign-out-alt"></i> Logout
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="main-container">
+
+        <!-- 1. LOGIN SECTION -->
+        <section id="loginSection" class="login-section">
+            <div class="login-badge">
+                <i class="fas fa-id-card"></i> Central KYC Login
+            </div>
+            <h2 class="login-title">Student Classroom</h2>
+            <p class="login-desc">Enter your 12-Digit Aadhar Card Number or verified Central Roll Number to access your live lectures and digital coursework.</p>
+
+            <form id="studentLoginForm" onsubmit="handleStudentLogin(event)">
+                <div class="input-group">
+                    <label for="studentLoginQuery">Aadhar Number / Roll Number</label>
+                    <div class="input-wrapper">
+                        <i class="fas fa-fingerprint"></i>
+                        <input type="text" id="studentLoginQuery" class="input-field" placeholder="e.g. 1234 5678 9012 or BBCC-2026-..." required autofocus>
+                    </div>
+                </div>
+
+                <label class="checkbox-row">
+                    <input type="checkbox" id="rememberAadhar">
+                    <span>Remember my Aadhar Number on this device</span>
+                </label>
+
+                <button type="submit" class="btn-submit-login" id="loginSubmitBtn">
+                    <i class="fas fa-sign-in-alt"></i> Unlock My Classroom
+                </button>
+            </form>
+
+            <div class="login-footer-text">
+                Not enrolled yet? <a href="/#coursesSection">Browse Courses & Direct Admission</a>
+            </div>
+        </section>
+
+        <!-- 2. CLASSROOM DASHBOARD -->
+        <section id="dashboardSection" class="dashboard-section">
+
+            <!-- Student Profile Hero Banner -->
+            <div class="student-hero">
+                <div style="position:relative; display:inline-block; flex-shrink:0;">
+                    <img id="stuPhoto" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' fill='%2394a3b8'><rect width='100' height='100' fill='%231e293b'/><circle cx='50' cy='40' r='20'/><circle cx='50' cy='90' r='35'/></svg>" alt="Student Photo" class="student-avatar" style="width:84px; height:84px; border-radius:50%; object-fit:cover; border:2px solid var(--aurora-gold);">
+                    <label for="stuPhotoInput" style="position:absolute; bottom:0; right:0; background:linear-gradient(135deg, #fbbf24, #d97706); color:#000; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.6); font-size:12px;" title="Upload / Change Your Photo">
+                        <i class="fas fa-camera"></i>
+                    </label>
+                    <input type="file" id="stuPhotoInput" accept="image/*" style="display:none;" onchange="handleStudentPhotoUpload(this)">
+                </div>
+
+                <div class="student-info">
+                    <h2>
+                        <span id="stuName">Student Name</span>
+                        <span id="stuModeBadge" class="badge-mode badge-online">Online Mode</span>
+                    </h2>
+                    <div class="student-meta">
+                        <span><i class="fas fa-hashtag text-gold"></i> Roll No: <strong id="stuRollNo">BBCC-2026-000000</strong></span>
+                        <span><i class="fas fa-id-badge text-gold"></i> ID: <strong id="stuStudentId">STU-000000</strong></span>
+                        <span><i class="fas fa-fingerprint text-gold"></i> Aadhar: <strong id="stuAadhar">XXXX-XXXX-0000</strong></span>
+                        <span><i class="fas fa-graduation-cap text-gold"></i> Course: <strong id="stuCourse">Academic Excellence</strong></span>
+                    </div>
+                </div>
+
+                <div class="hero-actions">
+                    <button class="btn-gold" onclick="printIdCard()">
+                        <i class="fas fa-print"></i> Print ID Card
+                    </button>
+                    <button class="btn-outline" onclick="contactDirectorHelp()">
+                        <i class="fas fa-phone"></i> Center Helpdesk
+                    </button>
+                </div>
+            </div>
+
+            <!-- DYNAMIC REAL-TIME LIVE STREAM ALERT -->
+            <div id="activeLiveStreamAlert" style="display:none; background:linear-gradient(135deg, rgba(239,68,68,0.2) 0%, rgba(15,23,42,0.98) 100%); border:2px solid #ef4444; border-radius:20px; padding:22px 28px; margin-bottom:24px; box-shadow:0 0 30px rgba(239,68,68,0.3); align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:16px;">
+                    <div style="width:50px; height:50px; border-radius:14px; background:rgba(239,68,68,0.25); border:1px solid #ef4444; display:flex; align-items:center; justify-content:center; color:#ef4444; font-size:22px;">
+                        <i class="fas fa-tower-broadcast" style="animation:pulseAnim 1.2s infinite;"></i>
+                    </div>
+                    <div>
+                        <div style="display:flex; align-items:center; gap:10px; margin-bottom:4px;">
+                            <span style="background:#ef4444; color:#fff; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px; text-transform:uppercase;">🔴 LIVE NOW</span>
+                            <span style="color:#cbd5e1; font-size:12.5px;" id="alertTeacherName">Faculty</span>
+                        </div>
+                        <h3 id="alertLiveTitle" style="font-size:18px; font-weight:800; color:#ffffff; margin:0;">Live Class in Progress</h3>
+                    </div>
+                </div>
+                <button onclick="openLiveStudentPlayer()" class="btn-gold" style="background:linear-gradient(135deg, #ef4444, #dc2626); color:#fff; box-shadow:0 4px 18px rgba(239,68,68,0.4); padding:12px 24px; font-size:14px; border:none; cursor:pointer;">
+                    <i class="fas fa-play"></i> Watch Live Class Now
+                </button>
+            </div>
+
+            <!-- Mode Action Card: Live Class for Online OR Campus Schedule for Physical -->
+            <div id="liveClassCard" class="live-class-card">
+                <div class="live-class-content">
+                    <h3 id="modeTitle">
+                        <span class="live-pulse"></span> Live Interactive Lecture Desk
+                    </h3>
+                    <p id="modeDesc">Connect directly to your faculty's live classroom via Google Meet or Zoom. Please join with your official BBCC student name.</p>
+                    <div style="margin-top: 10px; font-size: 13px; color: #cbd5e1;">
+                        <i class="fas fa-clock text-gold"></i> Batch Timings: <strong id="batchTimingText">Daily 09:00 AM - 11:00 AM</strong>
+                    </div>
+                </div>
+                <div>
+                    <a id="liveClassActionBtn" href="#" target="_blank" class="btn-live-launch">
+                        <i class="fas fa-video"></i> Join Live Lecture Now
+                    </a>
+                </div>
+            </div>
+
+            <!-- 2-Column Details Grid -->
+            <div class="dash-grid">
+
+                <!-- Left Column: Study Materials & Syllabus + Recorded Lectures Vault -->
+                <div>
+                    <div class="dash-card">
+                        <div class="dash-card-header">
+                            <h4><i class="fas fa-book-reader"></i> Course Study Material & Notes</h4>
+                            <span id="materialsCountBadge" style="font-size: 12px; color: var(--gold); font-weight: 700;">0 Notes</span>
+                        </div>
+                        <div id="materialsList" class="materials-list">
+                            <div style="text-align: center; padding: 30px; color: var(--text-muted); font-size: 13px;">
+                                <i class="fas fa-folder-open" style="font-size: 32px; color: #475569; margin-bottom: 10px; display: block;"></i>
+                                No study materials uploaded yet by center faculty.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RECORDED LECTURES & REVISION VAULT -->
+                    <div class="dash-card" style="margin-top: 24px;">
+                        <div class="dash-card-header">
+                            <h4><i class="fab fa-youtube" style="color:#ef4444;"></i> Recorded Lectures & Revision Library (पिछली कक्षाएं)</h4>
+                            <span id="recordingsCountBadge" style="font-size: 12px; color: #ef4444; font-weight: 700;">0 Lectures</span>
+                        </div>
+                        <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 14px;">
+                            Missed a live class? Watch recorded revision lectures from the official YouTube Channel & central vault anytime.
+                        </p>
+                        <div id="recordingsList" class="materials-list">
+                            <div style="text-align: center; padding: 24px; color: var(--text-muted); font-size: 13px;">
+                                <i class="fab fa-youtube" style="font-size: 32px; color: #475569; margin-bottom: 8px; display: block;"></i>
+                                No recorded revision lectures yet. Past live sessions will automatically appear here.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Coaching Institute & Counselor Profile -->
+                <div>
+                    <div class="dash-card">
+                        <div class="dash-card-header">
+                            <h4><i class="fas fa-university"></i> Partner Coaching Institute</h4>
+                        </div>
+                        <div class="institute-card-inner">
+                            <img id="instLogo" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60' fill='%2394a3b8'><rect width='60' height='60' fill='%231e293b'/><text x='30' y='35' fill='%23f59e0b' text-anchor='middle'>B</text></svg>" alt="Institute Logo" class="inst-logo">
+                            <div class="inst-details">
+                                <h5 id="instName">Institute Name</h5>
+                                <p id="instDirector">Director: Not Assigned</p>
+                            </div>
+                        </div>
+                        <div class="info-pill-row">
+                            <div class="info-pill">
+                                <span><i class="fas fa-map-marker-alt"></i> Campus Location</span>
+                                <strong id="instAddress">Main Campus</strong>
+                            </div>
+                            <div class="info-pill">
+                                <span><i class="fas fa-phone-alt"></i> Helpdesk Line</span>
+                                <strong id="instPhone">+91 98765 43210</strong>
+                            </div>
+                            <div class="info-pill">
+                                <span><i class="fas fa-lock"></i> Encrypted Call</span>
+                                <a id="instCallLink" href="#" target="_blank" style="color: var(--cyan); text-decoration: none; font-weight: 700;">Connect Link <i class="fas fa-external-link-alt"></i></a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Admission & Fee Summary Card -->
+                    <div class="dash-card">
+                        <div class="dash-card-header">
+                            <h4><i class="fas fa-receipt"></i> Admission Status</h4>
+                        </div>
+                        <div class="info-pill-row">
+                            <div class="info-pill">
+                                <span>Status</span>
+                                <strong id="admStatus" style="color: var(--emerald);">Active Verified</strong>
+                            </div>
+                            <div class="info-pill">
+                                <span>Parent / Guardian</span>
+                                <strong id="stuParent">Parent Name</strong>
+                            </div>
+                            <div class="info-pill">
+                                <span>Contact Mobile</span>
+                                <strong id="stuMobile">9876543210</strong>
+                            </div>
+                            <div class="info-pill">
+                                <span>Enrollment Date</span>
+                                <strong id="stuIssueDate">Oct 2026</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- Printable Student ID Card Modal Container -->
+    <div id="printableIdCard">
+        <div style="max-width: 500px; margin: 40px auto; border: 2px solid #000; padding: 25px; border-radius: 12px; font-family: sans-serif; background: #fff;">
+            <div style="text-align: center; border-bottom: 2px solid #f59e0b; padding-bottom: 12px; margin-bottom: 16px;">
+                <h2 style="margin: 0; font-size: 20px; color: #1e293b;" id="printBoardTitle">BBCC SKILL HUB</h2>
+                <p style="margin: 4px 0 0; font-size: 11px; text-transform: uppercase; color: #64748b;">Official Student Digital Identity Card</p>
+            </div>
+            <div style="display: flex; gap: 20px; align-items: center; margin-bottom: 18px;">
+                <img id="printPhoto" src="" style="width: 80px; height: 90px; object-fit: cover; border: 1px solid #ccc; border-radius: 6px;">
+                <div style="font-size: 13px; line-height: 1.6;">
+                    <div style="font-size: 16px; font-weight: bold; color: #0f172a;" id="printName">Student Name</div>
+                    <div><strong>Roll No:</strong> <span id="printRoll">BBCC-2026-000000</span></div>
+                    <div><strong>Course:</strong> <span id="printCourse">Certified Course</span></div>
+                    <div><strong>Mode:</strong> <span id="printMode">Physical / Online</span></div>
+                    <div><strong>Institute:</strong> <span id="printCenter">Partner Center</span></div>
+                </div>
+            </div>
+            <div style="border-top: 1px dashed #cbd5e1; padding-top: 10px; display: flex; justify-content: space-between; font-size: 11px; color: #64748b;">
+                <div>Aadhar: <span id="printAadhar">XXXX-XXXX-0000</span></div>
+                <div>Authorized Digital Credential</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- In-App Interactive Live Classroom Player Modal -->
+    <div id="liveStudentPlayerModal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(3,7,18,0.92); backdrop-filter:blur(10px); z-index:2000; align-items:center; justify-content:center; padding:16px;">
+        <div style="background:var(--bg-card); border:1px solid var(--border-gold); border-radius:20px; max-width:1150px; width:100%; max-height:92vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 25px 60px rgba(0,0,0,0.7); position:relative;">
+            
+            <!-- Course Purchase Required Locked Overlay -->
+            <div id="studentCourseLockedOverlay" style="display:none; position:absolute; top:0; left:0; right:0; bottom:0; background:rgba(3,7,18,0.96); z-index:50; flex-direction:column; align-items:center; justify-content:center; padding:28px; text-align:center;">
+                <div style="width:72px; height:72px; border-radius:50%; background:rgba(245,158,11,0.15); border:2px solid var(--gold); display:flex; align-items:center; justify-content:center; font-size:32px; color:var(--gold); margin-bottom:16px;">
+                    <i class="fas fa-lock"></i>
+                </div>
+                <h3 style="font-size:20px; color:#ffffff; font-weight:800; margin-bottom:8px;">Premium Course Lecture (Access Locked)</h3>
+                <p id="lockedCourseMsg" style="font-size:13.5px; color:#cbd5e1; max-width:440px; margin-bottom:20px; line-height:1.5;">
+                    This live lecture is exclusively available to enrolled students of this batch. Please complete your enrollment or course purchase to join and watch live.
+                </p>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
+                    <button id="btnBuyCourseNow" onclick="handleBuyCourseLive()" class="btn-gold" style="padding:11px 24px; font-size:14px;">
+                        <i class="fas fa-credit-card"></i> Enroll / Buy Course Now
+                    </button>
+                    <button onclick="closeLiveStudentPlayer()" style="background:rgba(255,255,255,0.1); border:1px solid var(--border-subtle); color:#cbd5e1; padding:11px 20px; border-radius:10px; cursor:pointer; font-size:13px; font-weight:600;">
+                        Back to Dashboard
+                    </button>
+                </div>
+            </div>
+
+            <!-- Player Header -->
+            <div style="padding:14px 22px; background:rgba(11,16,28,0.95); border-bottom:1px solid var(--border-subtle); display:flex; align-items:center; justify-content:space-between; gap:12px;">
+                <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                    <span style="background:#ef4444; color:#fff; font-size:11px; font-weight:800; padding:4px 10px; border-radius:20px; display:inline-flex; align-items:center; gap:6px;">
+                        <span style="width:8px; height:8px; border-radius:50%; background:#fff; animation:pulseAnim 1s infinite;"></span> LIVE STREAM
+                    </span>
+                    <h3 id="modalLiveClassTitle" style="font-size:16px; color:#fff; margin:0; font-weight:800;">Class Title</h3>
+                    <span id="modalLiveTeacher" style="color:var(--gold); font-size:13px; font-weight:600;">Faculty Name</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <!-- Student Voice Asking Button -->
+                    <button id="btnStudentVoice" onclick="toggleStudentVoice()" style="background:rgba(245,158,11,0.15); border:1px solid var(--gold); color:var(--gold); padding:7px 16px; border-radius:20px; font-size:12.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:8px; transition:all 0.2s;" title="Unmute your microphone and ask doubt directly to faculty">
+                        <i class="fas fa-microphone"></i> <span>Ask by Voice (बोल कर पूछें)</span>
+                    </button>
+                    <button onclick="closeLiveStudentPlayer()" style="background:rgba(255,255,255,0.06); border:1px solid var(--border-subtle); color:#fff; width:36px; height:36px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:16px;">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            <!-- Player Body: Video & Live Chat Grid -->
+            <div style="display:grid; grid-template-columns:2fr 1fr; flex:1; min-height:440px; max-height:calc(92vh - 70px); overflow:hidden;">
+                <!-- Left: Live Video Display -->
+                <div style="background:#000; position:relative; display:flex; align-items:center; justify-content:center; min-height:380px;">
+                    
+                    <!-- Audio Unmute Prompt -->
+                    <div id="studentUnmutePrompt" onclick="unmuteStudentLiveVideo()" style="display:none; position:absolute; top:16px; left:50%; transform:translateX(-50%); background:rgba(239,68,68,0.92); color:#fff; padding:8px 18px; border-radius:24px; font-size:12.5px; font-weight:700; cursor:pointer; z-index:25; box-shadow:0 4px 20px rgba(0,0,0,0.6); align-items:center; gap:8px;">
+                        <i class="fas fa-volume-high"></i> Click here to Enable Live Sound / Unmute
+                    </div>
+
+                    <!-- Connecting / Offline Placeholder -->
+                    <div id="studentLiveVideoPlaceholder" style="text-align:center; color:#94a3b8; padding:30px;">
+                        <i class="fas fa-tower-broadcast" style="font-size:56px; color:#ef4444; margin-bottom:12px; animation:pulseAnim 1.4s infinite;"></i>
+                        <h4 style="font-size:18px; color:#fff; margin-bottom:6px;">Connecting to Live Broadcast...</h4>
+                        <p style="font-size:13px; max-width:320px; margin:0 auto;">Receiving live teacher camera & screen feed with low-latency audio.</p>
+                    </div>
+
+                    <!-- WebRTC Real-Time Video Player -->
+                    <video id="studentLiveVideo" autoplay playsinline controls style="display:none; width:100%; height:100%; object-fit:contain;"></video>
+
+                    <!-- Frame Relay Image Stream Fallback -->
+                    <img id="studentLiveFrameImg" alt="Live Teacher Stream" style="display:none; width:100%; height:100%; object-fit:contain;">
+                    
+                    <!-- YouTube Live Embed Container -->
+                    <div id="studentYoutubeLiveContainer" style="display:none; position:absolute; top:0; left:0; width:100%; height:100%;"></div>
+                </div>
+
+                <!-- Right: Real-time Doubts & Chat Desk -->
+                <div style="background:var(--bg-obsidian); border-left:1px solid var(--border-subtle); display:flex; flex-direction:column; padding:16px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <h4 style="font-size:14px; font-weight:800; color:#fff;"><i class="fas fa-comments" style="color:var(--cyan);"></i> Live Doubts Desk</h4>
+                        <span style="font-size:11px; color:#94a3b8;"><i class="fas fa-users"></i> <span id="modalActiveStudentCount">1</span> Watching</span>
+                    </div>
+                    <div id="studentLiveChatBox" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:12px; padding-right:4px;">
+                        <div style="font-size:12px; color:#64748b; font-style:italic; text-align:center; padding:10px;">
+                            You are connected to the live session. Type your questions below or click "Ask by Voice" to speak with the teacher!
+                        </div>
+                    </div>
+                    <form onsubmit="sendStudentLiveDoubt(event)" style="display:flex; gap:8px;">
+                        <input type="text" id="studentLiveDoubtInput" placeholder="Ask a doubt or question..." style="flex:1; padding:10px 14px; background:#1e293b; border:1px solid var(--border-subtle); border-radius:10px; color:#fff; font-size:13px; outline:none;" autocomplete="off">
+                        <button type="submit" class="btn-gold" style="padding:10px 16px; border:none; border-radius:10px; cursor:pointer;">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- In-App Video & YouTube Lecture Replay Modal -->
+    <div id="videoLecturePlayerModal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(3,7,18,0.92); backdrop-filter:blur(10px); z-index:2000; align-items:center; justify-content:center; padding:16px;">
+        <div style="background:var(--bg-card); border:1px solid var(--border-gold); border-radius:20px; max-width:860px; width:100%; overflow:hidden; box-shadow:0 25px 60px rgba(0,0,0,0.7);">
+            <div style="padding:16px 22px; background:rgba(11,16,28,0.95); border-bottom:1px solid var(--border-subtle); display:flex; align-items:center; justify-content:space-between;">
+                <div>
+                    <h3 id="recLectureTitle" style="font-size:16px; color:#fff; margin:0; font-weight:800;">Lecture Title</h3>
+                    <div id="recLectureTeacher" style="font-size:12px; color:var(--text-muted); margin-top:2px;">Teacher & Center</div>
+                </div>
+                <button onclick="closeVideoLectureModal()" style="background:transparent; border:none; color:#cbd5e1; font-size:20px; cursor:pointer;">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div id="recVideoContainer" style="position:relative; width:100%; min-height:420px; background:#000; display:flex; align-items:center; justify-content:center;">
+                <!-- dynamic player -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notice -->
+    <div id="toast" class="toast">
+        <i class="fas fa-check-circle" style="color: var(--emerald);"></i>
+        <span id="toastMsg">Action completed</span>
+    </div>
+
+    <script>
+        let currentStudentData = null;
+
+        // On Load Check
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedAadhar = localStorage.getItem('bbcc_remembered_aadhar');
+            if (savedAadhar) {
+                document.getElementById('studentLoginQuery').value = savedAadhar;
+                document.getElementById('rememberAadhar').checked = true;
+            }
+
+            const token = localStorage.getItem('bbcc_student_token');
+            if (token) {
+                loadClassroomData(token);
+            }
+        });
+
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').innerText = msg;
+            toast.style.borderColor = isError ? '#ef4444' : 'var(--border-gold)';
+            toast.style.display = 'flex';
+            setTimeout(() => { toast.style.display = 'none'; }, 3500);
+        }
+
+        async function handleStudentLogin(e) {
+            e.preventDefault();
+            const query = document.getElementById('studentLoginQuery').value.trim();
+            const remember = document.getElementById('rememberAadhar').checked;
+            const btn = document.getElementById('loginSubmitBtn');
+
+            if (!query) return;
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Authenticating...';
+
+            try {
+                const res = await fetch('/api/public/student-login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ aadharNumber: query, query: query })
+                });
+                const data = await res.json();
+
+                if (data.success && data.token) {
+                    localStorage.setItem('bbcc_student_token', data.token);
+                    if (remember) {
+                        localStorage.setItem('bbcc_remembered_aadhar', query);
+                    } else {
+                        localStorage.removeItem('bbcc_remembered_aadhar');
+                    }
+                    showToast('Welcome back, ' + data.student.name + '!');
+                    loadClassroomData(data.token);
+                } else {
+                    showToast(data.message || 'Login failed. Please check your credentials.', true);
+                }
+            } catch (err) {
+                showToast('Network error during login: ' + err.message, true);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Unlock My Classroom';
+            }
+        }
+
+        async function loadClassroomData(token) {
+            try {
+                const res = await fetch('/api/student/classroom', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const result = await res.json();
+
+                if (result.success && result.data) {
+                    currentStudentData = result.data;
+                    renderClassroom(result.data);
+                } else {
+                    // Invalid/expired token
+                    localStorage.removeItem('bbcc_student_token');
+                    document.getElementById('loginSection').style.display = 'block';
+                    document.getElementById('dashboardSection').style.display = 'none';
+                    document.getElementById('logoutBtn').style.display = 'none';
+                }
+            } catch (err) {
+                console.error('Failed to load classroom:', err);
+                document.getElementById('loginSection').style.display = 'block';
+                document.getElementById('dashboardSection').style.display = 'none';
+            }
+        }
+
+        function renderClassroom(data) {
+            const { student, center, course, liveClassLink, materials } = data;
+
+            document.getElementById('loginSection').style.display = 'none';
+            document.getElementById('dashboardSection').style.display = 'block';
+            document.getElementById('logoutBtn').style.display = 'inline-flex';
+
+            // Student Meta
+            document.getElementById('stuName').innerText = student.name;
+            document.getElementById('stuRollNo').innerText = student.rollNo;
+            document.getElementById('stuStudentId').innerText = student.studentId;
+            const aadharMask = student.aadharNumber ? ('XXXX-XXXX-' + student.aadharNumber.slice(-4)) : 'Verified KYC';
+            document.getElementById('stuAadhar').innerText = aadharMask;
+            document.getElementById('stuCourse').innerText = student.courseName || student.course;
+            document.getElementById('stuParent').innerText = student.parentName;
+            document.getElementById('stuMobile').innerText = student.mobile;
+            document.getElementById('stuIssueDate').innerText = new Date(student.issueDate).toLocaleDateString();
+
+            if (student.photo) {
+                document.getElementById('stuPhoto').src = student.photo;
+            }
+
+            // Mode
+            const isOnline = (student.mode || 'physical').toLowerCase() === 'online';
+            const badge = document.getElementById('stuModeBadge');
+            badge.innerText = isOnline ? 'Online Live Mode' : 'Physical Campus Mode';
+            badge.className = 'badge-mode ' + (isOnline ? 'badge-online' : 'badge-physical');
+
+            // Live Class or Physical Campus Card
+            const liveCard = document.getElementById('liveClassCard');
+            const modeTitle = document.getElementById('modeTitle');
+            const modeDesc = document.getElementById('modeDesc');
+            const actionBtn = document.getElementById('liveClassActionBtn');
+            const batchTiming = (course && course.batchTiming) ? course.batchTiming : 'Regular Batch';
+            document.getElementById('batchTimingText').innerText = batchTiming;
+
+            if (isOnline) {
+                liveCard.className = 'live-class-card';
+                modeTitle.innerHTML = '<span class="live-pulse"></span> Live Interactive Lecture Desk';
+                modeDesc.innerText = 'Tap below to launch your Google Meet / Zoom classroom with verified faculty. Keep your study materials ready!';
+                actionBtn.className = 'btn-live-launch';
+                actionBtn.innerHTML = '<i class="fas fa-video"></i> Join Live Lecture Now';
+                actionBtn.href = liveClassLink || '#';
+                if (!liveClassLink) {
+                    actionBtn.onclick = (e) => {
+                        e.preventDefault();
+                        showToast('Class link not updated yet by teacher. Please contact director.');
+                    };
+                }
+            } else {
+                liveCard.className = 'live-class-card physical-mode';
+                modeTitle.innerHTML = '<i class="fas fa-school text-emerald"></i> Physical Classroom Campus Desk';
+                modeDesc.innerText = `Attend lectures physically at ${center ? center.centerName : 'Partner Campus'}. View campus address and batch timings below.`;
+                actionBtn.className = 'btn-physical-desk';
+                actionBtn.innerHTML = '<i class="fas fa-map-marked-alt"></i> View Campus Location';
+                actionBtn.href = center ? `https://maps.google.com/?q=${encodeURIComponent(center.address || center.centerName)}` : '#';
+            }
+
+            // Center details
+            if (center) {
+                document.getElementById('instName').innerText = center.centerName;
+                document.getElementById('instDirector').innerText = 'Director: ' + center.directorName;
+                document.getElementById('instAddress').innerText = center.address || 'Certified Center Campus';
+                document.getElementById('instPhone').innerText = center.contactNumber || '+91 98765 43210';
+                if (center.clogo) document.getElementById('instLogo').src = center.clogo;
+                const callLink = center.encryptedCallLink || `https://meet.bbccskillhub.org/call/${center.username || 'center'}`;
+                document.getElementById('instCallLink').href = callLink;
+            }
+
+            // Materials
+            const matList = document.getElementById('materialsList');
+            const matCountBadge = document.getElementById('materialsCountBadge');
+            matCountBadge.innerText = (materials && materials.length) ? (materials.length + ' Materials Available') : '0 Notes';
+
+            if (materials && materials.length > 0) {
+                matList.innerHTML = materials.map(m => `
+                    <div class="material-item">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <div class="material-icon">
+                                <i class="fas fa-file-pdf"></i>
+                            </div>
+                            <div class="material-meta">
+                                <h5>${escapeHtml(m.title)}</h5>
+                                <p>${escapeHtml(m.description || 'Curriculum Syllabus Notes')}</p>
+                            </div>
+                        </div>
+                        <a href="${m.file || '#'}" download="${escapeHtml(m.title)}.pdf" class="btn-download-sm" ${!m.file ? 'onclick="showToast(\'File being uploaded\'); return false;"' : ''}>
+                            <i class="fas fa-download"></i> Download Note
+                        </a>
+                    </div>
+                `).join('');
+            } else {
+                matList.innerHTML = `
+                    <div style="text-align: center; padding: 30px; color: var(--text-muted); font-size: 13px;">
+                        <i class="fas fa-folder-open" style="font-size: 32px; color: #475569; margin-bottom: 10px; display: block;"></i>
+                        No notes uploaded yet for this course. Your instructor will upload them shortly.
+                    </div>
+                `;
+            }
+
+            // Real-Time Live Class Alert & Recorded Revision Lectures Loader
+            startActiveLiveCheck();
+            loadRecordedLectures(center ? center._id : '');
+        }
+
+        let activeLiveCheckTimer = null;
+        let currentActiveLive = null;
+        let studentChatTimer = null;
+
+        function startActiveLiveCheck() {
+            if (activeLiveCheckTimer) clearInterval(activeLiveCheckTimer);
+            checkActiveLiveClass();
+            activeLiveCheckTimer = setInterval(checkActiveLiveClass, 8000);
+        }
+
+        async function handleStudentPhotoUpload(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const token = localStorage.getItem('bbcc_student_token');
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                const base64 = e.target.result;
+                document.getElementById('stuPhoto').src = base64;
+                try {
+                    const res = await fetch('/api/student/photo', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': 'Bearer ' + token
+                        },
+                        body: JSON.stringify({ photo: base64 })
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        showToast('Profile photo updated successfully!');
+                        if (currentStudentData && currentStudentData.student) {
+                            currentStudentData.student.photo = data.photoUrl || base64;
+                        }
+                    } else {
+                        showToast(data.message || 'Failed to update photo');
+                    }
+                } catch(err) {
+                    showToast('Photo upload error: ' + err.message);
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function checkActiveLiveClass() {
+            try {
+                const res = await fetch('/api/live/active?_t=' + Date.now());
+                const data = await res.json();
+                const alertBox = document.getElementById('activeLiveStreamAlert');
+                const sessions = data.activeClasses || data.activeSessions || [];
+
+                let matchedLive = null;
+                for (const live of sessions) {
+                    if (checkStudentCourseAccess(live)) {
+                        matchedLive = live;
+                        break;
+                    }
+                }
+
+                // If not matched to course but belongs to student center
+                if (!matchedLive && sessions.length > 0) {
+                    const centerLive = sessions.find(s => currentStudentData?.center && s.centerId === currentStudentData.center._id);
+                    if (centerLive) matchedLive = centerLive;
+                }
+
+                if (matchedLive) {
+                    currentActiveLive = matchedLive;
+                    document.getElementById('alertTeacherName').textContent = matchedLive.teacherName + ' (' + (matchedLive.centerName || 'Live Faculty') + ')';
+                    document.getElementById('alertLiveTitle').textContent = matchedLive.title;
+                    alertBox.style.display = 'flex';
+                } else {
+                    alertBox.style.display = 'none';
+                    if (currentActiveLive) {
+                        handleLiveClassEndedByTeacher();
+                    }
+                    currentActiveLive = null;
+                }
+            } catch (e) {}
+        }
+
+        async function loadRecordedLectures(centerId = '') {
+            try {
+                const stuCourse = currentStudentData?.student ? (currentStudentData.student.course || currentStudentData.student.courseName || '') : '';
+                const stuCenterId = centerId || (currentStudentData?.center ? currentStudentData.center._id : '');
+                const url = '/api/live/recordings' + (stuCenterId ? ('?centerId=' + stuCenterId + '&_t=' + Date.now()) : ('?_t=' + Date.now()));
+                const res = await fetch(url);
+                const data = await res.json();
+                const container = document.getElementById('recordingsList');
+                const badge = document.getElementById('recordingsCountBadge');
+
+                let records = (data.success && data.recordings && data.recordings.length > 0) ? data.recordings : [];
+
+                // Strictly filter to student's enrolled course and center
+                if (stuCourse && records.length > 0) {
+                    const cleanStu = stuCourse.toLowerCase().trim();
+                    const matched = records.filter(r => {
+                        const rCourse = (r.courseName || '').toLowerCase().trim();
+                        const rTitle = (r.title || '').toLowerCase().trim();
+                        return rCourse.includes(cleanStu) || cleanStu.includes(rCourse) || rTitle.includes(cleanStu);
+                    });
+                    if (matched.length > 0) records = matched;
+                }
+
+                if (records.length > 0) {
+                    badge.textContent = records.length + ' Recorded Lectures';
+                    container.innerHTML = records.map(r => {
+                        const dateStr = r.recordedAt ? new Date(r.recordedAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent';
+                        const safeTitle = escapeHtml(r.title);
+                        const safeTeacher = escapeHtml(r.teacherName || 'Faculty');
+                        const safeCenter = escapeHtml(r.centerName || '');
+                        const vidUrl = r.youtubeWatchUrl || r.videoUrl || '';
+
+                        return `
+                            <div class="material-item">
+                                <div style="display: flex; align-items: center; gap: 12px; flex: 1;">
+                                    <div class="material-icon" style="background: rgba(239, 68, 68, 0.15); color: #ef4444;">
+                                        <i class="fab fa-youtube"></i>
+                                    </div>
+                                    <div class="material-meta">
+                                        <h5>${safeTitle}</h5>
+                                        <p><i class="fas fa-chalkboard-user"></i> ${safeTeacher} ${safeCenter ? (' • ' + safeCenter) : ''} • <span>${dateStr}</span></p>
+                                    </div>
+                                </div>
+                                <button onclick="openVideoLectureModal('${encodeURIComponent(vidUrl)}', '${safeTitle.replace(/'/g, "\\'")}', '${safeTeacher.replace(/'/g, "\\'")}')" class="btn-download-sm" style="background: rgba(239, 68, 68, 0.15); border-color: #ef4444; color: #fca5a5;">
+                                    <i class="fas fa-play"></i> Watch Lecture
+                                </button>
+                            </div>
+                        `;
+                    }).join('');
+                } else {
+                    badge.textContent = '0 Lectures';
+                    container.innerHTML = `
+                        <div style="text-align: center; padding: 24px; color: var(--text-muted); font-size: 13px;">
+                            <i class="fab fa-youtube" style="font-size: 32px; color: #475569; margin-bottom: 8px; display: block;"></i>
+                            No recorded revision lectures for your enrolled course yet. Lectures will appear here when class concludes.
+                        </div>
+                    `;
+                }
+            } catch (err) {
+                console.warn('Recordings load notice:', err.message);
+            }
+        }
+
+        let studentPeerConnection = null;
+        let studentSignalTimer = null;
+        let studentFrameTimer = null;
+        let studentMicStream = null;
+        let studentVoiceSender = null;
+        let isStudentSpeaking = false;
+        let myLiveStudentSessionId = '';
+
+        const rtcConfiguration = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+                { urls: 'stun:stun2.l.google.com:19302' }
+            ]
+        };
+
+        // Course Access Verification (Strict: Must match Center AND Enrolled Course)
+        function checkStudentCourseAccess(live) {
+            if (!live) return false;
+            // Central Admin special masterclasses or national programs open platform-wide
+            if (live.isCentralAdmin) return true;
+
+            if (!currentStudentData || !currentStudentData.student) return false;
+            const stu = currentStudentData.student;
+            const center = currentStudentData.center;
+
+            // 1. Center Lock Check
+            const centerMatch = (center && live.centerId && String(center._id) === String(live.centerId)) ||
+                                (center && live.centerName && center.centerName.toLowerCase() === live.centerName.toLowerCase());
+            if (!centerMatch) return false;
+
+            // 2. Course Lock Check
+            const stuCourse = ((stu.course || stu.courseName || '')).toLowerCase().trim();
+            const liveCourse = (live.courseName || live.title || '').toLowerCase().trim();
+            const liveSubject = (live.subject || '').toLowerCase().trim();
+
+            if (stuCourse && (liveCourse.includes(stuCourse) || stuCourse.includes(liveCourse))) return true;
+            if (stuCourse && liveSubject && (stuCourse.includes(liveSubject) || liveSubject.includes(stuCourse))) return true;
+
+            return false;
+        }
+
+        function handleBuyCourseLive() {
+            if (!currentActiveLive) return;
+            const courseName = currentActiveLive.courseName || currentActiveLive.title || 'Live Premium Course';
+            const centerName = currentActiveLive.centerName || 'BBCC Network';
+            // Redirect to home course checkout or direct whatsapp/admission help
+            const enrollUrl = `/?enrollCourse=${encodeURIComponent(courseName)}&centerId=${encodeURIComponent(currentActiveLive.centerId || '')}`;
+            window.location.href = enrollUrl;
+        }
+
+        // Live Student Player Modal Actions
+        async function openLiveStudentPlayer() {
+            if (!currentActiveLive) return;
+            const modal = document.getElementById('liveStudentPlayerModal');
+            document.getElementById('modalLiveClassTitle').textContent = currentActiveLive.title;
+            document.getElementById('modalLiveTeacher').textContent = currentActiveLive.isCentralAdmin ? ('🎙️ ' + currentActiveLive.teacherName) : ('Prof. ' + currentActiveLive.teacherName);
+            document.getElementById('modalActiveStudentCount').textContent = (currentActiveLive.activeStudentsCount || 1);
+            
+            // Check Course Enrollment / Purchase Access
+            const hasAccess = checkStudentCourseAccess(currentActiveLive);
+            const lockOverlay = document.getElementById('studentCourseLockedOverlay');
+
+            if (!hasAccess) {
+                document.getElementById('lockedCourseMsg').innerHTML = `
+                    This live lecture for <strong>${escapeHtml(currentActiveLive.courseName || currentActiveLive.title)}</strong> is reserved for enrolled candidates of <strong>${escapeHtml(currentActiveLive.centerName || 'Partner Center')}</strong>. Enroll or purchase this course to unlock live classes and notes.
+                `;
+                lockOverlay.style.display = 'flex';
+                modal.style.display = 'flex';
+                return;
+            } else {
+                lockOverlay.style.display = 'none';
+            }
+
+            modal.style.display = 'flex';
+
+            // Reset video and placeholder states
+            const videoElem = document.getElementById('studentLiveVideo');
+            const placeholder = document.getElementById('studentLiveVideoPlaceholder');
+            const frameImg = document.getElementById('studentLiveFrameImg');
+            const ytBox = document.getElementById('studentYoutubeLiveContainer');
+
+            videoElem.srcObject = null;
+            videoElem.style.display = 'none';
+            frameImg.style.display = 'none';
+            placeholder.style.display = 'block';
+            ytBox.style.display = 'none';
+            ytBox.innerHTML = '';
+
+            // Check if a real YouTube Live Video ID is active
+            let validYtId = '';
+            if (currentActiveLive.youtubeLiveUrl) {
+                const ytUrl = currentActiveLive.youtubeLiveUrl;
+                const ytMatch = ytUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|live\/))([a-zA-Z0-9_-]{11})/);
+                if (ytMatch) {
+                    validYtId = ytMatch[1];
+                }
+            }
+
+            if (validYtId) {
+                ytBox.innerHTML = `
+                    <iframe src="https://www.youtube.com/embed/${validYtId}?autoplay=1&rel=0" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="width:100%; height:100%; border:none;"></iframe>
+                    <div style="position:absolute; bottom:12px; right:12px; z-index:10;">
+                        <button type="button" onclick="switchToInPortalCamera()" class="btn-download-sm" style="background:rgba(15,23,42,0.85); backdrop-filter:blur(8px); border:1px solid var(--border-gold); color:var(--gold); font-size:11px; padding:6px 14px; border-radius:8px; cursor:pointer;">
+                            <i class="fas fa-camera"></i> Switch to Direct Portal Camera (पोर्टल कैमरा देखें)
+                        </button>
+                    </div>
+                `;
+                ytBox.style.display = 'block';
+                placeholder.style.display = 'none';
+            } else {
+                ytBox.style.display = 'none';
+                ytBox.innerHTML = '';
+            }
+
+            // Connect WebRTC interactive live stream
+            myLiveStudentSessionId = 'stu_' + (currentStudentData ? (currentStudentData.student.studentId || currentStudentData.student.rollNo) : ('rand_' + Math.floor(Math.random()*10000))) + '_' + Date.now();
+            await initStudentWebRTC(currentActiveLive.classId);
+
+            startStudentChatPolling();
+        }
+
+        function switchToInPortalCamera() {
+            const ytBox = document.getElementById('studentYoutubeLiveContainer');
+            if (ytBox) {
+                ytBox.style.display = 'none';
+                ytBox.innerHTML = '';
+            }
+            const videoElem = document.getElementById('studentLiveVideo');
+            const frameImg = document.getElementById('studentLiveFrameImg');
+            if (videoElem && videoElem.srcObject) {
+                videoElem.style.display = 'block';
+            } else if (frameImg && frameImg.src) {
+                frameImg.style.display = 'block';
+            }
+            showToast('Switched to Direct HD In-Portal Camera Stream!');
+        }
+
+        async function initStudentWebRTC(classId) {
+            try {
+                if (studentPeerConnection) {
+                    studentPeerConnection.close();
+                }
+
+                studentPeerConnection = new RTCPeerConnection(rtcConfiguration);
+
+                // Receive audio & video tracks from teacher
+                studentPeerConnection.ontrack = (event) => {
+                    console.log('Received track from teacher studio:', event.track.kind);
+                    if (event.streams && event.streams[0]) {
+                        const videoElem = document.getElementById('studentLiveVideo');
+                        videoElem.srcObject = event.streams[0];
+                        videoElem.style.display = 'block';
+                        document.getElementById('studentLiveVideoPlaceholder').style.display = 'none';
+                        document.getElementById('studentLiveFrameImg').style.display = 'none';
+
+                        videoElem.play().catch(e => {
+                            console.warn('Autoplay sound policy restriction:', e.message);
+                            document.getElementById('studentUnmutePrompt').style.display = 'flex';
+                        });
+                    }
+                };
+
+                // ICE candidates to teacher
+                studentPeerConnection.onicecandidate = (event) => {
+                    if (event.candidate) {
+                        sendStudentLiveSignal({
+                            classId: classId,
+                            type: 'candidate',
+                            candidate: event.candidate
+                        });
+                    }
+                };
+
+                // Announce student join
+                const studentName = currentStudentData ? currentStudentData.student.name : 'Student';
+                await sendStudentLiveSignal({
+                    classId: classId,
+                    type: 'student_join',
+                    senderName: studentName
+                });
+
+                // Start signal polling & Frame fallback
+                startStudentSignalPolling(classId);
+                startStudentFrameFallback(classId);
+
+            } catch (err) {
+                console.warn('WebRTC init notice:', err.message);
+            }
+        }
+
+        async function sendStudentLiveSignal(data) {
+            try {
+                await fetch('/api/live/signal', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        classId: data.classId || currentActiveLive.classId,
+                        senderRole: 'student',
+                        senderId: myLiveStudentSessionId,
+                        senderName: currentStudentData ? currentStudentData.student.name : 'Student',
+                        type: data.type,
+                        sdp: data.sdp,
+                        candidate: data.candidate,
+                        isSpeaking: isStudentSpeaking
+                    })
+                });
+            } catch (e) {}
+        }
+
+        function handleLiveClassEndedByTeacher() {
+            if (studentSignalTimer) { clearInterval(studentSignalTimer); studentSignalTimer = null; }
+            if (studentFrameTimer) { clearInterval(studentFrameTimer); studentFrameTimer = null; }
+            if (studentPeerConnection) {
+                try { studentPeerConnection.close(); } catch(e) {}
+                studentPeerConnection = null;
+            }
+            if (studentMicStream) {
+                try { studentMicStream.getTracks().forEach(t => t.stop()); } catch(e) {}
+                studentMicStream = null;
+            }
+            isStudentSpeaking = false;
+            currentActiveLive = null;
+            closeLiveStudentPlayer();
+
+            const alertBox = document.getElementById('activeLiveStreamAlert');
+            if (alertBox) alertBox.style.display = 'none';
+
+            showToast('The teacher has concluded this live lecture. Recording will be available in your Revision Vault.');
+            loadRecordedLectures(currentStudentData?.center?._id || '');
+        }
+
+        function startStudentSignalPolling(classId) {
+            if (studentSignalTimer) clearInterval(studentSignalTimer);
+            studentSignalTimer = setInterval(async () => {
+                if (!currentActiveLive || currentActiveLive.classId !== classId) return;
+                try {
+                    const res = await fetch(`/api/live/signals/${classId}?role=student&studentId=${encodeURIComponent(myLiveStudentSessionId)}&_t=` + Date.now());
+                    const data = await res.json();
+
+                    // If teacher finished class, immediately exit student player!
+                    if (data.status === 'ended' || (!data.success && data.status === 'ended')) {
+                        handleLiveClassEndedByTeacher();
+                        return;
+                    }
+
+                    if (!data.success) return;
+
+                    if (data.activeStudentsCount !== undefined) {
+                        document.getElementById('modalActiveStudentCount').textContent = data.activeStudentsCount;
+                    }
+
+                    for (const sig of (data.signals || [])) {
+                        if (sig.type === 'class_ended' || sig.status === 'ended') {
+                            handleLiveClassEndedByTeacher();
+                            return;
+                        } else if (sig.type === 'offer' && studentPeerConnection) {
+                            console.log('Received Offer from teacher, creating Answer...');
+                            await studentPeerConnection.setRemoteDescription(new RTCSessionDescription(sig.sdp));
+                            const answer = await studentPeerConnection.createAnswer();
+                            await studentPeerConnection.setLocalDescription(answer);
+                            await sendStudentLiveSignal({
+                                classId: classId,
+                                type: 'answer',
+                                sdp: answer
+                            });
+                        } else if (sig.type === 'candidate' && studentPeerConnection) {
+                            if (sig.candidate) {
+                                try { await studentPeerConnection.addIceCandidate(new RTCIceCandidate(sig.candidate)); } catch(e) {}
+                            }
+                        }
+                    }
+                } catch(e) {}
+            }, 800);
+        }
+
+        // Frame Relay Fallback (Takes over seamlessly if student firewall blocks UDP WebRTC)
+        function startStudentFrameFallback(classId) {
+            if (studentFrameTimer) clearInterval(studentFrameTimer);
+            let frameCheckCount = 0;
+            studentFrameTimer = setInterval(async () => {
+                if (!currentActiveLive || currentActiveLive.classId !== classId) return;
+                frameCheckCount++;
+                const videoElem = document.getElementById('studentLiveVideo');
+                const isPlaying = videoElem.srcObject && !videoElem.paused && videoElem.readyState >= 2;
+
+                // If WebRTC video hasn't rendered after 2.5 seconds, use frame snapshot relay
+                if (!isPlaying && frameCheckCount >= 2) {
+                    try {
+                        const res = await fetch(`/api/live/frame/${classId}?_t=` + Date.now());
+                        const data = await res.json();
+                        if (data.success && data.frame) {
+                            const frameImg = document.getElementById('studentLiveFrameImg');
+                            frameImg.src = data.frame;
+                            frameImg.style.display = 'block';
+                            document.getElementById('studentLiveVideoPlaceholder').style.display = 'none';
+                        }
+                    } catch(e) {}
+                }
+            }, 1500);
+        }
+
+        // Student Ask by Voice (Two-Way Microphone Audio to Teacher)
+        async function toggleStudentVoice() {
+            const btn = document.getElementById('btnStudentVoice');
+            if (!isStudentSpeaking) {
+                try {
+                    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Connecting Mic...';
+                    studentMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    const audioTrack = studentMicStream.getAudioTracks()[0];
+
+                    if (studentPeerConnection) {
+                        studentVoiceSender = studentPeerConnection.addTrack(audioTrack, studentMicStream);
+                    }
+
+                    isStudentSpeaking = true;
+                    await sendStudentLiveSignal({
+                        classId: currentActiveLive.classId,
+                        type: 'student_speaking',
+                        isSpeaking: true
+                    });
+
+                    btn.innerHTML = '<i class="fas fa-microphone-lines" style="color:#ef4444; animation:pulseAnim 1s infinite;"></i> <span style="color:#fca5a5;">Speaking Live... Tap to Mute</span>';
+                    btn.style.borderColor = '#ef4444';
+                    btn.style.background = 'rgba(239,68,68,0.2)';
+                    showToast('🎙️ Microphone active! Your voice is now live with the teacher.', false);
+                } catch (err) {
+                    btn.innerHTML = '<i class="fas fa-microphone"></i> <span>Ask by Voice (बोल कर पूछें)</span>';
+                    alert('Microphone permission required to ask question by voice: ' + err.message);
+                }
+            } else {
+                // Stop speaking / Mute
+                if (studentMicStream) {
+                    studentMicStream.getTracks().forEach(t => t.stop());
+                    studentMicStream = null;
+                }
+                if (studentVoiceSender && studentPeerConnection) {
+                    try { studentPeerConnection.removeTrack(studentVoiceSender); } catch(e) {}
+                    studentVoiceSender = null;
+                }
+                isStudentSpeaking = false;
+                await sendStudentLiveSignal({
+                    classId: currentActiveLive.classId,
+                    type: 'student_speaking',
+                    isSpeaking: false
+                });
+
+                btn.innerHTML = '<i class="fas fa-microphone"></i> <span>Ask by Voice (बोल कर पूछें)</span>';
+                btn.style.borderColor = 'var(--gold)';
+                btn.style.background = 'rgba(245,158,11,0.15)';
+                showToast('Microphone muted', false);
+            }
+        }
+
+        function unmuteStudentLiveVideo() {
+            const videoElem = document.getElementById('studentLiveVideo');
+            if (videoElem) {
+                videoElem.muted = false;
+                videoElem.play().catch(() => {});
+            }
+            document.getElementById('studentUnmutePrompt').style.display = 'none';
+        }
+
+        function closeLiveStudentPlayer() {
+            document.getElementById('liveStudentPlayerModal').style.display = 'none';
+            if (studentChatTimer) clearInterval(studentChatTimer);
+            if (studentSignalTimer) clearInterval(studentSignalTimer);
+            if (studentFrameTimer) clearInterval(studentFrameTimer);
+
+            if (studentMicStream) {
+                studentMicStream.getTracks().forEach(t => t.stop());
+                studentMicStream = null;
+            }
+            if (studentPeerConnection) {
+                studentPeerConnection.close();
+                studentPeerConnection = null;
+            }
+            isStudentSpeaking = false;
+            const btn = document.getElementById('btnStudentVoice');
+            if (btn) {
+                btn.innerHTML = '<i class="fas fa-microphone"></i> <span>Ask by Voice (बोल कर पूछें)</span>';
+                btn.style.borderColor = 'var(--gold)';
+                btn.style.background = 'rgba(245,158,11,0.15)';
+            }
+        }
+
+        function startStudentChatPolling() {
+            if (studentChatTimer) clearInterval(studentChatTimer);
+            loadStudentLiveChat();
+            studentChatTimer = setInterval(loadStudentLiveChat, 3000);
+        }
+
+        async function loadStudentLiveChat() {
+            if (!currentActiveLive) return;
+            try {
+                const res = await fetch(`/api/live/chat/${currentActiveLive.classId}?_t=` + Date.now());
+                const data = await res.json();
+                if (data.success && data.chat) {
+                    const box = document.getElementById('studentLiveChatBox');
+                    box.innerHTML = data.chat.map(m => {
+                        const isTeacher = m.role === 'teacher';
+                        const isSys = m.role === 'system';
+                        const col = isSys ? '#f87171' : (isTeacher ? '#fbbf24' : '#38bdf8');
+                        return `
+                            <div style="padding:8px 12px; border-radius:8px; font-size:12px; background:#1e293b; border-left:3px solid ${col};">
+                                <div style="display:flex; justify-content:space-between; font-size:10.5px; color:#94a3b8; margin-bottom:2px;">
+                                    <strong style="color:${col};">${m.sender} ${isTeacher ? '⭐ (Faculty)' : ''}</strong>
+                                    <span>${new Date(m.time).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}</span>
+                                </div>
+                                <div style="color:#ffffff;">${escapeHtml(m.text)}</div>
+                            </div>
+                        `;
+                    }).join('');
+                    box.scrollTop = box.scrollHeight;
+                }
+            } catch (e) {}
+        }
+
+        async function sendStudentLiveDoubt(e) {
+            e.preventDefault();
+            const input = document.getElementById('studentLiveDoubtInput');
+            const text = input.value.trim();
+            if (!text || !currentActiveLive) return;
+
+            try {
+                await fetch('/api/live/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        classId: currentActiveLive.classId,
+                        senderName: currentStudentData ? currentStudentData.student.name : 'Enrolled Student',
+                        role: 'student',
+                        text: text
+                    })
+                });
+                input.value = '';
+                loadStudentLiveChat();
+            } catch (err) {}
+        }
+
+        function openVideoLectureModal(rawUrl, title, teacher) {
+            const url = decodeURIComponent(rawUrl);
+            document.getElementById('recLectureTitle').textContent = title;
+            document.getElementById('recLectureTeacher').textContent = 'Faculty: ' + teacher;
+            const container = document.getElementById('recVideoContainer');
+
+            let ytId = '';
+            const ytMatch = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|live\/))([a-zA-Z0-9_-]{11})/);
+            if (ytMatch) {
+                ytId = ytMatch[1];
+            } else if (url.includes('youtube.com/watch?v=')) {
+                ytId = url.split('v=')[1]?.split('&')[0];
+            } else if (url.includes('youtu.be/')) {
+                ytId = url.split('youtu.be/')[1]?.split('?')[0];
+            }
+
+            if (ytId) {
+                container.innerHTML = `
+                    <iframe src="https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>
+                `;
+            } else if (url.includes('youtube.com/channel/')) {
+                const chIdMatch = url.match(/channel\/([a-zA-Z0-9_-]+)/);
+                const chId = chIdMatch ? chIdMatch[1] : '';
+                container.innerHTML = `
+                    <iframe src="https://www.youtube.com/embed/live_stream?channel=${chId}&autoplay=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>
+                `;
+            } else {
+                container.innerHTML = `
+                    <video src="${url}" controls autoplay style="width:100%; height:100%; max-height:480px;"></video>
+                `;
+            }
+
+            document.getElementById('videoLecturePlayerModal').style.display = 'flex';
+        }
+
+        function closeVideoLectureModal() {
+            document.getElementById('videoLecturePlayerModal').style.display = 'none';
+            document.getElementById('recVideoContainer').innerHTML = '';
+        }
+
+        function handleStudentLogout() {
+            localStorage.removeItem('bbcc_student_token');
+            if (activeLiveCheckTimer) clearInterval(activeLiveCheckTimer);
+            if (studentChatTimer) clearInterval(studentChatTimer);
+            currentStudentData = null;
+            document.getElementById('loginSection').style.display = 'block';
+            document.getElementById('dashboardSection').style.display = 'none';
+            document.getElementById('logoutBtn').style.display = 'none';
+            showToast('Logged out successfully');
+        }
+
+        function contactDirectorHelp() {
+            if (currentStudentData && currentStudentData.center) {
+                const phone = currentStudentData.center.contactNumber || '9876543210';
+                window.open(`https://wa.me/91${phone.replace(/[^0-9]/g, '').slice(-10)}?text=Namaste Director, I need assistance with my student classroom.`, '_blank');
+            } else {
+                showToast('Helpline contact unavailable');
+            }
+        }
+
+        function printIdCard() {
+            if (!currentStudentData) return;
+            const { student, center } = currentStudentData;
+            document.getElementById('printName').innerText = student.name;
+            document.getElementById('printRoll').innerText = student.rollNo;
+            document.getElementById('printCourse').innerText = student.courseName || student.course;
+            document.getElementById('printMode').innerText = (student.mode || 'physical').toUpperCase() + ' MODE';
+            document.getElementById('printCenter').innerText = center ? center.centerName : 'BBCC Certified Center';
+            document.getElementById('printAadhar').innerText = student.aadharNumber ? ('XXXX-XXXX-' + student.aadharNumber.slice(-4)) : 'Verified';
+            if (student.photo) document.getElementById('printPhoto').src = student.photo;
+
+            window.print();
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text || '';
+            return div.innerHTML;
+        }
+
+        function openStudentManualModal() {
+            const m = document.getElementById('studentManualModal');
+            if (m) m.style.display = 'flex';
+        }
+
+        function closeStudentManualModal() {
+            const m = document.getElementById('studentManualModal');
+            if (m) m.style.display = 'none';
+        }
+    </script>
+
+    <!-- ============================================================
+         STUDENT CLASSROOM USER MANUAL & GUIDE MODAL
+         ============================================================ -->
+    <div id="studentManualModal" style="display:none; position:fixed; inset:0; background:rgba(3,7,18,0.92); backdrop-filter:blur(14px); z-index:10005; align-items:center; justify-content:center; padding:16px;">
+        <div style="background:linear-gradient(145deg, #0f172a 0%, #060a14 100%); border:2px solid var(--accent-gold); border-radius:24px; max-width:860px; width:100%; max-height:90vh; overflow-y:auto; padding:28px; box-shadow:0 25px 60px rgba(0,0,0,0.85); color:#ffffff;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px; border-bottom:2px solid rgba(245,158,11,0.3); padding-bottom:16px;">
+                <div>
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--accent-gold); font-weight:800; margin-bottom:4px;">
+                        <i class="fas fa-graduation-cap"></i> Student Learning Guide & SOP
+                    </div>
+                    <h2 style="font-family:'Cinzel',serif; font-size:22px; color:#ffffff; margin:0; display:flex; align-items:center; gap:10px;">
+                        <i class="fas fa-book-open-reader" style="color:var(--accent-gold);"></i> Student Classroom User Manual & Guide
+                    </h2>
+                    <p style="font-size:12.5px; color:#94a3b8; margin:4px 0 0 0;">
+                        Step-by-step guidance for KYC Login, Joining Live Lectures, Asking Doubts, Downloading 100% Free Notes & Revision.
+                    </p>
+                </div>
+                <button type="button" onclick="closeStudentManualModal()" style="background:none; border:none; color:#cbd5e1; font-size:24px; cursor:pointer; padding:4px 8px; border-radius:6px;">✕</button>
+            </div>
+
+            <!-- Quick Action Links Bar -->
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:22px; background:rgba(255,255,255,0.03); border:1px solid rgba(245,158,11,0.25); border-radius:12px; padding:12px 16px; align-items:center; justify-content:space-between;">
+                <span style="font-size:12px; color:#cbd5e1; font-weight:700;">
+                    <i class="fas fa-file-circle-check" style="color:#10b981;"></i> Complete Platform Guide Available:
+                </span>
+                <div style="display:flex; gap:8px;">
+                    <a href="/BBCC_Platform_User_Manual.pdf" download="BBCC_Platform_User_Manual.pdf" class="btn-outline" style="padding:6px 14px; font-size:12px; background:rgba(245,158,11,0.2); border-color:#f59e0b; color:#fbbf24; text-decoration:none; border-radius:8px; display:inline-flex; align-items:center; gap:6px;">
+                        <i class="fas fa-file-pdf"></i> Download PDF
+                    </a>
+                    <a href="/user-manual.html#sec-student" target="_blank" class="btn-outline" style="padding:6px 14px; font-size:12px; background:rgba(56,189,248,0.2); border-color:#38bdf8; color:#7dd3fc; text-decoration:none; border-radius:8px; display:inline-flex; align-items:center; gap:6px;">
+                        <i class="fas fa-arrow-up-right-from-square"></i> Open Web Manual
+                    </a>
+                    <button type="button" onclick="window.print()" class="btn-outline" style="padding:6px 14px; font-size:12px; background:rgba(255,255,255,0.06); color:#cbd5e1; border-color:rgba(255,255,255,0.2); border-radius:8px; cursor:pointer;">
+                        <i class="fas fa-print"></i> Print
+                    </button>
+                </div>
+            </div>
+
+            <!-- SOP Section 1: Classroom Login & Verification -->
+            <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="font-size:15px; color:#38bdf8; margin:0; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-fingerprint"></i> 1. Aadhar & Roll Number KYC Login
+                    </h3>
+                    <span style="font-size:10.5px; background:rgba(56,189,248,0.15); color:#7dd3fc; padding:2px 8px; border-radius:10px; font-weight:700;">Zero Password Friction</span>
+                </div>
+                <p style="font-size:12.5px; color:#cbd5e1; line-height:1.6; margin:0 0 10px 0;">
+                    छात्रों को कोई जटिल पासवर्ड याद रखने की आवश्यकता नहीं है। अपने 12 अंकों के आधार कार्ड नंबर या सत्यापित रोल नंबर से सीधे लॉगिन करें।
+                </p>
+                <div style="background:rgba(0,0,0,0.3); border-left:3px solid #38bdf8; border-radius:0 8px 8px 0; padding:10px 14px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                    <strong style="color:#ffffff;">सत्यापन के बाद:</strong><br>
+                    • आपकी डिजिटल स्टूडेंट आईडी (Digital ID Card) स्क्रीन पर दिखेगी, जिसे आप 1-क्लिक में प्रिंट या सेव कर सकते हैं।<br>
+                    • आपके केंद्र का नाम, आपका बैच, शिक्षक और सभी अध्ययन सामग्री स्वतः अनलॉक हो जाती है।
+                </div>
+            </div>
+
+            <!-- SOP Section 2: Attending Live Classes -->
+            <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="font-size:15px; color:#22c55e; margin:0; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-video"></i> 2. Joining Live Classes (1-क्लिक में लाइव क्लास में जुड़ें)
+                    </h3>
+                    <span style="font-size:10.5px; background:rgba(34,197,94,0.15); color:#86efac; padding:2px 8px; border-radius:10px; font-weight:700;">Ultra Low Latency</span>
+                </div>
+                <p style="font-size:12.5px; color:#cbd5e1; line-height:1.6; margin:0 0 10px 0;">
+                    जब भी आपकी कोचिंग के शिक्षक लाइव क्लास शुरू करते हैं, आपके डैशबोर्ड पर बड़ा हरा बटन <strong>"🔴 JOIN LIVE CLASS"</strong> चमकने लगता है।
+                </p>
+                <div style="background:rgba(0,0,0,0.3); border-left:3px solid #22c55e; border-radius:0 8px 8px 0; padding:10px 14px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                    <strong style="color:#ffffff;">सुविधाएं:</strong><br>
+                    • क्लिक करते ही लाइव क्लास तुरंत शुरू हो जाती है (बिना किसी YouTube विज्ञापन या रुकावट के)।<br>
+                    • कमजोर 2G/3G इंटरनेट पर भी फ्रेम रिले तकनीक द्वारा क्लास बिना बफ़रिंग के आसानी से चलती है।
+                </div>
+            </div>
+
+            <!-- SOP Section 3: Live Doubt Board -->
+            <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="font-size:15px; color:#f59e0b; margin:0; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-comment-dots"></i> 3. Asking Doubts During Live Lectures
+                    </h3>
+                    <span style="font-size:10.5px; background:rgba(245,158,11,0.15); color:#fcd34d; padding:2px 8px; border-radius:10px; font-weight:700;">Real-Time Chat</span>
+                </div>
+                <p style="font-size:12.5px; color:#cbd5e1; line-height:1.6; margin:0 0 10px 0;">
+                    क्लास देखते समय कोई भी सवाल होने पर वीडियो के नीचे दिए गए डाउट बॉक्स में अपना प्रश्न टाइप करें।
+                </p>
+                <div style="background:rgba(0,0,0,0.3); border-left:3px solid #f59e0b; border-radius:0 8px 8px 0; padding:10px 14px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                    <strong style="color:#ffffff;">उपयोग विधि:</strong><br>
+                    • शिक्षक की स्क्रीन पर आपका प्रश्न और रोल नंबर तुरंत दिखता है।<br>
+                    • शिक्षक बोलते हुए आपके प्रश्न का सीधा उत्तर देते हैं।
+                </div>
+            </div>
+
+            <!-- SOP Section 4: 100% Free Notes Download -->
+            <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="font-size:15px; color:#10b981; margin:0; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-book-open"></i> 4. 100% Free Study Notes & E-Books
+                    </h3>
+                    <span style="font-size:10.5px; background:rgba(16,185,129,0.15); color:#6ee7b7; padding:2px 8px; border-radius:10px; font-weight:700;">Zero Cost</span>
+                </div>
+                <p style="font-size:12.5px; color:#cbd5e1; line-height:1.6; margin:0 0 10px 0;">
+                    सत्यापित विद्यार्थियों के लिए उनके पाठ्यक्रम की सभी पुस्तकें, अध्यायवार नोट्स और मॉडल पेपर्स 100% मुफ़्त हैं।
+                </p>
+                <div style="background:rgba(0,0,0,0.3); border-left:3px solid #10b981; border-radius:0 8px 8px 0; padding:10px 14px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                    <strong style="color:#ffffff;">उपयोग विधि:</strong><br>
+                    • <strong>"E-Library & Course Notes"</strong> टैब में किसी भी चैप्टर के <strong>"Download PDF"</strong> बटन पर क्लिक करें।<br>
+                    • नोट्स सीधे आपके फ़ोन या कंप्यूटर पर डाउनलोड हो जाएंगे।
+                </div>
+            </div>
+
+            <!-- SOP Section 5: Revision Vault -->
+            <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="font-size:15px; color:#a855f7; margin:0; display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-clock-rotate-left"></i> 5. Revision Vault (छूटे हुए लेक्चर्स का रिवीज़न)
+                    </h3>
+                    <span style="font-size:10.5px; background:rgba(168,85,247,0.15); color:#d8b4fe; padding:2px 8px; border-radius:10px; font-weight:700;">24/7 Access</span>
+                </div>
+                <p style="font-size:12.5px; color:#cbd5e1; line-height:1.6; margin:0 0 10px 0;">
+                    यदि आपकी कोई लाइव क्लास छूट जाए, तो चिंता करने की कोई बात नहीं है!
+                </p>
+                <div style="background:rgba(0,0,0,0.3); border-left:3px solid #a855f7; border-radius:0 8px 8px 0; padding:10px 14px; font-size:12px; color:#94a3b8; line-height:1.6;">
+                    <strong style="color:#ffffff;">उपयोग विधि:</strong><br>
+                    • <strong>"Lecture Recordings & Revision Vault"</strong> में शिक्षक द्वारा ली गई हर क्लास की रिकॉर्डिंग सुरक्षित रहती है।<br>
+                    • परीक्षा से पहले आप कभी भी 1.5x या 2x स्पीड पर रिवीजन कर सकते हैं।
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid rgba(245,158,11,0.3); padding-top:16px;">
+                <button type="button" onclick="closeStudentManualModal()" class="btn-outline" style="background:var(--accent-gold); color:#0b1120; font-weight:800; padding:9px 24px; border:none; border-radius:8px; cursor:pointer;">
+                    <i class="fas fa-check"></i> Close Manual
+                </button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

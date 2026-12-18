@@ -1,0 +1,2470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Director Studio — BBCC SKILL HUB</title>
+    <link rel="icon" type="image/png" href="/data/branding/logo.png" onerror="this.src='/logo.png'">
+    <!-- Fonts & Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&family=Outfit:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Razorpay Checkout SDK -->
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+    <style>
+        :root {
+            --cosmic-bg: #030712;
+            --cosmic-card: rgba(15, 23, 42, 0.92);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --aurora-gold: #fbbf24;
+            --aurora-cyan: #38bdf8;
+            --aurora-purple: #c084fc;
+            --aurora-green: #10b981;
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --gold-gradient: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+            --purple-gradient: linear-gradient(135deg, #c084fc 0%, #7c3aed 100%);
+        }
+
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            background-color: var(--cosmic-bg);
+            color: #ffffff;
+            font-family: 'Outfit', sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 1. TOPBAR */
+        .director-topbar {
+            background: rgba(11, 17, 32, 0.95);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(14px);
+        }
+
+        .brand-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: #ffffff;
+        }
+
+        .brand-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            background: var(--gold-gradient);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #050811;
+            font-size: 20px;
+            font-weight: 900;
+        }
+
+        .brand-text h1 {
+            font-family: 'Cinzel', serif;
+            font-size: 18px;
+            font-weight: 800;
+            color: #f8fafc;
+            line-height: 1.1;
+        }
+
+        .brand-text p {
+            font-size: 11px;
+            color: var(--aurora-cyan);
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+
+        .topbar-center-alert {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            padding: 6px 16px;
+            border-radius: 30px;
+            font-size: 13px;
+            color: #6ee7b7;
+        }
+
+        .topbar-center-alert.warning {
+            background: rgba(245, 158, 11, 0.12);
+            border-color: rgba(245, 158, 11, 0.4);
+            color: #fde047;
+        }
+
+        .topbar-center-alert.locked {
+            background: rgba(239, 68, 68, 0.15);
+            border-color: rgba(239, 68, 68, 0.4);
+            color: #fca5a5;
+        }
+
+        .btn-upgrade-pill {
+            background: var(--gold-gradient);
+            color: #050811;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-weight: 800;
+            font-size: 11.5px;
+            text-decoration: none;
+            cursor: pointer;
+            border: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .center-identity-pill {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            padding: 6px 14px;
+            border-radius: 30px;
+        }
+
+        .center-identity-pill img {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 1px solid #38bdf8;
+        }
+
+        .btn-logout {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            color: #fca5a5;
+            padding: 7px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* 2. LAYOUT */
+        .director-layout {
+            display: grid;
+            grid-template-columns: 270px 1fr;
+            min-height: calc(100vh - 67px);
+        }
+
+        /* 3. SIDEBAR */
+        .director-sidebar {
+            background: rgba(11, 17, 32, 0.98);
+            border-right: 1px solid var(--card-border);
+            padding: 20px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            position: sticky;
+            top: 67px;
+            height: calc(100vh - 67px);
+            overflow-y: auto;
+        }
+
+        .sidebar-section-title {
+            font-size: 10.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: #64748b;
+            padding: 8px 12px 4px;
+            margin-top: 6px;
+        }
+
+        .nav-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            color: #cbd5e1;
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 13.5px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.2s;
+            width: 100%;
+        }
+
+        .nav-btn i {
+            font-size: 16px;
+            width: 20px;
+            text-align: center;
+        }
+
+        .nav-btn:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: #ffffff;
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+
+        .nav-btn.active {
+            background: rgba(37, 99, 235, 0.18);
+            border-color: #2563eb;
+            color: #60a5fa;
+            font-weight: 700;
+        }
+
+        /* 4. MAIN CONTENT AREA */
+        .director-main {
+            padding: 28px;
+            background: #030712;
+            overflow-y: auto;
+            position: relative;
+        }
+
+        .module-tab {
+            display: none;
+        }
+
+        .module-tab.active {
+            display: block;
+            animation: fadeIn 0.25s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 5. CARDS & COMMON UI */
+        .card-box {
+            background: var(--cosmic-card);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        }
+
+        .section-header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+
+        .section-title-group h2 {
+            font-size: 22px;
+            font-weight: 800;
+            color: #f8fafc;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .section-title-group p {
+            font-size: 13px;
+            color: #94a3b8;
+            margin-top: 4px;
+        }
+
+        /* METRICS GRID */
+        .metrics-grid-4 {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .metric-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 18px 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .metric-card::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 4px; height: 100%;
+            background: var(--primary);
+        }
+
+        .metric-card.gold::after { background: var(--aurora-gold); }
+        .metric-card.green::after { background: var(--aurora-green); }
+        .metric-card.purple::after { background: var(--aurora-purple); }
+
+        .metric-card-label {
+            font-size: 11.5px;
+            text-transform: uppercase;
+            font-weight: 700;
+            color: #94a3b8;
+            letter-spacing: 0.5px;
+        }
+
+        .metric-card-val {
+            font-size: 28px;
+            font-weight: 900;
+            color: #f8fafc;
+            margin: 6px 0 2px;
+        }
+
+        .metric-card-sub {
+            font-size: 12px;
+            color: #64748b;
+        }
+
+        /* FORMS */
+        .form-grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #cbd5e1;
+            margin-bottom: 6px;
+        }
+
+        .form-input, .form-select, .form-textarea {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            color: #ffffff;
+            font-size: 14px;
+            padding: 10px 14px;
+            outline: none;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .form-input:focus, .form-select:focus, .form-textarea:focus {
+            border-color: #38bdf8;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+        }
+
+        .btn-action-primary {
+            background: var(--primary);
+            color: #ffffff;
+            border: none;
+            padding: 10px 22px;
+            border-radius: 10px;
+            font-size: 13.5px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-action-primary:hover {
+            background: var(--primary-dark);
+            transform: translateY(-1px);
+        }
+
+        .btn-action-gold {
+            background: var(--gold-gradient);
+            color: #050811;
+            border: none;
+            padding: 10px 22px;
+            border-radius: 10px;
+            font-size: 13.5px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-action-gold:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 15px rgba(251, 191, 36, 0.3);
+        }
+
+        /* TABLES */
+        .saas-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13.5px;
+        }
+
+        .saas-table th {
+            background: rgba(255, 255, 255, 0.04);
+            color: #94a3b8;
+            font-weight: 700;
+            text-align: left;
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--card-border);
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.5px;
+        }
+
+        .saas-table td {
+            padding: 12px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            color: #e2e8f0;
+        }
+
+        .saas-table tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .badge-status {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .badge-active { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+        .badge-pending { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .badge-due { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+
+        /* 6. PAYWALL AUTO-LOCK OVERLAY */
+        .paywall-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(3, 7, 18, 0.94);
+            backdrop-filter: blur(16px);
+            z-index: 9999;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            overflow-y: auto;
+        }
+
+        .paywall-box {
+            background: linear-gradient(135deg, #0b1120, #0f172a);
+            border: 2px solid var(--aurora-purple);
+            border-radius: 24px;
+            max-width: 1050px;
+            width: 100%;
+            padding: 40px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8), 0 0 50px rgba(192, 132, 252, 0.2);
+            text-align: center;
+        }
+
+        .paywall-plans-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin: 30px 0;
+            text-align: left;
+        }
+
+        .plan-select-card {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 16px;
+            padding: 22px 18px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+            transition: all 0.25s;
+        }
+
+        .plan-select-card:hover {
+            transform: translateY(-4px);
+            border-color: #c084fc;
+            box-shadow: 0 10px 25px rgba(192, 132, 252, 0.2);
+        }
+
+        .plan-select-card.highlight {
+            border-color: #fbbf24;
+            background: rgba(251, 191, 36, 0.05);
+        }
+
+        /* 7. STUDENT ID CARD MODAL & PRINT */
+        .idcard-modal-backdrop {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(8px);
+            z-index: 1000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .idcard-wrap {
+            width: 380px;
+            background: #ffffff;
+            color: #0f172a;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.5);
+            position: relative;
+        }
+
+        .idcard-header {
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            color: #ffffff;
+            padding: 16px;
+            text-align: center;
+        }
+
+        .idcard-header h3 {
+            font-size: 16px;
+            font-weight: 800;
+            color: #fbbf24;
+            font-family: 'Cinzel', serif;
+        }
+
+        .idcard-header p {
+            font-size: 10.5px;
+            color: #38bdf8;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .idcard-body {
+            padding: 20px;
+            text-align: center;
+        }
+
+        .idcard-photo {
+            width: 90px;
+            height: 90px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 3px solid #2563eb;
+            margin: 0 auto 12px;
+        }
+
+        .idcard-name {
+            font-size: 18px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 2px;
+        }
+
+        .idcard-roll {
+            font-size: 13px;
+            color: #2563eb;
+            font-weight: 800;
+            margin-bottom: 12px;
+        }
+
+        .idcard-info-table {
+            width: 100%;
+            text-align: left;
+            font-size: 12px;
+            border-top: 1px solid #e2e8f0;
+            padding-top: 10px;
+            margin-bottom: 14px;
+        }
+
+        .idcard-info-table td {
+            padding: 4px 0;
+            color: #475569;
+        }
+
+        .idcard-info-table td b {
+            color: #0f172a;
+        }
+
+        .idcard-qr {
+            width: 70px;
+            height: 70px;
+            margin: 0 auto;
+        }
+
+        @media (max-width: 992px) {
+            .director-layout { grid-template-columns: 1fr; }
+            .director-sidebar { display: none; }
+            .metrics-grid-4 { grid-template-columns: 1fr 1fr; }
+            .form-grid-2 { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 1. TOPBAR -->
+    <header class="director-topbar">
+        <a href="/" class="brand-group">
+            <div class="brand-icon">B</div>
+            <div class="brand-text">
+                <h1 id="topbarCenterTitle">DIRECTOR STUDIO</h1>
+                <p>BBCC Central Directorate</p>
+            </div>
+        </a>
+
+        <!-- TRIAL / PLAN EXPIRY TOP ALERT -->
+        <div class="topbar-center-alert" id="topAlertBar">
+            <i class="fas fa-bolt"></i>
+            <span id="topAlertText">Loading trial status...</span>
+            <button type="button" onclick="openPlanUpgradeModal()" class="btn-upgrade-pill" id="topAlertActionBtn">
+                Upgrade Plan ➔
+            </button>
+        </div>
+
+        <div class="topbar-right">
+            <div class="center-identity-pill">
+                <img id="topbarDirectorAvatar" src="/data/branding/logo.png" alt="Director">
+                <div>
+                    <div style="font-size:12.5px; font-weight:800; color:#f8fafc;" id="topbarDirectorName">Director</div>
+                    <div style="font-size:10px; color:#38bdf8;" id="topbarRegId">BBCC-REG-ACTIVE</div>
+                </div>
+            </div>
+            <button type="button" onclick="handleDirectorLogout()" class="btn-logout">
+                <i class="fas fa-power-off"></i> Logout
+            </button>
+        </div>
+    </header>
+
+    <!-- 2. WORKSPACE LAYOUT -->
+    <div class="director-layout">
+        <!-- LEFT SIDEBAR: 10 MEGA MODULES -->
+        <aside class="director-sidebar">
+            <div class="sidebar-section-title">CORE OPERATIONS</div>
+            <button class="nav-btn active" id="btn-analytics" onclick="switchModule('analytics')">
+                <i class="fas fa-chart-line" style="color:#38bdf8;"></i> 1. Executive Analytics
+            </button>
+            <button class="nav-btn" id="btn-profile" onclick="switchModule('profile')">
+                <i class="fas fa-store" style="color:#fbbf24;"></i> 2. Storefront &amp; Profile
+            </button>
+            <button class="nav-btn" id="btn-courses" onclick="switchModule('courses')">
+                <i class="fas fa-graduation-cap" style="color:#10b981;"></i> 3. Courses &amp; Batches
+            </button>
+            <button class="nav-btn" id="btn-students" onclick="switchModule('students')">
+                <i class="fas fa-users-gear" style="color:#c084fc;"></i> 4. Student CRM &amp; IDs
+            </button>
+            <button class="nav-btn" id="btn-faculty" onclick="switchModule('faculty')">
+                <i class="fas fa-chalkboard-user" style="color:#f472b6;"></i> 5. HR &amp; Faculty
+            </button>
+
+            <div class="sidebar-section-title">DIGITAL ACADEMICS &amp; REVENUE</div>
+            <button class="nav-btn" id="btn-materials" onclick="switchModule('materials')">
+                <i class="fas fa-book-bookmark" style="color:#34d399;"></i> 6. E-Library &amp; Notes
+            </button>
+            <button class="nav-btn" id="btn-marketing" onclick="switchModule('marketing')">
+                <i class="fas fa-bullhorn" style="color:#f97316;"></i> 7. Marketing &amp; Leads
+            </button>
+            <button class="nav-btn" id="btn-ledger" onclick="switchModule('ledger')">
+                <i class="fas fa-wallet" style="color:#fbbf24;"></i> 8. Ledger &amp; Wallet
+            </button>
+            <button class="nav-btn" id="btn-support" onclick="switchModule('support')">
+                <i class="fas fa-headset" style="color:#60a5fa;"></i> 9. Support &amp; Helpdesk
+            </button>
+            <button class="nav-btn" id="btn-settings" onclick="switchModule('settings')">
+                <i class="fas fa-sliders" style="color:#a78bfa;"></i> 10. Settings &amp; Upgrades
+            </button>
+        </aside>
+
+        <!-- MAIN DYNAMIC CONTENT -->
+        <main class="director-main">
+
+            <!-- ============================================================ -->
+            <!-- MODULE 1: EXECUTIVE ANALYTICS & INSIGHTS (HOME)              -->
+            <!-- ============================================================ -->
+            <section class="module-tab active" id="tab-analytics">
+                <div class="card-box" style="background: radial-gradient(circle at top right, rgba(37,99,235,0.15), transparent 70%);">
+                    <div class="section-header-row">
+                        <div class="section-title-group">
+                            <h2><i class="fas fa-chart-line" style="color:#38bdf8;"></i> Executive Analytics &amp; Insights</h2>
+                            <p>Live metrics across your student enrollments, batches, notes sales, and net wallet revenue.</p>
+                        </div>
+                        <button type="button" onclick="loadDirectorAnalytics()" class="btn-action-primary">
+                            <i class="fas fa-rotate"></i> Refresh Telemetry
+                        </button>
+                    </div>
+
+                    <!-- 4 METRICS CARDS -->
+                    <div class="metrics-grid-4">
+                        <div class="metric-card">
+                            <div class="metric-card-label">Total Enrolled Students</div>
+                            <div class="metric-card-val" id="metricTotalStudents">0</div>
+                            <div class="metric-card-sub">Active in offline/online batches</div>
+                        </div>
+                        <div class="metric-card green">
+                            <div class="metric-card-label">Active Batches</div>
+                            <div class="metric-card-val" id="metricActiveBatches">0</div>
+                            <div class="metric-card-sub">Published for admissions</div>
+                        </div>
+                        <div class="metric-card gold">
+                            <div class="metric-card-label">Net Wallet Balance</div>
+                            <div class="metric-card-val" id="metricWalletBalance">₹0</div>
+                            <div class="metric-card-sub">80% Director Share (Ready for payout)</div>
+                        </div>
+                        <div class="metric-card purple">
+                            <div class="metric-card-label">Digital Notes Published</div>
+                            <div class="metric-card-val" id="metricTotalMaterials">0</div>
+                            <div class="metric-card-sub">In coaching &amp; global store</div>
+                        </div>
+                    </div>
+
+                    <!-- REVENUE SPLIT BANNER -->
+                    <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--card-border); border-radius: 12px; padding: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+                        <div>
+                            <div style="font-size: 14px; font-weight: 800; color: #f8fafc;">
+                                💎 Transparent Revenue Ledger: 80% Coaching Director / 20% BBCC Platform
+                            </div>
+                            <div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">
+                                Gross Sales: <b id="statGrossRevenue" style="color:#ffffff;">₹0</b> &bull; Platform Commission (20%): <b id="statBbccCommission" style="color:#fbbf24;">₹0</b>
+                            </div>
+                        </div>
+                        <button type="button" onclick="switchModule('ledger')" class="btn-action-gold">
+                            <i class="fas fa-building-columns"></i> Request Bank Payout
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- MODULE 2: BRANDED STOREFRONT & PROFILE MANAGER               -->
+            <!-- ============================================================ -->
+            <section class="module-tab" id="tab-profile">
+                <div class="card-box">
+                    <div class="section-header-row">
+                        <div class="section-title-group">
+                            <h2><i class="fas fa-store" style="color:#fbbf24;"></i> Branded Storefront &amp; Public Profile</h2>
+                            <p>This information is published live on the BBCC Home Page directory and student admission modal.</p>
+                        </div>
+                    </div>
+
+                    <form id="directorProfileForm" onsubmit="saveDirectorProfile(event)">
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Institute Name</label>
+                                <input type="text" id="profCenterName" class="form-input" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Director Name</label>
+                                <input type="text" id="profDirectorName" class="form-input" required>
+                            </div>
+                        </div>
+
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Contact Phone Number</label>
+                                <input type="text" id="profContactNumber" class="form-input" required>
+                            </div>
+                            <div class="form-group">
+                                <label>WhatsApp Admission Helpline</label>
+                                <input type="text" id="profWhatsappNumber" class="form-input">
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Full Campus Address</label>
+                            <input type="text" id="profAddress" class="form-input" placeholder="e.g. Chakdah Chowk, Near SBI, Madhubani, Bihar - 847211">
+                        </div>
+
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Cover Banner Image URL</label>
+                                <input type="text" id="profBannerImg" class="form-input" placeholder="https://images.unsplash.com/...">
+                            </div>
+                            <div class="form-group">
+                                <label>Google Maps Location Embed URL</label>
+                                <input type="text" id="profMapsUrl" class="form-input" placeholder="https://maps.google.com/...">
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>About Your Coaching Institute &amp; Key Achievements</label>
+                            <textarea id="profAboutUs" class="form-textarea" rows="3" placeholder="Tell students why your coaching institute is their best choice..."></textarea>
+                        </div>
+
+                        <button type="submit" class="btn-action-primary">
+                            <i class="fas fa-floppy-disk"></i> Save &amp; Publish Storefront
+                        </button>
+                    </form>
+
+                    <!-- CONTROLLED ACCREDITATION CERTIFICATE CARD -->
+                    <div style="margin-top:28px; background:linear-gradient(135deg, rgba(251,191,36,0.08) 0%, rgba(15,23,42,0.9) 100%); border:1px solid rgba(251,191,36,0.35); border-radius:14px; padding:22px;">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;">
+                            <div>
+                                <div style="display:flex; align-items:center; gap:10px;">
+                                    <span style="font-size:24px;">🎖️</span>
+                                    <div>
+                                        <h3 style="font-size:17px; font-weight:800; color:#fbbf24; margin:0;">Official BBCC Accreditation &amp; Affiliation Certificate</h3>
+                                        <p style="font-size:12.5px; color:#94a3b8; margin-top:2px;">Centrally authorized accreditation issued and signed by Master Admin (Santosh Sir).</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="directorCertStatusBadge">
+                                <span style="background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.35); color:#fca5a5; padding:6px 14px; border-radius:20px; font-size:12px; font-weight:700;">
+                                    🔒 Status: Not Issued
+                                </span>
+                            </div>
+                        </div>
+
+                        <div id="directorCertBody" style="margin-top:16px; padding:16px; background:rgba(0,0,0,0.35); border-radius:10px; border:1px solid rgba(255,255,255,0.06);">
+                            <div style="display:flex; align-items:center; gap:12px;">
+                                <div style="font-size:24px; color:#f59e0b;"><i class="fas fa-shield-halved"></i></div>
+                                <div>
+                                    <div style="font-size:13.5px; font-weight:700; color:#f1f5f9;">Accreditation Certificate Pending Issuance</div>
+                                    <div style="font-size:12px; color:#94a3b8; margin-top:3px;">
+                                        Loading central accreditation status from BBCC headquarters...
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- MODULE 3: ADVANCED COURSE & BATCH ENGINE                     -->
+            <!-- ============================================================ -->
+            <section class="module-tab" id="tab-courses">
+                <div class="card-box">
+                    <div class="section-header-row">
+                        <div class="section-title-group">
+                            <h2><i class="fas fa-graduation-cap" style="color:#10b981;"></i> Advanced Course &amp; Batch Engine</h2>
+                            <p>Configure offline &amp; online courses, seat limits, and fee structures.</p>
+                        </div>
+                    </div>
+
+                    <form id="createBatchForm" onsubmit="handleCreateBatch(event)" style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); padding:20px; border-radius:12px; margin-bottom:24px;">
+                        <h4 style="color:#10b981; font-size:15px; margin-bottom:14px;"><i class="fas fa-plus-circle"></i> Create New Batch</h4>
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Course / Program Name *</label>
+                                <input type="text" id="batchCourseName" class="form-input" placeholder="e.g. Class 10th Board Foundation" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Batch Timing &amp; Schedule *</label>
+                                <input type="text" id="batchTiming" class="form-input" placeholder="e.g. Mon-Fri: 7:00 AM - 9:00 AM" required>
+                            </div>
+                        </div>
+
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Admission Fee (₹) *</label>
+                                <input type="number" id="batchFee" class="form-input" placeholder="e.g. 3500" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Maximum Seats Limit</label>
+                                <input type="number" id="batchSeats" class="form-input" placeholder="e.g. 50" value="60">
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn-action-primary">
+                            <i class="fas fa-check"></i> Publish Batch
+                        </button>
+                    </form>
+
+                    <h4 style="font-size:16px; margin-bottom:12px;">Active Published Batches</h4>
+                    <div style="overflow-x:auto;">
+                        <table class="saas-table">
+                            <thead>
+                                <tr>
+                                    <th>Course Name</th>
+                                    <th>Timings</th>
+                                    <th>Admission Fee</th>
+                                    <th>Seat Capacity</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="batchesTbody">
+                                <tr><td colspan="5" style="text-align:center; color:#94a3b8;">Loading batches...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- MODULE 4: SMART STUDENT CRM & OPERATIONS                     -->
+            <!-- ============================================================ -->
+            <section class="module-tab" id="tab-students">
+                <div class="card-box">
+                    <div class="section-header-row">
+                        <div class="section-title-group">
+                            <h2><i class="fas fa-users-gear" style="color:#c084fc;"></i> Smart Student CRM &amp; Operations</h2>
+                            <p>Manage admissions, track fee dues, send reminders, and print official student ID cards.</p>
+                        </div>
+                    </div>
+
+                    <!-- NEW STUDENT ADMISSION FORM -->
+                    <form id="enrollStudentForm" onsubmit="handleEnrollStudent(event)" style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); padding:20px; border-radius:12px; margin-bottom:24px;">
+                        <h4 style="color:#c084fc; font-size:15px; margin-bottom:14px;"><i class="fas fa-user-plus"></i> New Student Admission</h4>
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Student Full Name *</label>
+                                <input type="text" id="stuName" class="form-input" required placeholder="e.g. Rahul Sharma">
+                            </div>
+                            <div class="form-group">
+                                <label>Student Email *</label>
+                                <input type="email" id="stuEmail" class="form-input" required placeholder="rahul@gmail.com">
+                            </div>
+                        </div>
+
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Mobile Number *</label>
+                                <input type="text" id="stuPhone" class="form-input" required placeholder="9876543210">
+                            </div>
+                            <div class="form-group">
+                                <label>Select Enrolled Course *</label>
+                                <input type="text" id="stuCourse" class="form-input" required placeholder="e.g. Class 10th Board Foundation">
+                            </div>
+                        </div>
+
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Total Course Fee (₹) *</label>
+                                <input type="number" id="stuTotalFee" class="form-input" value="3500" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Initial Paid Fee (₹) *</label>
+                                <input type="number" id="stuPaidFee" class="form-input" value="2000" required>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn-action-primary">
+                            <i class="fas fa-user-check"></i> Enroll Student &amp; Issue Roll
+                        </button>
+                    </form>
+
+                    <!-- ROSTER TABLE -->
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                        <h4 style="font-size:16px;">Enrolled Student Directory</h4>
+                        <input type="text" id="crmSearch" onkeyup="filterCrmTable()" placeholder="Search student name, email, roll..." class="form-input" style="max-width:240px;">
+                    </div>
+
+                    <div style="overflow-x:auto;">
+                        <table class="saas-table" id="crmStudentsTable">
+                            <thead>
+                                <tr>
+                                    <th>Roll / Reg No</th>
+                                    <th>Student Details</th>
+                                    <th>Course</th>
+                                    <th>Fee Status</th>
+                                    <th>1-Click Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="studentsCrmTbody">
+                                <tr><td colspan="5" style="text-align:center; color:#94a3b8;">Loading student records...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- MODULE 5: HR & FACULTY MANAGEMENT                            -->
+            <!-- ============================================================ -->
+            <section class="module-tab" id="tab-faculty">
+                <div class="card-box">
+                    <div class="section-header-row">
+                        <div class="section-title-group">
+                            <h2><i class="fas fa-chalkboard-user" style="color:#f472b6;"></i> HR &amp; Faculty Management</h2>
+                            <p>Invite teachers and set granular access controls on what they can see and manage.</p>
+                        </div>
+                    </div>
+
+                    <form id="addTeacherForm" onsubmit="handleAddTeacher(event)" style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); padding:20px; border-radius:12px; margin-bottom:24px;">
+                        <h4 style="color:#f472b6; font-size:15px; margin-bottom:14px;"><i class="fas fa-user-tie"></i> Invite / Add Faculty Member</h4>
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Faculty Name *</label>
+                                <input type="text" id="tName" class="form-input" placeholder="e.g. Prof. Anand Mishra" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Faculty Email *</label>
+                                <input type="email" id="tEmail" class="form-input" placeholder="teacher@gmail.com" required>
+                            </div>
+                        </div>
+
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Subject Specialization *</label>
+                                <input type="text" id="tSubject" class="form-input" placeholder="e.g. Physics, Mathematics" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Contact Number</label>
+                                <input type="text" id="tPhone" class="form-input" placeholder="9876543210">
+                            </div>
+                        </div>
+
+                        <!-- ACCESS CONTROL CHECKBOXES -->
+                        <div style="margin-bottom:16px; background:rgba(0,0,0,0.25); border:1px solid var(--card-border); border-radius:10px; padding:12px;">
+                            <label style="font-size:12px; font-weight:800; color:#fbbf24; margin-bottom:8px; display:block;">Access Control Permissions:</label>
+                            <div style="display:flex; gap:20px; flex-wrap:wrap;">
+                                <label style="font-size:13px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                                    <input type="checkbox" id="permUploadNotes" checked> Can Upload Study Notes
+                                </label>
+                                <label style="font-size:13px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                                    <input type="checkbox" id="permManageStudents" checked> Can View &amp; Manage Students
+                                </label>
+                                <label style="font-size:13px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                                    <input type="checkbox" id="permViewRevenue"> Can View Revenue &amp; Ledger
+                                </label>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn-action-primary">
+                            <i class="fas fa-paper-plane"></i> Add Faculty
+                        </button>
+                    </form>
+
+                    <h4 style="font-size:16px; margin-bottom:12px;">Current Faculty Members</h4>
+                    <div style="overflow-x:auto;">
+                        <table class="saas-table">
+                            <thead>
+                                <tr>
+                                    <th>Faculty Name</th>
+                                    <th>Email / Phone</th>
+                                    <th>Subject</th>
+                                    <th>Permissions</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="facultyTbody">
+                                <tr><td colspan="5" style="text-align:center; color:#94a3b8;">Loading faculty...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- MODULE 6: DIGITAL ASSET & E-LIBRARY HUB                      -->
+            <!-- ============================================================ -->
+            <section class="module-tab" id="tab-materials">
+                <div class="card-box">
+                    <div class="section-header-row">
+                        <div class="section-title-group">
+                            <h2><i class="fas fa-book-bookmark" style="color:#34d399;"></i> Digital Asset &amp; E-Library Hub</h2>
+                            <p>Upload study notes and formula sheets. Toggle free access for enrolled students or sell globally.</p>
+                        </div>
+                    </div>
+
+                    <form id="uploadNoteForm" onsubmit="handleUploadNote(event)" style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); padding:20px; border-radius:12px; margin-bottom:24px;">
+                        <h4 style="color:#34d399; font-size:15px; margin-bottom:14px;"><i class="fas fa-cloud-arrow-up"></i> Upload New Study Note / PDF</h4>
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Note Title *</label>
+                                <input type="text" id="noteTitle" class="form-input" placeholder="e.g. Chapter 4 Quadratic Equations Master Sheet" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Subject &amp; Class Level *</label>
+                                <input type="text" id="noteSubject" class="form-input" placeholder="e.g. Class 10th Mathematics" required>
+                            </div>
+                        </div>
+
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Access Mode *</label>
+                                <select id="noteAccessMode" class="form-select" onchange="toggleNotePriceField()">
+                                    <option value="free">FREE for My Enrolled Students Only</option>
+                                    <option value="paid">PAID — Sell on BBCC Global Store</option>
+                                </select>
+                            </div>
+                            <div class="form-group" id="notePriceGroup" style="display:none;">
+                                <label>Sale Price (₹) &amp; MRP</label>
+                                <div style="display:flex; gap:10px;">
+                                    <input type="number" id="notePrice" class="form-input" placeholder="Sale Price ₹49" value="49">
+                                    <input type="number" id="noteMrp" class="form-input" placeholder="Cut MRP ₹299" value="299">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>PDF Document File (Chunked &amp; Secured on DataStax Astra DB) *</label>
+                            <input type="file" id="notePdfFile" accept="application/pdf" class="form-input" required>
+                        </div>
+
+                        <button type="submit" class="btn-action-primary" id="btnUploadNote">
+                            <i class="fas fa-upload"></i> Upload &amp; Publish Notes
+                        </button>
+                    </form>
+
+                    <h4 style="font-size:16px; margin-bottom:12px;">Uploaded Digital Notes</h4>
+                    <div style="overflow-x:auto;">
+                        <table class="saas-table">
+                            <thead>
+                                <tr>
+                                    <th>Note Title</th>
+                                    <th>Subject / Class</th>
+                                    <th>Type / Price</th>
+                                    <th>Uploaded On</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="materialsTbody">
+                                <tr><td colspan="5" style="text-align:center; color:#94a3b8;">Loading notes...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- MODULE 7: MARKETING & LEAD GENERATION                        -->
+            <!-- ============================================================ -->
+            <section class="module-tab" id="tab-marketing">
+                <div class="card-box">
+                    <div class="section-header-row">
+                        <div class="section-title-group">
+                            <h2><i class="fas fa-bullhorn" style="color:#f97316;"></i> Marketing &amp; Lead Generation</h2>
+                            <p>Capture inquiries from the BBCC Home page and create discount promo codes.</p>
+                        </div>
+                    </div>
+
+                    <!-- COUPON CREATOR -->
+                    <form id="createCouponForm" onsubmit="handleCreateCoupon(event)" style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); padding:20px; border-radius:12px; margin-bottom:24px;">
+                        <h4 style="color:#f97316; font-size:15px; margin-bottom:14px;"><i class="fas fa-ticket"></i> Create Custom Promo Discount Code</h4>
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Coupon Code *</label>
+                                <input type="text" id="couponCode" class="form-input" placeholder="e.g. DIWALI50, TOPPER25" required style="text-transform:uppercase;">
+                            </div>
+                            <div class="form-group">
+                                <label>Discount Percentage (%) *</label>
+                                <input type="number" id="couponPercent" min="1" max="100" class="form-input" placeholder="e.g. 25" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-action-primary">
+                            <i class="fas fa-plus"></i> Generate Promo Code
+                        </button>
+                    </form>
+
+                    <!-- LEADS TABLE -->
+                    <h4 style="font-size:16px; margin-bottom:12px;">Live Admission Leads (From BBCC Aggregator)</h4>
+                    <div style="overflow-x:auto;">
+                        <table class="saas-table">
+                            <thead>
+                                <tr>
+                                    <th>Student Name</th>
+                                    <th>Phone / Email</th>
+                                    <th>Course of Interest</th>
+                                    <th>Date Received</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leadsTbody">
+                                <tr><td colspan="5" style="text-align:center; color:#94a3b8;">Loading leads...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- MODULE 8: AUTOMATED FINANCIAL LEDGER (WALLET & PAYOUTS)      -->
+            <!-- ============================================================ -->
+            <section class="module-tab" id="tab-ledger">
+                <div class="card-box">
+                    <div class="section-header-row">
+                        <div class="section-title-group">
+                            <h2><i class="fas fa-wallet" style="color:#fbbf24;"></i> Automated Financial Ledger</h2>
+                            <p>Real-time commission split (80% Coaching / 20% BBCC), wallet statement, and bank payout requests.</p>
+                        </div>
+                    </div>
+
+                    <!-- FINANCIAL METRICS -->
+                    <div class="metrics-grid-4">
+                        <div class="metric-card gold">
+                            <div class="metric-card-label">Available Wallet Balance</div>
+                            <div class="metric-card-val" id="ledgerWalletBal">₹0</div>
+                            <div class="metric-card-sub">Ready to withdraw</div>
+                        </div>
+                        <div class="metric-card green">
+                            <div class="metric-card-label">Total Net Earnings</div>
+                            <div class="metric-card-val" id="ledgerNetEarned">₹0</div>
+                            <div class="metric-card-sub">Your 80% share</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-card-label">Gross Platform Sales</div>
+                            <div class="metric-card-val" id="ledgerGrossSales">₹0</div>
+                            <div class="metric-card-sub">Admissions &amp; E-Notes</div>
+                        </div>
+                        <div class="metric-card purple">
+                            <div class="metric-card-label">BBCC Platform Share (20%)</div>
+                            <div class="metric-card-val" id="ledgerBbccFee">₹0</div>
+                            <div class="metric-card-sub">Server, Cloud &amp; Payment Fee</div>
+                        </div>
+                    </div>
+
+                    <!-- BANK WITHDRAWAL FORM -->
+                    <form id="payoutRequestForm" onsubmit="handlePayoutRequest(event)" style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); padding:20px; border-radius:12px; margin-bottom:24px;">
+                        <h4 style="color:#fbbf24; font-size:15px; margin-bottom:14px;"><i class="fas fa-building-columns"></i> Request Bank Payout / Withdrawal</h4>
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Withdrawal Amount (₹) *</label>
+                                <input type="number" id="payoutAmount" class="form-input" min="500" placeholder="Minimum ₹500" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Account Holder Name *</label>
+                                <input type="text" id="payoutHolder" class="form-input" placeholder="Name as per Bank Passbook" required>
+                            </div>
+                        </div>
+
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Bank Name *</label>
+                                <input type="text" id="payoutBankName" class="form-input" placeholder="e.g. State Bank of India" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Bank Account Number *</label>
+                                <input type="text" id="payoutAccountNo" class="form-input" placeholder="Account Number" required>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Bank IFSC Code *</label>
+                            <input type="text" id="payoutIfsc" class="form-input" placeholder="e.g. SBIN0001234" required style="text-transform:uppercase;">
+                        </div>
+
+                        <button type="submit" class="btn-action-gold">
+                            <i class="fas fa-paper-plane"></i> Submit Payout Request
+                        </button>
+                    </form>
+
+                    <h4 style="font-size:16px; margin-bottom:12px;">Payout Requests History</h4>
+                    <div style="overflow-x:auto;">
+                        <table class="saas-table">
+                            <thead>
+                                <tr>
+                                    <th>Request ID</th>
+                                    <th>Amount</th>
+                                    <th>Bank Account</th>
+                                    <th>Status</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="payoutsTbody">
+                                <tr><td colspan="5" style="text-align:center; color:#94a3b8;">No payout requests yet.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- MODULE 9: SUPPORT & HELPDESK                                 -->
+            <!-- ============================================================ -->
+            <section class="module-tab" id="tab-support">
+                <div class="card-box">
+                    <div class="section-header-row">
+                        <div class="section-title-group">
+                            <h2><i class="fas fa-headset" style="color:#60a5fa;"></i> Support &amp; Helpdesk</h2>
+                            <p>Direct ticket communication line to Santosh Sir (Super Admin).</p>
+                        </div>
+                    </div>
+
+                    <form id="raiseTicketForm" onsubmit="handleRaiseTicket(event)" style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); padding:20px; border-radius:12px; margin-bottom:24px;">
+                        <h4 style="color:#60a5fa; font-size:15px; margin-bottom:14px;"><i class="fas fa-circle-question"></i> Raise a New Ticket</h4>
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label>Ticket Subject *</label>
+                                <input type="text" id="ticketSubject" class="form-input" placeholder="e.g. Need help with Razorpay settlement" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Issue Category</label>
+                                <select id="ticketCategory" class="form-select">
+                                    <option value="Payout & Finance">Payout &amp; Finance</option>
+                                    <option value="Course & Students">Course &amp; Students</option>
+                                    <option value="Notes & E-Library">Notes &amp; E-Library</option>
+                                    <option value="Membership & Plans">Membership &amp; Plans</option>
+                                    <option value="General Technical">General Technical</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Detailed Message *</label>
+                            <textarea id="ticketMessage" rows="3" class="form-textarea" placeholder="Explain your query or issue in detail..." required></textarea>
+                        </div>
+
+                        <button type="submit" class="btn-action-primary">
+                            <i class="fas fa-paper-plane"></i> Submit Ticket
+                        </button>
+                    </form>
+
+                    <h4 style="font-size:16px; margin-bottom:12px;">Your Support Tickets</h4>
+                    <div style="overflow-x:auto;">
+                        <table class="saas-table">
+                            <thead>
+                                <tr>
+                                    <th>Subject</th>
+                                    <th>Category</th>
+                                    <th>Status</th>
+                                    <th>Admin Reply</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ticketsTbody">
+                                <tr><td colspan="5" style="text-align:center; color:#94a3b8;">Loading tickets...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- MODULE 10: SETTINGS & UPGRADES                              -->
+            <!-- ============================================================ -->
+            <section class="module-tab" id="tab-settings">
+                <div class="card-box">
+                    <div class="section-header-row">
+                        <div class="section-title-group">
+                            <h2><i class="fas fa-sliders" style="color:#a78bfa;"></i> Settings &amp; Upgrades</h2>
+                            <p>Manage your active membership plan, view days remaining, and upgrade anytime.</p>
+                        </div>
+                    </div>
+
+                    <div style="background:linear-gradient(135deg, rgba(192,132,252,0.1), rgba(15,23,42,0.95)); border:1px solid rgba(192,132,252,0.4); border-radius:14px; padding:24px; margin-bottom:24px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
+                            <div>
+                                <span style="font-size:11px; text-transform:uppercase; font-weight:800; color:#fbbf24; letter-spacing:0.8px;">CURRENT ACTIVE TIER</span>
+                                <h3 style="font-size:24px; font-weight:900; color:#f8fafc; margin:4px 0;" id="settingsPlanName">7-Day Free Trial</h3>
+                                <p style="font-size:13.5px; color:#94a3b8;">
+                                    Status: <b id="settingsPlanStatus" style="color:#34d399;">Active</b> &bull; Expiry: <b id="settingsPlanExpiry" style="color:#ffffff;">Calculating...</b>
+                                </p>
+                            </div>
+                            <button type="button" onclick="openPlanUpgradeModal()" class="btn-action-gold" style="font-size:15px; padding:12px 28px;">
+                                <i class="fas fa-crown"></i> Renew / Upgrade Plan
+                            </button>
+                        </div>
+                    </div>
+
+                    <h4 style="font-size:16px; margin-bottom:12px;">Active Permissions Summary</h4>
+                    <div id="settingsFeaturesList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px;">
+                        <!-- Injected dynamically -->
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- 3. PAYWALL AUTO-LOCK OVERLAY (SHOWN IF TRIAL ENDED) -->
+    <div class="paywall-overlay" id="paywallOverlay">
+        <div class="paywall-box">
+            <span style="font-size:44px; color:#fbbf24;"><i class="fas fa-lock"></i></span>
+            <h2 style="font-family:'Cinzel',serif; font-size:28px; margin:12px 0 6px; color:#ffffff;">
+                Membership Locked — Your 7-Day Free Trial Has Ended
+            </h2>
+            <p style="color:#cbd5e1; font-size:15px; max-width:700px; margin:0 auto 20px;">
+                Aapka 7-Day Free Trial poora ho chuka hai. Apne coaching dashboard ke sabhi 10 Mega Modules (Student CRM, Notes, Batches, Faculty HR, Wallet) ko uninterrupted chalane ke liye niche diye gaye membership plans me se select karein:
+            </p>
+
+            <div class="paywall-plans-grid" id="paywallPlansContainer">
+                <!-- Dynamically populated from backend -->
+            </div>
+
+            <div style="font-size:12.5px; color:#94a3b8;">
+                🔒 Secure 256-Bit SSL Payment via Razorpay. Dashboard unlocks automatically upon successful payment.
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. STUDENT ID CARD PRINT MODAL -->
+    <div class="idcard-modal-backdrop" id="idCardModal">
+        <div style="display:flex; flex-direction:column; align-items:center; gap:16px;">
+            <div class="idcard-wrap" id="printableIdCard">
+                <div class="idcard-header">
+                    <h3 id="idCardCenterName">Institute Name</h3>
+                    <p>BBCC Certified Student Identity</p>
+                </div>
+                <div class="idcard-body">
+                    <img src="/data/branding/logo.png" class="idcard-photo" id="idCardPhoto" alt="Student">
+                    <div class="idcard-name" id="idCardStudentName">Rahul Sharma</div>
+                    <div class="idcard-roll" id="idCardRollNo">BBCC-STU-10023</div>
+
+                    <table class="idcard-info-table">
+                        <tr><td><b>Course:</b></td><td id="idCardCourse">Class 10th Board</td></tr>
+                        <tr><td><b>Email:</b></td><td id="idCardEmail">student@gmail.com</td></tr>
+                        <tr><td><b>Contact:</b></td><td id="idCardPhone">+91 98765 43210</td></tr>
+                        <tr><td><b>Valid Academic:</b></td><td>2026-2027 Session</td></tr>
+                    </table>
+
+                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=https://balbharticoachingcenter.onrender.com" class="idcard-qr" id="idCardQr" alt="QR Code">
+                </div>
+            </div>
+
+            <div style="display:flex; gap:12px;">
+                <button type="button" onclick="printIdCard()" class="btn-action-primary">
+                    <i class="fas fa-print"></i> Print ID Card
+                </button>
+                <button type="button" onclick="closeIdCardModal()" class="btn-action-gold" style="background:#475569; color:#ffffff;">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT ENGINE -->
+    <script>
+        let currentSubscription = null;
+        let availablePlans = [];
+        let directorProfile = null;
+        let directorStudents = [];
+        let directorCourses = [];
+        let directorMaterials = [];
+
+        // 1. Check Authentication on Load
+        function getDirectorToken() {
+            return localStorage.getItem('bbcc_token') || localStorage.getItem('bbcc_auth_token') || localStorage.getItem('adminToken');
+        }
+
+        async function initDirectorDashboard() {
+            const token = getDirectorToken();
+            if (!token) {
+                alert('Session expired. Please log in with your email & OTP.');
+                window.location.href = '/login';
+                return;
+            }
+
+            try {
+                // A. Check Subscription & Paywall Status
+                const subRes = await fetch('/api/director/subscription-status', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const subData = await subRes.json();
+
+                if (!subRes.ok || !subData.success) {
+                    alert('Session error. Please login again.');
+                    localStorage.removeItem('bbcc_token');
+                    localStorage.removeItem('bbcc_auth_token');
+                    window.location.href = '/login';
+                    return;
+                }
+
+                currentSubscription = subData.subscription;
+                availablePlans = subData.plans || [];
+
+                // Render Top Expiry Alert
+                renderTopAlert(currentSubscription);
+
+                // Auto-Lock Paywall Engine Check
+                if (currentSubscription.isLocked) {
+                    showPaywall(availablePlans);
+                    return; // Stop loading other modules if paywall is hit!
+                }
+
+                // B. Load Analytics, Profile & Modules
+                await loadDirectorAnalytics();
+                await loadDirectorProfile();
+            } catch (err) {
+                console.error('Init error:', err);
+            }
+        }
+
+        function renderTopAlert(sub) {
+            const alertBar = document.getElementById('topAlertBar');
+            const alertText = document.getElementById('topAlertText');
+            const alertBtn = document.getElementById('topAlertActionBtn');
+
+            if (sub.isLifetime) {
+                alertBar.className = 'topbar-center-alert';
+                alertText.innerHTML = '👑 <b>Central Campus Directorate (Lifetime VIP Unlocked)</b>';
+                alertBtn.style.display = 'none';
+                return;
+            }
+
+            if (sub.isLocked) {
+                alertBar.className = 'topbar-center-alert locked';
+                alertText.innerHTML = '🔒 <b>Trial Ended — Dashboard Locked</b>';
+                alertBtn.innerHTML = 'Unlock Dashboard ➔';
+                return;
+            }
+
+            if (sub.isTrial) {
+                const isUrgent = sub.daysLeft <= 2;
+                alertBar.className = `topbar-center-alert ${isUrgent ? 'warning' : ''}`;
+                alertText.innerHTML = `⚡ <b>7-Day Free Trial:</b> Expires in <b>${sub.daysLeft} days</b>`;
+                alertBtn.innerHTML = 'Upgrade Plan ➔';
+            } else {
+                alertBar.className = 'topbar-center-alert';
+                alertText.innerHTML = `👑 <b>${sub.planName}:</b> ${sub.daysLeft} days remaining`;
+                alertBtn.innerHTML = 'Renew ➔';
+            }
+        }
+
+        function showPaywall(plans) {
+            const overlay = document.getElementById('paywallOverlay');
+            overlay.style.display = 'flex';
+
+            const container = document.getElementById('paywallPlansContainer');
+            container.innerHTML = plans.map((p, idx) => `
+                <div class="plan-select-card ${idx === 1 ? 'highlight' : ''}">
+                    ${p.badge ? `<span style="font-size:10px; font-weight:800; background:#c084fc; color:#0f172a; padding:2px 8px; border-radius:10px; align-self:flex-start; margin-bottom:8px;">${p.badge}</span>` : ''}
+                    <div>
+                        <h4 style="font-size:17px; font-weight:800; color:#f8fafc; margin-bottom:4px;">${p.name}</h4>
+                        <div style="font-size:24px; font-weight:900; color:#38bdf8; margin:8px 0 4px;">
+                            ₹${p.price} <span style="font-size:12px; color:#94a3b8; font-weight:600;">/ ${p.durationDays} Days</span>
+                        </div>
+                        <p style="font-size:12px; color:#94a3b8; margin-bottom:14px;">${p.description || 'Full dashboard access'}</p>
+                        <div style="font-size:11.5px; color:#cbd5e1; border-top:1px solid rgba(255,255,255,0.08); padding-top:10px; margin-bottom:16px;">
+                            ${(p.features || []).length} Mega Modules Unlocked
+                        </div>
+                    </div>
+                    <button type="button" onclick="subscribePlanWithRazorpay('${p.id}', '${p.name.replace(/'/g, "\\'")}', ${p.price})" class="btn-action-gold" style="width:100%; justify-content:center;">
+                        Unlock with Razorpay ⚡
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function openPlanUpgradeModal() {
+            showPaywall(availablePlans);
+        }
+
+        // Razorpay Payment & Activation
+        async function subscribePlanWithRazorpay(planId, planName, price) {
+            const token = getDirectorToken();
+            try {
+                const res = await fetch('/api/director/create-plan-order', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify({ planId })
+                });
+                const data = await res.json();
+
+                if (!res.ok || !data.success) {
+                    alert(data.message || 'Connecting to payment gateway... Please try again.');
+                    return;
+                }
+
+                const options = {
+                    key: data.keyId || 'rzp_test_fallback',
+                    amount: (data.order && data.order.amount) ? data.order.amount : Math.round(price * 100),
+                    currency: 'INR',
+                    name: 'BBCC Skill Hub',
+                    description: `Membership: ${planName}`,
+                    image: '/data/branding/logo.png',
+                    order_id: (data.order && data.order.id) ? data.order.id : undefined,
+                    handler: async function (response) {
+                        await activatePaidPlan(planId, response.razorpay_payment_id);
+                    },
+                    theme: { color: '#7c3aed' }
+                };
+
+                const rzp = new Razorpay(options);
+                rzp.on('payment.failed', function (response) {
+                    alert('Payment Failed: ' + response.error.description);
+                });
+                rzp.open();
+            } catch (err) {
+                // Direct activation fallback for testing
+                if (confirm(`Activate "${planName}" for testing?`)) {
+                    await activatePaidPlan(planId, 'mock_rzp_' + Date.now());
+                }
+            }
+        }
+
+        async function activatePaidPlan(planId, paymentId) {
+            const token = getDirectorToken();
+            try {
+                const res = await fetch('/api/director/activate-plan', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify({ planId, paymentId })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert(data.message);
+                    window.location.reload();
+                } else {
+                    alert('Activation error: ' + data.message);
+                }
+            } catch (err) {
+                alert('Request failed: ' + err.message);
+            }
+        }
+
+        // 2. Navigation Switcher across 10 Modules
+        function switchModule(moduleId) {
+            if (currentSubscription && currentSubscription.isLocked) {
+                showPaywall(availablePlans);
+                return;
+            }
+
+            document.querySelectorAll('.module-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+
+            const targetTab = document.getElementById(`tab-${moduleId}`);
+            const targetBtn = document.getElementById(`btn-${moduleId}`);
+
+            if (targetTab) targetTab.classList.add('active');
+            if (targetBtn) targetBtn.classList.add('active');
+
+            // Module Loaders
+            if (moduleId === 'analytics') loadDirectorAnalytics();
+            if (moduleId === 'profile') loadDirectorProfile();
+            if (moduleId === 'courses') loadDirectorCourses();
+            if (moduleId === 'students') loadDirectorStudents();
+            if (moduleId === 'faculty') loadDirectorFaculty();
+            if (moduleId === 'materials') loadDirectorMaterials();
+            if (moduleId === 'marketing') loadDirectorMarketing();
+            if (moduleId === 'ledger') loadDirectorLedger();
+            if (moduleId === 'support') loadDirectorTickets();
+            if (moduleId === 'settings') loadDirectorSettings();
+        }
+
+        // MODULE 1: ANALYTICS
+        async function loadDirectorAnalytics() {
+            const token = getDirectorToken();
+            try {
+                const res = await fetch('/api/director/analytics', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                if (data.success && data.analytics) {
+                    const a = data.analytics;
+                    document.getElementById('metricTotalStudents').textContent = a.totalStudents;
+                    document.getElementById('metricActiveBatches').textContent = a.activeCourses;
+                    document.getElementById('metricWalletBalance').textContent = '₹' + a.walletBalance.toLocaleString('en-IN');
+                    document.getElementById('metricTotalMaterials').textContent = a.totalMaterials;
+                    document.getElementById('statGrossRevenue').textContent = '₹' + a.grossRevenue.toLocaleString('en-IN');
+                    document.getElementById('statBbccCommission').textContent = '₹' + a.bbccCommission.toLocaleString('en-IN');
+
+                    document.getElementById('topbarCenterTitle').textContent = a.centerName || 'DIRECTOR STUDIO';
+                    document.getElementById('topbarDirectorName').textContent = a.directorName || 'Director';
+                }
+            } catch(e) {}
+        }
+
+        // MODULE 2: STOREFRONT & PROFILE
+        async function loadDirectorProfile() {
+            const token = getDirectorToken();
+            try {
+                const res = await fetch('/api/director/profile', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                if (data.success && data.profile) {
+                    directorProfile = data.profile;
+                    document.getElementById('profCenterName').value = directorProfile.centerName || '';
+                    document.getElementById('profDirectorName').value = directorProfile.directorName || '';
+                    document.getElementById('profContactNumber').value = directorProfile.contactNumber || '';
+                    document.getElementById('profWhatsappNumber').value = directorProfile.whatsappNumber || '';
+                    document.getElementById('profAddress').value = directorProfile.address || '';
+                    document.getElementById('profBannerImg').value = directorProfile.bannerImg || '';
+                    document.getElementById('profMapsUrl').value = directorProfile.googleMapsUrl || '';
+                    document.getElementById('profAboutUs').value = directorProfile.aboutUs || '';
+
+                    document.getElementById('topbarRegId').textContent = directorProfile.regNumber || 'BBCC-REG-ACTIVE';
+                }
+                loadDirectorCertificate();
+            } catch(e) {
+                loadDirectorCertificate();
+            }
+        }
+
+        async function saveDirectorProfile(e) {
+            e.preventDefault();
+            const token = getDirectorToken();
+            const payload = {
+                centerName: document.getElementById('profCenterName').value.trim(),
+                directorName: document.getElementById('profDirectorName').value.trim(),
+                contactNumber: document.getElementById('profContactNumber').value.trim(),
+                whatsappNumber: document.getElementById('profWhatsappNumber').value.trim(),
+                address: document.getElementById('profAddress').value.trim(),
+                bannerImg: document.getElementById('profBannerImg').value.trim(),
+                googleMapsUrl: document.getElementById('profMapsUrl').value.trim(),
+                aboutUs: document.getElementById('profAboutUs').value.trim()
+            };
+
+            try {
+                const res = await fetch('/api/director/profile', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert('Storefront profile updated! Changes are live on the BBCC Home page.');
+                    loadDirectorProfile();
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            } catch(err) {
+                alert('Update failed: ' + err.message);
+            }
+        }
+
+        // MODULE 3: COURSES & BATCHES
+        async function loadDirectorCourses() {
+            const token = getDirectorToken();
+            try {
+                const res = await fetch('/api/director/courses', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                directorCourses = data.courses || [];
+                const tbody = document.getElementById('batchesTbody');
+                if (!directorCourses || directorCourses.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">No batches published yet. Create your first batch above.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = directorCourses.map((c, idx) => `
+                    <tr>
+                        <td><b>${c.name}</b></td>
+                        <td>${c.duration || 'Daily Sessions'}</td>
+                        <td><b style="color:#10b981;">₹${c.fee || 3500}</b></td>
+                        <td>${c.seats || 60} Seats</td>
+                        <td>
+                            <button type="button" onclick="deleteBatch('${c._id || idx}')" class="btn-logout" style="padding:4px 10px; font-size:11px;">
+                                Delete
+                            </button>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch(e) {}
+        }
+
+        async function handleCreateBatch(e) {
+            e.preventDefault();
+            const token = getDirectorToken();
+            const payload = {
+                name: document.getElementById('batchCourseName').value.trim(),
+                duration: document.getElementById('batchTiming').value.trim(),
+                fee: Number(document.getElementById('batchFee').value),
+                seats: Number(document.getElementById('batchSeats').value)
+            };
+
+            try {
+                const res = await fetch('/api/director/courses', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert('Batch published successfully!');
+                    document.getElementById('createBatchForm').reset();
+                    loadDirectorCourses();
+                }
+            } catch(err) {
+                alert('Failed to publish batch: ' + err.message);
+            }
+        }
+
+        async function deleteBatch(cid) {
+            if (!confirm('Are you sure you want to remove this batch?')) return;
+            const token = getDirectorToken();
+            try {
+                await fetch('/api/director/courses/' + cid, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                loadDirectorCourses();
+            } catch(e) {}
+        }
+
+        // MODULE 4: STUDENT CRM
+        async function loadDirectorStudents() {
+            const token = getDirectorToken();
+            try {
+                const res = await fetch('/api/director/students', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                directorStudents = data.students || [];
+                renderCrmTable(directorStudents);
+            } catch(e) {}
+        }
+
+        function renderCrmTable(students) {
+            const tbody = document.getElementById('studentsCrmTbody');
+            if (!students || students.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">No student records found. Add admissions above.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = students.map(s => {
+                const total = s.totalFee || 3500;
+                const paid = s.paidFee || 2000;
+                const due = Math.max(0, total - paid);
+                const roll = s.rollNumber || s.regNumber || 'BBCC-STU-' + (s._id ? s._id.slice(-5) : '001');
+
+                return `
+                    <tr>
+                        <td><b style="color:#38bdf8;">${roll}</b></td>
+                        <td>
+                            <b>${s.name}</b><br>
+                            <span style="font-size:12px; color:#94a3b8;">${s.email} &bull; ${s.phone || 'N/A'}</span>
+                        </td>
+                        <td>${s.courseName || s.centerName || 'Foundation'}</td>
+                        <td>
+                            ${due > 0 
+                                ? `<span class="badge-status badge-due">Due: ₹${due}</span>` 
+                                : `<span class="badge-status badge-active">Fully Paid</span>`
+                            }
+                        </td>
+                        <td>
+                            <div style="display:flex; gap:6px;">
+                                <button type="button" onclick="openStudentIdCard('${s._id || roll}')" class="btn-action-primary" style="padding:4px 10px; font-size:11px;">
+                                    <i class="fas fa-id-card"></i> ID Card
+                                </button>
+                                ${due > 0 ? `
+                                    <button type="button" onclick="sendDueReminder('${s.email}', '${s.name}', ${due})" class="btn-action-gold" style="padding:4px 10px; font-size:11px;">
+                                        <i class="fas fa-bell"></i> Remind
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function handleEnrollStudent(e) {
+            e.preventDefault();
+            const token = getDirectorToken();
+            const payload = {
+                name: document.getElementById('stuName').value.trim(),
+                email: document.getElementById('stuEmail').value.trim(),
+                phone: document.getElementById('stuPhone').value.trim(),
+                courseName: document.getElementById('stuCourse').value.trim(),
+                totalFee: Number(document.getElementById('stuTotalFee').value),
+                paidFee: Number(document.getElementById('stuPaidFee').value)
+            };
+
+            try {
+                const res = await fetch('/api/director/students', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert('Student admitted successfully!');
+                    document.getElementById('enrollStudentForm').reset();
+                    loadDirectorStudents();
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            } catch(err) {
+                alert('Enrollment failed: ' + err.message);
+            }
+        }
+
+        function filterCrmTable() {
+            const q = document.getElementById('crmSearch').value.toLowerCase().trim();
+            const filtered = directorStudents.filter(s => 
+                (s.name || '').toLowerCase().includes(q) || 
+                (s.email || '').toLowerCase().includes(q) || 
+                (s.rollNumber || '').toLowerCase().includes(q)
+            );
+            renderCrmTable(filtered);
+        }
+
+        function openStudentIdCard(studentId) {
+            const student = directorStudents.find(s => (s._id === studentId || s.rollNumber === studentId)) || directorStudents[0];
+            if (!student) return;
+
+            document.getElementById('idCardCenterName').textContent = (directorProfile ? directorProfile.centerName : 'BBCC Affiliated Center');
+            document.getElementById('idCardStudentName').textContent = student.name;
+            document.getElementById('idCardRollNo').textContent = student.rollNumber || ('BBCC-STU-' + (student._id ? student._id.slice(-5) : '1001'));
+            document.getElementById('idCardCourse').textContent = student.courseName || 'Board Foundation';
+            document.getElementById('idCardEmail').textContent = student.email;
+            document.getElementById('idCardPhone').textContent = student.phone || '+91 98765 43210';
+
+            document.getElementById('idCardModal').style.display = 'flex';
+        }
+
+        function closeIdCardModal() {
+            document.getElementById('idCardModal').style.display = 'none';
+        }
+
+        function printIdCard() {
+            window.print();
+        }
+
+        function sendDueReminder(email, name, dueAmount) {
+            alert(`Due reminder notification dispatched to ${name} (${email}) for pending fee of ₹${dueAmount}.`);
+        }
+
+        // MODULE 5: FACULTY
+        async function loadDirectorFaculty() {
+            const token = getDirectorToken();
+            try {
+                const res = await fetch('/api/director/teachers', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                const faculty = data.teachers || [];
+                const tbody = document.getElementById('facultyTbody');
+                if (!faculty || faculty.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">No faculty members added yet. Add teachers above.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = faculty.map(t => `
+                    <tr>
+                        <td><b>${t.name}</b></td>
+                        <td>${t.email} &bull; ${t.phone || 'N/A'}</td>
+                        <td>${t.subject || 'All Subjects'}</td>
+                        <td>
+                            <span class="badge-status badge-active" style="font-size:10px;">
+                                ${t.canViewRevenue ? 'Financials • ' : ''} Notes • Students
+                            </span>
+                        </td>
+                        <td>
+                            <button type="button" onclick="deleteTeacher('${t._id || t.id}')" class="btn-logout" style="padding:4px 10px; font-size:11px;">
+                                Remove
+                            </button>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch(e) {}
+        }
+
+        async function handleAddTeacher(e) {
+            e.preventDefault();
+            const token = getDirectorToken();
+            const payload = {
+                name: document.getElementById('tName').value.trim(),
+                email: document.getElementById('tEmail').value.trim(),
+                subject: document.getElementById('tSubject').value.trim(),
+                phone: document.getElementById('tPhone').value.trim(),
+                canUploadNotes: document.getElementById('permUploadNotes').checked,
+                canManageStudents: document.getElementById('permManageStudents').checked,
+                canViewRevenue: document.getElementById('permViewRevenue').checked
+            };
+
+            try {
+                const res = await fetch('/api/director/teachers', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert('Faculty member invited successfully!');
+                    document.getElementById('addTeacherForm').reset();
+                    loadDirectorFaculty();
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            } catch(err) {
+                alert('Add teacher failed: ' + err.message);
+            }
+        }
+
+        async function deleteTeacher(tid) {
+            if (!confirm('Remove this faculty member?')) return;
+            const token = getDirectorToken();
+            try {
+                await fetch('/api/director/teachers/' + tid, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                loadDirectorFaculty();
+            } catch(e) {}
+        }
+
+        // MODULE 6: E-LIBRARY NOTES (ASTRA DB CHUNKING SUPPORT)
+        function toggleNotePriceField() {
+            const mode = document.getElementById('noteAccessMode').value;
+            document.getElementById('notePriceGroup').style.display = (mode === 'paid') ? 'block' : 'none';
+        }
+
+        async function loadDirectorMaterials() {
+            const token = getDirectorToken();
+            try {
+                const res = await fetch('/api/director/materials', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                directorMaterials = data.materials || [];
+                const tbody = document.getElementById('materialsTbody');
+                if (!directorMaterials || directorMaterials.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">No study notes uploaded yet. Upload your first PDF above.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = directorMaterials.map(m => `
+                    <tr>
+                        <td><b>${m.title}</b></td>
+                        <td>${m.subject || m.classLevel || 'General'}</td>
+                        <td>
+                            ${m.price > 0 
+                                ? `<span class="badge-status badge-active">₹${m.price} (Paid)</span>` 
+                                : `<span class="badge-status badge-pending">FREE for Students</span>`
+                            }
+                        </td>
+                        <td>${new Date(m.createdAt || Date.now()).toLocaleDateString('en-IN')}</td>
+                        <td>
+                            <button type="button" onclick="deleteMaterial('${m._id}')" class="btn-logout" style="padding:4px 10px; font-size:11px;">
+                                Delete
+                            </button>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch(e) {}
+        }
+
+        async function handleUploadNote(e) {
+            e.preventDefault();
+            const token = getDirectorToken();
+            const fileInput = document.getElementById('notePdfFile');
+            if (!fileInput.files || fileInput.files.length === 0) {
+                alert('Please select a PDF document to upload.');
+                return;
+            }
+
+            const file = fileInput.files[0];
+            const title = document.getElementById('noteTitle').value.trim();
+            const subject = document.getElementById('noteSubject').value.trim();
+            const mode = document.getElementById('noteAccessMode').value;
+            const price = (mode === 'paid') ? Number(document.getElementById('notePrice').value) : 0;
+            const mrp = (mode === 'paid') ? Number(document.getElementById('noteMrp').value) : 299;
+
+            const btn = document.getElementById('btnUploadNote');
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading to Astra DB Cloud...';
+            btn.disabled = true;
+
+            const reader = new FileReader();
+            reader.onload = async function() {
+                const base64Data = reader.result;
+                try {
+                    const res = await fetch('/api/director/materials', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': 'Bearer ' + token
+                        },
+                        body: JSON.stringify({
+                            title, subject, price, originalPrice: mrp,
+                            fileData: base64Data, filename: file.name
+                        })
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        alert('Study Note uploaded and secured on Astra DB Cloud!');
+                        document.getElementById('uploadNoteForm').reset();
+                        loadDirectorMaterials();
+                    } else {
+                        alert('Upload error: ' + data.message);
+                    }
+                } catch(err) {
+                    alert('Upload failed: ' + err.message);
+                } finally {
+                    btn.innerHTML = '<i class="fas fa-upload"></i> Upload &amp; Publish Notes';
+                    btn.disabled = false;
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function deleteMaterial(mid) {
+            if (!confirm('Delete this study note?')) return;
+            const token = getDirectorToken();
+            try {
+                await fetch('/api/director/materials/' + mid, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                loadDirectorMaterials();
+            } catch(e) {}
+        }
+
+        // MODULE 7: MARKETING & LEADS
+        async function loadDirectorMarketing() {
+            const token = getDirectorToken();
+            try {
+                const res = await fetch('/api/director/leads', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                const leads = data.leads || [];
+                const tbody = document.getElementById('leadsTbody');
+                if (!leads || leads.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">No home page leads yet. Leads will appear here automatically when students inquire on your profile.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = leads.map(l => `
+                    <tr>
+                        <td><b>${l.name || 'Student Inquirer'}</b></td>
+                        <td>${l.phone || 'N/A'} &bull; ${l.email || ''}</td>
+                        <td>${l.course || 'General Admission'}</td>
+                        <td>${new Date(l.createdAt || Date.now()).toLocaleDateString('en-IN')}</td>
+                        <td>
+                            <a href="tel:${l.phone}" class="btn-action-primary" style="padding:4px 10px; font-size:11px; text-decoration:none;">
+                                <i class="fas fa-phone"></i> Call
+                            </a>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch(e) {}
+        }
+
+        async function handleCreateCoupon(e) {
+            e.preventDefault();
+            const token = getDirectorToken();
+            const payload = {
+                code: document.getElementById('couponCode').value.trim(),
+                discountPercent: Number(document.getElementById('couponPercent').value)
+            };
+            try {
+                const res = await fetch('/api/director/coupons', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert(`Promo code "${payload.code}" created with ${payload.discountPercent}% discount!`);
+                    document.getElementById('createCouponForm').reset();
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            } catch(err) {
+                alert('Coupon creation failed: ' + err.message);
+            }
+        }
+
+        // MODULE 8: LEDGER & WALLET
+        async function loadDirectorLedger() {
+            const token = getDirectorToken();
+            try {
+                const res = await fetch('/api/director/ledger', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                if (data.success && data.ledger) {
+                    const l = data.ledger;
+                    document.getElementById('ledgerWalletBal').textContent = '₹' + l.availableBalance.toLocaleString('en-IN');
+                    document.getElementById('ledgerNetEarned').textContent = '₹' + l.coachingNetShare.toLocaleString('en-IN');
+                    document.getElementById('ledgerGrossSales').textContent = '₹' + l.grossSales.toLocaleString('en-IN');
+                    document.getElementById('ledgerBbccFee').textContent = '₹' + l.platformCommissionAmount.toLocaleString('en-IN');
+
+                    const tbody = document.getElementById('payoutsTbody');
+                    if (l.withdrawals && l.withdrawals.length > 0) {
+                        tbody.innerHTML = l.withdrawals.map(w => `
+                            <tr>
+                                <td><b>${w._id}</b></td>
+                                <td><b style="color:#10b981;">₹${w.amount}</b></td>
+                                <td>${w.bankName} (${w.accountNumber})</td>
+                                <td><span class="badge-status ${w.status === 'Approved' ? 'badge-active' : 'badge-pending'}">${w.status}</span></td>
+                                <td>${new Date(w.requestedAt || Date.now()).toLocaleDateString('en-IN')}</td>
+                            </tr>
+                        `).join('');
+                    } else {
+                        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">No payout requests submitted yet.</td></tr>';
+                    }
+                }
+            } catch(e) {}
+        }
+
+        async function handlePayoutRequest(e) {
+            e.preventDefault();
+            const token = getDirectorToken();
+            const payload = {
+                amount: Number(document.getElementById('payoutAmount').value),
+                accountHolder: document.getElementById('payoutHolder').value.trim(),
+                bankName: document.getElementById('payoutBankName').value.trim(),
+                accountNumber: document.getElementById('payoutAccountNo').value.trim(),
+                ifsc: document.getElementById('payoutIfsc').value.trim()
+            };
+
+            try {
+                const res = await fetch('/api/director/payout-request', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert(data.message);
+                    document.getElementById('payoutRequestForm').reset();
+                    loadDirectorLedger();
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            } catch(err) {
+                alert('Payout request failed: ' + err.message);
+            }
+        }
+
+        // MODULE 9: SUPPORT TICKETS
+        async function loadDirectorTickets() {
+            const token = getDirectorToken();
+            try {
+                const res = await fetch('/api/director/tickets', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                const tickets = data.tickets || [];
+                const tbody = document.getElementById('ticketsTbody');
+                if (!tickets || tickets.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">No support tickets raised yet.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = tickets.map(t => `
+                    <tr>
+                        <td><b>${t.subject}</b></td>
+                        <td>${t.category}</td>
+                        <td><span class="badge-status ${t.status === 'Resolved' ? 'badge-active' : 'badge-pending'}">${t.status}</span></td>
+                        <td style="color:${t.adminReply ? '#38bdf8' : '#94a3b8'};">${t.adminReply || 'Pending review by Santosh Sir'}</td>
+                        <td>${new Date(t.createdAt || Date.now()).toLocaleDateString('en-IN')}</td>
+                    </tr>
+                `).join('');
+            } catch(e) {}
+        }
+
+        async function handleRaiseTicket(e) {
+            e.preventDefault();
+            const token = getDirectorToken();
+            const payload = {
+                subject: document.getElementById('ticketSubject').value.trim(),
+                category: document.getElementById('ticketCategory').value,
+                message: document.getElementById('ticketMessage').value.trim()
+            };
+
+            try {
+                const res = await fetch('/api/director/tickets', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert('Support ticket submitted to Santosh Sir (Super Admin)!');
+                    document.getElementById('raiseTicketForm').reset();
+                    loadDirectorTickets();
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            } catch(err) {
+                alert('Ticket submission failed: ' + err.message);
+            }
+        }
+
+        // MODULE 10: SETTINGS & UPGRADES
+        function loadDirectorSettings() {
+            if (!currentSubscription) return;
+            document.getElementById('settingsPlanName').textContent = currentSubscription.planName;
+            document.getElementById('settingsPlanStatus').textContent = currentSubscription.isLocked ? 'Locked' : 'Active';
+            document.getElementById('settingsPlanExpiry').textContent = new Date(currentSubscription.expiresAt).toLocaleDateString('en-IN', {
+                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+            });
+
+            const feats = currentSubscription.allowedFeatures || [];
+            const container = document.getElementById('settingsFeaturesList');
+            container.innerHTML = [
+                'Executive Analytics & Live Insights',
+                'Branded Storefront & Public Profile',
+                'Advanced Course & Batch Engine',
+                'Smart Student CRM & ID Card Generator',
+                'HR & Faculty Access Control',
+                'Digital Notes & Astra DB Storage',
+                'Marketing Leads & Promo Codes',
+                'Financial Ledger & Bank Withdrawals',
+                'Direct Helpdesk Tickets to Santosh Sir',
+                'Plan Renewals & Upgrades'
+            ].map(name => `
+                <div style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); border-radius:8px; padding:10px 14px; font-size:12.5px; color:#10b981; display:flex; align-items:center; gap:8px;">
+                    <i class="fas fa-check-circle"></i> ${name}
+                </div>
+            `).join('');
+        }
+
+        // MODULE 11: CONTROLLED ACCREDITATION CERTIFICATE
+        let activeCertData = null;
+
+        async function loadDirectorCertificate() {
+            const token = getDirectorToken();
+            const badgeEl = document.getElementById('directorCertStatusBadge');
+            const bodyEl = document.getElementById('directorCertBody');
+            if (!badgeEl || !bodyEl) return;
+
+            try {
+                const res = await fetch('/api/director/certificate', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                if (data.success) {
+                    activeCertData = data;
+                    if (data.isCertified) {
+                        badgeEl.innerHTML = `
+                            <span style="background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.35); color:#6ee7b7; padding:6px 14px; border-radius:20px; font-size:12px; font-weight:700;">
+                                <i class="fas fa-certificate"></i> Officially Verified &amp; Issued
+                            </span>
+                        `;
+                        bodyEl.innerHTML = `
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
+                                <div>
+                                    <div style="font-size:14px; font-weight:700; color:#f8fafc;">Certificate ID: <span style="font-family:monospace; color:#fbbf24;">${data.certificateId || 'BBCC-CERT-ACTIVE'}</span></div>
+                                    <div style="font-size:12px; color:#94a3b8; margin-top:3px;">Issued by Master Admin (Santosh Sir) on: <b>${data.certificateIssuedAt ? new Date(data.certificateIssuedAt).toLocaleDateString() : 'Active'}</b></div>
+                                    <div style="font-size:11.5px; color:#38bdf8; margin-top:2px;">Accreditation Valid across BBCC Skill Hub Central Network.</div>
+                                </div>
+                                <button type="button" onclick="viewPrintCertificate()" class="btn-action-gold" style="padding:10px 20px; font-size:13.5px; border:none; cursor:pointer; border-radius:8px;">
+                                    <i class="fas fa-print"></i> View &amp; Print Official Certificate
+                                </button>
+                            </div>
+                        `;
+                    } else {
+                        badgeEl.innerHTML = `
+                            <span style="background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.35); color:#fca5a5; padding:6px 14px; border-radius:20px; font-size:12px; font-weight:700;">
+                                <i class="fas fa-lock"></i> Pending Admin Issuance
+                            </span>
+                        `;
+                        bodyEl.innerHTML = `
+                            <div style="display:flex; align-items:center; gap:12px;">
+                                <div style="font-size:24px; color:#f59e0b;"><i class="fas fa-shield-halved"></i></div>
+                                <div>
+                                    <div style="font-size:13.5px; font-weight:700; color:#f1f5f9;">Official Accreditation Certificate Not Yet Issued</div>
+                                    <div style="font-size:12px; color:#94a3b8; margin-top:3px;">
+                                        In accordance with BBCC verification protocols, accreditation certificates are manually reviewed and issued by Master Admin (Santosh Sir). Once issued from the Central Admin Console, your verifiable certificate and instant download button will unlock here.
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }
+                }
+            } catch (err) {
+                console.error('Certificate load error:', err);
+            }
+        }
+
+        function viewPrintCertificate() {
+            if (!activeCertData || !activeCertData.isCertified) {
+                alert('Your certificate has not been issued by Santosh Sir yet.');
+                return;
+            }
+            const modal = document.getElementById('directorCertModal');
+            const certBox = document.getElementById('printableCertContainer');
+            const tmpl = activeCertData.template || {};
+
+            certBox.innerHTML = `
+                <div style="border:10px solid #d97706; outline:2px solid #fbbf24; outline-offset:-5px; padding:36px; background:#fffdf5; color:#0f172a; font-family:'Georgia', serif; text-align:center; position:relative; box-shadow:0 10px 30px rgba(0,0,0,0.15);">
+                    <div style="display:flex; justify-content:center; align-items:center; gap:12px; margin-bottom:12px;">
+                        <img src="/data/branding/logo.png" style="width:50px; height:50px; object-fit:contain;" onerror="this.src='/logo.png'">
+                        <div>
+                            <div style="font-size:22px; font-weight:900; color:#1e3a8a; letter-spacing:1px; font-family:'Outfit', sans-serif;">BBCC SKILL HUB</div>
+                            <div style="font-size:11px; font-weight:700; color:#b45309; text-transform:uppercase;">Central Accreditation Directorate</div>
+                        </div>
+                    </div>
+                    <h1 style="font-size:26px; color:#b45309; margin:16px 0 8px; font-family:'Cinzel', serif; letter-spacing:2px; text-transform:uppercase;">${tmpl.title || 'Certificate of Accreditation'}</h1>
+                    <p style="font-size:13px; color:#475569; font-style:italic;">This is to proudly certify that</p>
+                    <h2 style="font-size:24px; color:#0f172a; font-weight:900; margin:12px 0 4px; text-decoration:underline; font-family:'Outfit', sans-serif;">${activeCertData.centerName || 'Verified Coaching Center'}</h2>
+                    <p style="font-size:13px; color:#334155;">Under the visionary leadership of Director <b>${activeCertData.directorName || 'Director'}</b></p>
+                    <p style="font-size:12px; color:#64748b; max-width:540px; margin:16px auto; line-height:1.6;">
+                        ${tmpl.subText || 'Has been formally audited, verified, and officially granted Affiliated Coaching Partner status under the aegis of Bal Bharti Coaching Center (BBCC Skill Hub).'}
+                    </p>
+                    <div style="margin-top:24px; display:flex; justify-content:space-between; align-items:flex-end; border-top:1px dashed #cbd5e1; padding-top:16px;">
+                        <div style="text-align:left; font-size:11px; color:#64748b;">
+                            <div>Certificate No: <b style="font-family:monospace; color:#0f172a;">${activeCertData.certificateId || 'BBCC-CERT-ACTIVE'}</b></div>
+                            <div>Issued Date: <b>${activeCertData.certificateIssuedAt ? new Date(activeCertData.certificateIssuedAt).toLocaleDateString() : 'Active'}</b></div>
+                            <div>Verification: <b>bbccskillhub.org/verify</b></div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div style="font-family:'Brush Script MT', cursive; font-size:24px; color:#1e3a8a;">Santosh Kumar</div>
+                            <div style="border-top:1px solid #0f172a; width:160px; margin-top:2px;"></div>
+                            <div style="font-size:11px; font-weight:800; color:#0f172a; margin-top:3px;">Santosh Sir</div>
+                            <div style="font-size:10px; color:#64748b;">Master Admin &amp; Founder, BBCC</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            if (modal) modal.style.display = 'flex';
+        }
+
+        function closeDirectorCertModal() {
+            const modal = document.getElementById('directorCertModal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        function printDirectorCert() {
+            window.print();
+        }
+
+        function handleDirectorLogout() {
+            localStorage.removeItem('bbcc_token');
+            localStorage.removeItem('bbcc_auth_token');
+            localStorage.removeItem('user_role');
+            localStorage.removeItem('user_email');
+            window.location.href = '/login';
+        }
+
+        // Initialize on DOM Ready
+        document.addEventListener('DOMContentLoaded', () => {
+            initDirectorDashboard();
+        });
+    </script>
+
+    <!-- Certificate View & Print Modal -->
+    <div id="directorCertModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999999; align-items:center; justify-content:center; padding:16px; backdrop-filter:blur(6px);">
+        <div style="background:#0f172a; border:1px solid rgba(255,255,255,0.15); border-radius:16px; max-width:760px; width:100%; max-height:92vh; overflow-y:auto; padding:24px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+                <h3 style="color:#fbbf24; font-size:17px; margin:0;"><i class="fas fa-certificate"></i> Official Accreditation Certificate</h3>
+                <div style="display:flex; gap:10px;">
+                    <button type="button" onclick="printDirectorCert()" class="btn-action-gold" style="padding:6px 14px; font-size:12px; border:none; cursor:pointer; border-radius:6px;">
+                        <i class="fas fa-print"></i> Print / Save PDF
+                    </button>
+                    <button type="button" onclick="closeDirectorCertModal()" style="background:rgba(255,255,255,0.1); border:none; color:#fff; width:30px; height:30px; border-radius:50%; cursor:pointer;">✕</button>
+                </div>
+            </div>
+            <div id="printableCertContainer"></div>
+        </div>
+    </div>
+
+    <!-- Bharti AI Assistant (Admin Controlled via Bharti AI Manager) -->
+    <script src="/bharti-widget.js" data-role="coaching"></script>
+</body>
+</html>

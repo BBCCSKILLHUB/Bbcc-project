@@ -62,15 +62,17 @@ function extractPdfText(buf) {
     const bodyStr = sm[1];
     const bodyBuf = Buffer.from(bodyStr, 'latin1');
     let txt = '';
+    const INFLATE_MAX = 6 * 1024 * 1024; // zip-bomb se bachne ke liye output cap
     try {
-      txt = zlib.inflateSync(bodyBuf).toString('latin1');
+      txt = zlib.inflateSync(bodyBuf, { maxOutputLength: INFLATE_MAX }).toString('latin1');
     } catch (e1) {
-      try { txt = zlib.inflateRawSync(bodyBuf).toString('latin1'); } catch (e2) { txt = bodyStr; }
+      try { txt = zlib.inflateRawSync(bodyBuf, { maxOutputLength: INFLATE_MAX }).toString('latin1'); } catch (e2) { txt = bodyStr.slice(0, 2 * 1024 * 1024); }
     }
     if (txt.includes('Tj') || txt.includes('TJ') || txt.includes('(')) {
       const opTxt = extractTextOperators(txt);
       if (opTxt) collected.push(opTxt);
     }
+    if (collected.join(' ').length > 60000) break;
   }
 
   // 2. Fallback: scan top-level operators or ASCII strings
@@ -118,7 +120,7 @@ async function getOrExtractFileText(db, fileId) {
   const buf = Buffer.from(f.data, 'base64');
   const txt = extractTextFromFileBuffer(buf, f.mime || '', f.name || '');
   if (txt) {
-    await db.update('files', f.id, { extractedText: txt }).catch(() => {});
+    await db.update('files', f.id, { extractedText: txt }).catch(() => { });
   }
   return txt;
 }
@@ -239,12 +241,12 @@ async function recordLearnedMemory({ db, uid, question, answer, source = 'auto_l
   const normQ = q.toLowerCase();
   const dup = all.find((x) => String(x.question || '').toLowerCase() === normQ);
   if (dup) {
-    await db.update('bharti_memory', dup.id, { answer: a, hits: (dup.hits || 1) + 1, updatedAt: new Date().toISOString() }).catch(() => {});
+    await db.update('bharti_memory', dup.id, { answer: a, hits: (dup.hits || 1) + 1, updatedAt: new Date().toISOString() }).catch(() => { });
     return;
   }
   if (all.length >= 250) {
     const oldest = all.slice().sort((x, y) => (x.hits || 1) - (y.hits || 1))[0];
-    if (oldest) await db.remove('bharti_memory', oldest.id).catch(() => {});
+    if (oldest) await db.remove('bharti_memory', oldest.id).catch(() => { });
   }
   await db.insert('bharti_memory', {
     id: 'bmem_' + uid(),
@@ -254,7 +256,7 @@ async function recordLearnedMemory({ db, uid, question, answer, source = 'auto_l
     source,
     hits: 1,
     createdAt: new Date().toISOString()
-  }).catch(() => {});
+  }).catch(() => { });
 }
 
 function detectLiveStaffRequest(text) {

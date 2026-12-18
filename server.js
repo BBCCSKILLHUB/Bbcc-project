@@ -111,7 +111,8 @@ function emitDbChange(colName, extra = null) {
     }
 }
 function emitToPeer(peerId, obj) {
-    const res = ssePeers.get(String(peerId || ''));
+    const entry = ssePeers.get(String(peerId || ''));
+    const res = entry && entry.res;
     if (!res) return false;
     try { res.write(`data: ${JSON.stringify(obj)}\n\n`); return true; }
     catch (e) { ssePeers.delete(String(peerId || '')); return false; }
@@ -125,7 +126,10 @@ let mem = { users: [], library: [], series: [], files: [], enquiries: [], compla
 let mongo = null;
 let saveTimer = null;
 
-async function purgeExpiredChats() {
+let lastPurgeAt = 0;
+async function purgeExpiredChats(force = false) {
+    if (!force && Date.now() - lastPurgeAt < 60000) return;
+    lastPurgeAt = Date.now();
     const cutoff = Date.now() - CHAT_TTL_MS;
     let changed = false;
     try {
@@ -134,7 +138,7 @@ async function purgeExpiredChats() {
         for (const t of all) {
             const tTime = new Date(t.updatedAt || t.createdAt || 0).getTime();
             if (!tTime || tTime < cutoff) {
-                if (mongo) await col('bharti_chats').deleteOne({ id: t.id }).catch(() => {});
+                if (mongo) await col('bharti_chats').deleteOne({ id: t.id }).catch(() => { });
                 changed = true;
                 continue;
             }
@@ -146,7 +150,7 @@ async function purgeExpiredChats() {
             if (freshMsgs.length !== msgs.length) {
                 t.messages = freshMsgs;
                 changed = true;
-                if (mongo) await col('bharti_chats').updateOne({ id: t.id }, { $set: { messages: freshMsgs } }).catch(() => {});
+                if (mongo) await col('bharti_chats').updateOne({ id: t.id }, { $set: { messages: freshMsgs } }).catch(() => { });
             }
             keep.push(t);
         }
@@ -165,8 +169,8 @@ async function initDb() {
         await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
         mongo = mongoose.connection.db;
         console.log('[db] MongoDB connected');
-        try { await col('bharti_chats').createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }); } catch (e) {}
-        try { await col('users').updateMany({ role: 'developer' }, { $set: { role: 'director', permissions: defaultDirectorPerms() } }); } catch (e) {}
+        try { await col('bharti_chats').createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }); } catch (e) { }
+        try { await col('users').updateMany({ role: 'developer' }, { $set: { role: 'director', permissions: defaultDirectorPerms() } }); } catch (e) { }
         await purgeExpiredChats();
         return;
     }
@@ -346,15 +350,15 @@ async function dispatchPushToSubs(subsFilterFn, pushPayload) {
             try {
                 const r = await webpush.sendWebPush(sub, pushPayload, vapid);
                 if (r && r.ok) sent++;
-                else if (r && (r.status === 404 || r.status === 410)) await db.remove('push_subs', sub.id).catch(() => {});
-            } catch (e) {}
+                else if (r && (r.status === 404 || r.status === 410)) await db.remove('push_subs', sub.id).catch(() => { });
+            } catch (e) { }
         }),
         ...fcmTargets.map(async (rec) => {
             try {
                 const r = await fcm.sendFcmMessage(rec.token, pushPayload);
                 if (r && r.ok) sent++;
-                else if (r && r.invalid) await db.remove('fcm_tokens', rec.id).catch(() => {});
-            } catch (e) {}
+                else if (r && r.invalid) await db.remove('fcm_tokens', rec.id).catch(() => { });
+            } catch (e) { }
         })
     ]);
     return { sent, totalTargeted: webTargets.length + fcmTargets.length };
@@ -385,7 +389,7 @@ async function notifyAllStudentsNewContent({ title, subject, kindLabel, byName }
             </div>`;
             const subj = `📚 New ${kindLabel}: ${title} — BBCC SKILL HUB`;
             for (const em of stuEmails) {
-                sendBrevoEmail({ to: em, subject: subj, html }).catch(() => {});
+                sendBrevoEmail({ to: em, subject: subj, html }).catch(() => { });
             }
         }
     } catch (e) { /* ignore notification dispatch errors */ }
@@ -419,10 +423,10 @@ const pub = (u) => {
     };
 };
 const sign = (u) => jwt.sign({ id: u.id }, JWT_SECRET, { expiresIn: '60d' });
-const hash = (pw) => bcrypt.hash(pw, 10);
+const hash = (pw) => bcrypt.hash(String(pw).slice(0, 200), 10);
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
-const PUBLIC_IMG_MIME = { 'image/png': 1, 'image/jpeg': 1, 'image/webp': 1, 'image/svg+xml': 1 };
+const PUBLIC_IMG_MIME = { 'image/png': 1, 'image/jpeg': 1, 'image/webp': 1 };
 const MIME_OK = {
     'application/pdf': 1, 'image/png': 1, 'image/jpeg': 1, 'image/webp': 1, 'text/plain': 1,
     'application/msword': 1, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 1,
@@ -504,7 +508,7 @@ function sendLoginAlertEmail(u, req, methodLabel) {
         </div>
         <p style="font-size:12.5px;color:#94a3b8;margin-top:14px">यदि यह लॉगिन आपने नहीं किया है, तो तुरंत पासवर्ड बदलें या पोर्टल पर BHARTI Help Chat द्वारा Admin/Director से संपर्क करें।</p>
     </div>`;
-    sendBrevoEmail({ to: u.email, subject: '🔐 New Login Alert — BBCC SKILL HUB', html }).catch(() => {});
+    sendBrevoEmail({ to: u.email, subject: '🔐 New Login Alert — BBCC SKILL HUB', html }).catch(() => { });
 }
 
 async function sendOtpEmail(email, otp) {
@@ -574,10 +578,16 @@ async function getAdminAndDirectorEmails() {
     return Array.from(set).filter(Boolean);
 }
 
-async function nextRoll() {
-    const nums = (await db.all('users')).filter((u) => u.role === 'student').map((u) => u.seq || 0);
-    const seq = (nums.length ? Math.max(...nums) : 0) + 1;
-    return { seq, roll: 'BBCC' + String(seq).padStart(4, '0') };
+let rollChain = Promise.resolve();
+function nextRoll() {
+    const run = async () => {
+        const nums = (await db.all('users')).filter((u) => u.role === 'student').map((u) => u.seq || 0);
+        const seq = (nums.length ? Math.max(...nums) : 0) + 1;
+        return { seq, roll: 'BBCC' + String(seq).padStart(4, '0') };
+    };
+    const p = rollChain.then(run, run);
+    rollChain = p.catch(() => null);
+    return p;
 }
 async function phoneTaken(phone, exceptId) {
     if (!phone) return false;
@@ -592,6 +602,9 @@ async function buildStudent(b, existing) {
     if (out.name.length < 2) return { error: 'नाम लिखें' };
     if (!/^\d{10}$/.test(out.phone)) return { error: '10 अंकों का सही मोबाइल नंबर लिखें' };
     if (out.email && !/^\S+@\S+\.\S+$/.test(out.email)) return { error: 'सही Email लिखें' };
+    if (out.email && envRoleForEmail(out.email) && (!existing || String(existing.email || '').toLowerCase() !== out.email)) {
+        return { error: 'यह Email Admin/Teacher लॉगिन के लिए आरक्षित है — Google/OTP से लॉगिन करें' };
+    }
     if (await phoneTaken(out.phone, existing && existing.id)) return { error: 'यह मोबाइल नंबर पहले से रजिस्टर है' };
     if (out.email) {
         const e = await db.findOne('users', { email: out.email });
@@ -609,9 +622,14 @@ async function buildStudent(b, existing) {
 const app = express();
 app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginOpenerPolicy: false, crossOriginResourcePolicy: false }));
-app.use(express.json({ limit: '15mb' }));
 const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, message: { message: 'बहुत ज़्यादा कोशिशें, कुछ देर बाद प्रयास करें' } });
-app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 400, standardHeaders: true, legacyHeaders: false }));
+app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false }));
+app.use(express.json({ limit: '15mb' }));
+app.use((err, req, res, next) => {
+    if (err && (err.type === 'entity.too.large' || err.status === 413)) return res.status(413).json({ message: 'डेटा बहुत बड़ा है' });
+    if (err && err.type === 'entity.parse.failed') return res.status(400).json({ message: 'गलत डेटा भेजा गया' });
+    next(err);
+});
 
 app.get('/api/push/key', wrap(async (req, res) => {
     const v = await getVapidCreds();
@@ -667,7 +685,7 @@ app.post('/api/fcm/refresh', wrap(async (req, res) => {
     const token = str(req.body.token, 512);
     if (!token || token.length < 20) return bad(res, 'Valid new FCM token required');
     if (oldToken) {
-        await db.remove('fcm_tokens', 'fcm_' + sha256(oldToken).slice(0, 24)).catch(() => {});
+        await db.remove('fcm_tokens', 'fcm_' + sha256(oldToken).slice(0, 24)).catch(() => { });
     }
     const platform = ['android', 'ios', 'web'].includes(req.body.platform) ? req.body.platform : 'android';
     const tid = 'fcm_' + sha256(token).slice(0, 24);
@@ -688,7 +706,7 @@ app.post('/api/fcm/refresh', wrap(async (req, res) => {
 app.post('/api/fcm/unregister', wrap(async (req, res) => {
     const token = str(req.body.token, 512);
     if (!token) return bad(res, 'Token required');
-    await db.remove('fcm_tokens', 'fcm_' + sha256(token).slice(0, 24)).catch(() => {});
+    await db.remove('fcm_tokens', 'fcm_' + sha256(token).slice(0, 24)).catch(() => { });
     res.json({ ok: true });
 }));
 
@@ -745,8 +763,9 @@ app.get('/api/health', (req, res) => {
     res.json({ ok: true, status: 'awake', uptime: Math.round(process.uptime()), db: mongo ? 'mongodb' : 'json' });
 });
 
-app.get('/api/events', (req, res) => {
+app.get('/api/events', wrap(async (req, res) => {
     const peerId = str(req.query.peerId, 80);
+    const sseUser = peerId ? await optionalUser(req) : null;
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -754,15 +773,19 @@ app.get('/api/events', (req, res) => {
     if (res.flushHeaders) res.flushHeaders();
     res.write(`data: ${JSON.stringify({ col: 'connected', ts: Date.now() })}\n\n`);
     sseClients.add(res);
-    if (peerId) ssePeers.set(peerId, res);
+    if (peerId && sseUser) {
+        const existingPeer = ssePeers.get(peerId);
+        if (!existingPeer || existingPeer.userId === sseUser.id) ssePeers.set(peerId, { res, userId: sseUser.id });
+    }
     const ping = setInterval(() => {
-        try { res.write(': ping\n\n'); } catch (e) {}
+        try { res.write(': ping\n\n'); } catch (e) { }
     }, 25000);
     req.on('close', () => {
         clearInterval(ping);
         sseClients.delete(res);
         if (peerId) {
-            ssePeers.delete(peerId);
+            const peerEntry = ssePeers.get(peerId);
+            if (peerEntry && peerEntry.res === res) ssePeers.delete(peerId);
             if (liveClass && liveClass.hostPeerId === peerId) {
                 liveClass = null;
                 liveViewers.clear();
@@ -776,7 +799,7 @@ app.get('/api/events', (req, res) => {
             }
         }
     });
-});
+}));
 
 app.get('/api/config', wrap(async (req, res) => {
     const [users, library, series, site, rzp] = await Promise.all([
@@ -790,7 +813,7 @@ app.get('/api/config', wrap(async (req, res) => {
     try {
         const fw = (process.env.FIREBASE_WEB_CONFIG || '').trim();
         if (fw) firebaseWebConfig = JSON.parse(fw);
-    } catch (e) {}
+    } catch (e) { }
     res.json({
         googleClientId: GOOGLE_CLIENT_ID,
         needSetup: !admins,
@@ -816,7 +839,12 @@ function sVal(override, real) {
 app.get('/api/media/:id', wrap(async (req, res) => {
     const f = await db.get('files', req.params.id);
     if (!f || !f.isPublicAsset) return bad(res, 'Image not found', 404);
+    if (f.mime === 'image/svg+xml') {
+        res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        res.setHeader('Content-Disposition', 'attachment; filename="image.svg"');
+    }
     res.setHeader('Content-Type', f.mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.send(Buffer.from(f.data, 'base64'));
 }));
@@ -874,9 +902,9 @@ app.put('/api/settings', authStaffPerm('settings_site'), wrap(async (req, res) =
         cur.founder = {
             badge: str(b.founder.badge, 100) || cur.founder.badge || '🏛️ Founder & Director Desk',
             name: str(b.founder.name, 100) || cur.founder.name,
-            designation: str(b.founder.designation, 160),
-            address: str(b.founder.address, 200),
-            message: str(b.founder.message, 500),
+            designation: str(b.founder.designation, 160) || cur.founder.designation || '',
+            address: str(b.founder.address, 200) || cur.founder.address || '',
+            message: str(b.founder.message, 500) || cur.founder.message || '',
             photoUrl: fPhoto
         };
     }
@@ -1028,11 +1056,6 @@ app.post('/api/login', authLimit, wrap(async (req, res) => {
         if (!u || !u.passHash || !(await bcrypt.compare(pw, u.passHash))) return bad(res, 'ID या पासवर्ड गलत है', 401);
     }
     if (u.status === 'inactive') return bad(res, 'आपका अकाउंट बंद है, Admin से संपर्क करें', 403);
-    const envRole = u.email ? envRoleForEmail(u.email) : '';
-    if (envRole && u.role !== envRole) {
-        await db.update('users', u.id, { role: envRole });
-        u = await db.get('users', u.id);
-    }
     const site = await getSiteSettings();
     sendLoginAlertEmail(u, req, 'Password Login', site.helpline);
     res.json({ token: sign(u), user: pub(u) });
@@ -1063,9 +1086,13 @@ app.post('/api/otp/send', authLimit, wrap(async (req, res) => {
     const email = str(req.body.email, 120).toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'सही Email पता लिखें');
     if (!BREVO_KEY()) return bad(res, 'Email OTP सेवा अभी सर्वर पर कॉन्फ़िगर नहीं है (EMAIL_API_KEY सेट करें)', 503);
+    const prevOtp = await db.get('otps', email);
+    if (prevOtp && prevOtp.createdAt && Date.now() - prevOtp.createdAt < 30000) {
+        return bad(res, 'OTP अभी बनाया गया है — 30 सेकंड बाद दोबारा कोशिश करें', 429);
+    }
     const otp = String(crypto.randomInt(100000, 999999));
-    await db.remove('otps', email).catch(() => {});
-    await db.insert('otps', { id: email, email, hash: sha256(email + ':' + otp), exp: Date.now() + 10 * 60 * 1000 });
+    await db.remove('otps', email).catch(() => { });
+    await db.insert('otps', { id: email, email, hash: sha256(email + ':' + otp), exp: Date.now() + 10 * 60 * 1000, attempts: 0, createdAt: Date.now() });
     const sent = await sendOtpEmail(email, otp);
     if (!sent) return bad(res, 'OTP भेजने में समस्या आई, थोड़ी देर बाद कोशिश करें', 502);
     res.json({ ok: true, message: '6-अंकों का OTP आपके Email पर भेज दिया गया है' });
@@ -1076,7 +1103,15 @@ app.post('/api/otp/verify', authLimit, wrap(async (req, res) => {
     const otp = str(req.body.otp, 12);
     if (!/^\S+@\S+\.\S+$/.test(email) || !/^\d{4,8}$/.test(otp)) return bad(res, 'सही Email और OTP डालें');
     const rec = await db.get('otps', email);
-    if (!rec || rec.exp < Date.now() || rec.hash !== sha256(email + ':' + otp)) return bad(res, 'OTP गलत है या समय समाप्त हो गया है', 401);
+    if (!rec || rec.exp < Date.now()) return bad(res, 'OTP गलत है या समय समाप्त हो गया है', 401);
+    if ((rec.attempts || 0) >= 5) {
+        await db.remove('otps', email).catch(() => { });
+        return bad(res, 'बहुत ज़्यादा गलत कोशिशें — नया OTP मंगाएँ', 429);
+    }
+    if (rec.hash !== sha256(email + ':' + otp)) {
+        await db.update('otps', email, { attempts: (rec.attempts || 0) + 1 }).catch(() => { });
+        return bad(res, 'OTP गलत है या समय समाप्त हो गया है', 401);
+    }
     await db.remove('otps', email);
     const name = str(email.split('@')[0], 80);
     const u = await resolveUserOnVerifiedEmail(email, name);
@@ -1173,7 +1208,8 @@ app.put('/api/students/:id', authStaffPerm('students_manage'), wrap(async (req, 
     if (!u || u.role !== 'student') return bad(res, 'Student नहीं मिला', 404);
     const r = await buildStudent(req.body, u);
     if (r.error) return bad(res, r.error);
-    const patch = Object.assign(r.data, { status: req.body.status === 'inactive' ? 'inactive' : 'active' });
+    const nextStatus = req.body.status === 'inactive' ? 'inactive' : (req.body.status === 'active' ? 'active' : (u.status || 'active'));
+    const patch = Object.assign(r.data, { status: nextStatus });
     if (req.body.specialNotice !== undefined) patch.specialNotice = str(req.body.specialNotice, 500);
     if (req.body.offlineDueFee !== undefined) patch.offlineDueFee = Math.max(0, Math.round(Number(req.body.offlineDueFee) || 0));
     if (req.body.offlineDueNote !== undefined) patch.offlineDueNote = str(req.body.offlineDueNote, 200);
@@ -1210,6 +1246,9 @@ app.delete('/api/students/:id', authStaffPerm('students_manage'), wrap(async (re
     const u = await db.get('users', req.params.id);
     if (!u || u.role !== 'student') return bad(res, 'Student नहीं मिला', 404);
     await db.remove('users', u.id);
+    for (const s of (await db.all('push_subs')).filter((x) => x.userId === u.id)) await db.remove('push_subs', s.id).catch(() => { });
+    for (const t of (await db.all('fcm_tokens')).filter((x) => x.userId === u.id)) await db.remove('fcm_tokens', t.id).catch(() => { });
+    for (const c of (await db.all('bharti_chats')).filter((x) => x.userId === u.id)) await db.remove('bharti_chats', c.id).catch(() => { });
     res.json({ ok: true });
 }));
 
@@ -1242,6 +1281,7 @@ app.post('/api/staff', authStaffPerm('teachers_manage'), wrap(async (req, res) =
     if (!email && pw.length < 6) return bad(res, 'Email न होने पर कम से कम 6 अक्षर का पासवर्ड डालें');
     if (pw && pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें');
     if (await db.findOne('users', { username })) return bad(res, 'यह username पहले से है');
+    if (email && envRoleForEmail(email) && envRoleForEmail(email) !== role) return bad(res, 'यह Email किसी दूसरे Role के लिए आरक्षित है');
     if (email && await db.findOne('users', { email })) return bad(res, 'यह Email पहले से किसी अकाउंट में रजिस्टर है');
     const photoUrl = (req.body.photoData || req.body.photoUrl) ? await saveImageAsset(req.body.photoData || req.body.photoUrl, '') : '';
     const u = {
@@ -1262,7 +1302,7 @@ app.put('/api/staff/:id', authStaffPerm('teachers_manage'), wrap(async (req, res
     if (curRole === 'director' && req.user.role !== 'admin') {
         return bad(res, 'सिर्फ Admin ही Director सेटिंग्स बदल सकते हैं', 403);
     }
-    const patch = { status: req.body.status === 'inactive' ? 'inactive' : 'active', role: curRole };
+    const patch = { status: req.body.status === 'inactive' ? 'inactive' : (req.body.status === 'active' ? 'active' : (u.status || 'active')), role: curRole };
     const name = str(req.body.name, 80);
     if (name.length >= 2) patch.name = name;
     if (curRole === 'director' && req.body.permissions && typeof req.body.permissions === 'object') {
@@ -1274,6 +1314,7 @@ app.put('/api/staff/:id', authStaffPerm('teachers_manage'), wrap(async (req, res
     if (req.body.email !== undefined) {
         const email = str(req.body.email, 120).toLowerCase();
         if (email && !/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'सही Email पता लिखें');
+        if (email && envRoleForEmail(email) && envRoleForEmail(email) !== curRole) return bad(res, 'यह Email किसी दूसरे Role के लिए आरक्षित है');
         if (email) {
             const ex = await db.findOne('users', { email });
             if (ex && ex.id !== u.id) return bad(res, 'यह Email पहले से किसी दूसरे अकाउंट में है');
@@ -1330,7 +1371,7 @@ app.post('/api/enquiry', authLimit, wrap(async (req, res) => {
                 <p><b>Student Name:</b> ${escHtml(name)}</p><p><b>Mobile:</b> ${escHtml(phone)}</p>
                 <p><b>Class/Course:</b> ${escHtml(enq.studentClass)}</p><p><b>Message:</b> ${escHtml(enq.message)}</p>
                 </div>`
-        }).catch(() => {});
+        }).catch(() => { });
     }
 
     res.json({
@@ -1382,7 +1423,7 @@ app.post('/api/complaints', auth(), wrap(async (req, res) => {
                 <p><b>Subject:</b> ${escHtml(comp.subject)}</p>
                 <p style="background:rgba(255,255,255,0.06);padding:12px;border-radius:10px">${escHtml(comp.message)}</p>
             </div>`
-        }).catch(() => {});
+        }).catch(() => { });
     }
 
     res.json({ ok: true, complaint: comp, message: 'आपकी शिकायत / मदद अनुरोध Admin व Director को भेज दिया गया है ✅' });
@@ -1437,6 +1478,14 @@ app.post('/api/library', authStaffPerm('library_manage', true), wrap(async (req,
     const title = str(req.body.title, 120), subject = str(req.body.subject, 60), description = str(req.body.description, 350);
     if (title.length < 2) return bad(res, 'टाइटल लिखें');
     const price = Math.max(0, Math.round(Number(req.body.price) || 0));
+    const f = req.body.file;
+    let fileBuf = null, fileMime = '';
+    if (f && f.data) {
+        fileMime = str(f.mime, 100);
+        if (!MIME_OK[fileMime]) return bad(res, 'यह फ़ाइल प्रकार अनुमत नहीं है (PDF, फोटो, Word, PPT, Excel, Text)');
+        fileBuf = Buffer.from(String(f.data), 'base64');
+        if (!fileBuf.length || fileBuf.length > MAX_FILE) return bad(res, 'फ़ाइल 7 MB से छोटी होनी चाहिए');
+    }
     const coverUrl = await saveImageAsset(req.body.coverData || req.body.coverUrl, '');
 
     const item = {
@@ -1444,16 +1493,11 @@ app.post('/api/library', authStaffPerm('library_manage', true), wrap(async (req,
         byId: req.user.id, byName: req.user.name, byRole: req.user.role,
         createdAt: new Date().toISOString()
     };
-    const f = req.body.file;
-    if (f && f.data) {
-        const mime = str(f.mime, 100);
-        if (!MIME_OK[mime]) return bad(res, 'यह फ़ाइल प्रकार अनुमत नहीं है (PDF, फोटो, Word, PPT, Excel, Text)');
-        const buf = Buffer.from(String(f.data), 'base64');
-        if (!buf.length || buf.length > MAX_FILE) return bad(res, 'फ़ाइल 7 MB से छोटी होनी चाहिए');
+    if (fileBuf) {
         const fid = uid();
-        const extractedText = bharti.extractTextFromFileBuffer(buf, mime, str(f.name, 120));
-        await db.insert('files', { id: fid, name: str(f.name, 120) || 'file', mime, size: buf.length, isPublicAsset: false, extractedText, data: buf.toString('base64') });
-        Object.assign(item, { kind: 'file', fileId: fid, fileName: str(f.name, 120) || 'file', mime, size: buf.length });
+        const extractedText = bharti.extractTextFromFileBuffer(fileBuf, fileMime, str(f.name, 120));
+        await db.insert('files', { id: fid, name: str(f.name, 120) || 'file', mime: fileMime, size: fileBuf.length, isPublicAsset: false, extractedText, data: fileBuf.toString('base64') });
+        Object.assign(item, { kind: 'file', fileId: fid, fileName: str(f.name, 120) || 'file', mime: fileMime, size: fileBuf.length });
     } else {
         const link = str(req.body.link, 500);
         if (!/^https?:\/\/\S+$/i.test(link)) return bad(res, 'सही लिंक (https://...) डालें या फ़ाइल चुनें');
@@ -1469,6 +1513,7 @@ app.delete('/api/library/:id', authStaffPerm('library_manage', true), wrap(async
     if (!it) return bad(res, 'आइटम नहीं मिला', 404);
     if (req.user.role !== 'admin' && req.user.role !== 'director' && it.byId !== req.user.id) return bad(res, 'आप सिर्फ अपना डाला हुआ हटा सकते हैं', 403);
     if (it.fileId) await db.remove('files', it.fileId);
+    if (it.coverUrl && String(it.coverUrl).startsWith('/api/media/')) await db.remove('files', String(it.coverUrl).split('/').pop()).catch(() => { });
     await db.remove('library', it.id);
     res.json({ ok: true });
 }));
@@ -1547,14 +1592,14 @@ app.put('/api/series/:id/days/:dayId', authStaffPerm('library_manage', true), wr
         if (!MIME_OK[mime]) return bad(res, 'यह फ़ाइल प्रकार अनुमत नहीं है');
         const buf = Buffer.from(String(f.data), 'base64');
         if (!buf.length || buf.length > MAX_FILE) return bad(res, 'फ़ाइल 7 MB से छोटी होनी चाहिए');
-        if (cur.fileId) await db.remove('files', cur.fileId).catch(() => {});
+        if (cur.fileId) await db.remove('files', cur.fileId).catch(() => { });
         const fid = uid();
         const extractedText = bharti.extractTextFromFileBuffer(buf, mime, str(f.name, 120));
         await db.insert('files', { id: fid, name: str(f.name, 120) || 'notes', mime, size: buf.length, isPublicAsset: false, extractedText, data: buf.toString('base64') });
         cur.kind = 'file'; cur.fileId = fid; cur.fileName = str(f.name, 120) || 'notes'; cur.mime = mime; cur.size = buf.length;
         delete cur.url;
     } else if (req.body.link && /^https?:\/\/\S+$/i.test(str(req.body.link, 500))) {
-        if (cur.fileId) await db.remove('files', cur.fileId).catch(() => {});
+        if (cur.fileId) await db.remove('files', cur.fileId).catch(() => { });
         cur.kind = 'link'; cur.url = str(req.body.link, 500);
         delete cur.fileId; delete cur.fileName; delete cur.mime; delete cur.size;
     }
@@ -1568,6 +1613,7 @@ app.put('/api/series/:id/days/:dayId', authStaffPerm('library_manage', true), wr
 app.post('/api/series/:id/days', authStaffPerm('library_manage', true), wrap(async (req, res) => {
     const s = await db.get('series', req.params.id);
     if (!s) return bad(res, 'सीरीज़ नहीं मिली', 404);
+    if (req.user.role !== 'admin' && req.user.role !== 'director' && s.byId !== req.user.id) return bad(res, 'आप सिर्फ अपनी सीरीज़ में Day जोड़ सकते हैं', 403);
     const title = str(req.body.title, 120);
     if (title.length < 2) return bad(res, 'अध्याय / Day का नाम लिखें');
     const days = Array.isArray(s.days) ? s.days.slice() : [];
@@ -1758,7 +1804,7 @@ app.get('/api/admin/db-stats', authStaffPerm('database_manage'), wrap(async (req
 }));
 
 app.post('/api/admin/purge-chats', authStaffPerm('database_manage'), wrap(async (req, res) => {
-    await purgeExpiredChats();
+    await purgeExpiredChats(true);
     res.json({ ok: true, message: '24 घंटे से पुरानी सभी चैट हिस्ट्री डेटाबेस से डिलीट कर दी गई है ✅' });
 }));
 
@@ -1811,6 +1857,8 @@ app.post('/api/admin/db-clear', authStaffPerm('database_manage'), wrap(async (re
         const astra = await getAstraConfig();
         if (astra.configured) {
             for (const cname of safeCols) {
+                if (!COLS.includes(cname)) continue;
+                if (cname === 'users' && req.user.role !== 'admin') continue;
                 try {
                     const r = await fetch(`${astra.endpoint}/api/json/v1/${astra.keyspace}/${encodeURIComponent(cname)}`, {
                         method: 'POST',
@@ -1930,6 +1978,9 @@ app.put('/api/admin/db-doc/:dbTarget/:col/:id', authStaffPerm('database_manage')
         const orig = await col(colName).findOne({ id }, NOID);
         if (!orig) return bad(res, 'डॉक्यूमेंट नहीं मिला', 404);
         const merged = mergeExisting(orig, incoming);
+        if (colName === 'users' && req.user.role !== 'admin' && (merged.role !== orig.role || merged.passHash !== orig.passHash)) {
+            return bad(res, 'सुरक्षा: सिर्फ Admin ही Role या Password Hash बदल सकता है', 403);
+        }
         await col(colName).replaceOne({ id }, merged);
         emitDbChange(colName);
         return res.json({ ok: true, item: docLabelAndMeta(merged, colName) });
@@ -1944,6 +1995,9 @@ app.put('/api/admin/db-doc/:dbTarget/:col/:id', authStaffPerm('database_manage')
         const idx = arr.findIndex((x) => x.id === id);
         if (idx === -1) return bad(res, 'डॉक्यूमेंट नहीं मिला', 404);
         const merged = mergeExisting(arr[idx], incoming);
+        if (colName === 'users' && req.user.role !== 'admin' && (merged.role !== arr[idx].role || merged.passHash !== arr[idx].passHash)) {
+            return bad(res, 'सुरक्षा: सिर्फ Admin ही Role या Password Hash बदल सकता है', 403);
+        }
         arr[idx] = merged;
         if (mongo) {
             if (fs.existsSync(FILE)) fs.writeFileSync(FILE, JSON.stringify(jObj));
@@ -1956,6 +2010,9 @@ app.put('/api/admin/db-doc/:dbTarget/:col/:id', authStaffPerm('database_manage')
 
     const astra = await getAstraConfig();
     if (!astra.configured) return bad(res, 'Astra DB कॉन्फ़िगर नहीं है', 400);
+    if (colName === 'users' && req.user.role !== 'admin' && (incoming.role !== undefined || incoming.passHash !== undefined)) {
+        return bad(res, 'सुरक्षा: सिर्फ Admin ही Role या Password Hash बदल सकता है', 403);
+    }
     const cleanAstra = Object.assign({}, incoming);
     delete cleanAstra._dataBytes;
     const filter = cleanAstra._id ? { _id: cleanAstra._id } : { id };
@@ -1976,6 +2033,17 @@ app.delete('/api/admin/db-doc/:dbTarget/:col/:id', authStaffPerm('database_manag
     if (!COLS.includes(colName) && dbTarget !== 'astra') return bad(res, 'अमान्य Collection');
     if (colName === 'users' && id === req.user.id) {
         return bad(res, 'सुरक्षा: आपका वर्तमान Admin अकाउंट डिलीट नहीं किया जा सकता', 403);
+    }
+    if (colName === 'users' && req.user.role !== 'admin') {
+        let targetDoc = null;
+        if (dbTarget === 'mongodb' && mongo) targetDoc = await col('users').findOne({ id }, NOID);
+        else if (dbTarget === 'json') {
+            targetDoc = (Array.isArray(mem.users) ? mem.users : []).find((x) => x.id === id) || null;
+            if (mongo && fs.existsSync(FILE)) {
+                try { const jf = JSON.parse(fs.readFileSync(FILE, 'utf8')); targetDoc = (jf.users || []).find((x) => x.id === id) || targetDoc; } catch (e) { }
+            }
+        }
+        if (!targetDoc || normalizeRole(targetDoc.role) !== 'student') return bad(res, 'सिर्फ Admin ही Staff/Director अकाउंट हटा सकता है', 403);
     }
 
     if (dbTarget === 'mongodb') {
@@ -2114,7 +2182,9 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
     if (!keySecret) return bad(res, 'ऑनलाइन पेमेंट कॉन्फ़िगर नहीं है', 503);
 
     const expected = crypto.createHmac('sha256', keySecret).update(`${orderId}|${paymentId}`).digest('hex');
-    if (expected !== sig) return bad(res, 'भुगतान वेरीफिकेशन असफल रहा', 400);
+    const sigBuf = Buffer.from(String(sig), 'utf8');
+    const expBuf = Buffer.from(expected, 'utf8');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return bad(res, 'भुगतान वेरीफिकेशन असफल रहा', 400);
 
     const pay = await db.get('payments', orderId);
     if (!pay || pay.userId !== req.user.id) return bad(res, 'ऑर्डर रिकॉर्ड नहीं मिला', 404);
@@ -2148,7 +2218,7 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
                 to: toMail,
                 subject: `💰 Offline Due Fee Paid: ${u.name} (₹${pay.amount})`,
                 html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px"><h2 style="color:#34d399;margin-top:0">💰 Coaching Due Fee Paid Online</h2><p><b>Student:</b> ${escHtml(u.name)} (${escHtml(u.roll || '-')})</p><p><b>Amount Paid:</b> ₹${escHtml(pay.amount)}</p><p><b>Payment ID:</b> ${escHtml(paymentId)}</p></div>`
-            }).catch(() => {});
+            }).catch(() => { });
         }
     } else if (pay.kind === 'series') {
         const list = Array.isArray(u.unlockedSeries) ? u.unlockedSeries.slice() : [];
@@ -2166,8 +2236,9 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
 async function optionalUser(req) {
     try {
         const h = req.headers.authorization || '';
-        if (!h.startsWith('Bearer ')) return null;
-        const d = jwt.verify(h.slice(7), JWT_SECRET);
+        const rawToken = h.startsWith('Bearer ') ? h.slice(7) : ((req.query && req.query.token) ? String(req.query.token) : '');
+        if (!rawToken) return null;
+        const d = jwt.verify(rawToken, JWT_SECRET);
         const u = await db.get('users', d.id);
         return (u && u.status !== 'inactive') ? u : null;
     } catch (e) { return null; }
@@ -2223,12 +2294,14 @@ app.get('/api/bharti/init', wrap(async (req, res) => {
     const sk = str(req.query.sessionKey, 80) || ('sk_' + uid());
     const [site, users, mems] = await Promise.all([getSiteSettings(), db.all('users'), db.all('bharti_memory')]);
     const thread = await getOrCreateBhartiThread(user, sk);
-    const teachers = users
-        .filter((u) => {
-            const r = normalizeRole(u.role);
-            return (r === 'teacher' || r === 'director' || r === 'admin') && u.status !== 'inactive';
-        })
-        .map((u) => ({ id: u.id, name: u.name, role: normalizeRole(u.role), photoUrl: u.photoUrl || '' }));
+    const teachers = user
+        ? users
+            .filter((u) => {
+                const r = normalizeRole(u.role);
+                return (r === 'teacher' || r === 'director' || r === 'admin') && u.status !== 'inactive';
+            })
+            .map((u) => ({ id: u.id, name: u.name, role: normalizeRole(u.role), photoUrl: u.photoUrl || '' }))
+        : [];
     res.json({
         thread,
         teachers,
@@ -2337,7 +2410,7 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
                     <p><b>संदेश:</b> ${escHtml(userText)}</p>
                     <p style="color:#f5c542">BHARTI ने आपको इस ऑनलाइन चैट में Active कर दिया है। अभी BBCC Portal Dashboard पर <b>"Live Chat Requests"</b> खोलकर सीधा जवाब दें!</p>
                 </div>`
-            }).catch(() => {});
+            }).catch(() => { });
         }
         // Web Push Notification to Admin & Directors (and target Teacher if teacher chat) -> click opens chat directly!
         const allStaffUsers = await db.all('users');
@@ -2362,7 +2435,7 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
                 badge: '/icons/badge-96.png?v=2',
                 url: `/#/dash?openChat=${encodeURIComponent(thread.id)}`
             }
-        ).catch(() => {});
+        ).catch(() => { });
         emitDbChange('bharti_live_req', { threadId: thread.id, who });
 
         return {
@@ -2476,6 +2549,12 @@ app.get('/api/bharti/live-requests', authStaffPerm('bharti_chat', true), wrap(as
 app.post('/api/bharti/thread/:id/reply', authStaffPerm('bharti_chat', true), wrap(async (req, res) => {
     const thread = await db.get('bharti_chats', req.params.id);
     if (!thread) return bad(res, 'चैट नहीं मिली', 404);
+    const actorRole = normalizeRole(req.user.role);
+    if (actorRole === 'teacher') {
+        const isMine = thread.targetStaffId === req.user.id;
+        const openTeacherRequest = !thread.targetStaffId && thread.targetRole === 'teacher';
+        if (!isMine && !openTeacherRequest) return bad(res, 'यह चैट किसी और Staff को सौंपी गई है', 403);
+    }
     const text = str(req.body.text, 1000);
     if (text.length < 1) return bad(res, 'जवाब लिखें');
 
@@ -2516,7 +2595,7 @@ app.post('/api/bharti/thread/:id/reply', authStaffPerm('bharti_chat', true), wra
                 <p style="background:rgba(255,255,255,0.08);padding:12px;border-radius:10px;color:#fde68a">“${escHtml(text)}”</p>
                 <p>अभी BBCC पोर्टल / ऐप खोलकर Bharti Chat में आगे बात करें।</p>
             </div>`
-        }).catch(() => {});
+        }).catch(() => { });
     }
 
     const lastUserMsg = messages.slice(0, -1).reverse().find((m) => m.sender === 'user');
@@ -2529,9 +2608,16 @@ app.post('/api/bharti/thread/:id/reply', authStaffPerm('bharti_chat', true), wra
 
 // ---- Zero-DB In-Memory Live Class (Admin / Director / Teacher -> Students WebRTC + Push)
 app.get('/api/live/status', auth(), (req, res) => {
-    res.json({
-        live: liveClass ? Object.assign({}, liveClass, { viewerCount: liveViewers.size }) : null
-    });
+    if (!liveClass) return res.json({ live: null });
+    const roleNow = normalizeRole(req.user.role);
+    const staffView = roleNow === 'admin' || roleNow === 'director' || roleNow === 'teacher';
+    const safeLive = {
+        id: liveClass.id, title: liveClass.title, subject: liveClass.subject,
+        hostName: liveClass.hostName, hostRole: liveClass.hostRole,
+        startedAt: liveClass.startedAt, viewerCount: liveViewers.size
+    };
+    if (staffView) { safeLive.hostPeerId = liveClass.hostPeerId; safeLive.hostId = liveClass.hostId; }
+    res.json({ live: safeLive });
 });
 
 app.post('/api/live/start', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
@@ -2552,7 +2638,10 @@ app.post('/api/live/start', auth('admin', 'director', 'teacher'), wrap(async (re
         startedAt: new Date().toISOString()
     };
 
-    emitDbChange('live_class', { action: 'start', live: liveClass });
+    emitDbChange('live_class', {
+        action: 'start',
+        live: { id: liveClass.id, title: liveClass.title, subject: liveClass.subject, hostName: liveClass.hostName, hostRole: liveClass.hostRole, startedAt: liveClass.startedAt }
+    });
     dispatchPushToSubs(
         (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
         {
@@ -2562,7 +2651,7 @@ app.post('/api/live/start', auth('admin', 'director', 'teacher'), wrap(async (re
             badge: '/icons/badge-96.png?v=2',
             url: '/#/dash?joinLive=1'
         }
-    ).catch(() => {});
+    ).catch(() => { });
 
     res.json({ ok: true, live: liveClass });
 }));
@@ -2581,7 +2670,9 @@ app.post('/api/live/signal', auth(), (req, res) => {
     if (!liveClass) return bad(res, 'अभी कोई Live Class नहीं चल रही है', 404);
     const kind = str(req.body.kind, 20);
     const fromPeer = str(req.body.fromPeer, 80);
-    const toPeer = str(req.body.toPeer, 80) || liveClass.hostPeerId;
+    const senderRole = normalizeRole(req.user.role);
+    const senderIsStaff = senderRole === 'admin' || senderRole === 'director' || senderRole === 'teacher';
+    const toPeer = senderIsStaff ? (str(req.body.toPeer, 80) || liveClass.hostPeerId) : liveClass.hostPeerId;
     if (!kind || !fromPeer || !toPeer) return bad(res, 'Invalid signal');
 
     const role = normalizeRole(req.user.role);
@@ -2610,6 +2701,12 @@ app.post('/api/live/signal', auth(), (req, res) => {
 
 app.use('/api', (req, res) => bad(res, 'Not found', 404));
 
+// Internal JSON data files ko public folder se direct download block karo
+app.use((req, res, next) => {
+    if (/^\/data\/.*\.json$/i.test(req.path)) return res.status(404).json({ message: 'Not found' });
+    next();
+});
+
 // ---------------------------------------------------------------- static site (installable web app)
 app.use(express.static(path.join(__dirname, 'public'), {
     extensions: ['html'],
@@ -2631,7 +2728,7 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
         const selfUrl = (process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || '').trim().replace(/\/$/, '');
         if (selfUrl && /^https?:\/\//i.test(selfUrl)) {
             setInterval(() => {
-                fetch(`${selfUrl}/api/health`).catch(() => {});
+                fetch(`${selfUrl}/api/health`).catch(() => { });
             }, 9 * 60 * 1000);
             console.log('[keep-alive] Auto-ping enabled every 9m for ' + selfUrl);
         }
