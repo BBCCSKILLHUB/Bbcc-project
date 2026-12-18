@@ -1115,6 +1115,8 @@ function shell() {
   ensureBhartiFab(!S.user || S.user.role === 'student');
 }
 let pendingOpenChatId = '';
+let pendingJoinLive = false;
+const LIVE_PEER_ID = 'lp_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
 function go() {
   if (!S.user) return;
   if (!isAppMode() && (!location.hash || location.hash === '#')) {
@@ -1129,6 +1131,7 @@ function go() {
       const params = new URLSearchParams(rawHash.slice(qIdx + 1));
       const oc = params.get('openChat');
       if (oc) pendingOpenChatId = oc;
+      if (params.get('joinLive') === '1') pendingJoinLive = true;
     } catch (e) {}
   }
   if (k === 'settings' || k === 'staff') {
@@ -1554,7 +1557,8 @@ async function vDash(v) {
   v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>${skel}</div>`;
   const loadDash = async () => {
     if (u.role === 'student') {
-      const [lib, ser] = await Promise.all([api('/library'), api('/series')]);
+      const [lib, ser, liveSt] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null }))]);
+      const liveNow = liveSt && liveSt.live;
       const allSeries = ser.series || [];
       const unlockedBooks = (lib.items || []).filter((i) => i.unlocked);
       const unlockedSeries = allSeries.filter((s) => s.unlocked);
@@ -1568,6 +1572,17 @@ async function vDash(v) {
           <div style="flex:1;min-width:0"><h2 style="margin:0">नमस्ते, ${esc(S.user.name.split(' ')[0])} 👋</h2><small class="mut">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</small></div>
           <button type="button" class="btn sm" id="btnQuickHelp">🤖 Help</button>
         </div>
+
+        ${liveNow ? `<div class="card" style="border-color:rgba(239,68,68,.75);background:linear-gradient(135deg,rgba(239,68,68,.22),rgba(11,20,40,.95));margin-bottom:14px;--i:0">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <span class="live-badge on">🔴 LIVE CLASS चल रही है</span>
+              <h3 style="margin:6px 0 2px;color:#fef08a">${esc(liveNow.title)}</h3>
+              <div class="mut" style="font-size:.8rem">👨‍🏫 ${esc(liveNow.hostName)} (${esc(liveNow.hostRole)}) • ${liveNow.viewerCount || 0} छात्र देख रहे हैं</div>
+            </div>
+            <button type="button" class="btn sm" id="btnViewLiveClass" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">📺 View Live ➔</button>
+          </div>
+        </div>` : ''}
 
         <div class="card" style="border-color:rgba(245,197,66,.5);background:linear-gradient(135deg,rgba(245,197,66,.12),rgba(56,189,248,.12),rgba(11,20,40,.94));margin-bottom:14px;--i:0">
           <div style="display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap">
@@ -1638,6 +1653,13 @@ async function vDash(v) {
           <button type="button" class="btn sm" id="btnOpenHelp">🤖 BHARTI Help</button>
         </div>
       </div>`;
+      if ($('#btnViewLiveClass')) $('#btnViewLiveClass').onclick = () => openLiveViewerSheet(liveNow);
+      if (pendingJoinLive) {
+        pendingJoinLive = false;
+        try { history.replaceState(null, '', '#/dash'); } catch (e) {}
+        if (liveNow) openLiveViewerSheet(liveNow);
+        else toast('Live Class अभी समाप्त हो चुकी है', 'err');
+      }
       if ($('#btnPayDueFee')) $('#btnPayDueFee').onclick = () => payAndUnlock('due_fee', null, () => go());
       if ($('#btnStuBharti')) $('#btnStuBharti').onclick = () => openBhartiChat();
       if ($('#btnEnablePush')) $('#btnEnablePush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
@@ -1660,6 +1682,13 @@ async function vDash(v) {
         canChat ? api('/bharti/live-requests').catch(() => ({ requests: [] })) : Promise.resolve({ requests: [] }),
         u.role === 'admin' ? api('/staff').catch(() => ({ staff: [] })) : Promise.resolve({ staff: [] })
       ]);
+      const liveClassCard = `<div class="card" style="border-color:rgba(239,68,68,.55);background:linear-gradient(135deg,rgba(239,68,68,.16),rgba(11,20,40,.94));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;--i:0">
+        <div>
+          <b style="color:#fca5a5">🔴 Live Class Studio (Whiteboard + Screen Share + Record)</b>
+          <div class="mut" style="font-size:.78rem">Pen/Marker Whiteboard या Screen Share से लाइव पढ़ाएं व लोकल फ़ाइल में रिकॉर्ड करें (No DB Load)</div>
+        </div>
+        <button type="button" class="btn sm" id="btnOpenLiveStudio" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🎥 Live Class शुरू करें</button>
+      </div>`;
       const menuCard = hasAnyMenuPerm() ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</b><div class="mut">सभी सेटिंग्स, Director Access, BHARTI Prompt और Database यहाँ खोलें</div></div><a href="#/menu" class="btn sm">☰ Menu</a></div>` : '';
       const cmps = cmp.complaints || [];
       const liveReqs = liveRes.requests || [];
@@ -1684,7 +1713,7 @@ async function vDash(v) {
           <div><b>🔔 Live Chat &amp; App Alerts चालू करें</b><div class="mut" style="font-size:.78rem">कोई Student चैट करे तो तुरंत Push Notification पाएं (क्लिक पर सीधी चैट खुलेगी)</div></div>
           <button type="button" class="btn sm" id="btnEnableStaffPush">🔔 चालू करें</button>
         </div>` : ''}
-        ${menuCard}${dirDashCard}
+        ${liveClassCard}${menuCard}${dirDashCard}
         ${liveReqs.length ? `<div class="card" style="border-color:rgba(56,189,248,.65);background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(11,20,40,.94));--i:0">
           <h3 style="color:var(--blue);margin-bottom:8px">💬 Live Chat Requests — कोई आपसे बात करना चाहता है (${liveReqs.length})</h3>
           ${liveReqs.map((lr, idx) => {
@@ -1702,6 +1731,7 @@ async function vDash(v) {
         ${canEnq ? `<h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}` : ''}
         ${canStu ? `<h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}` : ''}
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
+      if ($('#btnOpenLiveStudio')) $('#btnOpenLiveStudio').onclick = openLiveStudioSheet;
       if ($('#btnEnableStaffPush')) $('#btnEnableStaffPush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
       if ($('#dashOpenDirMenu')) $('#dashOpenDirMenu').onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
       v.querySelectorAll('[data-dash-dir]').forEach((el) => {
@@ -3112,16 +3142,499 @@ async function ensureNotificationPromptOnOpen() {
   }, delay);
 }
 
+// ------------------------------------------------------------ Live Class Studio (Host) & Viewer (Student) — Zero DB
+const RTC_CFG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+
+async function openLiveStudioSheet() {
+  if ($('.live-ov')) return;
+  const ov = document.createElement('div');
+  ov.className = 'live-ov';
+  ov.innerHTML = `
+    <div class="live-top">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0">
+        <span class="live-badge" id="lvBadge">⚪ तैयार (Offline)</span>
+        <input id="lvTitle" value="Live Class — BBCC Skill Hub" placeholder="Class Title..." style="margin:0;padding:6px 10px;width:190px;font-size:.8rem;border-radius:10px">
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <span class="tag" id="lvViewers">👥 0 Watching</span>
+        <button type="button" class="btn sm" id="lvGoBtn" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🔴 Go Live</button>
+        <button type="button" class="btn ghost sm" id="lvRecBtn">⏺️ Record</button>
+        <button type="button" class="btn red sm" id="lvCloseBtn">✕ बंद</button>
+      </div>
+    </div>
+    <div class="live-tools">
+      <button type="button" class="live-tool on" id="lvSrcWb">🖌️ Whiteboard</button>
+      <button type="button" class="live-tool" id="lvSrcSc">🖥️ Screen Share</button>
+      <button type="button" class="live-tool on" id="lvMicBtn">🎙️ Mic ON</button>
+      <button type="button" class="live-tool on" data-tool="pen">🖊️ Pen</button>
+      <button type="button" class="live-tool" data-tool="marker">🖍️ Marker</button>
+      <button type="button" class="live-tool" data-tool="eraser">🧹 Eraser</button>
+      <button type="button" class="live-col on" data-col="#0f172a" style="background:#0f172a" title="Black"></button>
+      <button type="button" class="live-col" data-col="#ef4444" style="background:#ef4444" title="Red"></button>
+      <button type="button" class="live-col" data-col="#2563eb" style="background:#2563eb" title="Blue"></button>
+      <button type="button" class="live-col" data-col="#16a34a" style="background:#16a34a" title="Green"></button>
+      <button type="button" class="live-col" data-col="#f59e0b" style="background:#f59e0b" title="Gold/Yellow"></button>
+      <button type="button" class="live-col" data-col="#ffffff" style="background:#ffffff" title="White"></button>
+      <select id="lvSize" style="width:auto;margin:0;padding:5px 8px;font-size:.75rem;border-radius:9px">
+        <option value="3">Thin</option>
+        <option value="6" selected>Medium</option>
+        <option value="12">Bold</option>
+        <option value="22">Marker Wide</option>
+      </select>
+      <button type="button" class="live-tool" id="lvBgToggle">🌙 Dark Board</button>
+      <button type="button" class="live-tool" id="lvUndoBtn">↩️ Undo</button>
+      <button type="button" class="live-tool" id="lvClearBtn">🗑️ Clear</button>
+    </div>
+    <div class="live-stage">
+      <canvas id="lvCanvas" width="1280" height="720"></canvas>
+      <video id="lvScreenVid" autoplay muted playsinline style="display:none"></video>
+    </div>`;
+  document.body.appendChild(ov);
+
+  const canvas = $('#lvCanvas', ov);
+  const ctx = canvas.getContext('2d');
+  const screenVid = $('#lvScreenVid', ov);
+
+  // Offscreen drawing layer so Screen Share + Annotations or pure Whiteboard never clash
+  const drawLayer = document.createElement('canvas');
+  drawLayer.width = 1280; drawLayer.height = 720;
+  const dCtx = drawLayer.getContext('2d');
+
+  let mode = 'wb'; // 'wb' | 'screen'
+  let boardBg = '#ffffff';
+  let tool = 'pen'; // 'pen' | 'marker' | 'eraser'
+  let color = '#0f172a';
+  let lineSize = 6;
+  let undoStack = [];
+  let drawing = false, lx = 0, ly = 0;
+
+  let isLive = false;
+  let liveId = '';
+  let screenStream = null;
+  let micStream = null;
+  let micEnabled = true;
+  let audioCtx = null;
+  let audioDest = null;
+  let micSrc = null;
+  let sysSrc = null;
+  let compLoop = null;
+  let outStream = null;
+  let recorder = null;
+  let recChunks = [];
+  let recTimer = null;
+  let recSec = 0;
+  const peers = new Map(); // viewerPeerId -> { pc, pendingIce: [] }
+
+  const saveUndo = () => {
+    try {
+      undoStack.push(dCtx.getImageData(0, 0, drawLayer.width, drawLayer.height));
+      if (undoStack.length > 20) undoStack.shift();
+    } catch (e) {}
+  };
+
+  function paintComposite() {
+    if (mode === 'screen' && screenStream && screenVid.readyState >= 2) {
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const vw = screenVid.videoWidth || 1280, vh = screenVid.videoHeight || 720;
+      const scale = Math.min(canvas.width / vw, canvas.height / vh);
+      const dw = vw * scale, dh = vh * scale;
+      ctx.drawImage(screenVid, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+    } else {
+      ctx.fillStyle = boardBg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.drawImage(drawLayer, 0, 0);
+  }
+  compLoop = setInterval(paintComposite, 40); // 25fps steady output
+
+  async function initAudioMix() {
+    if (outStream) return outStream;
+    const vidStream = canvas.captureStream(25);
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      if (audioCtx.state === 'suspended') await audioCtx.resume().catch(() => {});
+      audioDest = audioCtx.createMediaStreamDestination();
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      g.gain.value = 0.00001; // keep-alive silent carrier
+      osc.connect(g); g.connect(audioDest); osc.start();
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
+        micSrc = audioCtx.createMediaStreamSource(micStream);
+        micSrc.connect(audioDest);
+      } catch (e) {
+        micEnabled = false;
+        $('#lvMicBtn', ov).textContent = '🔇 No Mic';
+        $('#lvMicBtn', ov).classList.remove('on');
+      }
+      outStream = new MediaStream([...vidStream.getVideoTracks(), ...audioDest.stream.getAudioTracks()]);
+    } catch (e) {
+      outStream = vidStream;
+    }
+    return outStream;
+  }
+
+  // Drawing pointer events
+  const getPt = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) / r.width) * canvas.width,
+      y: ((e.clientY - r.top) / r.height) * canvas.height
+    };
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    saveUndo();
+    drawing = true;
+    const p = getPt(e);
+    lx = p.x; ly = p.y;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drawing) return;
+    const p = getPt(e);
+    dCtx.save();
+    dCtx.lineCap = 'round';
+    dCtx.lineJoin = 'round';
+    if (tool === 'eraser') {
+      dCtx.globalCompositeOperation = 'destination-out';
+      dCtx.lineWidth = Math.max(18, lineSize * 2.5);
+    } else if (tool === 'marker') {
+      dCtx.globalAlpha = 0.35;
+      dCtx.strokeStyle = color;
+      dCtx.lineWidth = Math.max(16, lineSize * 2.2);
+    } else {
+      dCtx.strokeStyle = color;
+      dCtx.lineWidth = lineSize;
+    }
+    dCtx.beginPath();
+    dCtx.moveTo(lx, ly);
+    dCtx.lineTo(p.x, p.y);
+    dCtx.stroke();
+    dCtx.restore();
+    lx = p.x; ly = p.y;
+  });
+  const endDraw = () => { drawing = false; };
+  canvas.addEventListener('pointerup', endDraw);
+  canvas.addEventListener('pointercancel', endDraw);
+
+  // Toolbars
+  ov.querySelectorAll('[data-tool]').forEach((b) => {
+    b.onclick = () => {
+      tool = b.dataset.tool;
+      ov.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === tool));
+    };
+  });
+  ov.querySelectorAll('[data-col]').forEach((b) => {
+    b.onclick = () => {
+      color = b.dataset.col;
+      if (tool === 'eraser') {
+        tool = 'pen';
+        ov.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === 'pen'));
+      }
+      ov.querySelectorAll('[data-col]').forEach((x) => x.classList.toggle('on', x.dataset.col === color));
+    };
+  });
+  $('#lvSize', ov).onchange = (e) => { lineSize = Number(e.target.value) || 6; };
+  $('#lvUndoBtn', ov).onclick = () => {
+    const prev = undoStack.pop();
+    if (prev) dCtx.putImageData(prev, 0, 0);
+  };
+  $('#lvClearBtn', ov).onclick = () => {
+    saveUndo();
+    dCtx.clearRect(0, 0, drawLayer.width, drawLayer.height);
+  };
+  $('#lvBgToggle', ov).onclick = () => {
+    boardBg = boardBg === '#ffffff' ? '#0b1220' : '#ffffff';
+    $('#lvBgToggle', ov).textContent = boardBg === '#ffffff' ? '🌙 Dark Board' : '☀️ White Board';
+    if (color === '#0f172a' && boardBg !== '#ffffff') color = '#ffffff';
+    else if (color === '#ffffff' && boardBg === '#ffffff') color = '#0f172a';
+  };
+  $('#lvSrcWb', ov).onclick = () => {
+    mode = 'wb';
+    $('#lvSrcWb', ov).classList.add('on');
+    $('#lvSrcSc', ov).classList.remove('on');
+  };
+  $('#lvSrcSc', ov).onclick = async () => {
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        return toast('इस ब्राउज़र/डिवाइस पर Screen Share सपोर्ट नहीं है — Whiteboard इस्तेमाल करें', 'err');
+      }
+      if (screenStream) screenStream.getTracks().forEach((t) => t.stop());
+      screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 25 }, audio: true });
+      screenVid.srcObject = screenStream;
+      await screenVid.play().catch(() => {});
+      mode = 'screen';
+      $('#lvSrcSc', ov).classList.add('on');
+      $('#lvSrcWb', ov).classList.remove('on');
+      if (audioCtx && audioDest && screenStream.getAudioTracks().length) {
+        try {
+          if (sysSrc) sysSrc.disconnect();
+          sysSrc = audioCtx.createMediaStreamSource(new MediaStream(screenStream.getAudioTracks()));
+          sysSrc.connect(audioDest);
+        } catch (e) {}
+      }
+      screenStream.getVideoTracks()[0].onended = () => {
+        mode = 'wb';
+        $('#lvSrcWb', ov).classList.add('on');
+        $('#lvSrcSc', ov).classList.remove('on');
+      };
+    } catch (e) { toast('Screen Share शुरू नहीं हो सकी', 'err'); }
+  };
+  $('#lvMicBtn', ov).onclick = () => {
+    if (!micStream) return toast('Mic उपलब्ध नहीं है', 'err');
+    micEnabled = !micEnabled;
+    micStream.getAudioTracks().forEach((t) => { t.enabled = micEnabled; });
+    $('#lvMicBtn', ov).textContent = micEnabled ? '🎙️ Mic ON' : '🔇 Mic OFF';
+    $('#lvMicBtn', ov).classList.toggle('on', micEnabled);
+  };
+
+  // Local Recording -> downloads direct .webm file to device (zero DB storage!)
+  $('#lvRecBtn', ov).onclick = async () => {
+    const btn = $('#lvRecBtn', ov);
+    if (recorder && recorder.state === 'recording') {
+      recorder.stop();
+      clearInterval(recTimer);
+      btn.textContent = '⏺️ Record';
+      btn.classList.remove('red');
+      return;
+    }
+    try {
+      const stream = await initAudioMix();
+      recChunks = [];
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus') ? 'video/webm;codecs=vp8,opus' : 'video/webm';
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1400000 });
+      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) recChunks.push(ev.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(recChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `BBCC-Live-Class-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.webm`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        toast('Recording आपकी डिवाइस (Downloads) में सेव हो गई 💾✅', 'ok');
+      };
+      recorder.start(1000);
+      recSec = 0;
+      btn.classList.add('red');
+      btn.textContent = '⏹️ Save (00:00)';
+      recTimer = setInterval(() => {
+        recSec++;
+        const mm = String(Math.floor(recSec / 60)).padStart(2, '0');
+        const ss = String(recSec % 60).padStart(2, '0');
+        btn.textContent = `⏹️ Save (${mm}:${ss})`;
+      }, 1000);
+    } catch (e) { toast('Recording शुरू नहीं हो सकी', 'err'); }
+  };
+
+  // WebRTC Host peer handler
+  async function handleLiveSignal(msg) {
+    if (!isLive || msg.liveId !== liveId) return;
+    const from = msg.fromPeer;
+    if (!from) return;
+    if (msg.viewerCount !== undefined) $('#lvViewers', ov).textContent = `👥 ${msg.viewerCount} Watching`;
+    if (msg.kind === 'join') {
+      if (peers.has(from)) { try { peers.get(from).pc.close(); } catch (e) {} peers.delete(from); }
+      const pc = new RTCPeerConnection(RTC_CFG);
+      const entry = { pc, pendingIce: [] };
+      peers.set(from, entry);
+      const stream = await initAudioMix();
+      stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate) {
+          api('/live/signal', { method: 'POST', body: { kind: 'ice', fromPeer: LIVE_PEER_ID, toPeer: from, payload: ev.candidate } }).catch(() => {});
+        }
+      };
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await api('/live/signal', { method: 'POST', body: { kind: 'offer', fromPeer: LIVE_PEER_ID, toPeer: from, payload: offer } }).catch(() => {});
+    } else if (msg.kind === 'answer' && msg.payload) {
+      const entry = peers.get(from);
+      if (entry) {
+        await entry.pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+        for (const c of entry.pendingIce) await entry.pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+        entry.pendingIce = [];
+      }
+    } else if (msg.kind === 'ice' && msg.payload) {
+      const entry = peers.get(from);
+      if (entry) {
+        if (entry.pc.remoteDescription) await entry.pc.addIceCandidate(new RTCIceCandidate(msg.payload)).catch(() => {});
+        else entry.pendingIce.push(msg.payload);
+      }
+    } else if (msg.kind === 'leave') {
+      const entry = peers.get(from);
+      if (entry) { try { entry.pc.close(); } catch (e) {} peers.delete(from); }
+    }
+  }
+  window.__onLiveSignal = handleLiveSignal;
+
+  $('#lvGoBtn', ov).onclick = async () => {
+    const btn = $('#lvGoBtn', ov);
+    const badge = $('#lvBadge', ov);
+    if (!isLive) {
+      btn.disabled = true;
+      try {
+        await initAudioMix();
+        const title = ($('#lvTitle', ov).value || '').trim() || 'Live Class';
+        const r = await api('/live/start', { method: 'POST', body: { title, hostPeerId: LIVE_PEER_ID } });
+        isLive = true;
+        liveId = r.live.id;
+        badge.className = 'live-badge on';
+        badge.textContent = '🔴 LIVE ON AIR';
+        btn.textContent = '⏹️ End Live';
+        toast('Live Class शुरू हो गई! सभी Students को Push Notification भेज दिया गया 🔴🔔', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+      finally { btn.disabled = false; }
+    } else {
+      await api('/live/stop', { method: 'POST' }).catch(() => {});
+      isLive = false;
+      peers.forEach((p) => { try { p.pc.close(); } catch (e) {} });
+      peers.clear();
+      badge.className = 'live-badge';
+      badge.textContent = '⚪ समाप्त';
+      btn.textContent = '🔴 Go Live';
+      toast('Live Class समाप्त कर दी गई', 'ok');
+    }
+  };
+
+  $('#lvCloseBtn', ov).onclick = async () => {
+    if (recorder && recorder.state === 'recording') {
+      recorder.stop();
+      clearInterval(recTimer);
+    }
+    if (isLive) await api('/live/stop', { method: 'POST' }).catch(() => {});
+    clearInterval(compLoop);
+    if (window.__onLiveSignal === handleLiveSignal) window.__onLiveSignal = null;
+    peers.forEach((p) => { try { p.pc.close(); } catch (e) {} });
+    peers.clear();
+    if (screenStream) screenStream.getTracks().forEach((t) => t.stop());
+    if (micStream) micStream.getTracks().forEach((t) => t.stop());
+    if (audioCtx) audioCtx.close().catch(() => {});
+    ov.remove();
+  };
+}
+
+function openLiveViewerSheet(liveInfo) {
+  if ($('.live-ov') || !liveInfo) return;
+  const ov = document.createElement('div');
+  ov.className = 'live-ov';
+  ov.innerHTML = `
+    <div class="live-top">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0">
+        <span class="live-badge on">🔴 LIVE</span>
+        <div style="min-width:0">
+          <b style="display:block;font-size:.86rem;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(liveInfo.title)}</b>
+          <small class="mut" style="font-size:.7rem">${esc(liveInfo.hostName)}</small>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <span class="tag" id="lvConnState">⏳ जुड़ रहा है...</span>
+        <button type="button" class="btn ghost sm" id="lvSoundBtn">🔊 Sound</button>
+        <button type="button" class="btn ghost sm" id="lvRejoinBtn">🔄</button>
+        <button type="button" class="btn red sm" id="lvStuClose">✕ बंद</button>
+      </div>
+    </div>
+    <div class="live-stage">
+      <video id="lvRemoteVid" autoplay playsinline controls></video>
+    </div>`;
+  document.body.appendChild(ov);
+
+  const vid = $('#lvRemoteVid', ov);
+  const stEl = $('#lvConnState', ov);
+  let pc = null;
+  let pendingIce = [];
+
+  async function connectPeer() {
+    if (pc) { try { pc.close(); } catch (e) {} }
+    pendingIce = [];
+    stEl.textContent = '⏳ कनेक्ट हो रहा है...';
+    pc = new RTCPeerConnection(RTC_CFG);
+    pc.ontrack = (ev) => {
+      if (vid.srcObject !== ev.streams[0]) {
+        vid.srcObject = ev.streams[0];
+        vid.play().catch(() => {
+          vid.muted = true;
+          vid.play().catch(() => {});
+          toast('आवाज़ के लिए ऊपर "🔊 Sound" दबाएं', 'ok');
+        });
+      }
+      stEl.textContent = '🟢 Live Connected';
+    };
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) {
+        api('/live/signal', { method: 'POST', body: { kind: 'ice', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: ev.candidate } }).catch(() => {});
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') stEl.textContent = '🟢 HD Live';
+      else if (pc.connectionState === 'failed') stEl.textContent = '⚠️ 🔄 दबाएं';
+    };
+    await api('/live/signal', { method: 'POST', body: { kind: 'join', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId } }).catch(() => {});
+  }
+
+  const onSig = async (msg) => {
+    if (msg.liveId !== liveInfo.id || !pc) return;
+    if (msg.kind === 'offer' && msg.payload) {
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+      for (const c of pendingIce) await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+      pendingIce = [];
+      const ans = await pc.createAnswer();
+      await pc.setLocalDescription(ans);
+      await api('/live/signal', { method: 'POST', body: { kind: 'answer', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId, payload: ans } }).catch(() => {});
+    } else if (msg.kind === 'ice' && msg.payload) {
+      if (pc.remoteDescription) await pc.addIceCandidate(new RTCIceCandidate(msg.payload)).catch(() => {});
+      else pendingIce.push(msg.payload);
+    }
+  };
+  const onLiveState = (msg) => {
+    if (msg.action === 'stop') {
+      toast('Live Class समाप्त हो गई ✅', 'ok');
+      closeViewer();
+    }
+  };
+  window.__onLiveSignal = onSig;
+  window.__onLiveClassState = onLiveState;
+
+  function closeViewer() {
+    api('/live/signal', { method: 'POST', body: { kind: 'leave', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId } }).catch(() => {});
+    if (window.__onLiveSignal === onSig) window.__onLiveSignal = null;
+    if (window.__onLiveClassState === onLiveState) window.__onLiveClassState = null;
+    if (pc) { try { pc.close(); } catch (e) {} }
+    ov.remove();
+  }
+  $('#lvSoundBtn', ov).onclick = () => { vid.muted = false; vid.play().catch(() => {}); toast('Audio ON 🔊', 'ok'); };
+  $('#lvRejoinBtn', ov).onclick = connectPeer;
+  $('#lvStuClose', ov).onclick = closeViewer;
+  connectPeer();
+}
+
 let sseSyncTimer = null;
 function startLiveDbSync() {
   if (typeof EventSource === 'undefined' || window.__bbccSse) return;
   try {
-    const es = new EventSource('/api/events');
+    const es = new EventSource('/api/events?peerId=' + encodeURIComponent(LIVE_PEER_ID));
     window.__bbccSse = es;
     es.onmessage = (ev) => {
       let msg = {};
       try { msg = JSON.parse(ev.data || '{}'); } catch (e) { return; }
       if (!msg.col || msg.col === 'connected') return;
+      if (msg.col === 'live_sig') {
+        if (typeof window.__onLiveSignal === 'function') window.__onLiveSignal(msg);
+        return;
+      }
+      if (msg.col === 'live_class') {
+        if (typeof window.__onLiveClassState === 'function') window.__onLiveClassState(msg);
+        if (msg.action === 'start' && S.user && S.user.role === 'student') {
+          toast(`🔴 LIVE CLASS शुरू हुई: ${(msg.live && msg.live.title) || 'Live'}!`, 'ok');
+        }
+        if (typeof window.__reloadActiveView === 'function') window.__reloadActiveView();
+        return;
+      }
       clearTimeout(sseSyncTimer);
       sseSyncTimer = setTimeout(async () => {
         if ((msg.col === 'library' || msg.col === 'series') && S.user && S.user.role === 'student') {

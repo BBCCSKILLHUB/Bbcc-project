@@ -101,6 +101,7 @@ function envRoleForEmail(email) {
 
 // ---------------------------------------------------------------- realtime SSE sync & storage
 const sseClients = new Set();
+const ssePeers = new Map();
 function emitDbChange(colName, extra = null) {
     if (!sseClients.size) return;
     const payload = `data: ${JSON.stringify(Object.assign({ col: colName, ts: Date.now() }, extra || {}))}\n\n`;
@@ -108,6 +109,14 @@ function emitDbChange(colName, extra = null) {
         try { res.write(payload); } catch (e) { sseClients.delete(res); }
     }
 }
+function emitToPeer(peerId, obj) {
+    const res = ssePeers.get(String(peerId || ''));
+    if (!res) return false;
+    try { res.write(`data: ${JSON.stringify(obj)}\n\n`); return true; }
+    catch (e) { ssePeers.delete(String(peerId || '')); return false; }
+}
+let liveClass = null;
+const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
 const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs'];
@@ -670,6 +679,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.get('/api/events', (req, res) => {
+    const peerId = str(req.query.peerId, 80);
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -677,12 +687,24 @@ app.get('/api/events', (req, res) => {
     if (res.flushHeaders) res.flushHeaders();
     res.write(`data: ${JSON.stringify({ col: 'connected', ts: Date.now() })}\n\n`);
     sseClients.add(res);
+    if (peerId) ssePeers.set(peerId, res);
     const ping = setInterval(() => {
         try { res.write(': ping\n\n'); } catch (e) {}
     }, 25000);
     req.on('close', () => {
         clearInterval(ping);
         sseClients.delete(res);
+        if (peerId) {
+            ssePeers.delete(peerId);
+            if (liveClass && liveClass.hostPeerId === peerId) {
+                liveClass = null;
+                liveViewers.clear();
+                emitDbChange('live_class', { action: 'stop' });
+            } else if (liveViewers.has(peerId)) {
+                liveViewers.delete(peerId);
+                if (liveClass) emitToPeer(liveClass.hostPeerId, { col: 'live_sig', kind: 'leave', fromPeer: peerId, viewerCount: liveViewers.size });
+            }
+        }
     });
 });
 
@@ -2427,6 +2449,80 @@ app.post('/api/bharti/thread/:id/reply', authStaffPerm('bharti_chat', true), wra
 
     res.json({ ok: true, thread: await db.get('bharti_chats', thread.id), staffMsg });
 }));
+
+// ---- Zero-DB In-Memory Live Class (Admin / Director / Teacher -> Students WebRTC + Push)
+app.get('/api/live/status', auth(), (req, res) => {
+    res.json({
+        live: liveClass ? Object.assign({}, liveClass, { viewerCount: liveViewers.size }) : null
+    });
+});
+
+app.post('/api/live/start', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const title = str(req.body.title, 120) || 'Live Class — BBCC SKILL HUB';
+    const subject = str(req.body.subject, 60) || 'Live Session';
+    const hostPeerId = str(req.body.hostPeerId, 80);
+    if (!hostPeerId) return bad(res, 'Host peer missing');
+
+    liveViewers.clear();
+    liveClass = {
+        id: 'live_' + uid(),
+        title,
+        subject,
+        hostPeerId,
+        hostId: req.user.id,
+        hostName: req.user.name,
+        hostRole: normalizeRole(req.user.role),
+        startedAt: new Date().toISOString()
+    };
+
+    emitDbChange('live_class', { action: 'start', live: liveClass });
+    dispatchPushToSubs(
+        (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
+        {
+            title: '🔴 LIVE CLASS शुरू हो गई!',
+            body: `${title} • ${req.user.name} अभी लाइव पढ़ा रहे हैं — View Live पर क्लिक करें!`,
+            icon: '/icons/icon-192.png',
+            badge: '/icons/icon-192.png',
+            url: '/#/dash?joinLive=1'
+        }
+    ).catch(() => {});
+
+    res.json({ ok: true, live: liveClass });
+}));
+
+app.post('/api/live/stop', auth('admin', 'director', 'teacher'), (req, res) => {
+    if (liveClass && req.user.role !== 'admin' && liveClass.hostId !== req.user.id) {
+        return bad(res, 'सिर्फ क्लास शुरू करने वाले या Admin इसे बंद कर सकते हैं', 403);
+    }
+    liveClass = null;
+    liveViewers.clear();
+    emitDbChange('live_class', { action: 'stop' });
+    res.json({ ok: true });
+});
+
+app.post('/api/live/signal', auth(), (req, res) => {
+    if (!liveClass) return bad(res, 'अभी कोई Live Class नहीं चल रही है', 404);
+    const kind = str(req.body.kind, 20);
+    const fromPeer = str(req.body.fromPeer, 80);
+    const toPeer = str(req.body.toPeer, 80) || liveClass.hostPeerId;
+    if (!kind || !fromPeer || !toPeer) return bad(res, 'Invalid signal');
+
+    if (kind === 'join') {
+        liveViewers.set(fromPeer, { userId: req.user.id, name: req.user.name });
+    } else if (kind === 'leave') {
+        liveViewers.delete(fromPeer);
+    }
+    const delivered = emitToPeer(toPeer, {
+        col: 'live_sig',
+        liveId: liveClass.id,
+        kind,
+        fromPeer,
+        fromName: req.user.name,
+        viewerCount: liveViewers.size,
+        payload: req.body.payload || null
+    });
+    res.json({ ok: true, delivered, viewerCount: liveViewers.size });
+});
 
 app.use('/api', (req, res) => bad(res, 'Not found', 404));
 
