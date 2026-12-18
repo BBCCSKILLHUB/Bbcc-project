@@ -370,8 +370,8 @@ async function notifyAllStudentsNewContent({ title, subject, kindLabel, byName }
         const pushPayload = {
             title: `📚 नया ${kindLabel} — BBCC SKILL HUB`,
             body: `${title}${subject ? ' (' + subject + ')' : ''} • ${byName || 'Teacher/Admin'} द्वारा अपलोड किया गया`,
-            icon: '/icons/icon-192.png?v=2',
-            badge: '/icons/badge-96.png?v=2',
+            icon: '/icons/icon-192.png?v=3',
+            badge: '/icons/icon-192.png?v=3',
             url: '/#/library'
         };
         await dispatchPushToSubs((s) => s.role === 'student' || s.role === 'guest' || !s.userId, pushPayload);
@@ -731,8 +731,8 @@ app.post('/api/push/send', authStaffPerm('push_send', true), wrap(async (req, re
     const pushPayload = {
         title,
         body,
-        icon: '/icons/icon-192.png?v=2',
-        badge: '/icons/badge-96.png?v=2',
+        icon: '/icons/icon-192.png?v=3',
+        badge: '/icons/icon-192.png?v=3',
         url
     };
     const filterFn = target === 'student'
@@ -2432,7 +2432,7 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
                 title: `💬 Live Chat Request: ${who}`,
                 body: userText.slice(0, 140),
                 icon: '/bharti-avatar.jpg',
-                badge: '/icons/badge-96.png?v=2',
+                badge: '/icons/icon-192.png?v=3',
                 url: `/#/dash?openChat=${encodeURIComponent(thread.id)}`
             }
         ).catch(() => { });
@@ -2647,8 +2647,8 @@ app.post('/api/live/start', auth('admin', 'director', 'teacher'), wrap(async (re
         {
             title: '🔴 LIVE CLASS शुरू हो गई!',
             body: `${title} • ${req.user.name} अभी लाइव पढ़ा रहे हैं — View Live पर क्लिक करें!`,
-            icon: '/icons/icon-192.png?v=2',
-            badge: '/icons/badge-96.png?v=2',
+            icon: '/icons/icon-192.png?v=3',
+            badge: '/icons/icon-192.png?v=3',
             url: '/#/dash?joinLive=1'
         }
     ).catch(() => { });

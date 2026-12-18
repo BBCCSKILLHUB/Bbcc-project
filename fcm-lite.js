@@ -87,7 +87,7 @@ function buildFcmMessage(token, payloadObj) {
         body,
         url,
         channelId,
-        icon: String(payloadObj.icon || '/icons/icon-192.png?v=2')
+        icon: String(payloadObj.icon || '/icons/icon-192.png?v=3')
       },
       android: {
         priority: 'HIGH',

@@ -90,7 +90,7 @@
       'display:flex;align-items:center;gap:10px;background:#0b1220;border:1px solid #f5c542;color:#f1f5f9;' +
       'border-radius:16px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.5);font-family:system-ui,sans-serif');
     bar.innerHTML =
-      '<img src="/icons/icon-192.png?v=2" alt="" style="width:40px;height:40px;border-radius:10px">' +
+      '<img src="/icons/icon-192.png?v=3" alt="" style="width:40px;height:40px;border-radius:10px">' +
       '<div style="flex:1;font-size:.9rem;line-height:1.25"><b>BBCC Hub ऐप इंस्टॉल करें</b><br>' +
       '<span style="color:#94a3b8;font-size:.78rem">ऐप खोलते ही सीधा Login व Full-Screen Mode मिलेगा</span></div>' +
       '<button id="bbccInstallBtn" style="background:#f5c542;color:#1a1200;border:0;border-radius:10px;padding:9px 14px;font-weight:700">Install</button>' +

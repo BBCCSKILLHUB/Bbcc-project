@@ -1,6 +1,6 @@
 // BBCC SKILL HUB — Service Worker: app-shell caching, offline fallback, push notifications
-const CACHE = 'bbcc-shell-v22';
-const PRECACHE = ['/offline', '/icons/icon-192.png?v=2', '/icons/icon-512.png?v=2', '/icons/badge-96.png?v=2', '/manifest.json'];
+const CACHE = 'bbcc-shell-v23';
+const PRECACHE = ['/offline', '/icons/icon-192.png?v=3', '/icons/icon-512.png?v=3', '/manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).catch(() => {}));
@@ -44,8 +44,8 @@ self.addEventListener('push', (event) => {
   let data = {
     title: 'BBCC SKILL HUB',
     body: 'नया अपडेट उपलब्ध है। देखने के लिए टैप करें।',
-    icon: '/icons/icon-192.png?v=2',
-    badge: '/icons/badge-96.png?v=2',
+    icon: '/icons/icon-192.png?v=3',
+    badge: '/icons/icon-192.png?v=3',
     url: '/'
   };
 
@@ -70,8 +70,8 @@ self.addEventListener('push', (event) => {
   const targetUrl = String(data.url || '/');
   const isHighUrgent = targetUrl.includes('/call') || targetUrl.includes('call.html') || targetUrl.includes('joinLive=1') || targetUrl.includes('openChat=');
 
-  const normIcon = (!data.icon || data.icon === '/icons/icon-192.png') ? '/icons/icon-192.png?v=2' : data.icon;
-  const normBadge = (!data.badge || data.badge === '/icons/icon-192.png' || data.badge === '/icons/badge-96.png') ? '/icons/badge-96.png?v=2' : data.badge;
+  const normIcon = (!data.icon || data.icon === '/icons/icon-192.png' || data.icon === '/icons/icon-192.png?v=2') ? '/icons/icon-192.png?v=3' : data.icon;
+  const normBadge = (!data.badge || data.badge.includes('badge-96.png') || data.badge === '/icons/icon-192.png' || data.badge === '/icons/icon-192.png?v=2') ? '/icons/icon-192.png?v=3' : data.badge;
   const options = {
     body: data.body,
     icon: normIcon,
