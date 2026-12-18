@@ -3019,6 +3019,99 @@ async function subscribePushIfPossible(askUser = false) {
   }
 }
 
+let welcomePlayed = false;
+function playWelcomeVoiceAndBgm(userName = '') {
+  if (welcomePlayed) return;
+  const speakName = String(userName || '').trim();
+  const phrase = `Welcome to BBCC Skill Hub${speakName ? ', ' + speakName : ''}`;
+  const runAudio = () => {
+    if (welcomePlayed) return;
+    welcomePlayed = true;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        const ctx = new AC();
+        if (ctx.state === 'suspended') {
+          welcomePlayed = false;
+          ctx.close().catch(() => {});
+          return false;
+        }
+        const now = ctx.currentTime;
+        const notes = [261.63, 329.63, 392.0, 523.25, 659.25];
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, now + i * 0.18);
+          gain.gain.setValueAtTime(0.0001, now + i * 0.18);
+          gain.gain.linearRampToValueAtTime(0.055, now + i * 0.18 + 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + i * 0.18);
+          osc.stop(now + 3.25);
+        });
+        setTimeout(() => ctx.close().catch(() => {}), 3600);
+      }
+    } catch (e) {}
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const ut = new SpeechSynthesisUtterance(phrase);
+        const voices = window.speechSynthesis.getVoices() || [];
+        const v = voices.find((x) => /en-IN/i.test(x.lang)) || voices.find((x) => /en/i.test(x.lang));
+        if (v) ut.voice = v;
+        ut.lang = (v && v.lang) || 'en-IN';
+        ut.rate = 0.95;
+        ut.pitch = 1.06;
+        ut.volume = 0.95;
+        window.speechSynthesis.speak(ut);
+      }
+    } catch (e) {}
+    return true;
+  };
+  if (runAudio() === false) {
+    const onTap = () => { runAudio(); };
+    window.addEventListener('pointerdown', onTap, { once: true });
+    window.addEventListener('keydown', onTap, { once: true });
+  }
+}
+
+async function ensureNotificationPromptOnOpen() {
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
+  if (Notification.permission === 'granted') {
+    subscribePushIfPossible(false);
+    return;
+  }
+  const delay = isAppMode() ? 3150 : 900;
+  setTimeout(async () => {
+    if (Notification.permission === 'granted' || $('.ov[data-push-ask]')) return;
+    if (Notification.permission === 'default' && isAppMode()) {
+      const ok = await subscribePushIfPossible(false);
+      if (ok) return;
+    }
+    if (Notification.permission === 'granted' || $('.ov')) return;
+    const isDenied = Notification.permission === 'denied';
+    const ov = sheet(`
+      <div style="text-align:center">
+        <div style="font-size:2.2rem;margin-bottom:6px">🔔</div>
+        <h3 style="margin:0 0 6px;color:var(--gold)">Notifications Allow करें</h3>
+        <p class="mut" style="margin:0 0 14px">${isDenied
+          ? 'आपके डिवाइस में Notification बंद है। नए Notes, PDF व Live Chat अलर्ट पाने के लिए Browser / App Settings से Notifications को Allow करें।'
+          : 'नए E-Library Notes, Promotional Offers और Live Chat की तुरंत सूचना पाने के लिए Notification Allow करें।'}</p>
+        ${isDenied
+          ? '<button type="button" class="btn block" id="pnAskRetry">🔄 सेटिंग्स बदलने के बाद Check करें</button>'
+          : '<button type="button" class="btn block" id="pnAskAllow">🔔 Allow Notifications</button>'}
+        <button type="button" class="btn ghost block" id="pnAskLater" style="margin-top:8px">बाद में</button>
+      </div>`, true);
+    ov.setAttribute('data-push-ask', '1');
+    const allowBtn = $('#pnAskAllow', ov), retryBtn = $('#pnAskRetry', ov);
+    if (allowBtn) allowBtn.onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) ov.close(); };
+    if (retryBtn) retryBtn.onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) ov.close(); else toast('अभी भी Allow नहीं है — Browser Lock/Site Settings से Allow करें', 'err'); };
+    $('#pnAskLater', ov).onclick = () => ov.close();
+  }, delay);
+}
+
 let sseSyncTimer = null;
 function startLiveDbSync() {
   if (typeof EventSource === 'undefined' || window.__bbccSse) return;
@@ -3090,10 +3183,12 @@ function startLiveDbSync() {
       leaders.push({ name: 'श्री संतोष कुमार (Santosh Sir)', role: 'Founder & Managing Director', photoUrl: '/santosh_sir.jpeg' });
     }
     if (sp) {
+      const wName = S.user && S.user.name ? S.user.name : '';
       sp.innerHTML = `
         <img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="BBCC" onerror="this.src='/icons/icon-192.png'">
         <h1>${esc(site.boardTitle || 'BBCC SKILL HUB')}</h1>
         <p>${esc(site.boardSubTitle || 'Bal Bharti Coaching Center')}</p>
+        <div class="welcome-voice-pill"><span class="vwave"><i></i><i></i><i></i><i></i></span><span>Welcome to BBCC Skill Hub${wName ? ', ' + esc(wName) : ''}!</span></div>
         <div class="splash-dir-reel">
           <div class="splash-dir-track" id="spTrack">
             ${leaders.map((ld) => `
@@ -3126,7 +3221,8 @@ function startLiveDbSync() {
     else websiteHome(true);
   }
   startLiveDbSync();
-  subscribePushIfPossible(false);
+  playWelcomeVoiceAndBgm(S.user ? S.user.name : '');
+  ensureNotificationPromptOnOpen();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', (ev) => {
       if (ev.data && ev.data.type === 'PUSH_NAV' && ev.data.url && S.user) {
