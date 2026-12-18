@@ -1,5 +1,5 @@
 // BBCC SKILL HUB — Service Worker: app-shell caching, offline fallback, push notifications
-const CACHE = 'bbcc-shell-v20';
+const CACHE = 'bbcc-shell-v21';
 const PRECACHE = ['/offline', '/icons/icon-192.png', '/icons/icon-512.png', '/manifest.json'];
 
 self.addEventListener('install', (e) => {
@@ -51,32 +51,46 @@ self.addEventListener('push', (event) => {
 
   if (event.data) {
     try {
-      data = Object.assign(data, event.data.json());
+      const raw = event.data.json();
+      if (raw.notification && typeof raw.notification === 'object') {
+        if (raw.notification.title) data.title = raw.notification.title;
+        if (raw.notification.body) data.body = raw.notification.body;
+        if (raw.notification.icon) data.icon = raw.notification.icon;
+      }
+      if (raw.data && typeof raw.data === 'object') {
+        data = Object.assign(data, raw.data);
+      }
+      data = Object.assign(data, raw);
+      if (raw.fcmOptions && raw.fcmOptions.link) data.url = raw.fcmOptions.link;
     } catch (e) {
       data.body = event.data.text();
     }
   }
 
-  const isCall = (data.url && (data.url.includes('/call') || data.url.includes('call.html')));
+  const targetUrl = String(data.url || '/');
+  const isHighUrgent = targetUrl.includes('/call') || targetUrl.includes('call.html') || targetUrl.includes('joinLive=1') || targetUrl.includes('openChat=');
 
   const options = {
     body: data.body,
     icon: data.icon || '/icons/icon-192.png',
     badge: data.badge || '/icons/icon-192.png',
-    vibrate: data.vibrate || (isCall ? [500, 250, 500, 250, 500, 250, 500] : [200, 100, 200]),
-    tag: isCall ? 'bbcc-live-call' : 'bbcc-notification',
+    vibrate: data.vibrate || (isHighUrgent ? [500, 200, 500, 200, 500] : [200, 100, 200]),
+    tag: isHighUrgent ? ('bbcc-urgent-' + Date.now()) : (data.tag || 'bbcc-notification'),
     renotify: true,
-    requireInteraction: isCall ? true : false,
+    requireInteraction: isHighUrgent,
     data: {
-      url: data.url || '/'
+      url: targetUrl
     },
-    actions: isCall ? [
+    actions: targetUrl.includes('joinLive=1') ? [
+      { action: 'open', title: '📺 View Live' },
+      { action: 'close', title: 'बंद करें ✕' }
+    ] : (targetUrl.includes('/call') ? [
       { action: 'open', title: 'कॉल उठाएं 📞' },
       { action: 'close', title: 'काटें ✕' }
     ] : [
       { action: 'open', title: 'देखें 📖' },
       { action: 'close', title: 'बंद करें ✕' }
-    ]
+    ])
   };
 
   event.waitUntil(
@@ -104,4 +118,25 @@ self.addEventListener('notificationclick', (event) => {
       }
     })
   );
+});
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const reg = self.registration;
+      const pkRes = await fetch('/api/push/key');
+      const { publicKey } = await pkRes.json();
+      if (!publicKey) return;
+      const pad = '='.repeat((4 - (publicKey.length % 4)) % 4);
+      const raw = atob(String(publicKey).replace(/-/g, '+').replace(/_/g, '/') + pad);
+      const keyBytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) keyBytes[i] = raw.charCodeAt(i);
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes });
+      await fetch('/api/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: sub.toJSON() })
+      });
+    } catch (e) {}
+  })());
 });

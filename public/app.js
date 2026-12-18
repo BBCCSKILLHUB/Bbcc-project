@@ -1410,7 +1410,11 @@ async function openBhartiChat() {
   function setupLivePoll() {
     clearInterval(state.pollTm);
     if (!state.thread || !['waiting_staff', 'live_connected'].includes(state.thread.mode)) return;
-    state.pollTm = setInterval(refreshActiveThread, 4000);
+    state.pollTm = setInterval(() => {
+      if (!document.body.contains(ov)) { clearInterval(state.pollTm); return; }
+      if (document.hidden) return;
+      refreshActiveThread();
+    }, 4000);
   }
 
   $('#bhForm', ov).addEventListener('submit', (e) => {
@@ -1508,6 +1512,7 @@ function openStaffLiveChatSheet(initialThread) {
   draw();
   const pollStaffThread = async () => {
     if (!document.body.contains(ov)) { clearInterval(pollTm); return; }
+    if (document.hidden) return;
     try {
       const r = await api(`/bharti/thread/${cur.id}`);
       if (r.thread && ((r.thread.messages || []).length !== (cur.messages || []).length || r.thread.mode !== cur.mode)) {
@@ -3125,10 +3130,15 @@ async function ensureNotificationPromptOnOpen() {
     const ov = sheet(`
       <div style="text-align:center">
         <div style="font-size:2.2rem;margin-bottom:6px">🔔</div>
-        <h3 style="margin:0 0 6px;color:var(--gold)">Notifications Allow करें</h3>
+        <h3 style="margin:0 0 6px;color:var(--gold)">तुरंत Alerts (Notifications) चालू करें</h3>
+        <div style="text-align:left;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:.86rem;line-height:1.5">
+          <div>🔴 <b>Live Class अलर्ट:</b> सर के Go Live होते ही तुरंत सूचना</div>
+          <div>📚 <b>Notes &amp; PDF:</b> नए Study Material व Notice की तुरंत जानकारी</div>
+          <div>💬 <b>Live Chat:</b> ऐप बंद होने पर भी बिना बैटरी खर्च किए अलर्ट</div>
+        </div>
         <p class="mut" style="margin:0 0 14px">${isDenied
-          ? 'आपके डिवाइस में Notification बंद है। नए Notes, PDF व Live Chat अलर्ट पाने के लिए Browser / App Settings से Notifications को Allow करें।'
-          : 'नए E-Library Notes, Promotional Offers और Live Chat की तुरंत सूचना पाने के लिए Notification Allow करें।'}</p>
+          ? 'आपके डिवाइस में Notification बंद है। Browser (🔒 Lock Icon) या Phone App Settings → Notifications में जाकर Allow करें।'
+          : 'नीचे Allow दबाएँ ताकि महत्वपूर्ण क्लास और नोटिस मिस न हों।'}</p>
         ${isDenied
           ? '<button type="button" class="btn block" id="pnAskRetry">🔄 सेटिंग्स बदलने के बाद Check करें</button>'
           : '<button type="button" class="btn block" id="pnAskAllow">🔔 Allow Notifications</button>'}
@@ -3142,78 +3152,124 @@ async function ensureNotificationPromptOnOpen() {
   }, delay);
 }
 
-// ------------------------------------------------------------ Live Class Studio (Host) & Viewer (Student) — Zero DB
+// ------------------------------------------------------------ Live Class Studio (Host) & Media Player Viewer (Student) — Zero DB
 const RTC_CFG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+
+function makeStageDraggable(boxEl, stageEl, onNormMove) {
+  if (!boxEl || !stageEl) return;
+  let active = false, sx = 0, sy = 0, sl = 0, st = 0;
+  boxEl.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    boxEl.setPointerCapture(e.pointerId);
+    active = true;
+    sx = e.clientX; sy = e.clientY;
+    sl = boxEl.offsetLeft; st = boxEl.offsetTop;
+  });
+  boxEl.addEventListener('pointermove', (e) => {
+    if (!active) return;
+    e.preventDefault();
+    const maxL = Math.max(0, stageEl.clientWidth - boxEl.offsetWidth);
+    const maxT = Math.max(0, stageEl.clientHeight - boxEl.offsetHeight);
+    const nl = Math.max(0, Math.min(maxL, sl + (e.clientX - sx)));
+    const nt = Math.max(0, Math.min(maxT, st + (e.clientY - sy)));
+    boxEl.style.left = nl + 'px';
+    boxEl.style.top = nt + 'px';
+    boxEl.style.right = 'auto';
+    boxEl.style.bottom = 'auto';
+    if (onNormMove) {
+      onNormMove(maxL > 0 ? nl / maxL : 0, maxT > 0 ? nt / maxT : 0);
+    }
+  });
+  const end = () => { active = false; };
+  boxEl.addEventListener('pointerup', end);
+  boxEl.addEventListener('pointercancel', end);
+}
 
 async function openLiveStudioSheet() {
   if ($('.live-ov')) return;
+  const startPortrait = window.innerHeight > window.innerWidth;
+  const initW = startPortrait ? 720 : 1280;
+  const initH = startPortrait ? 1280 : 720;
+
   const ov = document.createElement('div');
   ov.className = 'live-ov';
   ov.innerHTML = `
     <div class="live-top">
-      <div style="display:flex;align-items:center;gap:8px;min-width:0">
-        <span class="live-badge" id="lvBadge">⚪ तैयार (Offline)</span>
-        <input id="lvTitle" value="Live Class — BBCC Skill Hub" placeholder="Class Title..." style="margin:0;padding:6px 10px;width:165px;font-size:.78rem;border-radius:10px">
+      <div style="display:flex;align-items:center;gap:6px;min-width:0">
+        <span class="live-badge" id="lvBadge">⚪ तैयार</span>
+        <input id="lvTitle" value="Live Class — BBCC" placeholder="Class Title..." style="margin:0;padding:5px 9px;width:138px;font-size:.76rem;border-radius:9px">
       </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-        <button type="button" class="btn ghost sm" id="lvViewers">👥 0 Students ▾</button>
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+        <button type="button" class="btn ghost sm" id="lvOrientBtn">${startPortrait ? '📱 9:16' : '🖥️ 16:9'}</button>
+        <button type="button" class="btn ghost sm" id="lvHostFsBtn" title="Fullscreen">⛶</button>
+        <button type="button" class="btn ghost sm" id="lvViewers">👥 0 ▾</button>
         <button type="button" class="btn sm" id="lvGoBtn" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🔴 Go Live</button>
-        <button type="button" class="btn ghost sm" id="lvRecBtn">⏺️ Record</button>
-        <button type="button" class="btn red sm" id="lvCloseBtn">✕ बंद</button>
+        <button type="button" class="btn ghost sm" id="lvRecBtn">⏺️ Rec</button>
+        <button type="button" class="btn red sm" id="lvCloseBtn">✕</button>
       </div>
     </div>
     <div class="live-stu-drawer" id="lvStuDrawer">
       <div class="mut" style="font-size:.76rem">कोई Student लाइव जुड़ेगा तो यहीं से उसका Mic व Camera खोल/बंद कर सकेंगे।</div>
     </div>
     <div class="live-tools">
-      <button type="button" class="live-tool on" id="lvSrcWb">🖌️ Whiteboard</button>
-      <button type="button" class="live-tool" id="lvSrcSc">🖥️ Screen Share</button>
-      <button type="button" class="live-tool" id="lvSrcCam">📷 Full Camera</button>
-      <button type="button" class="live-tool" id="lvCamPipBtn">🖼️+📷 Board/Screen + Cam</button>
-      <button type="button" class="live-tool" id="lvCamFlipBtn" title="Front / Back Camera">🔄 Flip Cam</button>
-      <button type="button" class="live-tool on" id="lvMicBtn">🎙️ Mic ON</button>
+      <button type="button" class="live-tool on" id="lvSrcWb">🖌️ Board</button>
+      <button type="button" class="live-tool" id="lvSrcSc">🖥️ Screen</button>
+      <button type="button" class="live-tool" id="lvSrcCam">📷 Camera</button>
+      <button type="button" class="live-tool" id="lvCamPipBtn">🖼️+📷 +Cam Box</button>
+      <button type="button" class="live-tool" id="lvCamFlipBtn" title="Front / Back Camera">🔄 Flip</button>
+      <button type="button" class="live-tool" id="lvSlideImgBtn" title="Slide / Photo / Notes Share">🖼️ Slide</button>
+      <input type="file" id="lvSlideFile" accept="image/*" style="display:none">
+      <button type="button" class="live-tool on" id="lvMicBtn">🎙️ Mic</button>
       <button type="button" class="live-tool on" data-tool="pen">🖊️ Pen</button>
       <button type="button" class="live-tool" data-tool="marker">🖍️ Marker</button>
-      <button type="button" class="live-tool" data-tool="eraser">🧹 Eraser</button>
+      <button type="button" class="live-tool" data-tool="eraser">🧹</button>
       <button type="button" class="live-col on" data-col="#0f172a" style="background:#0f172a" title="Black"></button>
       <button type="button" class="live-col" data-col="#ef4444" style="background:#ef4444" title="Red"></button>
       <button type="button" class="live-col" data-col="#2563eb" style="background:#2563eb" title="Blue"></button>
       <button type="button" class="live-col" data-col="#16a34a" style="background:#16a34a" title="Green"></button>
-      <button type="button" class="live-col" data-col="#f59e0b" style="background:#f59e0b" title="Gold/Yellow"></button>
+      <button type="button" class="live-col" data-col="#f59e0b" style="background:#f59e0b" title="Gold"></button>
       <button type="button" class="live-col" data-col="#ffffff" style="background:#ffffff" title="White"></button>
       <select id="lvSize" style="width:auto;margin:0;padding:5px 8px;font-size:.75rem;border-radius:9px">
         <option value="3">Thin</option>
         <option value="6" selected>Medium</option>
         <option value="12">Bold</option>
-        <option value="22">Marker Wide</option>
+        <option value="22">Marker</option>
       </select>
-      <button type="button" class="live-tool" id="lvBgToggle">🌙 Dark Board</button>
-      <button type="button" class="live-tool" id="lvUndoBtn">↩️ Undo</button>
-      <button type="button" class="live-tool" id="lvClearBtn">🗑️ Clear</button>
+      <button type="button" class="live-tool" id="lvBgToggle">🌙 Dark</button>
+      <button type="button" class="live-tool" id="lvUndoBtn">↩️</button>
+      <button type="button" class="live-tool" id="lvClearBtn">🗑️</button>
     </div>
-    <div class="live-stage">
-      <div class="live-stu-cams" id="lvStuCams"></div>
-      <canvas id="lvCanvas" width="1280" height="720"></canvas>
+    <div class="live-stage" id="lvHostStage">
+      <div class="live-pip-box" id="lvHostPipBox" style="display:none;right:12px;bottom:12px">
+        <video id="lvCamVid" autoplay muted playsinline></video>
+        <span class="live-pip-lbl">👨‍🏫 Teacher (Move करें)</span>
+      </div>
+      <canvas id="lvCanvas" width="${initW}" height="${initH}"></canvas>
       <video id="lvScreenVid" autoplay muted playsinline style="display:none"></video>
-      <video id="lvCamVid" autoplay muted playsinline style="display:none"></video>
     </div>`;
   document.body.appendChild(ov);
 
+  const stage = $('#lvHostStage', ov);
   const canvas = $('#lvCanvas', ov);
   const ctx = canvas.getContext('2d');
   const screenVid = $('#lvScreenVid', ov);
   const camVid = $('#lvCamVid', ov);
+  const hostPipBox = $('#lvHostPipBox', ov);
 
-  // Offscreen drawing layer so Screen Share / Camera + Annotations or pure Whiteboard never clash
+  // Offscreen drawing layer so Screen Share / Camera / Slides + Annotations stay crisp
   const drawLayer = document.createElement('canvas');
-  drawLayer.width = 1280; drawLayer.height = 720;
+  drawLayer.width = initW; drawLayer.height = initH;
   const dCtx = drawLayer.getContext('2d');
 
-  let mode = 'wb'; // 'wb' | 'screen' | 'cam'
+  let portrait = startPortrait;
+  let mode = 'wb'; // 'wb' | 'screen' | 'cam' | 'slide'
+  let slideImg = null;
   let camPip = false;
+  let hostPipNorm = { rx: 0.94, ry: 0.94 };
   let camFacing = 'user';
   let boardBg = '#ffffff';
-  let tool = 'pen'; // 'pen' | 'marker' | 'eraser'
+  let tool = 'pen';
   let color = '#0f172a';
   let lineSize = 6;
   let undoStack = [];
@@ -3230,12 +3286,17 @@ async function openLiveStudioSheet() {
   let micSrc = null;
   let sysSrc = null;
   let compLoop = null;
+  let vidStream = null;
   let outStream = null;
   let recorder = null;
   let recChunks = [];
   let recTimer = null;
   let recSec = 0;
-  const peers = new Map(); // viewerPeerId -> { pc, pendingIce: [], name, roll, micOn, camOn, audioEl, videoEl, audioSrc }
+  const peers = new Map(); // viewerPeerId -> { pc, pendingIce, name, roll, micOn, camOn, audioEl, videoEl, camCard, audioSrc, normPos }
+
+  makeStageDraggable(hostPipBox, stage, (rx, ry) => {
+    hostPipNorm = { rx, ry };
+  });
 
   const saveUndo = () => {
     try {
@@ -3244,31 +3305,45 @@ async function openLiveStudioSheet() {
     } catch (e) {}
   };
 
-  function drawVidFit(vidEl) {
-    const vw = vidEl.videoWidth || 1280, vh = vidEl.videoHeight || 720;
+  function drawVidContain(srcEl, sw0, sh0) {
+    const vw = sw0 || 1280, vh = sh0 || 720;
     const scale = Math.min(canvas.width / vw, canvas.height / vh);
     const dw = vw * scale, dh = vh * scale;
-    ctx.drawImage(vidEl, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+    ctx.drawImage(srcEl, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+  }
+  function drawVidCover(srcEl, sw0, sh0) {
+    const vw = sw0 || 1280, vh = sh0 || 720;
+    const scale = Math.max(canvas.width / vw, canvas.height / vh);
+    const dw = vw * scale, dh = vh * scale;
+    ctx.drawImage(srcEl, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
   }
 
   function paintComposite() {
     if (mode === 'screen' && screenStream && screenVid.readyState >= 2) {
       ctx.fillStyle = '#020617';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      drawVidFit(screenVid);
+      drawVidContain(screenVid, screenVid.videoWidth, screenVid.videoHeight);
     } else if (mode === 'cam' && camStream && camVid.readyState >= 2) {
       ctx.fillStyle = '#020617';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      drawVidFit(camVid);
+      drawVidCover(camVid, camVid.videoWidth, camVid.videoHeight);
+    } else if (mode === 'slide' && slideImg) {
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      drawVidContain(slideImg, slideImg.naturalWidth, slideImg.naturalHeight);
     } else {
       ctx.fillStyle = boardBg;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     ctx.drawImage(drawLayer, 0, 0);
 
-    // Host Camera PiP on top of Whiteboard / Screen Share
+    // Draggable Host Camera PiP rendered into composite stream (synced with movable #lvHostPipBox)
     if (mode !== 'cam' && camPip && camStream && camVid.readyState >= 2) {
-      const pw = 272, ph = 156, px = canvas.width - pw - 20, py = canvas.height - ph - 20;
+      const pw = Math.round(canvas.width * 0.25);
+      const ph = Math.round(pw * 0.68);
+      const pad = 16;
+      const px = Math.round(pad + Math.max(0, Math.min(1, hostPipNorm.rx)) * Math.max(0, canvas.width - pw - pad * 2));
+      const py = Math.round(pad + Math.max(0, Math.min(1, hostPipNorm.ry)) * Math.max(0, canvas.height - ph - pad * 2));
       ctx.save();
       ctx.fillStyle = '#050b18';
       ctx.fillRect(px - 3, py - 3, pw + 6, ph + 6);
@@ -3279,20 +3354,23 @@ async function openLiveStudioSheet() {
       ctx.restore();
     }
 
-    // Active Student Camera PiP (top-left) if any student's camera is opened by Host
-    let stuOffset = 20;
+    // Active Draggable Student Camera PiPs rendered into stream so everyone sees both Teacher & Student!
     peers.forEach((p) => {
       if (p.videoEl && p.videoEl.readyState >= 2 && p.camOn) {
-        const sw = 210, sh = 128;
+        const sw = Math.round(canvas.width * 0.22);
+        const sh = Math.round(sw * 0.68);
+        const pad = 16;
+        const pos = p.normPos || { rx: 0.04, ry: 0.04 };
+        const sx = Math.round(pad + Math.max(0, Math.min(1, pos.rx)) * Math.max(0, canvas.width - sw - pad * 2));
+        const sy = Math.round(pad + Math.max(0, Math.min(1, pos.ry)) * Math.max(0, canvas.height - sh - pad * 2));
         ctx.save();
         ctx.fillStyle = '#050b18';
-        ctx.fillRect(stuOffset - 2, 18, sw + 4, sh + 4);
-        ctx.drawImage(p.videoEl, stuOffset, 20, sw, sh);
+        ctx.fillRect(sx - 2, sy - 2, sw + 4, sh + 4);
+        ctx.drawImage(p.videoEl, sx, sy, sw, sh);
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 3;
-        ctx.strokeRect(stuOffset, 20, sw, sh);
+        ctx.strokeRect(sx, sy, sw, sh);
         ctx.restore();
-        stuOffset += sw + 14;
       }
     });
   }
@@ -3300,7 +3378,7 @@ async function openLiveStudioSheet() {
 
   async function initAudioMix() {
     if (outStream) return outStream;
-    const vidStream = canvas.captureStream(25);
+    vidStream = canvas.captureStream(25);
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AC();
@@ -3325,6 +3403,50 @@ async function openLiveStudioSheet() {
     }
     return outStream;
   }
+
+  $('#lvOrientBtn', ov).onclick = async () => {
+    if (recorder && recorder.state === 'recording') {
+      return toast('Orientation बदलने से पहले Recording रोकें', 'err');
+    }
+    portrait = !portrait;
+    const nw = portrait ? 720 : 1280;
+    const nh = portrait ? 1280 : 720;
+    $('#lvOrientBtn', ov).textContent = portrait ? '📱 9:16' : '🖥️ 16:9';
+    try {
+      const snap = document.createElement('canvas');
+      snap.width = drawLayer.width; snap.height = drawLayer.height;
+      snap.getContext('2d').drawImage(drawLayer, 0, 0);
+      canvas.width = nw; canvas.height = nh;
+      drawLayer.width = nw; drawLayer.height = nh;
+      dCtx.drawImage(snap, 0, 0, nw, nh);
+    } catch (e) {
+      canvas.width = nw; canvas.height = nh;
+      drawLayer.width = nw; drawLayer.height = nh;
+    }
+    if (vidStream) {
+      const newVTrack = canvas.captureStream(25).getVideoTracks()[0];
+      if (newVTrack) {
+        const audioTracks = outStream ? outStream.getAudioTracks() : [];
+        outStream = new MediaStream([newVTrack, ...audioTracks]);
+        peers.forEach((p) => {
+          const vs = p.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+          if (vs) vs.replaceTrack(newVTrack).catch(() => {});
+        });
+      }
+    }
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock(portrait ? 'portrait' : 'landscape').catch(() => {});
+      }
+    } catch (e) {}
+  };
+
+  $('#lvHostFsBtn', ov).onclick = async () => {
+    try {
+      if (!document.fullscreenElement) await ov.requestFullscreen();
+      else await document.exitFullscreen();
+    } catch (e) { toast('Fullscreen इस ब्राउज़र में सीमित है', 'err'); }
+  };
 
   // Drawing pointer events
   const getPt = (e) => {
@@ -3419,7 +3541,9 @@ async function openLiveStudioSheet() {
     $('#lvSrcWb', ov).classList.toggle('on', mode === 'wb');
     $('#lvSrcSc', ov).classList.toggle('on', mode === 'screen');
     $('#lvSrcCam', ov).classList.toggle('on', mode === 'cam');
+    $('#lvSlideImgBtn', ov).classList.toggle('on', mode === 'slide');
     $('#lvCamPipBtn', ov).classList.toggle('on', camPip && mode !== 'cam');
+    hostPipBox.style.display = (mode !== 'cam' && camPip && camStream) ? 'block' : 'none';
   }
   $('#lvSrcWb', ov).onclick = () => { mode = 'wb'; updateSrcButtons(); };
   $('#lvSrcCam', ov).onclick = async () => {
@@ -3442,13 +3566,29 @@ async function openLiveStudioSheet() {
     if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
     if (mode === 'cam' || camPip) await ensureHostCam();
   };
+  $('#lvSlideImgBtn', ov).onclick = () => $('#lvSlideFile', ov).click();
+  $('#lvSlideFile', ov).onchange = () => {
+    const f = $('#lvSlideFile', ov).files && $('#lvSlideFile', ov).files[0];
+    if (!f) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      const im = new Image();
+      im.onload = () => { slideImg = im; mode = 'slide'; updateSrcButtons(); toast('Slide / Photo लाइव बोर्ड पर लोड हो गया 🖼️', 'ok'); };
+      im.src = String(fr.result);
+    };
+    fr.readAsDataURL(f);
+  };
   $('#lvSrcSc', ov).onclick = async () => {
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        return toast('इस ब्राउज़र/डिवाइस पर Screen Share सपोर्ट नहीं है — Whiteboard या Camera इस्तेमाल करें', 'err');
+        return toast('इस मोबाइल/ऐप में OS Screen Share उपलब्ध नहीं है — ऊपर "🖼️ Slide" या "🖌️ Board + 📷 Cam" का उपयोग करें', 'err');
       }
       if (screenStream) screenStream.getTracks().forEach((t) => t.stop());
-      screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 25 }, audio: true });
+      try {
+        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      } catch (err1) {
+        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      }
       screenVid.srcObject = screenStream;
       await screenVid.play().catch(() => {});
       mode = 'screen';
@@ -3464,7 +3604,9 @@ async function openLiveStudioSheet() {
         mode = 'wb';
         updateSrcButtons();
       };
-    } catch (e) { toast('Screen Share शुरू नहीं हो सकी', 'err'); }
+    } catch (e) {
+      toast('Screen Share शुरू नहीं हो सकी — Mobile पर "🖼️ Slide" या "📷 Camera" चुनें', 'err');
+    }
   };
   $('#lvMicBtn', ov).onclick = () => {
     if (!micStream) return toast('Mic उपलब्ध नहीं है', 'err');
@@ -3549,10 +3691,13 @@ async function openLiveStudioSheet() {
       };
     });
     dr.querySelectorAll('[data-scam]').forEach((b) => {
-      b.onclick = () => {
+      b.onclick = async () => {
         const pid = b.dataset.scam, entry = peers.get(pid);
         if (!entry) return;
         entry.camOn = !entry.camOn;
+        if (entry.camOn && mode !== 'cam' && !camPip) {
+          if (await ensureHostCam()) { camPip = true; updateSrcButtons(); }
+        }
         if (!entry.camOn && entry.camCard) { entry.camCard.remove(); entry.camCard = null; entry.videoEl = null; }
         api('/live/signal', { method: 'POST', body: { kind: 'ctrl', fromPeer: LIVE_PEER_ID, toPeer: pid, payload: { mic: entry.micOn, cam: entry.camOn } } }).catch(() => {});
         renderViewerDrawer();
@@ -3576,7 +3721,7 @@ async function openLiveStudioSheet() {
     if (msg.kind === 'join') {
       if (peers.has(from)) { cleanupPeerEntry(peers.get(from)); peers.delete(from); }
       const pc = new RTCPeerConnection(RTC_CFG);
-      const entry = { pc, pendingIce: [], name: msg.fromName || 'Student', roll: '', micOn: false, camOn: false, audioEl: null, videoEl: null, camCard: null, audioSrc: null };
+      const entry = { pc, pendingIce: [], name: msg.fromName || 'Student', roll: '', micOn: false, camOn: false, audioEl: null, videoEl: null, camCard: null, audioSrc: null, normPos: { rx: 0.04, ry: 0.04 } };
       peers.set(from, entry);
       const stream = await initAudioMix();
       stream.getTracks().forEach((tr) => pc.addTrack(tr, stream));
@@ -3602,9 +3747,12 @@ async function openLiveStudioSheet() {
         } else if (track.kind === 'video') {
           if (!entry.camCard) {
             const card = document.createElement('div');
-            card.className = 'live-stu-cam-card';
-            card.innerHTML = `<video autoplay muted playsinline></video><b>🎓 ${esc(entry.name)}</b>`;
-            $('#lvStuCams', ov).appendChild(card);
+            card.className = 'live-pip-box stu';
+            card.style.left = '12px';
+            card.style.top = '12px';
+            card.innerHTML = `<video autoplay muted playsinline></video><span class="live-pip-lbl">🎓 ${esc(entry.name)} (Move)</span>`;
+            stage.appendChild(card);
+            makeStageDraggable(card, stage, (rx, ry) => { entry.normPos = { rx, ry }; });
             entry.camCard = card;
             entry.videoEl = $('video', card);
           }
@@ -3705,43 +3853,90 @@ function openLiveViewerSheet(liveInfo) {
   const ov = document.createElement('div');
   ov.className = 'live-ov';
   ov.innerHTML = `
-    <div class="live-top">
-      <div style="display:flex;align-items:center;gap:8px;min-width:0">
-        <span class="live-badge on">🔴 LIVE</span>
-        <div style="min-width:0">
-          <b style="display:block;font-size:.86rem;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(liveInfo.title)}</b>
-          <small class="mut" style="font-size:.7rem">${esc(liveInfo.hostName)}</small>
+    <div class="live-stage player-mode" id="lvStuStage">
+      <div class="live-hud-top">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0">
+          <span class="live-badge on" id="lvStuTimer">🔴 LIVE • 00:00</span>
+          <div style="min-width:0">
+            <b style="display:block;font-size:.86rem;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(liveInfo.title)}</b>
+            <small class="mut" style="font-size:.7rem">${esc(liveInfo.hostName)}</small>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span class="tag" id="lvConnState">⏳ जुड़ रहा है...</span>
+          <span class="tag" id="lvStuMediaTag" style="display:none"></span>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-        <span class="tag" id="lvConnState">⏳ जुड़ रहा है...</span>
-        <span class="tag" id="lvStuMediaTag" style="display:none"></span>
-        <button type="button" class="btn ghost sm" id="lvSoundBtn">🔊 Sound</button>
-        <button type="button" class="btn ghost sm" id="lvRejoinBtn">🔄</button>
-        <button type="button" class="btn red sm" id="lvStuClose">✕ बंद</button>
+
+      <video id="lvRemoteVid" class="main-vid" autoplay playsinline></video>
+
+      <div class="live-pip-box stu" id="lvSelfCamBox" style="display:none;right:12px;bottom:68px">
+        <video id="lvSelfCam" autoplay muted playsinline></video>
+        <span class="live-pip-lbl">📷 आप (Move करें)</span>
       </div>
-    </div>
-    <div class="live-stage">
-      <video id="lvRemoteVid" autoplay playsinline controls></video>
-      <video id="lvSelfCam" autoplay muted playsinline style="display:none;position:absolute;bottom:14px;right:14px;width:130px;height:86px;object-fit:cover;border-radius:12px;border:2px solid var(--gold);z-index:6"></video>
+
+      <button type="button" class="live-center-play" id="lvCenterPlay" style="display:none">▶ Tap to Play Sound 🔊</button>
+
+      <div class="live-hud-bot">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <button type="button" class="live-pbtn on" id="lvSoundBtn">🔊 Sound</button>
+          <button type="button" class="live-pbtn" id="lvFitBtn">📺 Fill Screen</button>
+          <button type="button" class="live-pbtn" id="lvRotBtn">🔄 Rotate</button>
+          <button type="button" class="live-pbtn" id="lvStuFsBtn">⛶ Full</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button type="button" class="live-pbtn" id="lvRejoinBtn">🔄</button>
+          <button type="button" class="live-pbtn" id="lvStuClose" style="border-color:var(--bad);color:#fca5a5">✕ बंद</button>
+        </div>
+      </div>
     </div>`;
   document.body.appendChild(ov);
 
+  const stage = $('#lvStuStage', ov);
   const vid = $('#lvRemoteVid', ov);
+  const selfBox = $('#lvSelfCamBox', ov);
   const selfCam = $('#lvSelfCam', ov);
   const stEl = $('#lvConnState', ov);
   const mediaTag = $('#lvStuMediaTag', ov);
+  const centerPlay = $('#lvCenterPlay', ov);
+  const timerEl = $('#lvStuTimer', ov);
+
+  makeStageDraggable(selfBox, stage);
+
   let pc = null;
   let pendingIce = [];
   let stuMicStream = null;
   let stuCamStream = null;
   let micSender = null;
   let camSender = null;
+  let isFill = false;
+  let isLand = false;
+  let hudTm = null;
+  let sec = 0;
+
+  const liveClk = setInterval(() => {
+    sec++;
+    const m = String(Math.floor(sec / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    timerEl.textContent = `🔴 LIVE • ${m}:${s}`;
+  }, 1000);
+
+  function bumpHud() {
+    stage.classList.remove('hud-hidden');
+    clearTimeout(hudTm);
+    hudTm = setTimeout(() => { if (document.body.contains(ov)) stage.classList.add('hud-hidden'); }, 4500);
+  }
+  stage.addEventListener('click', (e) => {
+    if (e.target.closest('button,.live-pip-box')) { bumpHud(); return; }
+    if (stage.classList.contains('hud-hidden')) bumpHud();
+    else stage.classList.add('hud-hidden');
+  });
+  bumpHud();
 
   function stopStuTracks() {
     if (stuMicStream) { stuMicStream.getTracks().forEach((t) => t.stop()); stuMicStream = null; }
     if (stuCamStream) { stuCamStream.getTracks().forEach((t) => t.stop()); stuCamStream = null; }
-    selfCam.style.display = 'none';
+    selfBox.style.display = 'none';
     selfCam.srcObject = null;
   }
 
@@ -3770,13 +3965,13 @@ function openLiveViewerSheet(liveInfo) {
           if (camSender) await camSender.replaceTrack(tr);
           else camSender = pc.addTrack(tr, stuCamStream);
           selfCam.srcObject = stuCamStream;
-          selfCam.style.display = 'block';
+          selfBox.style.display = 'block';
           changed = true;
         }
       } else if (stuCamStream) {
         stuCamStream.getTracks().forEach((t) => t.stop());
         stuCamStream = null;
-        selfCam.style.display = 'none';
+        selfBox.style.display = 'none';
         selfCam.srcObject = null;
         if (camSender) try { pc.removeTrack(camSender); camSender = null; changed = true; } catch (e) {}
       }
@@ -3804,18 +3999,20 @@ function openLiveViewerSheet(liveInfo) {
     micSender = null; camSender = null;
     if (pc) { try { pc.close(); } catch (e) {} }
     pendingIce = [];
-    stEl.textContent = '⏳ कनेक्ट हो रहा है...';
+    stEl.textContent = '⏳ कनेक्ट...';
     pc = new RTCPeerConnection(RTC_CFG);
     pc.ontrack = (ev) => {
       if (vid.srcObject !== ev.streams[0]) {
         vid.srcObject = ev.streams[0];
-        vid.play().catch(() => {
+        vid.play().then(() => { centerPlay.style.display = 'none'; }).catch(() => {
           vid.muted = true;
           vid.play().catch(() => {});
-          toast('आवाज़ के लिए ऊपर "🔊 Sound" दबाएं', 'ok');
+          centerPlay.style.display = 'block';
+          $('#lvSoundBtn', ov).textContent = '🔇 Unmute';
+          $('#lvSoundBtn', ov).classList.remove('on');
         });
       }
-      stEl.textContent = '🟢 Live Connected';
+      stEl.textContent = '🟢 HD Live';
     };
     pc.onicecandidate = (ev) => {
       if (ev.candidate) {
@@ -3857,18 +4054,67 @@ function openLiveViewerSheet(liveInfo) {
   window.__onLiveClassState = onLiveState;
 
   function closeViewer() {
+    clearInterval(liveClk);
+    clearTimeout(hudTm);
     stopStuTracks();
+    try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) {}
     api('/live/signal', { method: 'POST', body: { kind: 'leave', fromPeer: LIVE_PEER_ID, toPeer: liveInfo.hostPeerId } }).catch(() => {});
     if (window.__onLiveSignal === onSig) window.__onLiveSignal = null;
     if (window.__onLiveClassState === onLiveState) window.__onLiveClassState = null;
     if (pc) { try { pc.close(); } catch (e) {} }
     ov.remove();
   }
-  $('#lvSoundBtn', ov).onclick = () => { vid.muted = false; vid.play().catch(() => {}); toast('Audio ON 🔊', 'ok'); };
+
+  const unmuteAndPlay = () => {
+    vid.muted = false;
+    vid.play().catch(() => {});
+    centerPlay.style.display = 'none';
+    $('#lvSoundBtn', ov).textContent = '🔊 Sound';
+    $('#lvSoundBtn', ov).classList.add('on');
+  };
+  centerPlay.onclick = unmuteAndPlay;
+  $('#lvSoundBtn', ov).onclick = () => {
+    if (vid.muted) { unmuteAndPlay(); toast('Audio ON 🔊', 'ok'); }
+    else { vid.muted = true; $('#lvSoundBtn', ov).textContent = '🔇 Muted'; $('#lvSoundBtn', ov).classList.remove('on'); }
+  };
+  $('#lvFitBtn', ov).onclick = () => {
+    isFill = !isFill;
+    vid.classList.toggle('fill', isFill);
+    $('#lvFitBtn', ov).classList.toggle('on', isFill);
+    $('#lvFitBtn', ov).textContent = isFill ? '📺 Fit Screen' : '📺 Fill Screen';
+  };
+  $('#lvRotBtn', ov).onclick = async () => {
+    isLand = !isLand;
+    $('#lvRotBtn', ov).classList.toggle('on', isLand);
+    let locked = false;
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        if (isLand && !document.fullscreenElement) await ov.requestFullscreen().catch(() => {});
+        await screen.orientation.lock(isLand ? 'landscape' : 'portrait');
+        locked = true;
+      }
+    } catch (e) {}
+    if (!locked) ov.classList.toggle('force-land', isLand);
+  };
+  $('#lvStuFsBtn', ov).onclick = async () => {
+    try {
+      if (!document.fullscreenElement) { await ov.requestFullscreen(); $('#lvStuFsBtn', ov).classList.add('on'); }
+      else { await document.exitFullscreen(); $('#lvStuFsBtn', ov).classList.remove('on'); }
+    } catch (e) { toast('Fullscreen इस ब्राउज़र में सीमित है — Fill Screen या Rotate उपयोग करें', 'err'); }
+  };
   $('#lvRejoinBtn', ov).onclick = connectPeer;
   $('#lvStuClose', ov).onclick = closeViewer;
   connectPeer();
 }
+
+// Native Android / TWA bridge to register or refresh FCM token with zero polling
+window.bbccRegisterFcmToken = async function (token, platform = 'android') {
+  if (!token) return false;
+  try {
+    await api('/fcm/register', { method: 'POST', body: { token: String(token), platform } });
+    return true;
+  } catch (e) { return false; }
+};
 
 let sseSyncTimer = null;
 function startLiveDbSync() {

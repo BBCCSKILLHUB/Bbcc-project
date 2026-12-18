@@ -75,6 +75,7 @@ async function sendWebPush(sub, payloadObj, vapid) {
       method: 'POST',
       headers: {
         TTL: '86400',
+        Urgency: 'high',
         'Content-Encoding': 'aes128gcm',
         'Content-Type': 'application/octet-stream',
         Authorization: `vapid t=${jwt}, k=${vapid.publicKey}`,

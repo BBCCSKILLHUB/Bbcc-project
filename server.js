@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const bharti = require('./bharti-engine');
 const webpush = require('./webpush-lite');
+const fcm = require('./fcm-lite');
 
 const PORT = process.env.PORT || 5000;
 let JWT_SECRET = process.env.JWT_SECRET;
@@ -119,8 +120,8 @@ let liveClass = null;
 const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [] };
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [] };
 let mongo = null;
 let saveTimer = null;
 
@@ -333,17 +334,30 @@ async function getVapidCreds() {
 }
 
 async function dispatchPushToSubs(subsFilterFn, pushPayload) {
-    const [subs, vapid] = await Promise.all([db.all('push_subs'), getVapidCreds()]);
-    const targets = subs.filter((s) => s && s.endpoint && s.keys && subsFilterFn(s));
+    const [subs, fcmList, vapid] = await Promise.all([db.all('push_subs'), db.all('fcm_tokens'), getVapidCreds()]);
+    const webTargets = subs.filter((s) => s && s.endpoint && s.keys && subsFilterFn(s));
+    const fcmTargets = fcm.isFcmConfigured()
+        ? fcmList.filter((t) => t && t.token && subsFilterFn(t))
+        : [];
     let sent = 0;
-    await Promise.all(targets.map(async (sub) => {
-        try {
-            const r = await webpush.sendWebPush(sub, pushPayload, vapid);
-            if (r && r.ok) sent++;
-            else if (r && (r.status === 404 || r.status === 410)) await db.remove('push_subs', sub.id).catch(() => {});
-        } catch (e) {}
-    }));
-    return { sent, totalTargeted: targets.length };
+
+    await Promise.all([
+        ...webTargets.map(async (sub) => {
+            try {
+                const r = await webpush.sendWebPush(sub, pushPayload, vapid);
+                if (r && r.ok) sent++;
+                else if (r && (r.status === 404 || r.status === 410)) await db.remove('push_subs', sub.id).catch(() => {});
+            } catch (e) {}
+        }),
+        ...fcmTargets.map(async (rec) => {
+            try {
+                const r = await fcm.sendFcmMessage(rec.token, pushPayload);
+                if (r && r.ok) sent++;
+                else if (r && r.invalid) await db.remove('fcm_tokens', rec.id).catch(() => {});
+            } catch (e) {}
+        })
+    ]);
+    return { sent, totalTargeted: webTargets.length + fcmTargets.length };
 }
 
 async function notifyAllStudentsNewContent({ title, subject, kindLabel, byName }) {
@@ -625,6 +639,59 @@ app.post('/api/push/subscribe', wrap(async (req, res) => {
     res.json({ ok: true });
 }));
 
+// ---- FCM Device Token Registration, Refresh & Removal (Android / iOS / Web FCM SDK)
+app.post('/api/fcm/register', wrap(async (req, res) => {
+    const user = await optionalUser(req);
+    const token = str(req.body.token, 512);
+    if (!token || token.length < 20) return bad(res, 'Valid FCM device token required');
+    const platform = ['android', 'ios', 'web'].includes(req.body.platform) ? req.body.platform : 'android';
+    const tid = 'fcm_' + sha256(token).slice(0, 24);
+    const doc = {
+        id: tid,
+        token,
+        platform,
+        userId: user ? user.id : '',
+        role: user ? normalizeRole(user.role) : 'guest',
+        deviceInfo: str(req.body.deviceInfo || req.headers['user-agent'] || '', 160),
+        updatedAt: new Date().toISOString()
+    };
+    const existing = await db.get('fcm_tokens', tid);
+    if (existing) await db.update('fcm_tokens', tid, doc);
+    else await db.insert('fcm_tokens', doc);
+    res.json({ ok: true, id: tid });
+}));
+
+app.post('/api/fcm/refresh', wrap(async (req, res) => {
+    const user = await optionalUser(req);
+    const oldToken = str(req.body.oldToken, 512);
+    const token = str(req.body.token, 512);
+    if (!token || token.length < 20) return bad(res, 'Valid new FCM token required');
+    if (oldToken) {
+        await db.remove('fcm_tokens', 'fcm_' + sha256(oldToken).slice(0, 24)).catch(() => {});
+    }
+    const platform = ['android', 'ios', 'web'].includes(req.body.platform) ? req.body.platform : 'android';
+    const tid = 'fcm_' + sha256(token).slice(0, 24);
+    const doc = {
+        id: tid,
+        token,
+        platform,
+        userId: user ? user.id : '',
+        role: user ? normalizeRole(user.role) : 'guest',
+        updatedAt: new Date().toISOString()
+    };
+    const existing = await db.get('fcm_tokens', tid);
+    if (existing) await db.update('fcm_tokens', tid, doc);
+    else await db.insert('fcm_tokens', doc);
+    res.json({ ok: true, refreshed: true, id: tid });
+}));
+
+app.post('/api/fcm/unregister', wrap(async (req, res) => {
+    const token = str(req.body.token, 512);
+    if (!token) return bad(res, 'Token required');
+    await db.remove('fcm_tokens', 'fcm_' + sha256(token).slice(0, 24)).catch(() => {});
+    res.json({ ok: true });
+}));
+
 // ---- Admin, Permitted Director & Teacher: Send Promotional / Student Push Notification
 app.post('/api/push/send', authStaffPerm('push_send', true), wrap(async (req, res) => {
     const target = req.body.target === 'student' ? 'student' : 'all';
@@ -719,11 +786,18 @@ app.get('/api/config', wrap(async (req, res) => {
     const stCnt = sVal(site.statStudentsOverride, users.filter((u) => u.role === 'student').length);
     const tcCnt = sVal(site.statTeachersOverride, users.filter((u) => u.role === 'teacher').length);
     const lbCnt = sVal(site.statLibraryOverride, library.length + series.length);
+    let firebaseWebConfig = null;
+    try {
+        const fw = (process.env.FIREBASE_WEB_CONFIG || '').trim();
+        if (fw) firebaseWebConfig = JSON.parse(fw);
+    } catch (e) {}
     res.json({
         googleClientId: GOOGLE_CLIENT_ID,
         needSetup: !admins,
         otpEnabled: Boolean(BREVO_KEY()),
         razorpayConfigured: Boolean(rzp.keyId && rzp.keySecret),
+        fcmConfigured: fcm.isFcmConfigured(),
+        ...(firebaseWebConfig ? { firebaseWebConfig, firebaseVapidKey: (process.env.FIREBASE_VAPID_KEY || '').trim() } : {}),
         site: publicSiteView(site, false),
         stats: {
             students: stCnt,
