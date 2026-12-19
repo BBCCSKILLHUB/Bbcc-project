@@ -2372,6 +2372,89 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
     let replyMsg = null;
     const patch = { updatedAt: now, expireAt: new Date(Date.now() + CHAT_TTL_MS) };
 
+    // 0. Staff Developer & Data Operator Agent (Admin / Director / Teacher)
+    const actorRole = user ? normalizeRole(user.role) : 'guest';
+    const isStaffActor = ['admin', 'director', 'teacher'].includes(actorRole);
+    const tryStaffAgent = async () => {
+        if (!isStaffActor || connectRole) return null;
+        const lowT = userText.toLowerCase();
+
+        // Agent Action A: Daily MCQ Score Report Email
+        if (/(mcq|cbt|test).{0,25}(report|रिपोर्ट|email|मेल|score)/i.test(lowT) && /(bhej|send|भेज|कर|nikal|निकाल)/i.test(lowT)) {
+            const info = await sendDailyMcqReportEmail();
+            return `### 📊 Daily CBT MCQ Score Report\n\nजी **${user.name}** जी, मैंने आज की रिपोर्ट चेक कर ली है 😊\n\n- **कुल सबमिशन:** ${info.count}\n- **ईमेल भेजे गए:** ${info.sent} (Admin / Director / Teacher)\n\n${info.count === 0 ? '> आज अभी किसी छात्र ने CBT टेस्ट सबमिट नहीं किया है — जैसे ही बच्चे टेस्ट देंगे, यहाँ से एक क्लिक में रिपोर्ट चली जाएगी!' : '> सभी स्कोर ईमेल पर सुरक्षित भेज दिए गए हैं ✅'}`;
+        }
+
+        // Agent Action B: Push Notification / Notice Broadcast
+        const pushMatch = userText.match(/^(?:notice|push|नोटिस|अलर्ट)\s*(?:bhej|send|भेजो|भेज\s*दो)?\s*[:\-]\s*(.+)/i);
+        if (pushMatch && pushMatch[1].trim().length >= 4) {
+            const bodyTxt = pushMatch[1].trim().slice(0, 220);
+            const st = await dispatchPushToSubs(
+                (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
+                { title: `📢 BBCC सूचना — ${user.name}`, body: bodyTxt, icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }
+            );
+            return `### 📢 Push Notice सभी छात्रों को भेज दिया गया!\n\n> ${bodyTxt}\n\n- **भेजे गए डिवाइस:** ${st.totalTargeted || 0}\n- सब कुछ स्मूदली पूरा हो गया सर/मैम 😊`;
+        }
+
+        // Agent Action C: Save Q&A directly to Training Memory
+        const memMatch = userText.match(/^(?:yaad\s*rakhna|memory\s*save|याद\s*रखना)\s*[:\-]\s*([^|]+)\|\s*(.+)/i);
+        if (memMatch) {
+            await bharti.recordLearnedMemory({ db, uid, question: memMatch[1].trim(), answer: memMatch[2].trim(), source: 'staff_agent' });
+            return `### 🧠 Training Memory में सेव हो गया!\n\n- **प्रश्न:** ${memMatch[1].trim()}\n- **सही उत्तर:** ${memMatch[2].trim()}\n\nअब आगे से कोई भी छात्र पूछेगा तो मैं यही सही जवाब दूँगी 😊`;
+        }
+
+        // Agent Action D: Auto-Generate & Publish Live CBT MCQ Test by Topic or Raw Q&A
+        if (/(mcq|cbt).{0,30}(bana|create|publish|upload|dal|start|बना|डाल|शुरू|पब्लिश|तैयार)/i.test(lowT) || /(test|टेस्ट).{0,20}(mcq|cbt)/i.test(lowT)) {
+            // Check if raw questions are pasted right inside the message
+            const parsedRaw = parseRawMcqText(userText);
+            if (parsedRaw.length >= 2) {
+                const doc = {
+                    id: 'mcq_' + uid(), title: `Live CBT Test (${parsedRaw.length} Qs)`, subject: 'Mixed', durationMin: Math.max(5, Math.ceil(parsedRaw.length * 1.5)),
+                    isLive: true, questions: parsedRaw, createdBy: user.name, createdById: user.id, createdAt: new Date().toISOString()
+                };
+                await db.insert('mcq_tests', doc);
+                emitDbChange('mcq_test', { id: doc.id, title: doc.title, isLive: true });
+                dispatchPushToSubs(
+                    (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
+                    { title: `📝 Live CBT Test: ${doc.title}`, body: `${parsedRaw.length} प्रश्न • अभी Dashboard से टेस्ट दें!`, icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }
+                ).catch(() => { });
+                return `### ✅ Live CBT MCQ Test पब्लिश हो गया!\n\n- **टेस्ट का नाम:** ${doc.title}\n- **कुल प्रश्न:** ${parsedRaw.length}\n- **समय:** ${doc.durationMin} मिनट\n\n> सभी छात्रों के **Dashboard** पर यह टेस्ट Live हो चुका है और Push Notification भेज दिया गया है!`;
+            }
+
+            // Extract question count, minutes, and topic from natural language
+            const cntM = userText.match(/(\d{1,2})\s*(?:mcq|prashn|question|ques|प्रश्न|सवाल)/i);
+            const minM = userText.match(/(\d{1,3})\s*(?:min|minute|मिनट)/i);
+            const count = cntM ? Math.max(3, Math.min(30, Number(cntM[1]))) : 10;
+            const durationMin = minM ? Math.max(2, Math.min(180, Number(minM[1]))) : Math.max(5, Math.ceil(count * 1.5));
+            const cleanedTopic = userText
+                .replace(/\d{1,2}\s*(?:mcq|prashn|question|ques|प्रश्न|सवाल)/gi, '')
+                .replace(/\d{1,3}\s*(?:min|minute|मिनट)/gi, '')
+                .replace(/(mcq|cbt|test|quiz|bana|banao|banado|bna|do|please|plz|create|publish|upload|dal|start|karo|kar|ke|ka|ki|par|pe|live|तैयार|बना|दो|करो|टेस्ट|का|की|पर|के|लिए|लाइव|डाल)/gi, ' ')
+                .replace(/\s+/g, ' ').trim();
+
+            if (cleanedTopic.length < 3) {
+                return `### 📝 बिल्कुल बना देती हूँ ${user.name} जी! 😊\n\nबस मुझे ये **3 छोटी चीज़ें** बता दीजिए:\n- **Topic / Chapter:** (जैसे: *Class 10 Geography Chapter 1*)\n- **कितने प्रश्न:** (जैसे: *10 MCQ*)\n- **समय:** (जैसे: *15 मिनट*)\n\n> उदाहरण: *"Class 10 Geography sansadhan ka 10 MCQ CBT test 15 minute ka bana do"*`;
+            }
+
+            const gen = await bharti.generateMcqQuestionsWithAI({ topic: cleanedTopic, subject: cleanedTopic, count });
+            if (!gen.ok || !gen.questions || !gen.questions.length) {
+                return `### ⚠️ छोटा-सा तकनीकी पेंच आ गया\n\nजी **${user.name}** जी, अभी AI से **${cleanedTopic}** के MCQ जनरेट नहीं हो पाए। कोई बात नहीं — आप डैशबोर्ड पर **📝 CBT MCQ Test** बटन दबाकर अपने प्रश्न सीधे पेस्ट या टाइप करके तुरंत Live कर सकते हैं! 😊`;
+            }
+            const doc = {
+                id: 'mcq_' + uid(), title: `${cleanedTopic.slice(0, 80)} — CBT Test`, subject: cleanedTopic.slice(0, 40),
+                durationMin, isLive: true, questions: gen.questions, createdBy: user.name, createdById: user.id, createdAt: new Date().toISOString()
+            };
+            await db.insert('mcq_tests', doc);
+            emitDbChange('mcq_test', { id: doc.id, title: doc.title, isLive: true });
+            dispatchPushToSubs(
+                (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
+                { title: `📝 Live CBT Test: ${doc.title}`, body: `${doc.questions.length} प्रश्न • ${durationMin} मिनट — अभी Dashboard से टेस्ट दें!`, icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }
+            ).catch(() => { });
+            return `### 🎉 Live CBT MCQ Test तैयार और पब्लिश हो गया!\n\n- **टेस्ट का नाम:** ${doc.title}\n- **कुल प्रश्न:** ${doc.questions.length} (मानक MCQ)\n- **समय:** ${durationMin} मिनट\n- **तैयारकर्ता:** BHARTI Agent (${gen.provider})\n\n> सभी छात्रों के **Dashboard** पर यह परीक्षा लाइव दिख रही है और Push अलर्ट भी भेज दिया गया है! ✅`;
+        }
+        return null;
+    };
+
     const activateOnlineAdminOrDirector = async ({ roleWanted, staffId, reasonLabel, customReplyText }) => {
         let targetStaff = staffId ? await db.get('users', staffId) : null;
         if (!targetStaff && roleWanted === 'admin') {
@@ -2448,8 +2531,19 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
         };
     };
 
-    // 1. Live Handoff to Teacher / Admin / Director (Works for BOTH Visitors & Students!)
-    if (detectedRole) {
+    // 1. Live Handoff to Teacher / Admin / Director OR Staff Developer Agent
+    const agentReply = await tryStaffAgent();
+    if (agentReply) {
+        replyMsg = {
+            id: 'bm_' + uid(),
+            sender: 'bharti',
+            senderName: 'BHARTI Agent (Dev & Data Operator)',
+            text: agentReply,
+            provider: 'agent',
+            escalated: false,
+            createdAt: new Date().toISOString()
+        };
+    } else if (detectedRole) {
         replyMsg = await activateOnlineAdminOrDirector({
             roleWanted: detectedRole,
             staffId: connectStaffId,
@@ -2709,7 +2803,12 @@ app.use((req, res, next) => {
 
 // ---- Live CBT MCQ Test Builder, Auto-Formatter & Daily Score Report Email
 function parseRawMcqText(rawText) {
-    const blocks = String(rawText || '').replace(/\r/g, '').split(/\n(?=\s*(?:Q\.?\s*\d+|\d+[\).:\-]|प्र\.?\s*\d+))/i).map((b) => b.trim()).filter(Boolean);
+    // Normalize inline options like "A) foo B) bar C) baz D) qux" onto separate lines
+    const pre = String(rawText || '')
+        .replace(/\r/g, '')
+        .replace(/\s+(\(?[A-Da-dक-घ][\)\.:]\s+)/g, '\n$1')
+        .replace(/\s+((?:Ans|Answer|उत्तर|सही\s*उत्तर)\s*[:\-=\)])/gi, '\n$1');
+    const blocks = pre.split(/\n(?=\s*(?:Q\.?\s*\d+|\d+[\).:\-\s]+|प्र\.?\s*\d+))/i).map((b) => b.trim()).filter(Boolean);
     const letterToIdx = { a: 0, b: 1, c: 2, d: 3, 'क': 0, 'ख': 1, 'ग': 2, 'घ': 3 };
     const out = [];
     for (const blk of blocks) {
@@ -2725,7 +2824,7 @@ function parseRawMcqText(rawText) {
                 ansIndex = letterToIdx[k] !== undefined ? letterToIdx[k] : Math.max(0, Math.min(3, (Number(k) || 1) - 1));
                 continue;
             }
-            const om = ln.match(/^\(?([a-dA-Dक-घ1-4])[\).:\-]\s+(.+)/);
+            const om = ln.match(/^\(?([a-dA-Dक-घ1-4])[\).:\-]\s*(.+)/);
             if (om && optLines.length < 4 && (optLines.length > 0 || qParts.length > 0)) {
                 optLines.push(om[2].trim());
                 continue;
@@ -2740,6 +2839,32 @@ function parseRawMcqText(rawText) {
     }
     return out;
 }
+
+app.post('/api/mcq/generate', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const topic = str(req.body.topic, 160);
+    const subject = str(req.body.subject, 80) || 'General';
+    const count = Math.max(3, Math.min(30, Number(req.body.count) || 10));
+    const durationMin = Math.max(2, Math.min(180, Number(req.body.durationMin) || Math.max(5, Math.ceil(count * 1.5))));
+    const publishLive = req.body.publishLive !== false;
+    const title = str(req.body.title, 120) || `${topic} — CBT MCQ Test`;
+    if (topic.length < 2) return bad(res, 'कृपया Topic / Chapter का नाम लिखें');
+    const gen = await bharti.generateMcqQuestionsWithAI({ topic, subject, count });
+    if (!gen.ok || !gen.questions || !gen.questions.length) {
+        return bad(res, 'AI MCQ जनरेट नहीं हो पाया (GEMINI/GROQ API Key जाँचें या नीचे कच्चे प्रश्न पेस्ट करें)', 502);
+    }
+    if (!publishLive) return res.json({ ok: true, questions: gen.questions, provider: gen.provider });
+    const doc = {
+        id: 'mcq_' + uid(), title, subject, durationMin, isLive: true,
+        questions: gen.questions, createdBy: req.user.name, createdById: req.user.id, createdAt: new Date().toISOString()
+    };
+    await db.insert('mcq_tests', doc);
+    emitDbChange('mcq_test', { id: doc.id, title, isLive: true });
+    dispatchPushToSubs(
+        (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
+        { title: `📝 Live CBT Test: ${title}`, body: `${doc.questions.length} प्रश्न • ${durationMin} मिनट — अभी Dashboard से टेस्ट दें!`, icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }
+    ).catch(() => { });
+    res.json({ ok: true, test: doc, provider: gen.provider });
+}));
 
 async function sendDailyMcqReportEmail(targetTestId = '') {
     const [tests, results, users] = await Promise.all([db.all('mcq_tests'), db.all('mcq_results'), db.all('users')]);

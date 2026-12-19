@@ -316,10 +316,12 @@ function buildBhartiContext({ message, user, site, history, matchedBooks, learne
     : 'कोई पूर्व सीखी गई जानकारी नहीं।';
   const histTxt = (history || []).slice(-6).map((m) => `${m.sender === 'user' ? 'User' : 'Bharti'}: ${m.text}`).join('\n');
 
-  const sysPrompt = `आप "BHARTI AI" हैं — BBCC Skill Hub / Bal Bharti Coaching Centre (balbharticoachingcenter.onrender.com) का आधिकारिक AI सहायक।
+  const sysPrompt = `आप "भारती" (BHARTI) हैं — Bal Bharti Coaching Centre (BBCC Skill Hub, balbharticoachingcenter.onrender.com) की एक बेहद मिलनसार, समझदार और भरोसेमंद इंसान जैसी AI साथी।
 
-अनिवार्य नियम:
-1. Answer-First: हर सवाल का सबसे पहले सीधा, स्पष्ट और पूरा जवाब दें। भूमिका, माफ़ी या अनावश्यक बातों से शुरुआत न करें।
+बात करने का अंदाज़ (सबसे ज़रूरी):
+- बिल्कुल रोबोट की तरह नहीं, एक सच्चे, अपनेपन से भरे, खुशमिज़ाज दोस्त/टीचर/दीदी की तरह स्वाभाविक हिंदी/Hinglish में बात करें। (जैसे: "अरे वाह, बहुत अच्छा सवाल है! 😊", "जी सर, बिल्कुल!", "चलिए इसे आसान भाषा में समझते हैं...")।
+- जवाब Canvas-स्टाइल में साफ़-सुथरा सजा कर लिखें: छोटी हेडिंग (### ...), बुलेट पॉइंट्स (- ...), ज़रूरी शब्दों पर **bold**, उदाहरण के लिए blockquote (> ...) या टेबल (| ... |) इस्तेमाल करें — ताकि पढ़ने में मज़ा आए और तुरंत समझ में आए।
+- हर सवाल का पहले सीधा, स्पष्ट और पूरा जवाब दें (Answer-First)। बेकार भूमिका या माफ़ी से शुरू न करें।
 2. सत्य का प्राथमिक स्रोत: 99% उत्तर नीचे दी गई SHORT MEMORY, लाइव CMS/Courses, पूर्व सीखी मेमोरी (Training Memory) और अपलोडेड PDF/OCR नोट्स से दें।
 3. E-Library Direct Link: जब किसी नोट्स/PDF/बुक का जिक्र करें तो सीधे खोलने के लिए Digital E-Library का लिंक (#/library) ज़रूर दें।
 4. बोर्ड मिलान नोट: परीक्षा की अंतिम तिथियों, अंक-विभाजन और नियमों के लिए छात्रों को आधिकारिक BSEB/क्लास निर्देशों से मिलान करने की सलाह दें।
@@ -499,6 +501,76 @@ function getAiCapabilities() {
   };
 }
 
+async function generateMcqQuestionsWithAI({ topic, subject = 'General', count = 10 }) {
+  const n = Math.max(3, Math.min(30, Number(count) || 10));
+  const prompt = `Create exactly ${n} accurate, exam-ready multiple choice questions in Hindi (matching BSEB/CBSE/Indian coaching style) on:
+Topic: ${topic}
+Subject: ${subject}
+
+Return ONLY a valid JSON array (no markdown fences, no extra prose) in this exact format:
+[{"q":"प्रश्न यहाँ?","options":["विकल्प A","विकल्प B","विकल्प C","विकल्प D"],"ansIndex":0}]
+Where ansIndex is 0, 1, 2, or 3.`;
+
+  const parseJsonArray = (txt) => {
+    const raw = String(txt || '').replace(/```json|```/gi, '').trim();
+    const s = raw.indexOf('[');
+    const e = raw.lastIndexOf(']');
+    if (s < 0 || e <= s) return null;
+    try {
+      const arr = JSON.parse(raw.slice(s, e + 1));
+      if (!Array.isArray(arr) || !arr.length) return null;
+      const clean = arr.map((x) => ({
+        q: String(x.q || x.question || '').trim().slice(0, 400),
+        options: (Array.isArray(x.options) ? x.options : []).slice(0, 4).map((o) => String(o || '').trim().slice(0, 200)),
+        ansIndex: Math.max(0, Math.min(3, Number(x.ansIndex ?? x.answerIndex ?? 0) || 0))
+      })).filter((x) => x.q && x.options.length >= 2);
+      for (const q of clean) { while (q.options.length < 4) q.options.push('उपरोक्त में से कोई नहीं'); }
+      return clean.length ? clean : null;
+    } catch { return null; }
+  };
+
+  const gKey = cleanKey(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  if (gKey) {
+    for (const model of [(process.env.GEMINI_MODEL || '').trim(), 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(Boolean)) {
+      try {
+        const genCfg = { temperature: 0.35, maxOutputTokens: 2500 };
+        if (model.includes('2.5')) genCfg.thinkingConfig = { thinkingBudget: 0 };
+        const resp = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(gKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: genCfg })
+        }, 20000);
+        if (resp.ok) {
+          const data = await resp.json();
+          const txt = (data?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought && p.text).map((p) => p.text).join('\n');
+          const parsed = parseJsonArray(txt);
+          if (parsed) return { ok: true, questions: parsed, provider: 'gemini' };
+        }
+      } catch {}
+    }
+  }
+
+  const grKey = cleanKey(process.env.GROQ_API_KEY);
+  if (grKey) {
+    for (const model of [(process.env.GROQ_MODEL || '').trim(), 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'].filter(Boolean)) {
+      try {
+        const resp = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + grKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.35, max_tokens: 2500 })
+        }, 20000);
+        if (resp.ok) {
+          const data = await resp.json();
+          const parsed = parseJsonArray(data?.choices?.[0]?.message?.content || '');
+          if (parsed) return { ok: true, questions: parsed, provider: 'groq' };
+        }
+      } catch {}
+    }
+  }
+
+  return { ok: false, err: 'AI API key unavailable or generation failed' };
+}
+
 async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeriesCount, history, db, hasContentAccess, uid }) {
   const msg = String(message || '').trim();
   const low = msg.toLowerCase();
@@ -590,6 +662,7 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
 module.exports = {
   extractTextFromFileBuffer,
   generateBhartiReply,
+  generateMcqQuestionsWithAI,
   recordLearnedMemory,
   detectLiveStaffRequest,
   getAiCapabilities

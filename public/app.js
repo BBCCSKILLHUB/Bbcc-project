@@ -1185,11 +1185,27 @@
   }
 
   function formatBhartiText(t) {
-    return esc(t || '')
+    let s = esc(t || '');
+    s = s.replace(/```([\s\S]*?)```/g, (_, code) => `<pre class="bh-code">${code.trim()}</pre>`);
+    const lines = s.split('\n');
+    const out = [];
+    for (const rawLn of lines) {
+      const ln = rawLn.trim();
+      if (/^###\s+/.test(ln)) out.push(`<div class="bh-h3">${ln.replace(/^###\s+/, '')}</div>`);
+      else if (/^##\s+/.test(ln)) out.push(`<div class="bh-h2">${ln.replace(/^##\s+/, '')}</div>`);
+      else if (/^&gt;\s?/.test(ln)) out.push(`<div class="bh-quote">${ln.replace(/^&gt;\s?/, '')}</div>`);
+      else if (/^[-•*]\s+/.test(ln)) out.push(`<div class="bh-li"><span>•</span><div>${ln.replace(/^[-•*]\s+/, '')}</div></div>`);
+      else if (/^\d+[\).]\s+/.test(ln)) {
+        const m = ln.match(/^(\d+[\).])\s+(.+)/);
+        out.push(`<div class="bh-li num"><span>${m[1]}</span><div>${m[2]}</div></div>`);
+      } else if (!ln) out.push('<div style="height:5px"></div>');
+      else out.push(`<div>${rawLn}</div>`);
+    }
+    return out.join('')
       .replace(/\[([^\]]+)\]\((#\/[a-zA-Z0-9_?=&-]+)\)/g, '<a href="$2" class="bh-link">$1</a>')
+      .replace(/`([^`]+)`/g, '<code class="bh-inline-code">$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-      .replace(/\*([^*]+)\*/g, '<i>$1</i>')
-      .replace(/\n/g, '<br>');
+      .replace(/\*([^*]+)\*/g, '<i>$1</i>');
   }
 
   function ensureBhartiFab(show = true) {
@@ -1277,7 +1293,18 @@
       }
 
       const qb = $('#bhQuickBar', ov);
-      if (S.user) {
+      const isStaffUser = S.user && ['admin', 'director', 'teacher'].includes(S.user.role);
+      if (isStaffUser) {
+        qb.innerHTML = `
+        <button type="button" class="bh-chip gold" data-prefill="Class 10 Geography sansadhan ka 10 MCQ CBT test 15 minute ka bana do">📝 MCQ CBT बनवाएं</button>
+        <button type="button" class="bh-chip" data-prefill="notice bhej: कल सुबह क्लास समय पर शुरू होगी।">📢 Notice भेजें</button>
+        <button type="button" class="bh-chip" data-q="aaj ka mcq report bhej do">📊 MCQ रिपोर्ट</button>
+        <button type="button" class="bh-chip" data-prefill="yaad rakhna: सवाल यहाँ | सही उत्तर यहाँ">🧠 Memory सेव</button>
+      `;
+        qb.querySelectorAll('[data-prefill]').forEach((b) => {
+          b.onclick = () => { const inp = $('#bhInput', ov); if (inp) { inp.value = b.dataset.prefill; inp.focus(); } };
+        });
+      } else if (S.user) {
         qb.innerHTML = `
         <button type="button" class="bh-chip gold" data-act="connect-teacher">👨‍🏫 Teacher से बात</button>
         <button type="button" class="bh-chip gold" data-act="connect-admin">🛡️ Admin / Director से बात</button>
@@ -1339,8 +1366,11 @@
       const htmlParts = allMsgs.map((m) => {
         const displayTxt = (state.animateMsgId && m.id === state.animateMsgId) ? state.typedText : m.text;
         return `
-      <div class="bh-msg ${esc(m.sender || 'bharti')}" data-msg-id="${esc(m.id || '')}">
-        <span class="bh-sender">${esc(m.senderName || (m.sender === 'user' ? 'आप' : 'BHARTI'))}</span>
+      <div class="bh-msg ${esc(m.sender || 'bharti')} bh-canvas-card" data-msg-id="${esc(m.id || '')}">
+        <div class="bh-msg-top">
+          <span class="bh-sender">${esc(m.senderName || (m.sender === 'user' ? 'आप' : 'BHARTI'))}</span>
+          ${(m.sender !== 'user' && (m.text || '').length > 60) ? `<button type="button" class="bh-copy-btn" data-copy-msg="${esc(m.id || '')}" title="कॉपी करें">📋</button>` : ''}
+        </div>
         <div class="bh-msg-txt">${formatBhartiText(displayTxt)}</div>
         ${Array.isArray(m.matchedBooks) && m.matchedBooks.length ? `<div class="bh-books">${m.matchedBooks.map((b) => `<span class="tag ${b.unlocked ? 'open' : 'lock'}">📕 ${esc(b.title)}</span>`).join('')}</div>` : ''}
       </div>`;
@@ -1349,6 +1379,14 @@
         htmlParts.push('<div class="bh-msg bharti"><span class="bh-sender">BHARTI AI • टाइप कर रही हैं</span><div class="bh-typing"><i></i><i></i><i></i></div></div>');
       }
       body.innerHTML = htmlParts.join('');
+      body.querySelectorAll('[data-copy-msg]').forEach((cb) => {
+        cb.onclick = async () => {
+          const found = allMsgs.find((x) => (x.id || '') === cb.dataset.copyMsg);
+          if (!found) return;
+          try { await navigator.clipboard.writeText(found.text || ''); toast('कॉपी हो गया 📋', 'ok'); }
+          catch { toast('कॉपी नहीं हो सका', 'err'); }
+        };
+      });
       body.scrollTop = body.scrollHeight;
       renderStatusAndChips();
     }
@@ -1679,22 +1717,47 @@
 }
 
 function openMcqBuilderModal() {
-  const ov = sheet(`<h3>📝 Live CBT MCQ Test Builder (BHARTI Auto-Format)</h3>
-    <p class="mut" style="margin:0 0 10px">किसी भी फॉर्मेट में प्रश्न-उत्तर पेस्ट करें — BHARTI स्वतः साफ़ कर Live CBT टेस्ट बना देगी।</p>
-    <form id="mcqBForm">
-      ${fld('title', 'टेस्ट का नाम *', '', 'text', 'required placeholder="जैसे: Class 10 Geography Set 1"')}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        ${fld('subject', 'विषय', 'General', 'text', 'placeholder="Geography / Economics"')}
-        ${fld('durationMin', 'समय (मिनट)', '15', 'number', 'min="2" max="180"')}
-      </div>
-      <div class="f"><label>कच्चे प्रश्न और उत्तर (Raw Q&A Paste करें) *</label>
-        <textarea name="rawText" rows="7" required placeholder="1. भारत की राजधानी क्या है?\nA) मुंबई\nB) नई दिल्ली\nC) पटना\nD) कोलकाता\nAns: B"></textarea>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="submit" class="btn" style="flex:1">🚀 Live CBT Publish करें</button>
-        <button type="button" class="btn ghost" id="btnSendMcqReport">📧 Daily Report</button>
-      </div>
-    </form>`);
+  const ov = sheet(`<h3>📝 Live CBT MCQ Test Builder</h3>
+    <div style="background:linear-gradient(135deg,rgba(14,165,233,.14),rgba(245,197,66,.12));border:1px solid rgba(56,189,248,.4);border-radius:14px;padding:12px;margin-bottom:14px">
+      <b style="color:var(--gold);display:block;margin-bottom:6px">🤖 तरीका 1: BHARTI AI से Topic लिखकर Auto-Generate करें</b>
+      <form id="mcqAiForm">
+        ${fld('topic', 'Topic / Chapter का नाम *', '', 'text', 'required placeholder="जैसे: Class 10 Geography भारत संसाधन एवं उपयोग"')}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          ${fld('count', 'कितने प्रश्न?', '10', 'number', 'min="3" max="30"')}
+          ${fld('durationMin', 'समय (मिनट)', '15', 'number', 'min="2" max="180"')}
+        </div>
+        <button type="submit" class="btn block" id="btnAiGenMcq" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">✨ BHARTI से बनाओ व Live Publish करो</button>
+      </form>
+    </div>
+    <details style="background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:14px;padding:10px 12px">
+      <summary style="cursor:pointer;font-weight:700;color:#cbd5e1">📋 तरीका 2: अपने कच्चे प्रश्न-उत्तर (Raw Q&amp;A) पेस्ट करें</summary>
+      <form id="mcqBForm" style="margin-top:10px">
+        ${fld('title', 'टेस्ट का नाम *', '', 'text', 'required placeholder="जैसे: Class 10 Geography Set 1"')}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          ${fld('subject', 'विषय', 'General', 'text', 'placeholder="Geography / Economics"')}
+          ${fld('durationMin', 'समय (मिनट)', '15', 'number', 'min="2" max="180"')}
+        </div>
+        <div class="f"><label>कच्चे प्रश्न और उत्तर (एक लाइन में या अलग-अलग लाइन में पेस्ट करें) *</label>
+          <textarea name="rawText" rows="6" required placeholder="1. भारत की राजधानी क्या है?\nA) मुंबई B) नई दिल्ली C) पटना D) कोलकाता\nAns: B"></textarea>
+        </div>
+        <button type="submit" class="btn block">🚀 Live CBT Publish करें</button>
+      </form>
+    </details>
+    <button type="button" class="btn ghost block" id="btnSendMcqReport" style="margin-top:10px">📧 आज की Daily Score Report Email करें</button>`);
+
+  $('#mcqAiForm', ov).onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('#btnAiGenMcq', ov);
+    btn.disabled = true; btn.textContent = '⏳ BHARTI प्रश्न बना रही है...';
+    const f = new FormData(e.target);
+    try {
+      const r = await api('/mcq/generate', { method: 'POST', body: { topic: f.get('topic'), count: Number(f.get('count')) || 10, durationMin: Number(f.get('durationMin')) || 15, publishLive: true } });
+      toast(`Live CBT Test जारी: ${r.test.questions.length} प्रश्न ✅`, 'ok');
+      ov.close();
+    } catch (err) { toast(err.message, 'err'); }
+    finally { btn.disabled = false; btn.textContent = '✨ BHARTI से बनाओ व Live Publish करो'; }
+  };
+
   $('#mcqBForm', ov).onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
