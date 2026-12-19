@@ -1189,7 +1189,8 @@ app.get('/api/students', auth(), wrap(async (req, res) => {
         || (req.user.role === 'director' && (hasPerm(req.user, 'students_view') || hasPerm(req.user, 'students_manage') || hasPerm(req.user, 'access_grant') || hasPerm(req.user, 'push_send')));
     if (!ok) return bad(res, 'आपको Students देखने की अनुमति नहीं है', 403);
     const list = (await db.all('users')).filter((u) => u.role === 'student').sort((a, b) => (b.seq || 0) - (a.seq || 0));
-    res.json({ students: list.map(pub) });
+    const isTeacher = normalizeRole(req.user.role) === 'teacher';
+    res.json({ students: list.map((u) => { const p = pub(u); if (isTeacher) p.phone = ''; return p; }) });
 }));
 
 app.post('/api/students', authStaffPerm('students_manage'), wrap(async (req, res) => {
@@ -2636,7 +2637,8 @@ app.get('/api/bharti/live-requests', authStaffPerm('bharti_chat', true), wrap(as
             if (t.targetStaffId && t.targetStaffId === req.user.id) return true;
             return t.targetRole === 'teacher' && !t.targetStaffId;
         })
-        .sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
+        .sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)))
+        .map((t) => role === 'teacher' ? Object.assign({}, t, { userPhone: '' }) : t);
     res.json({ requests: list });
 }));
 
@@ -2791,14 +2793,6 @@ app.post('/api/live/signal', auth(), (req, res) => {
         payload: req.body.payload || null
     });
     res.json({ ok: true, delivered, viewerCount: liveViewers.size, viewers });
-});
-
-app.use('/api', (req, res) => bad(res, 'Not found', 404));
-
-// Internal JSON data files ko public folder se direct download block karo
-app.use((req, res, next) => {
-    if (/^\/data\/.*\.json$/i.test(req.path)) return res.status(404).json({ message: 'Not found' });
-    next();
 });
 
 // ---- Live CBT MCQ Test Builder, Auto-Formatter & Daily Score Report Email
@@ -2976,6 +2970,14 @@ app.post('/api/mcq/report', auth('admin', 'director', 'teacher'), wrap(async (re
     const info = await sendDailyMcqReportEmail(str(req.body.testId, 60));
     res.json(info);
 }));
+
+app.use('/api', (req, res) => bad(res, 'Not found', 404));
+
+// Internal JSON data files ko public folder se direct download block karo
+app.use((req, res, next) => {
+    if (/^\/data\/.*\.json$/i.test(req.path)) return res.status(404).json({ message: 'Not found' });
+    next();
+});
 
 // ---------------------------------------------------------------- static site (installable web app)
 app.use(express.static(path.join(__dirname, 'public'), {

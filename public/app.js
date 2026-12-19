@@ -1157,7 +1157,11 @@
   const skel = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
 
   // ------------------------------------------------------------ views
-  const stuRow = (s, i) => `<div class="row" data-s="${esc(s.id)}" style="--i:${i}"><div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${esc(s.course || 'Course नहीं भरा')} • ${esc(s.phone || '-')}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : `<span class="tag">${esc(s.roll)}</span>`}</div>`;
+  const stuRow = (s, i) => {
+    const hidePhone = S.user && S.user.role === 'teacher';
+    const sub = hidePhone ? esc(s.course || 'Course नहीं भरा') : `${esc(s.course || 'Course नहीं भरा')} • ${esc(s.phone || '-')}`;
+    return `<div class="row" data-s="${esc(s.id)}" style="--i:${i}"><div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${sub}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : `<span class="tag">${esc(s.roll)}</span>`}</div>`;
+  };
   const libIcon = (it) => it.kind === 'link' ? '🔗' : it.mime === 'application/pdf' ? '📕' : /^image/.test(it.mime || '') ? '🖼️' : '📄';
   const libRow = (it, i) => {
     const statusTag = it.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(it.price) || 0}</span>`;
@@ -2083,12 +2087,25 @@ function openComplaintModal() {
     const adm = hasPerm('students_manage');
     const canGrant = hasPerm('access_grant') || S.user.role === 'teacher';
     const canPayView = hasPerm('payments_view');
+    const isTeacherViewer = S.user.role === 'teacher';
     const canContact = S.user.role === 'admin' || S.user.role === 'director';
-    const cleanPhone = String(s.phone || '').replace(/\D/g, '').slice(-10);
+    const cleanPhone = canContact ? String(s.phone || '').replace(/\D/g, '').slice(-10) : '';
     const smsTxt = encodeURIComponent(`नमस्ते ${s.name || 'Student'} (${s.roll || 'BBCC'}), BBCC Skill Hub की तरफ से सूचना।`);
     const isBlk = s.status === 'inactive';
+    const photoBlock = `<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:10px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line)">
+      <div id="stuSheetPic" style="width:74px;height:74px;border-radius:18px;flex:none;overflow:hidden;border:2px solid var(--gold);display:grid;place-items:center;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800;font-size:1.7rem;cursor:${s.photoUrl ? 'zoom-in' : 'default'}">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="${esc(s.name)}" style="width:100%;height:100%;object-fit:cover">` : init(s.name)}</div>
+      <div style="min-width:0">
+        <div style="font-weight:800;font-size:1.05rem">${esc(s.name)}</div>
+        <div class="mut" style="font-size:.8rem">${esc(s.roll || 'Student')} • ${esc(s.course || 'BBCC')}</div>
+        ${s.photoUrl ? '<small style="color:var(--gold)">🔍 फोटो पर टैप करें बड़ा देखने के लिए</small>' : '<small class="mut">अभी फोटो अपलोड नहीं है</small>'}
+      </div>
+    </div>`;
+    const stuRows = [['Course', s.course]];
+    if (!isTeacherViewer) stuRows.push(['Mobile', s.phone]);
+    stuRows.push(['Email', s.email], ['पिता', s.fatherName], ['पता', s.address], ['बकाया फीस', '₹' + (Number(s.offlineDueFee) || 0) + (s.offlineDueNote ? ' (' + s.offlineDueNote + ')' : '')], ['विशेष नोटिस', s.specialNotice], ['Registered', fmt(s.createdAt)]);
     const ov = sheet(`<h3>${esc(s.name)} <span class="tag">${esc(s.roll)}</span> ${isBlk ? '<span class="tag off">बंद / Blocked</span>' : ''}</h3>
-    ${kv([['Course', s.course], ['Mobile', s.phone], ['Email', s.email], ['पिता', s.fatherName], ['पता', s.address], ['बकाया फीस', '₹' + (Number(s.offlineDueFee) || 0) + (s.offlineDueNote ? ' (' + s.offlineDueNote + ')' : '')], ['विशेष नोटिस', s.specialNotice], ['Registered', fmt(s.createdAt)]])}
+    ${photoBlock}
+    ${kv(stuRows)}
     ${canContact && cleanPhone.length === 10 ? `<div class="help-fab-strip" style="margin:6px 0 10px">
       <a class="help-ic-btn" href="tel:+91${esc(cleanPhone)}"><span>📞</span>Call</a>
       <a class="help-ic-btn" href="https://wa.me/91${esc(cleanPhone)}?text=${smsTxt}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>
@@ -2098,6 +2115,11 @@ function openComplaintModal() {
     ${canPayView ? '<button class="btn ghost block" style="margin-bottom:8px" data-spay>💳 इस Student के Transactions देखें</button>' : ''}
     ${adm ? `<div class="two" style="margin-bottom:10px"><button class="btn ghost" data-meta>📢 Notice / Due Fee</button><button class="btn ${isBlk ? 'green' : 'red'}" data-blk>${isBlk ? '✅ Unblock करें' : '🚫 Block करें'}</button></div>
       <div class="two"><button class="btn ghost" data-e>✏️ Edit</button><button class="btn red" data-d>🗑️ Delete</button></div>` : ''}`);
+    if (s.photoUrl && $('#stuSheetPic', ov)) {
+      $('#stuSheetPic', ov).onclick = () => {
+        sheet(`<div style="text-align:center"><h3 style="margin:0 0 10px">📸 ${esc(s.name)} (${esc(s.roll || '')})</h3><img src="${esc(s.photoUrl)}" alt="${esc(s.name)}" style="max-width:100%;max-height:70dvh;border-radius:16px;border:2px solid var(--gold);object-fit:contain"></div>`);
+      };
+    }
     if (canGrant) $('[data-acc]', ov).onclick = async () => {
       ov.remove();
       await grantAccessSheet(s);
