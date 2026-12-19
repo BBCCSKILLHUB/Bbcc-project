@@ -121,8 +121,8 @@ let liveClass = null;
 const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [] };
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [] };
 let mongo = null;
 let saveTimer = null;
 
@@ -2706,6 +2706,151 @@ app.use((req, res, next) => {
     if (/^\/data\/.*\.json$/i.test(req.path)) return res.status(404).json({ message: 'Not found' });
     next();
 });
+
+// ---- Live CBT MCQ Test Builder, Auto-Formatter & Daily Score Report Email
+function parseRawMcqText(rawText) {
+    const blocks = String(rawText || '').replace(/\r/g, '').split(/\n(?=\s*(?:Q\.?\s*\d+|\d+[\).:\-]|प्र\.?\s*\d+))/i).map((b) => b.trim()).filter(Boolean);
+    const letterToIdx = { a: 0, b: 1, c: 2, d: 3, 'क': 0, 'ख': 1, 'ग': 2, 'घ': 3 };
+    const out = [];
+    for (const blk of blocks) {
+        const lines = blk.split('\n').map((l) => l.trim()).filter(Boolean);
+        if (!lines.length) continue;
+        let ansIndex = 0;
+        const optLines = [];
+        const qParts = [];
+        for (const ln of lines) {
+            const am = ln.match(/^(?:ans|answer|उत्तर|सही\s*उत्तर)\s*[:\-=\)]?\s*\(?([a-dक-घ1-4])\)?/i);
+            if (am) {
+                const k = am[1].toLowerCase();
+                ansIndex = letterToIdx[k] !== undefined ? letterToIdx[k] : Math.max(0, Math.min(3, (Number(k) || 1) - 1));
+                continue;
+            }
+            const om = ln.match(/^\(?([a-dA-Dक-घ1-4])[\).:\-]\s+(.+)/);
+            if (om && optLines.length < 4 && (optLines.length > 0 || qParts.length > 0)) {
+                optLines.push(om[2].trim());
+                continue;
+            }
+            if (!optLines.length) qParts.push(ln.replace(/^(?:Q\.?\s*\d+|प्र\.?\s*\d+|\d+)[\).:\-\s]*/i, '').trim());
+        }
+        const q = qParts.join(' ').trim();
+        if (q.length >= 3 && optLines.length >= 2) {
+            while (optLines.length < 4) optLines.push('उपरोक्त में से कोई नहीं');
+            out.push({ q: q.slice(0, 400), options: optLines.slice(0, 4).map((x) => x.slice(0, 200)), ansIndex: Math.max(0, Math.min(3, ansIndex)) });
+        }
+    }
+    return out;
+}
+
+async function sendDailyMcqReportEmail(targetTestId = '') {
+    const [tests, results, users] = await Promise.all([db.all('mcq_tests'), db.all('mcq_results'), db.all('users')]);
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const filtered = results.filter((r) => targetTestId ? r.testId === targetTestId : String(r.submittedAt || '').startsWith(todayPrefix));
+    if (!filtered.length) return { ok: true, sent: 0, count: 0 };
+    const testMap = new Map(tests.map((t) => [t.id, t]));
+    const rowsHtml = filtered.map((r) => {
+        const t = testMap.get(r.testId);
+        return `<tr><td style="padding:6px 10px;border:1px solid #334155">${escHtml(r.studentName || '-')}</td><td style="padding:6px 10px;border:1px solid #334155">${escHtml(r.studentRoll || '-')}</td><td style="padding:6px 10px;border:1px solid #334155">${escHtml((t && t.title) || r.testTitle || '-')}</td><td style="padding:6px 10px;border:1px solid #334155;font-weight:700;color:#fde68a">${r.score}/${r.total}</td></tr>`;
+    }).join('');
+    const recipients = Array.from(new Set(
+        (await getAdminAndDirectorEmails()).concat(
+            users.filter((u) => normalizeRole(u.role) === 'teacher' && u.status !== 'inactive' && u.email).map((u) => String(u.email).trim().toLowerCase())
+        )
+    ));
+    for (const mailTo of recipients) {
+        await sendBrevoEmail({
+            to: mailTo,
+            subject: `📊 BBCC CBT MCQ Test Score Report (${todayPrefix}) — ${filtered.length} Results`,
+            html: `<div style="font-family:system-ui,sans-serif;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #f5c542">
+                <h2 style="color:#f5c542;margin-top:0">📊 BHARTI AI — Daily CBT MCQ Score Report</h2>
+                <p>कुल सबमिशन: <b>${filtered.length}</b> (${escHtml(todayPrefix)})</p>
+                <table style="border-collapse:collapse;width:100%;font-size:13px"><thead><tr style="background:#1e293b"><th style="padding:6px 10px;border:1px solid #334155">Student</th><th style="padding:6px 10px;border:1px solid #334155">Roll</th><th style="padding:6px 10px;border:1px solid #334155">Test</th><th style="padding:6px 10px;border:1px solid #334155">Score</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+            </div>`
+        }).catch(() => { });
+    }
+    return { ok: true, sent: recipients.length, count: filtered.length };
+}
+
+app.post('/api/mcq/parse', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const rawText = str(req.body.rawText, 20000);
+    if (!rawText) return bad(res, 'कृपया प्रश्न और उत्तर पेस्ट करें');
+    const questions = parseRawMcqText(rawText);
+    if (!questions.length) return bad(res, 'कोई सही MCQ फॉर्मेट नहीं मिला। उदाहरण:\n1. भारत की राजधानी?\nA) दिल्ली\nB) मुंबई\nC) पटना\nD) कोलकाता\nAns: A');
+    res.json({ ok: true, questions, count: questions.length });
+}));
+
+app.get('/api/mcq/tests', auth(), wrap(async (req, res) => {
+    const role = normalizeRole(req.user.role);
+    const isStaff = role === 'admin' || role === 'director' || role === 'teacher';
+    const [tests, myRes] = await Promise.all([db.all('mcq_tests'), db.all('mcq_results')]);
+    const list = tests
+        .filter((t) => isStaff || t.isLive)
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+        .map((t) => {
+            const mine = myRes.find((r) => r.testId === t.id && r.studentId === req.user.id);
+            return {
+                id: t.id, title: t.title, subject: t.subject, durationMin: t.durationMin || 15,
+                isLive: !!t.isLive, total: (t.questions || []).length, createdAt: t.createdAt,
+                createdBy: t.createdBy || '', myResult: mine ? { score: mine.score, total: mine.total, submittedAt: mine.submittedAt } : null,
+                questions: (t.questions || []).map((q, i) => isStaff ? q : { idx: i, q: q.q, options: q.options })
+            };
+        });
+    res.json({ tests: list });
+}));
+
+app.post('/api/mcq/tests', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const title = str(req.body.title, 120);
+    const subject = str(req.body.subject, 80) || 'General';
+    const durationMin = Math.max(2, Math.min(180, Number(req.body.durationMin) || 15));
+    const isLive = req.body.isLive !== false;
+    let questions = Array.isArray(req.body.questions) ? req.body.questions : [];
+    if (!questions.length && req.body.rawText) questions = parseRawMcqText(str(req.body.rawText, 20000));
+    if (!title) return bad(res, 'टेस्ट का नाम लिखें');
+    if (!questions.length) return bad(res, 'कम से कम 1 वैध MCQ प्रश्न आवश्यक है');
+    const cleanQs = questions.slice(0, 100).map((q) => ({
+        q: str(q.q, 400),
+        options: (Array.isArray(q.options) ? q.options : []).slice(0, 4).map((o) => str(o, 200)),
+        ansIndex: Math.max(0, Math.min(3, Number(q.ansIndex) || 0))
+    })).filter((q) => q.q && q.options.length >= 2);
+    const doc = {
+        id: 'mcq_' + uid(), title, subject, durationMin, isLive,
+        questions: cleanQs, createdBy: req.user.name, createdById: req.user.id, createdAt: new Date().toISOString()
+    };
+    await db.insert('mcq_tests', doc);
+    emitDbChange('mcq_test', { id: doc.id, title, isLive });
+    if (isLive) {
+        dispatchPushToSubs(
+            (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
+            { title: `📝 Live CBT Test: ${title}`, body: `${cleanQs.length} प्रश्न • ${durationMin} मिनट — अभी Dashboard से टेस्ट दें!`, icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }
+        ).catch(() => { });
+    }
+    res.json({ ok: true, test: doc });
+}));
+
+app.post('/api/mcq/tests/:id/submit', auth(), wrap(async (req, res) => {
+    const test = await db.get('mcq_tests', req.params.id);
+    if (!test || !test.isLive) return bad(res, 'टेस्ट उपलब्ध नहीं है', 404);
+    const answers = Array.isArray(req.body.answers) ? req.body.answers : [];
+    const qs = Array.isArray(test.questions) ? test.questions : [];
+    let score = 0;
+    const review = qs.map((q, i) => {
+        const picked = answers[i] !== undefined && answers[i] !== null ? Number(answers[i]) : -1;
+        const correct = picked === Number(q.ansIndex);
+        if (correct) score++;
+        return { idx: i, picked, correctAns: Number(q.ansIndex), correct };
+    });
+    const rec = {
+        id: 'res_' + uid(), testId: test.id, testTitle: test.title,
+        studentId: req.user.id, studentName: req.user.name, studentRoll: req.user.roll || '',
+        score, total: qs.length, submittedAt: new Date().toISOString()
+    };
+    await db.insert('mcq_results', rec);
+    res.json({ ok: true, result: rec, review });
+}));
+
+app.post('/api/mcq/report', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const info = await sendDailyMcqReportEmail(str(req.body.testId, 60));
+    res.json(info);
+}));
 
 // ---------------------------------------------------------------- static site (installable web app)
 app.use(express.static(path.join(__dirname, 'public'), {

@@ -1114,7 +1114,7 @@
     if ($('#adminMenuBtn')) {
       $('#adminMenuBtn').onclick = () => { location.hash = '#/menu'; go(); };
     }
-    ensureBhartiFab(!S.user || S.user.role === 'student');
+    ensureBhartiFab(true);
   }
   let pendingOpenChatId = '';
   let pendingJoinLive = false;
@@ -1186,6 +1186,7 @@
 
   function formatBhartiText(t) {
     return esc(t || '')
+      .replace(/\[([^\]]+)\]\((#\/[a-zA-Z0-9_?=&-]+)\)/g, '<a href="$2" class="bh-link">$1</a>')
       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
       .replace(/\*([^*]+)\*/g, '<i>$1</i>')
       .replace(/\n/g, '<br>');
@@ -1228,17 +1229,36 @@
       </div>` : ''}
       <div class="bh-quick" id="bhQuickBar"></div>
       <div class="bh-body" id="bhBody"><div class="skel"></div></div>
-      <form class="bh-foot" id="bhForm">
-        <input id="bhInput" placeholder="BHARTI से कुछ भी पूछें (पढ़ाई, PDF, कोर्स या मदद)..." autocomplete="off">
-        <button type="submit" class="btn sm" id="bhSendBtn">भेजें ➤</button>
+      <form class="bh-foot gemini-foot" id="bhForm">
+        <button type="button" class="bh-icon-btn" id="bhMicBtn" title="बोलकर टाइप करें (Voice-to-Text)">🎤</button>
+        <input id="bhInput" placeholder="BHARTI से पूछें या बोलकर लिखें..." autocomplete="off">
+        <button type="button" class="bh-icon-btn live-talk-btn" id="bhLiveTalkBtn" title="Live Voice Talk">🎙️</button>
+        <button type="submit" class="btn sm" id="bhSendBtn">➤</button>
       </form>
+      <div class="bh-voice-bar" id="bhVoiceBar" hidden>
+        <div class="bh-orb"></div>
+        <span id="bhVoiceStatus">सुन रही हूँ... बोलिए</span>
+        <button type="button" class="pill-btn" id="bhVoiceStop">बंद करें</button>
+      </div>
     </div>
   `;
     document.body.appendChild(ov);
 
     let state = { thread: null, teachers: [], aiEngine: {}, pollTm: null, typing: false, animateMsgId: '', typedText: '' };
     let typeTimer = null;
-    const closeOv = () => { clearInterval(state.pollTm); clearInterval(typeTimer); window.__reloadActiveBharti = null; ov.remove(); };
+    let recognition = null;
+    let liveTalkActive = false;
+    const stopSpeech = () => { try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {} };
+    const stopVoice = () => {
+      liveTalkActive = false;
+      try { if (recognition) recognition.stop(); } catch (e) {}
+      recognition = null;
+      stopSpeech();
+      const vb = $('#bhVoiceBar', ov); if (vb) vb.hidden = true;
+      const mb = $('#bhMicBtn', ov); if (mb) mb.classList.remove('active');
+      const lb = $('#bhLiveTalkBtn', ov); if (lb) lb.classList.remove('active');
+    };
+    const closeOv = () => { stopVoice(); clearInterval(state.pollTm); clearInterval(typeTimer); window.__reloadActiveBharti = null; ov.remove(); };
     $('#bhCloseBtn', ov).onclick = closeOv;
     ov.addEventListener('click', (e) => { if (e.target === ov) closeOv(); });
 
@@ -1372,7 +1392,7 @@
     }
     window.__reloadActiveBharti = refreshActiveThread;
 
-    async function sendChat({ message, connectRole = '', connectStaffId = '' }) {
+    async function sendChat({ message, connectRole = '', connectStaffId = '', fromVoice = false }) {
       const inp = $('#bhInput', ov);
       const btn = $('#bhSendBtn', ov);
       const guestName = $('#bhGuestName', ov) ? $('#bhGuestName', ov).value.trim() : '';
@@ -1400,6 +1420,11 @@
         state.typing = false;
         state.thread = r.thread;
         animateReplyMessage(r.replyMsg);
+        if (fromVoice && liveTalkActive && r.replyMsg && r.replyMsg.text) {
+          speakBharti(r.replyMsg.text, () => {
+            if (liveTalkActive && document.body.contains(ov)) startSpeechInput(true);
+          });
+        }
         setupLivePoll();
       } catch (e) {
         state.typing = false;
@@ -1418,6 +1443,72 @@
         refreshActiveThread();
       }, 4000);
     }
+
+    const speakBharti = (txt, onDone) => {
+      if (!liveTalkActive || !('speechSynthesis' in window)) { if (onDone) onDone(); return; }
+      try {
+        stopSpeech();
+        const clean = String(txt || '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_`>#]/g, '').slice(0, 500);
+        const ut = new SpeechSynthesisUtterance(clean);
+        ut.lang = 'hi-IN';
+        ut.rate = 1.02;
+        const vb = $('#bhVoiceStatus', ov);
+        if (vb) vb.textContent = '🔊 BHARTI बोल रही हैं...';
+        ut.onend = () => { if (onDone) onDone(); };
+        ut.onerror = () => { if (onDone) onDone(); };
+        window.speechSynthesis.speak(ut);
+      } catch (e) { if (onDone) onDone(); }
+    };
+
+    const startSpeechInput = (isLiveMode) => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { toast('इस ब्राउज़र में Voice-to-Text उपलब्ध नहीं है — Chrome उपयोग करें।', 'err'); return; }
+      stopVoice();
+      liveTalkActive = !!isLiveMode;
+      const vb = $('#bhVoiceBar', ov);
+      const vs = $('#bhVoiceStatus', ov);
+      const mb = $('#bhMicBtn', ov);
+      const lb = $('#bhLiveTalkBtn', ov);
+      if (vb) vb.hidden = false;
+      if (isLiveMode && lb) lb.classList.add('active');
+      if (!isLiveMode && mb) mb.classList.add('active');
+      if (vs) vs.textContent = isLiveMode ? '🎙️ Live Talk चालू — बोलिए...' : '🎤 सुन रही हूँ... बोलिए';
+      try {
+        recognition = new SR();
+        recognition.lang = 'hi-IN';
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+        let finalTxt = '';
+        recognition.onresult = (ev) => {
+          let interim = '';
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            const tr = ev.results[i][0].transcript;
+            if (ev.results[i].isFinal) finalTxt += tr;
+            else interim += tr;
+          }
+          const inp = $('#bhInput', ov);
+          if (inp) inp.value = (finalTxt || interim).trim();
+          if (vs) vs.textContent = (finalTxt || interim).trim() || 'सुन रही हूँ...';
+        };
+        recognition.onerror = () => { if (!liveTalkActive) stopVoice(); };
+        recognition.onend = () => {
+          const txt = (($('#bhInput', ov) && $('#bhInput', ov).value) || finalTxt).trim();
+          if (isLiveMode && txt && liveTalkActive) {
+            sendChat({ message: txt, fromVoice: true });
+          } else if (!isLiveMode) {
+            stopVoice();
+            if (txt) { const inp = $('#bhInput', ov); if (inp) inp.focus(); }
+          } else {
+            stopVoice();
+          }
+        };
+        recognition.start();
+      } catch (e) { stopVoice(); }
+    };
+
+    if ($('#bhMicBtn', ov)) $('#bhMicBtn', ov).onclick = () => startSpeechInput(false);
+    if ($('#bhLiveTalkBtn', ov)) $('#bhLiveTalkBtn', ov).onclick = () => liveTalkActive ? stopVoice() : startSpeechInput(true);
+    if ($('#bhVoiceStop', ov)) $('#bhVoiceStop', ov).onclick = stopVoice;
 
     $('#bhForm', ov).addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1527,7 +1618,101 @@
     pollTm = setInterval(pollStaffThread, 4000);
   }
 
-  function openComplaintModal() {
+  function openMcqExamModal(test, onDone) {
+  const qs = test.questions || [];
+  let idx = 0;
+  const picks = new Array(qs.length).fill(-1);
+  let leftSec = (test.durationMin || 15) * 60;
+  let tmr = null;
+  const ov = sheet(`<div id="cbtWrap"></div>`, true);
+  const stopTmr = () => { if (tmr) { clearInterval(tmr); tmr = null; } };
+  const submitExam = async () => {
+    stopTmr();
+    try {
+      const r = await api(`/mcq/tests/${encodeURIComponent(test.id)}/submit`, { method: 'POST', body: { answers: picks } });
+      $('#cbtWrap', ov).innerHTML = `<div style="text-align:center;padding:12px 0">
+        <div style="font-size:2.4rem">🎉</div>
+        <h3 style="color:var(--gold);margin:4px 0">${esc(test.title)}</h3>
+        <div style="font-size:2rem;font-weight:800;color:#6ee7b7;margin:8px 0">${r.result.score} / ${r.result.total}</div>
+        <p class="mut">आपका स्कोर Admin / Director / Teacher रिपोर्ट में दर्ज हो गया है।</p>
+        <button type="button" class="btn block" id="cbtCloseDone">ठीक है</button>
+      </div>`;
+      $('#cbtCloseDone', ov).onclick = () => { ov.close(); if (onDone) onDone(); };
+    } catch (e) { toast(e.message, 'err'); }
+  };
+  const renderQ = () => {
+    const q = qs[idx];
+    if (!q) return submitExam();
+    const mm = String(Math.floor(leftSec / 60)).padStart(2, '0');
+    const ss = String(leftSec % 60).padStart(2, '0');
+    $('#cbtWrap', ov).innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+        <b style="color:var(--gold);font-size:.95rem">📝 ${esc(test.title)}</b>
+        <span class="pill" style="background:rgba(239,68,68,.2);color:#fca5a5">⏱ ${mm}:${ss}</span>
+      </div>
+      <div class="mut" style="font-size:.78rem;margin-bottom:8px">प्रश्न ${idx + 1} / ${qs.length}</div>
+      <div style="font-weight:700;font-size:1rem;line-height:1.45;margin-bottom:12px">${esc(q.q)}</div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
+        ${(q.options || []).map((opt, oi) => `<button type="button" class="btn ${picks[idx] === oi ? '' : 'ghost'} block" style="text-align:left;justify-content:flex-start" data-opt="${oi}">${'ABCD'[oi] || oi + 1}) ${esc(opt)}</button>`).join('')}
+      </div>
+      <div style="display:flex;gap:8px;justify-content:space-between">
+        <button type="button" class="btn ghost sm" id="cbtPrev" ${idx === 0 ? 'disabled' : ''}>⬅ पिछला</button>
+        ${idx < qs.length - 1
+          ? '<button type="button" class="btn sm" id="cbtNext">अगला ➔</button>'
+          : '<button type="button" class="btn sm" id="cbtSubmit" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff">✅ Submit Test</button>'}
+      </div>`;
+    ov.querySelectorAll('[data-opt]').forEach((b) => { b.onclick = () => { picks[idx] = Number(b.dataset.opt); renderQ(); }; });
+    if ($('#cbtPrev', ov)) $('#cbtPrev', ov).onclick = () => { if (idx > 0) { idx--; renderQ(); } };
+    if ($('#cbtNext', ov)) $('#cbtNext', ov).onclick = () => { if (idx < qs.length - 1) { idx++; renderQ(); } };
+    if ($('#cbtSubmit', ov)) $('#cbtSubmit', ov).onclick = submitExam;
+  };
+  renderQ();
+  tmr = setInterval(() => {
+    if (!document.body.contains(ov)) { stopTmr(); return; }
+    leftSec--;
+    if (leftSec <= 0) submitExam();
+    else {
+      const p = ov.querySelector('.pill');
+      if (p) p.textContent = `⏱ ${String(Math.floor(leftSec / 60)).padStart(2, '0')}:${String(leftSec % 60).padStart(2, '0')}`;
+    }
+  }, 1000);
+}
+
+function openMcqBuilderModal() {
+  const ov = sheet(`<h3>📝 Live CBT MCQ Test Builder (BHARTI Auto-Format)</h3>
+    <p class="mut" style="margin:0 0 10px">किसी भी फॉर्मेट में प्रश्न-उत्तर पेस्ट करें — BHARTI स्वतः साफ़ कर Live CBT टेस्ट बना देगी।</p>
+    <form id="mcqBForm">
+      ${fld('title', 'टेस्ट का नाम *', '', 'text', 'required placeholder="जैसे: Class 10 Geography Set 1"')}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        ${fld('subject', 'विषय', 'General', 'text', 'placeholder="Geography / Economics"')}
+        ${fld('durationMin', 'समय (मिनट)', '15', 'number', 'min="2" max="180"')}
+      </div>
+      <div class="f"><label>कच्चे प्रश्न और उत्तर (Raw Q&A Paste करें) *</label>
+        <textarea name="rawText" rows="7" required placeholder="1. भारत की राजधानी क्या है?\nA) मुंबई\nB) नई दिल्ली\nC) पटना\nD) कोलकाता\nAns: B"></textarea>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="submit" class="btn" style="flex:1">🚀 Live CBT Publish करें</button>
+        <button type="button" class="btn ghost" id="btnSendMcqReport">📧 Daily Report</button>
+      </div>
+    </form>`);
+  $('#mcqBForm', ov).onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    try {
+      const r = await api('/mcq/tests', { method: 'POST', body: { title: f.get('title'), subject: f.get('subject'), durationMin: Number(f.get('durationMin')) || 15, rawText: f.get('rawText'), isLive: true } });
+      toast(`Live CBT Test जारी: ${r.test.questions.length} प्रश्न ✅`, 'ok');
+      ov.close();
+    } catch (err) { toast(err.message, 'err'); }
+  };
+  $('#btnSendMcqReport', ov).onclick = async () => {
+    try {
+      const r = await api('/mcq/report', { method: 'POST', body: {} });
+      toast(`Score Report भेजी गई (${r.count} results → ${r.sent} emails) 📧`, 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+
+function openComplaintModal() {
     const ov = sheet(`<h3>🆘 मदद / शिकायत दर्ज करें</h3>
     <p class="mut">आपकी शिकायत सीधे Admin Dashboard व Admin Email पर जाएगी।</p>
     <form>${fld('subject', 'विषय * (जैसे: नोट्स / फीस / क्लास मदद)', '', 'text', 'required maxlength="120"')}
@@ -1564,8 +1749,9 @@
     v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>${skel}</div>`;
     const loadDash = async () => {
       if (u.role === 'student') {
-        const [lib, ser, liveSt] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null }))]);
+        const [lib, ser, liveSt, mcqRes] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null })), api('/mcq/tests').catch(() => ({ tests: [] }))]);
         const liveNow = liveSt && liveSt.live;
+        const mcqTests = (mcqRes && mcqRes.tests) || [];
         const allSeries = ser.series || [];
         const unlockedBooks = (lib.items || []).filter((i) => i.unlocked);
         const unlockedSeries = allSeries.filter((s) => s.unlocked);
@@ -1577,7 +1763,6 @@
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
           <div class="av" style="width:48px;height:48px;border-radius:16px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800;overflow:hidden">${S.user.photoUrl ? `<img src="${esc(S.user.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(S.user.name)}</div>
           <div style="flex:1;min-width:0"><h2 style="margin:0">नमस्ते, ${esc(S.user.name.split(' ')[0])} 👋</h2><small class="mut">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</small></div>
-          <button type="button" class="btn sm" id="btnQuickHelp">🤖 Help</button>
         </div>
 
         ${liveNow ? `<div class="card" style="border-color:rgba(239,68,68,.75);background:linear-gradient(135deg,rgba(239,68,68,.22),rgba(11,20,40,.95));margin-bottom:14px;--i:0">
@@ -1591,18 +1776,13 @@
           </div>
         </div>` : ''}
 
-        <div class="card" style="border-color:rgba(245,197,66,.5);background:linear-gradient(135deg,rgba(245,197,66,.12),rgba(56,189,248,.12),rgba(11,20,40,.94));margin-bottom:14px;--i:0">
-          <div style="display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap">
-            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
-              <img src="/bharti-avatar.jpg" alt="BHARTI" style="width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);flex:none" onerror="this.style.display='none'">
-              <div style="min-width:0">
-                <h3 style="margin:0 0 2px;color:var(--gold)">BHARTI AI Help Desk — पढ़ाई व लाइव चैट</h3>
-                <div class="mut" style="font-size:.8rem">अपलोड PDF बुक्स से सवाल पूछें या समस्या होने पर यहीं Admin / Director व Teacher से बात करें</div>
-              </div>
-            </div>
-            <button type="button" class="btn sm" id="btnStuBharti">💬 BHARTI खोलें</button>
-          </div>
-        </div>
+        ${mcqTests.length ? `<div class="card" style="border-color:rgba(56,189,248,.55);background:linear-gradient(135deg,rgba(14,165,233,.16),rgba(11,20,40,.94));margin-bottom:14px;--i:0">
+          <h3 style="margin:0 0 8px;color:#7dd3fc">📝 Live CBT MCQ टेस्ट</h3>
+          ${mcqTests.slice(0, 4).map((t) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid rgba(148,163,184,.18)">
+            <div style="min-width:0"><b>${esc(t.title)}</b><div class="mut" style="font-size:.76rem">${esc(t.subject)} • ${t.total} प्रश्न • ${t.durationMin} मिनट ${t.myResult ? `• ✅ Score: ${t.myResult.score}/${t.myResult.total}` : ''}</div></div>
+            <button type="button" class="btn sm" data-start-mcq="${esc(t.id)}">${t.myResult ? '🔄 फिर दें' : '▶ शुरू करें'}</button>
+          </div>`).join('')}
+        </div>` : ''}
 
         ${('Notification' in window && Notification.permission !== 'granted') ? `<div class="card" style="border-color:rgba(56,189,248,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;--i:0">
           <div><b>🔔 नए Notes / PDF का Push Notification चालू करें</b><div class="mut" style="font-size:.78rem">जब भी Admin/Teacher नए नोट्स डालें, तुरंत अलर्ट पाएं</div></div>
@@ -1651,14 +1831,6 @@
 
         <h3 style="margin-top:18px">🔓 अनलॉक E-Books &amp; Series</h3>
         ${unlockedSeries.map(seriesRow).join('')}${unlockedBooks.map(libRow).join('') || (!unlockedSeries.length ? '<div class="empty"><big>🔒</big>अभी कोई बुक/सीरीज़ अनलॉक नहीं है।<br>Library में जाकर अनलॉक करें।</div>' : '')}
-
-        <div class="card" style="margin-top:18px;border-color:rgba(56,189,248,.35);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-          <div>
-            <h3 style="margin:0;color:var(--blue)">🤖 Help Center (सिर्फ BHARTI AI Chat)</h3>
-            <div class="mut" style="font-size:.8rem">सहायता न मिलने पर BHARTI यहीं Admin / Director को लाइव चैट में Active कर देगी</div>
-          </div>
-          <button type="button" class="btn sm" id="btnOpenHelp">🤖 BHARTI Help</button>
-        </div>
       </div>`;
         if ($('#btnViewLiveClass')) $('#btnViewLiveClass').onclick = () => openLiveViewerSheet(liveNow);
         if (pendingJoinLive) {
@@ -1669,6 +1841,12 @@
         }
         if ($('#btnPayDueFee')) $('#btnPayDueFee').onclick = () => payAndUnlock('due_fee', null, () => go());
         if ($('#btnStuBharti')) $('#btnStuBharti').onclick = () => openBhartiChat();
+        v.querySelectorAll('[data-start-mcq]').forEach((b) => {
+          b.onclick = () => {
+            const t = mcqTests.find((x) => x.id === b.dataset.startMcq);
+            if (t) openMcqExamModal(t, loadDash);
+          };
+        });
         if ($('#btnEnablePush')) $('#btnEnablePush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
         if ($('#btnQuickHelp')) $('#btnQuickHelp').onclick = () => openBhartiChat();
         if ($('#btnOpenHelp')) $('#btnOpenHelp').onclick = () => openBhartiChat();
@@ -1694,7 +1872,10 @@
           <b style="color:#fca5a5">🔴 Live Class Studio (Whiteboard + Screen Share + Record)</b>
           <div class="mut" style="font-size:.78rem">Pen/Marker Whiteboard या Screen Share से लाइव पढ़ाएं व लोकल फ़ाइल में रिकॉर्ड करें (No DB Load)</div>
         </div>
-        <button type="button" class="btn sm" id="btnOpenLiveStudio" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🎥 Live Class शुरू करें</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn sm" id="btnOpenMcqBuilder" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">📝 CBT MCQ Test</button>
+          <button type="button" class="btn sm" id="btnOpenLiveStudio" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🎥 Live Class शुरू करें</button>
+        </div>
       </div>`;
         const menuCard = hasAnyMenuPerm() ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</b><div class="mut">सभी सेटिंग्स, Director Access, BHARTI Prompt और Database यहाँ खोलें</div></div><a href="#/menu" class="btn sm">☰ Menu</a></div>` : '';
         const cmps = cmp.complaints || [];
@@ -1739,6 +1920,7 @@
         ${canStu ? `<h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}` : ''}
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
         if ($('#btnOpenLiveStudio')) $('#btnOpenLiveStudio').onclick = openLiveStudioSheet;
+        if ($('#btnOpenMcqBuilder')) $('#btnOpenMcqBuilder').onclick = openMcqBuilderModal;
         if ($('#btnEnableStaffPush')) $('#btnEnableStaffPush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
         if ($('#dashOpenDirMenu')) $('#dashOpenDirMenu').onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
         v.querySelectorAll('[data-dash-dir]').forEach((el) => {

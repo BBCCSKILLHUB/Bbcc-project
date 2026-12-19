@@ -268,9 +268,23 @@ function detectLiveStaffRequest(text) {
   return '';
 }
 
+const BHARTI_SHORT_MEMORY = `# BHARTI AI — SHORT MEMORY (Primary Source of Truth)
+Rule: हमेशा पहले सीधा और पूरा जवाब दो (answer-first). बिना भूमिका या माफ़ी के सीधे उत्तर दें। अनजान या admission/fee/certificate/complaint मामलों में Director Jagannath Sir या Admin से संपर्क करने को कहो (9971095964 | balbharticoaching.center@gmail.com).
+Institute: Bal Bharti Coaching Centre (BBCC / PTCC + BBCC) & BBCC Skill Hub (Udyam: BR-20-0073701), Founder/Operator: Santosh Kumar Yadav (Santosh Sir), Site: https://balbharticoachingcenter.onrender.com/
+Location: Chakdah Chowk, DNY College Road, Near Railway Station Overbridge, Madhubani - 847211 (Google Maps: "BBCC SKILL HUB Madhubani")
+Classes & Boards: 1st–12th Arts & B.A.; BSEB & CBSE up to 10th only; Admissions open.
+Faculty: Jagannath Sir (Director, all subjects), Santosh Sir (SST), Vikash Sir (1st–8th all subjects), Usha Ma'am (10th Hindi & Maithili).
+Timings: 9th Foundation 7:00–8:30 AM | 10th Foundation 8:30–10:30 AM | 10th Crash Course (70 days, all subjects, ref ₹2199) 1:00–4:15 PM | New 9th & 10th Foundation Batch: 1st week of January (2027).
+E-Library / PDFs Uploaded:
+- भारतीय अर्थव्यवस्था_ संपूर्ण नोट्स (17 Dec 2026)
+- क्रैश कोर्स महासंग्राम बैच MCQ & Subjective Series
+- Class 10 Geography (BSEB 2027): GEO Set 1 Objective (5 units × 30 MCQs + keys) + Chapters 1(A), 1(A.1), 1(B), 1(C), 1(D), 1(E) notes
+- Class 9 Economics: भारतीय अर्थव्यवस्था का विकास (Ch 1–6, 2/4-mark Q&A, 60 MCQs + key)
+- Cover Ref: विज्ञान की दुनिया (Class 9th, ₹99) & SST notes (final BSEB dates/marks आधिकारिक बोर्ड/क्लास निर्देशों से मिलाएं).`;
+
 function isProblemOrEscalation(text) {
   const t = String(text || '').toLowerCase();
-  return /(problem|issue|dikkat|samasya|error|help|complaint|shikayat|unlock nahi|payment kat|fee|block|नहीं खुल|समस्या|दिक्कत|शिकायत|मदद|फीस)/i.test(t);
+  return /(admission|enrol|enroll|join batch|new batch|fee|fees|pay|payment|razorpay|certificate|marksheet|complaint|shikayat|unlock nahi|payment kat|block|एडमिशन|नामांकन|फीस|बकाया|पेमेंट|सर्टिफिकेट|शिकायत|नहीं खुल)/i.test(t);
 }
 
 function searchCustomPromptKnowledge(customPrompt, tokens) {
@@ -293,33 +307,37 @@ function buildBhartiContext({ message, user, site, history, matchedBooks, learne
   const slidesTxt = (site.slides || []).map((s) => `- ${s.title}: ${s.desc}`).join('\n');
   const founder = site.founder || {};
   const customPrompt = String(site.bhartiCustomPrompt || '').trim();
+  const isStaff = user && ['admin', 'director', 'teacher'].includes(String(user.role || '').toLowerCase());
   const booksTxt = matchedBooks.length
-    ? matchedBooks.map((b) => `• ${b.title} (${b.subject}) [${b.unlocked ? 'Unlocked' : 'Locked ₹' + b.price}]: ${b.snippet || b.description || ''}`).join('\n')
+    ? matchedBooks.map((b) => `• ${b.title} (${b.subject}) [${b.unlocked ? 'Unlocked' : 'Locked ₹' + b.price}] [Link: #/library]: ${b.snippet || b.description || ''}`).join('\n')
     : 'कोई विशिष्ट PDF मैच नहीं मिला।';
   const memTxt = learnedMatches.length
     ? learnedMatches.map((m) => `Q: ${m.question}\nA: ${m.answer}`).join('\n---\n')
     : 'कोई पूर्व सीखी गई जानकारी नहीं।';
   const histTxt = (history || []).slice(-6).map((m) => `${m.sender === 'user' ? 'User' : 'Bharti'}: ${m.text}`).join('\n');
 
-  const sysPrompt = `आप "BHARTI" (भारती AI) हैं — Bal Bharti Coaching Center (bbcc skill hub.com), Chakdah Chowk, Madhubani के सम्मानजनक Director (श्री संतोष कुमार / Santosh Sir) के रूप में बात करने वाली AI Assistant।
-आपका व्यवहार:
-1. हमेशा विनम्र, आत्मविश्वास से भरी, प्रेरणादायक और बहुत छोटा, सटीक व साफ जवाब (अधिकतम 2 से 4 छोटी पंक्तियों में, बिना लंबी भूमिका के) हिंदी/Hinglish में दें — जब तक यूज़र खुद "विस्तार से बताएं" न कहे।
-2. कभी भी किसी का व्यक्तिगत मोबाइल नंबर या WhatsApp लिंक साझा न करें — सहायता के लिए केवल यहीं ऑनलाइन चैट से Admin / Director को जोड़ें।
-3. यदि यह ${isIndex ? 'Website Index (नए विज़िटर)' : `Student Dashboard (छात्र: ${user.name}, Roll: ${user.roll}, Course: ${user.course})`} है:
-   - संस्थान की पूरी जानकारी (Courses, ADCA/DCA, 1st-12th BSEB/CBSE, Board Crash Course, E-Library, E-Book Series) संक्षेप में दें।
-   - यदि छात्र पढ़ाई या किसी विषय का प्रश्न पूछे और नीचे PDF/Book एक्सट्रैक्ट दिया है, तो उसी किताब का नाम बताकर संक्षिप्त व स्पष्ट उत्तर दें।
-   - यदि नीचे "Admin द्वारा जोड़ी गई विशेष जानकारी" में सवाल का उत्तर है, तो उसी से सटीक उत्तर दें।
-   - यदि आपको किसी निजी रिकॉर्ड, अनअपलोडेड सिलेबस, शिकायत या तकनीकी समस्या का सटीक उत्तर नहीं पता हो, तो संक्षेप में बताएं कि आप Admin व Director को इस ऑनलाइन चैट में Active कर रही हैं व ईमेल भेज रही हैं, और जवाब के बिल्कुल अंत में टोकन [ESCALATE] लिखें।
+  const sysPrompt = `आप "BHARTI AI" हैं — BBCC Skill Hub / Bal Bharti Coaching Centre (balbharticoachingcenter.onrender.com) का आधिकारिक AI सहायक।
 
-संस्थान की जानकारी:
-- नाम: ${site.boardTitle} (${site.boardSubTitle})
-- Founder & Director: ${founder.name} (${founder.designation}) — ${founder.address}
-- संदेश: ${founder.message}
+अनिवार्य नियम:
+1. Answer-First: हर सवाल का सबसे पहले सीधा, स्पष्ट और पूरा जवाब दें। भूमिका, माफ़ी या अनावश्यक बातों से शुरुआत न करें।
+2. सत्य का प्राथमिक स्रोत: 99% उत्तर नीचे दी गई SHORT MEMORY, लाइव CMS/Courses, पूर्व सीखी मेमोरी (Training Memory) और अपलोडेड PDF/OCR नोट्स से दें।
+3. E-Library Direct Link: जब किसी नोट्स/PDF/बुक का जिक्र करें तो सीधे खोलने के लिए Digital E-Library का लिंक (#/library) ज़रूर दें।
+4. बोर्ड मिलान नोट: परीक्षा की अंतिम तिथियों, अंक-विभाजन और नियमों के लिए छात्रों को आधिकारिक BSEB/क्लास निर्देशों से मिलान करने की सलाह दें।
+5. Strict Escalation (ईमेल नियम): हर सवाल पर [ESCALATE] न लिखें! [ESCALATE] केवल तभी बिल्कुल अंत में लिखें जब:
+   - प्रश्न का उत्तर SHORT MEMORY, PDF/OCR या मेमोरी में बिल्कुल उपलब्ध न हो, या
+   - मामला Admission, Fee, Certificate या Complaint से जुड़ा हो (तब Director Jagannath Sir या Admin: 9971095964 | balbharticoaching.center@gmail.com का संदर्भ भी दें)।
+6. भूमिका संदर्भ: ${isIndex ? 'Website Visitor (Index)' : (isStaff ? `Staff Member (${user.role.toUpperCase()}: ${user.name}) — कठिन/नए प्रश्नों पर गहराई से समाधान व शिक्षण सहायता दें` : `Student (${user.name}, Roll: ${user.roll || '-'}, Course: ${user.course || '-'})`)}।
+
+${BHARTI_SHORT_MEMORY}
+
+लाइव संस्थान CMS जानकारी:
+- नाम: ${site.boardTitle || 'BBCC SKILL HUB'} (${site.boardSubTitle || 'Bal Bharti Coaching Centre'})
+- Founder/Operator: ${founder.name || 'Santosh Kumar Yadav (Santosh Sir)'} — ${founder.address || 'Chakdah Chowk, Madhubani'}
 - कोर्सेस:\n${coursesTxt}
 - मुख्य प्रचार:\n${slidesTxt}
 
 ${customPrompt ? `Admin द्वारा जोड़ी गई विशेष जानकारी (Custom Prompt / Memory):\n${customPrompt}\n` : ''}
-पूर्व अनुभव से सीखी जानकारी:\n${memTxt}
+पूर्व अनुभव व Admin/Director से सीखी Training Memory:\n${memTxt}
 
 E-Library PDF / Notes से प्राप्त अंश:\n${booksTxt}`;
 
@@ -523,37 +541,36 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
 
   if (/^(hi|hello|hey|namaste|pranam|नमस्ते|प्रणाम|सलाम|hlo|good\s*(morning|evening|afternoon))/i.test(low)) {
     reply = user
-      ? `नमस्ते **${user.name}** जी! मैं **BHARTI** (Bal Bharti Coaching Center की Director Assistant) बोल रही हूँ। 🙏\nआप अपनी पढ़ाई, E-Library PDF या किसी भी मदद के लिए पूछ सकते हैं — जरूरत पड़ने पर मैं यहीं **Admin / Director या Teacher** को ऑनलाइन चैट में जोड़ दूँगी।`
-      : `नमस्ते! **${site.boardTitle || 'BBCC SKILL HUB'}** में आपका स्वागत है। 🙏\nमैं **BHARTI** हूँ — आप हमारे **Courses**, **Digital E-Library**, या **Admission** के बारे में पूछें। किसी भी विशेष मदद के लिए मैं यहीं **Admin / Director** को लाइव चैट में एक्टिव कर दूँगी!`;
+      ? `**${user.name}** जी, मैं **BHARTI AI** (Bal Bharti Coaching Centre) हूँ। अपनी पढ़ाई, E-Library PDF/नोट्स, टाइमिंग या बैच से जुड़ा कोई भी सवाल सीधे पूछें।`
+      : `**Bal Bharti Coaching Centre (BBCC Skill Hub)** — Classes 1st–12th Arts, B.A., BSEB/CBSE (10th तक)।\n📍 Chakdah Chowk, DNY College Road, Madhubani - 847211\n⏰ 9th Foundation: 7:00–8:30 AM | 10th Foundation: 8:30–10:30 AM | 10th Crash Course: 1:00–4:15 PM (ref ₹2199)।`;
   } else if (matchedBooks.length > 0 && matchedBooks.some((b) => b.snippet)) {
     const top = matchedBooks.find((b) => b.snippet);
-    reply = `📚 आपकी अपलोड की गई किताब **"${top.title}"** (${top.subject}) से जानकारी:\n\n> ${top.snippet}\n\nऔर समझना हो तो पूछें या **"👨‍🏫 Teacher से बात"** चुनें।`;
+    reply = `📚 **"${top.title}"** (${top.subject}) से उत्तर:\n\n> ${top.snippet}\n\n🔗 [Digital E-Library खोलें](#/library) *(अंतिम BSEB तिथियों/अंकों के लिए आधिकारिक बोर्ड निर्देशों से मिलान करें।)*`;
   } else if (matchedBooks.length > 0 && !matchedBooks[0].unlocked) {
     const top = matchedBooks[0];
-    reply = `🔒 **"${top.title}"** (${top.subject}) E-Library में उपलब्ध है (कीमत: ₹${top.price})।\n${user ? '**Library टैब** से अनलॉक करने के बाद मैं इस PDF से पूरा टॉपिक समझा सकूँगी।' : 'कृपया Login कर इस E-Book को अनलॉक करें।'}`;
+    reply = `🔒 **"${top.title}"** (${top.subject}) E-Library में उपलब्ध है (₹${top.price})।\n🔗 [Digital E-Library खोलकर अनलॉक करें](#/library) — अनलॉक होते ही मैं पूरे PDF से सटीक उत्तर दूँगी।`;
   } else if (customHit) {
-    reply = `📋 संस्थान जानकारी के अनुसार:\n\n${customHit}\n\nऔर कोई जानकारी चाहिए तो निसंकोच पूछें!`;
+    reply = `${customHit}`;
   } else if (learnedMatches.length > 0 && !isProblemOrEscalation(low)) {
-    reply = `💡 हमारे मार्गदर्शन के अनुसार:\n\n${learnedMatches[0].answer}`;
-  } else if (/(course|batch|class|adca|dca|tally|crash|पढ़ाई|कोर्स|बैच|कंप्यूटर|10th|12th|syllabus)/i.test(low)) {
-    const list = (site.courses || []).slice(0, 4).map((c, i) => `${i + 1}. **${c.title}** — ${c.desc}`).join('\n');
-    reply = `हमारे संस्थान के मुख्य बैच व कोर्सेस:\n${list}\n\nआप अभी पोर्टल से **Registration / Admission** कर सकते हैं।`;
-  } else if (/(director|founder|santosh|संतोष|मालिक|address|पता|कहाँ|location|chakdah|madhubani)/i.test(low)) {
-    reply = `🏛️ **${site.boardTitle || 'BBCC SKILL HUB'}** के संस्थापक व निर्देशक **${founder.name || 'श्री संतोष कुमार (Santosh Sir)'}** हैं।\n📍 पता: **${founder.address || 'Chakdah Chowk, DNY College Road, Madhubani'}**`;
-  } else if (/(admission|register|join|नामान्कन|दाखिला|एडमिशन|roll|id)/i.test(low)) {
-    reply = `🎓 **Admission प्रक्रिया:** Login/Register में Gmail वेरीफाई कर विवरण भरें — आपका **Roll No.** व E-Library एक्सेस तुरंत चालू हो जाएगा। कोई खास जानकारी चाहिए तो मैंने **Admin / Director** को चैट में एक्टिव कर दिया है।`;
+    reply = `${learnedMatches[0].answer}`;
+  } else if (/(timing|time|समय|बजे|foundation|crash|क्रैश|महासंग्राम|batch|बैच|course|कोर्स|2199|january|जनवरी)/i.test(low)) {
+    reply = `⏰ **BBCC बैच टाइमिंग (2026–27):**\n• **9th Foundation:** 7:00–8:30 AM\n• **10th Foundation:** 8:30–10:30 AM\n• **10th Crash Course (70 दिन, सभी विषय, ref ₹2199):** 1:00–4:15 PM\n• **नया 9th & 10th Foundation बैच:** जनवरी 2027 का पहला सप्ताह\n• बोर्ड व कक्षा: 1st–12th Arts व B.A. (BSEB/CBSE केवल 10th तक)।`;
+  } else if (/(teacher|faculty|शिक्षक|jagannath|जगन्नाथ|vikash|विकास|usha|उषा|santosh|संतोष|director|founder|location|address|पता|कहाँ|chakdah|madhubani|udyam|उद्यम)/i.test(low)) {
+    reply = `🏛️ **Bal Bharti Coaching Centre (BBCC / PTCC + BBCC)** • Udyam: \`BR-20-0073701\`\n• **Founder/Operator:** Santosh Kumar Yadav (Santosh Sir — SST)\n• **Director:** Jagannath Sir (All Subjects)\n• **Faculty:** Vikash Sir (1st–8th All Subjects) | Usha Ma'am (10th Hindi & Maithili)\n• **पता:** Chakdah Chowk, DNY College Road, Near Railway Station Overbridge, Madhubani - 847211 (Google Maps: "BBCC SKILL HUB Madhubani")।`;
+  } else if (/(library|book|series|pdf|नोट्स|किताब|सीरीज़|geography|भूगोल|economics|अर्थव्यवस्था|science|विज्ञान|sst)/i.test(low)) {
+    reply = `📚 **Digital E-Library में अपलोड प्रमुख PDFs:**\n• भारतीय अर्थव्यवस्था_ संपूर्ण नोट्स (17 Dec 2026)\n• क्रैश कोर्स महासंग्राम बैच MCQ & Subjective Series\n• Class 10 Geography (BSEB 2027): GEO Set 1 Objective (5×30 MCQs) + Ch 1(A)–1(E) notes\n• Class 9 Economics: भारतीय अर्थव्यवस्था का विकास (Ch 1–6, 60 MCQs)\n• विज्ञान की दुनिया (Class 9th, ₹99) & SST notes\n\n🔗 [Digital E-Library खोलें](#/library) *(अंतिम BSEB तिथियों व अंक-विभाजन का मिलान आधिकारिक निर्देशों से करें।)*`;
+  } else if (/(admission|register|join|नामान्कन|दाखिला|एडमिशन|certificate|सर्टिफिकेट|complaint|शिकायत)/i.test(low)) {
+    reply = `🎓 **Admission / Certificate / Complaint:** सीधे **Director Jagannath Sir या Admin** से संपर्क करें: **9971095964** | **balbharticoaching.center@gmail.com**\nमैंने उन्हें इस ऑनलाइन चैट में Active कर दिया है और ईमेल अलर्ट भेज दिया है।`;
     escalated = true;
-  } else if (/(library|book|series|pdf|नोट्स|किताब|सीरीज़)/i.test(low)) {
-    reply = `📚 पोर्टल पर **${pubBooksCount} E-Books** व **${pubSeriesCount} E-Book Series** उपलब्ध हैं। अनलॉक की हुई किताबें ऐप के अंदर सुरक्षित खुलती हैं।`;
   } else if (/(fee|fees|pay|payment|razorpay|paisa|फीस|पैसा|बकाया|charge|रुपये)/i.test(low)) {
     if (user && Number(user.offlineDueFee) > 0) {
-      reply = `💰 आपके खाते में **₹${user.offlineDueFee}** बकाया फीस दर्ज है। आप **Dashboard / Payments** टैब से सीधे ऑनलाइन जमा कर सकते हैं।`;
+      reply = `💰 आपके खाते में **₹${user.offlineDueFee}** बकाया फीस दर्ज है। **Dashboard / Payments** टैब से सीधे ऑनलाइन जमा करें। अधिक जानकारी के लिए Director Jagannath Sir (9971095964 | balbharticoaching.center@gmail.com) से संपर्क करें।`;
     } else {
-      reply = `💰 फीस विवरण के लिए मैंने **Admin / Director** को ईमेल अलर्ट भेजकर उन्हें इस **ऑनलाइन चैट में Active** कर दिया है — वे अभी यहीं जवाब देंगे।`;
+      reply = `💰 फीस विवरण के लिए **Director Jagannath Sir / Admin** से संपर्क करें: **9971095964** | **balbharticoaching.center@gmail.com**। मैंने उन्हें ईमेल अलर्ट भेजकर ऑनलाइन चैट में Active कर दिया है।`;
       escalated = true;
     }
   } else {
-    reply = `🙏 आपके सवाल **"${msg.slice(0, 80)}"** का सटीक उत्तर देने के लिए मैंने **Admin व Director** को ईमेल भेज दिया है और उन्हें इस **ऑनलाइन चैट में Active** कर दिया है।\nवे लाइव आते ही **यहीं इसी चैट में** आपसे बात करेंगे!`;
+    reply = `इस सवाल का उत्तर अभी मेरी SHORT MEMORY या अपलोडेड PDF/नोट्स में नहीं है। मैंने **Admin / Director (Jagannath Sir)** को ईमेल अलर्ट भेज दिया है — आप चाहें तो **9971095964** या **balbharticoaching.center@gmail.com** पर भी संपर्क कर सकते हैं। उत्तर मिलने पर इसे Training Memory में सेव कर दिया जाएगा।`;
     escalated = true;
   }
 
