@@ -1660,42 +1660,132 @@
     pollTm = setInterval(pollStaffThread, 4000);
   }
 
-  function openMcqExamModal(test, onDone) {
+  function openMcqAnswerKeyModal(test) {
+  const qs = test.questions || [];
+  const picked = (test.myResult && Array.isArray(test.myResult.answers)) ? test.myResult.answers : [];
+  sheet(`<h3>📊 ${esc(test.title)} — Answer Key</h3>
+    <div style="font-size:1.1rem;font-weight:800;color:#6ee7b7;margin-bottom:10px">आपका स्कोर: ${test.myResult ? `${test.myResult.score} / ${test.myResult.total}` : '-'}</div>
+    <div style="max-height:60dvh;overflow-y:auto;display:flex;flex-direction:column;gap:8px">
+      ${qs.map((q, i) => {
+        const my = picked[i] !== undefined ? Number(picked[i]) : -1;
+        const ok = my === Number(q.ansIndex);
+        return `<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid ${ok ? 'rgba(52,211,153,.45)' : 'rgba(248,113,113,.45)'}">
+          <div style="font-weight:700;margin-bottom:4px">${i + 1}. ${esc(q.q)}</div>
+          <div style="font-size:.82rem;color:#6ee7b7">✅ सही उत्तर: ${'ABCD'[q.ansIndex] || ''}) ${esc((q.options || [])[q.ansIndex] || '')}</div>
+          <div style="font-size:.8rem;color:${ok ? '#a7f3d0' : '#fca5a5'}">${my >= 0 ? `आपका चयन: ${'ABCD'[my] || ''}) ${esc((q.options || [])[my] || '')}` : 'आपने उत्तर नहीं चुना'}</div>
+        </div>`;
+      }).join('')}
+    </div>`);
+}
+
+function openMcqExamModal(test, onDone) {
   const qs = test.questions || [];
   let idx = 0;
   const picks = new Array(qs.length).fill(-1);
   let leftSec = (test.durationMin || 15) * 60;
   let tmr = null;
-  const ov = sheet(`<div id="cbtWrap"></div>`, true);
-  const stopTmr = () => { if (tmr) { clearInterval(tmr); tmr = null; } };
-  const submitExam = async () => {
-    stopTmr();
+  let camStream = null;
+  let startPhoto = '';
+  let submitted = false;
+
+  const ov = document.createElement('div');
+  ov.className = 'live-ov';
+  ov.style.cssText = 'z-index:999;background:#050b18;display:flex;flex-direction:column;padding:14px;overflow-y:auto';
+  ov.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+      <b style="color:var(--gold);font-size:.98rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📝 ${esc(test.title)}</b>
+      <div style="display:flex;align-items:center;gap:8px;flex:none">
+        <span class="pill" id="cbtTimer" style="background:rgba(239,68,68,.22);color:#fca5a5;font-weight:800">⏱ --:--</span>
+        <button type="button" class="btn ghost sm" id="cbtExitBtn">✕</button>
+      </div>
+    </div>
+    <div id="cbtCamBox" style="position:fixed;right:12px;bottom:14px;width:96px;height:122px;border-radius:14px;overflow:hidden;border:2px solid #38bdf8;background:#000;z-index:1005;box-shadow:0 8px 24px rgba(0,0,0,.6)">
+      <video id="cbtCamVid" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video>
+      <span style="position:absolute;left:4px;bottom:3px;font-size:.6rem;background:rgba(0,0,0,.65);padding:1px 5px;border-radius:6px;color:#7dd3fc">🔴 Live Cam</span>
+    </div>
+    <div id="cbtWrap" style="flex:1;max-width:720px;width:100%;margin:0 auto;padding-bottom:140px"></div>
+  `;
+  document.body.appendChild(ov);
+
+  const snapCam = () => {
     try {
-      const r = await api(`/mcq/tests/${encodeURIComponent(test.id)}/submit`, { method: 'POST', body: { answers: picks } });
-      $('#cbtWrap', ov).innerHTML = `<div style="text-align:center;padding:12px 0">
-        <div style="font-size:2.4rem">🎉</div>
-        <h3 style="color:var(--gold);margin:4px 0">${esc(test.title)}</h3>
-        <div style="font-size:2rem;font-weight:800;color:#6ee7b7;margin:8px 0">${r.result.score} / ${r.result.total}</div>
-        <p class="mut">आपका स्कोर Admin / Director / Teacher रिपोर्ट में दर्ज हो गया है।</p>
-        <button type="button" class="btn block" id="cbtCloseDone">ठीक है</button>
-      </div>`;
-      $('#cbtCloseDone', ov).onclick = () => { ov.close(); if (onDone) onDone(); };
-    } catch (e) { toast(e.message, 'err'); }
+      const vid = $('#cbtCamVid', ov);
+      if (!vid || vid.readyState < 2) return '';
+      const c = document.createElement('canvas');
+      c.width = 240; c.height = 180;
+      c.getContext('2d').drawImage(vid, 0, 0, 240, 180);
+      return c.toDataURL('image/jpeg', 0.62);
+    } catch { return ''; }
   };
+  const cleanup = () => {
+    if (tmr) { clearInterval(tmr); tmr = null; }
+    if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+    try { if (document.fullscreenElement) document.exitFullscreen().catch(() => { }); } catch { }
+  };
+  const closeAll = () => { cleanup(); ov.remove(); if (onDone) onDone(); };
+
+  // Request Fullscreen + Live Front Camera + Start Photo Capture
+  try { ov.requestFullscreen().catch(() => { }); } catch { }
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } }, audio: false })
+      .then((s) => {
+        camStream = s;
+        const vid = $('#cbtCamVid', ov);
+        if (vid) { vid.srcObject = s; vid.play().catch(() => { }); }
+        setTimeout(() => { startPhoto = snapCam(); }, 900);
+      })
+      .catch(() => {
+        const cb = $('#cbtCamBox', ov);
+        if (cb) cb.innerHTML = '<div style="display:grid;place-items:center;height:100%;font-size:.66rem;text-align:center;color:#fca5a5;padding:4px">📷 कैमरा अनुमति बंद</div>';
+      });
+  }
+
+  $('#cbtExitBtn', ov).onclick = () => {
+    if (submitted || confirm('टेस्ट अधूरा छोड़कर बाहर निकलना चाहते हैं?')) closeAll();
+  };
+
+  const submitExam = async () => {
+    if (submitted) return;
+    submitted = true;
+    const endPhoto = snapCam();
+    if (tmr) { clearInterval(tmr); tmr = null; }
+    $('#cbtWrap', ov).innerHTML = '<div style="text-align:center;padding:40px 10px"><h3>⏳ टेस्ट सबमिट हो रहा है...</h3></div>';
+    try {
+      const r = await api(`/mcq/tests/${encodeURIComponent(test.id)}/submit`, {
+        method: 'POST',
+        body: { answers: picks, startPhoto, endPhoto }
+      });
+      cleanup();
+      const cb = $('#cbtCamBox', ov); if (cb) cb.remove();
+      $('#cbtWrap', ov).innerHTML = `<div style="text-align:center;padding:24px 12px;background:rgba(255,255,255,.04);border:1px solid rgba(52,211,153,.4);border-radius:20px;margin-top:20px">
+        <div style="font-size:3rem">✅</div>
+        <h3 style="color:var(--gold);margin:6px 0">${esc(test.title)}</h3>
+        <p style="font-size:.96rem;line-height:1.55;color:#e2e8f0">${esc(r.message || 'आपका टेस्ट सफलतापूर्वक सबमिट हो गया! Admin द्वारा Result जारी करने पर आपके Dashboard और Email पर मिलेगा।')}</p>
+        <button type="button" class="btn block" id="cbtCloseDone" style="margin-top:14px">Dashboard पर लौटें</button>
+      </div>`;
+      $('#cbtCloseDone', ov).onclick = () => { ov.remove(); if (onDone) onDone(); };
+    } catch (e) {
+      submitted = false;
+      toast(e.message, 'err');
+      renderQ();
+    }
+  };
+
   const renderQ = () => {
     const q = qs[idx];
     if (!q) return submitExam();
-    const mm = String(Math.floor(leftSec / 60)).padStart(2, '0');
-    const ss = String(leftSec % 60).padStart(2, '0');
+    const answered = picks.filter((x) => x >= 0).length;
     $('#cbtWrap', ov).innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
-        <b style="color:var(--gold);font-size:.95rem">📝 ${esc(test.title)}</b>
-        <span class="pill" style="background:rgba(239,68,68,.2);color:#fca5a5">⏱ ${mm}:${ss}</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:.82rem" class="mut">
+        <span>प्रश्न ${idx + 1} / ${qs.length}</span>
+        <span>उत्तर दिए: ${answered}/${qs.length}</span>
       </div>
-      <div class="mut" style="font-size:.78rem;margin-bottom:8px">प्रश्न ${idx + 1} / ${qs.length}</div>
-      <div style="font-weight:700;font-size:1rem;line-height:1.45;margin-bottom:12px">${esc(q.q)}</div>
-      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
-        ${(q.options || []).map((opt, oi) => `<button type="button" class="btn ${picks[idx] === oi ? '' : 'ghost'} block" style="text-align:left;justify-content:flex-start" data-opt="${oi}">${'ABCD'[oi] || oi + 1}) ${esc(opt)}</button>`).join('')}
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px">
+        ${qs.map((_, qi) => `<button type="button" data-qjump="${qi}" style="width:30px;height:30px;border-radius:8px;border:1px solid ${qi === idx ? 'var(--gold)' : 'rgba(148,163,184,.25)'};background:${picks[qi] >= 0 ? 'rgba(16,185,129,.28)' : (qi === idx ? 'rgba(245,197,66,.2)' : 'rgba(255,255,255,.04)')};color:#f8fafc;font-weight:700;font-size:.75rem;cursor:pointer">${qi + 1}</button>`).join('')}
+      </div>
+      <div style="background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:16px;padding:14px;font-weight:700;font-size:1.05rem;line-height:1.5;margin-bottom:14px">${esc(q.q)}</div>
+      <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:16px">
+        ${(q.options || []).map((opt, oi) => `<button type="button" class="btn ${picks[idx] === oi ? '' : 'ghost'} block" style="text-align:left;justify-content:flex-start;padding:12px 14px" data-opt="${oi}"><b>${'ABCD'[oi] || oi + 1})</b>&nbsp;${esc(opt)}</button>`).join('')}
       </div>
       <div style="display:flex;gap:8px;justify-content:space-between">
         <button type="button" class="btn ghost sm" id="cbtPrev" ${idx === 0 ? 'disabled' : ''}>⬅ पिछला</button>
@@ -1704,60 +1794,158 @@
           : '<button type="button" class="btn sm" id="cbtSubmit" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff">✅ Submit Test</button>'}
       </div>`;
     ov.querySelectorAll('[data-opt]').forEach((b) => { b.onclick = () => { picks[idx] = Number(b.dataset.opt); renderQ(); }; });
+    ov.querySelectorAll('[data-qjump]').forEach((b) => { b.onclick = () => { idx = Number(b.dataset.qjump); renderQ(); }; });
     if ($('#cbtPrev', ov)) $('#cbtPrev', ov).onclick = () => { if (idx > 0) { idx--; renderQ(); } };
     if ($('#cbtNext', ov)) $('#cbtNext', ov).onclick = () => { if (idx < qs.length - 1) { idx++; renderQ(); } };
-    if ($('#cbtSubmit', ov)) $('#cbtSubmit', ov).onclick = submitExam;
+    if ($('#cbtSubmit', ov)) $('#cbtSubmit', ov).onclick = () => { if (confirm('टेस्ट Final Submit करें? (दोबारा देने की अनुमति नहीं है)')) submitExam(); };
   };
   renderQ();
+  const updTimer = () => {
+    const p = $('#cbtTimer', ov);
+    if (p) p.textContent = `⏱ ${String(Math.floor(leftSec / 60)).padStart(2, '0')}:${String(leftSec % 60).padStart(2, '0')}`;
+  };
+  updTimer();
   tmr = setInterval(() => {
-    if (!document.body.contains(ov)) { stopTmr(); return; }
+    if (!document.body.contains(ov)) { cleanup(); return; }
     leftSec--;
     if (leftSec <= 0) submitExam();
-    else {
-      const p = ov.querySelector('.pill');
-      if (p) p.textContent = `⏱ ${String(Math.floor(leftSec / 60)).padStart(2, '0')}:${String(leftSec % 60).padStart(2, '0')}`;
-    }
+    else updTimer();
   }, 1000);
 }
 
 function openMcqBuilderModal() {
-  const ov = sheet(`<h3>📝 Live CBT MCQ Test Builder</h3>
-    <div style="background:linear-gradient(135deg,rgba(14,165,233,.14),rgba(245,197,66,.12));border:1px solid rgba(56,189,248,.4);border-radius:14px;padding:12px;margin-bottom:14px">
-      <b style="color:var(--gold);display:block;margin-bottom:6px">🤖 तरीका 1: BHARTI AI से Topic लिखकर Auto-Generate करें</b>
-      <form id="mcqAiForm">
-        ${fld('topic', 'Topic / Chapter का नाम *', '', 'text', 'required placeholder="जैसे: Class 10 Geography भारत संसाधन एवं उपयोग"')}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-          ${fld('count', 'कितने प्रश्न?', '10', 'number', 'min="3" max="30"')}
-          ${fld('durationMin', 'समय (मिनट)', '15', 'number', 'min="2" max="180"')}
-        </div>
-        <button type="submit" class="btn block" id="btnAiGenMcq" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">✨ BHARTI से बनाओ व Live Publish करो</button>
-      </form>
+  const ov = sheet(`<h3>📝 Live CBT MCQ Test Manager</h3>
+    <div style="display:flex;gap:6px;margin-bottom:12px">
+      <button type="button" class="btn sm" id="tabMcqCreate" style="flex:1">➕ नया टेस्ट</button>
+      <button type="button" class="btn ghost sm" id="tabMcqManage" style="flex:1">📋 Manage / Results</button>
     </div>
-    <details style="background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:14px;padding:10px 12px">
-      <summary style="cursor:pointer;font-weight:700;color:#cbd5e1">📋 तरीका 2: अपने कच्चे प्रश्न-उत्तर (Raw Q&amp;A) पेस्ट करें</summary>
-      <form id="mcqBForm" style="margin-top:10px">
-        ${fld('title', 'टेस्ट का नाम *', '', 'text', 'required placeholder="जैसे: Class 10 Geography Set 1"')}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-          ${fld('subject', 'विषय', 'General', 'text', 'placeholder="Geography / Economics"')}
-          ${fld('durationMin', 'समय (मिनट)', '15', 'number', 'min="2" max="180"')}
-        </div>
-        <div class="f"><label>कच्चे प्रश्न और उत्तर (एक लाइन में या अलग-अलग लाइन में पेस्ट करें) *</label>
-          <textarea name="rawText" rows="6" required placeholder="1. भारत की राजधानी क्या है?\nA) मुंबई B) नई दिल्ली C) पटना D) कोलकाता\nAns: B"></textarea>
-        </div>
-        <button type="submit" class="btn block">🚀 Live CBT Publish करें</button>
-      </form>
-    </details>
-    <button type="button" class="btn ghost block" id="btnSendMcqReport" style="margin-top:10px">📧 आज की Daily Score Report Email करें</button>`);
+    <div id="mcqPaneCreate">
+      <div style="background:linear-gradient(135deg,rgba(14,165,233,.14),rgba(245,197,66,.12));border:1px solid rgba(56,189,248,.4);border-radius:14px;padding:12px;margin-bottom:12px">
+        <b style="color:var(--gold);display:block;margin-bottom:6px">🤖 तरीका 1: BHARTI AI से Topic लिखकर Auto-Generate करें</b>
+        <form id="mcqAiForm">
+          ${fld('topic', 'Topic / Chapter का नाम *', '', 'text', 'required placeholder="जैसे: Class 10 Geography भारत संसाधन एवं उपयोग"')}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            ${fld('count', 'कितने प्रश्न?', '10', 'number', 'min="3" max="30"')}
+            ${fld('durationMin', 'समय (मिनट)', '15', 'number', 'min="2" max="180"')}
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;margin:6px 0"><input type="checkbox" id="aiNeverExp" checked> ♾️ Never Expire (कभी डिलीट न हो)</label>
+          <div id="aiExpWrap" style="display:none;margin-bottom:8px">${fld('expiresAt', 'Expiry Date & Time', '', 'datetime-local')}</div>
+          <button type="submit" class="btn block" id="btnAiGenMcq" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">✨ BHARTI से बनाओ व Live Publish करो</button>
+        </form>
+      </div>
+      <details style="background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:14px;padding:10px 12px">
+        <summary style="cursor:pointer;font-weight:700;color:#cbd5e1">📋 तरीका 2: अपने कच्चे प्रश्न-उत्तर (Raw Q&amp;A) पेस्ट करें</summary>
+        <form id="mcqBForm" style="margin-top:10px">
+          ${fld('title', 'टेस्ट का नाम *', '', 'text', 'required placeholder="जैसे: Class 10 Geography Set 1"')}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            ${fld('subject', 'विषय', 'General', 'text', 'placeholder="Geography / Economics"')}
+            ${fld('durationMin', 'समय (मिनट)', '15', 'number', 'min="2" max="180"')}
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;margin:6px 0"><input type="checkbox" id="rawNeverExp" checked> ♾️ Never Expire</label>
+          <div id="rawExpWrap" style="display:none;margin-bottom:8px">${fld('expiresAt', 'Expiry Date & Time', '', 'datetime-local')}</div>
+          <div class="f"><label>कच्चे प्रश्न और उत्तर *</label>
+            <textarea name="rawText" rows="6" required placeholder="1. भारत की राजधानी क्या है?\nA) मुंबई B) नई दिल्ली C) पटना D) कोलकाता\nAns: B"></textarea>
+          </div>
+          <button type="submit" class="btn block">🚀 Live CBT Publish करें</button>
+        </form>
+      </details>
+      <button type="button" class="btn ghost block" id="btnSendMcqReport" style="margin-top:10px">📧 आज की Daily Score Report Email करें</button>
+    </div>
+    <div id="mcqPaneManage" style="display:none"><div id="mcqManageList">${skel}</div></div>`);
+
+  $('#aiNeverExp', ov).onchange = (e) => { $('#aiExpWrap', ov).style.display = e.target.checked ? 'none' : 'block'; };
+  $('#rawNeverExp', ov).onchange = (e) => { $('#rawExpWrap', ov).style.display = e.target.checked ? 'none' : 'block'; };
+
+  const loadManageList = async () => {
+    const box = $('#mcqManageList', ov);
+    box.innerHTML = skel;
+    try {
+      const r = await api('/mcq/tests');
+      const tests = r.tests || [];
+      if (!tests.length) { box.innerHTML = '<div class="empty"><big>📝</big>अभी कोई Live CBT टेस्ट नहीं है।</div>'; return; }
+      box.innerHTML = tests.map((t) => {
+        const expLbl = t.neverExpire ? '♾️ Never Expire' : (t.expiresAt ? '⏳ Exp: ' + fmt(t.expiresAt) : '♾️ Never');
+        return `<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);margin-bottom:8px">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+            <div style="min-width:0">
+              <b>${esc(t.title)}</b>
+              <div class="mut" style="font-size:.75rem">${esc(t.subject)} • ${t.total} Qs • ${t.durationMin} min • ${t.subCount || 0} Submissions</div>
+              <div class="mut" style="font-size:.72rem">${esc(expLbl)} • By: ${esc(t.createdBy || '-')} ${t.resultsPublished ? '• <b style="color:#6ee7b7">Result Live</b>' : ''}</div>
+            </div>
+            ${t.canDelete ? `<button type="button" class="btn red sm" data-mdel="${esc(t.id)}">🗑️</button>` : ''}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+            <button type="button" class="btn ghost sm" data-mres="${esc(t.id)}">👥 Results &amp; Photos</button>
+            ${!t.resultsPublished ? `<button type="button" class="btn sm" data-mpub="${esc(t.id)}" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff">👁️ Show Ans &amp; Email All</button>` : '<span class="tag open">✅ Result Shown</span>'}
+          </div>
+        </div>`;
+      }).join('');
+      box.querySelectorAll('[data-mdel]').forEach((b) => {
+        b.onclick = async () => {
+          if (!confirm('यह Live CBT टेस्ट डिलीट करें?')) return;
+          try { await api('/mcq/tests/' + encodeURIComponent(b.dataset.mdel), { method: 'DELETE' }); toast('टेस्ट डिलीट हो गया 🗑️', 'ok'); loadManageList(); }
+          catch (e) { toast(e.message, 'err'); }
+        };
+      });
+      box.querySelectorAll('[data-mpub]').forEach((b) => {
+        b.onclick = async () => {
+          if (!confirm('सभी छात्रों को Score + Answer Key दिखाएं और Email भेजें?')) return;
+          try {
+            const rr = await api('/mcq/tests/' + encodeURIComponent(b.dataset.mpub) + '/publish-results', { method: 'POST', body: {} });
+            toast(`Result Live! ${rr.emailed} छात्रों को Email भेजा गया 🎉`, 'ok');
+            loadManageList();
+          } catch (e) { toast(e.message, 'err'); }
+        };
+      });
+      box.querySelectorAll('[data-mres]').forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const rr = await api('/mcq/tests/' + encodeURIComponent(b.dataset.mres) + '/results');
+            const list = rr.results || [];
+            sheet(`<h3>👥 ${esc(rr.test.title)} — Submissions (${list.length})</h3>
+              <div style="max-height:65dvh;overflow-y:auto;display:flex;flex-direction:column;gap:10px">
+                ${list.length ? list.map((x) => `<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)">
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <b>${esc(x.studentName)} <small class="mut">(${esc(x.studentRoll || '-')})</small></b>
+                    <span class="tag open">${x.score} / ${x.total}</span>
+                  </div>
+                  <div class="mut" style="font-size:.73rem;margin:3px 0 6px">Submitted: ${fmt(x.submittedAt)}</div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    ${x.startPhoto ? `<div style="text-align:center"><img src="${esc(x.startPhoto)}" style="width:92px;height:70px;object-fit:cover;border-radius:8px;border:1px solid #38bdf8"><div class="mut" style="font-size:.66rem">Start Photo</div></div>` : ''}
+                    ${x.endPhoto ? `<div style="text-align:center"><img src="${esc(x.endPhoto)}" style="width:92px;height:70px;object-fit:cover;border-radius:8px;border:1px solid #34d399"><div class="mut" style="font-size:.66rem">End Photo</div></div>` : ''}
+                  </div>
+                </div>`).join('') : '<div class="empty"><big>📭</big>अभी किसी छात्र ने यह टेस्ट सबमिट नहीं किया है।</div>'}
+              </div>`);
+          } catch (e) { toast(e.message, 'err'); }
+        };
+      });
+    } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  };
+
+  $('#tabMcqCreate', ov).onclick = () => {
+    $('#tabMcqCreate', ov).className = 'btn sm';
+    $('#tabMcqManage', ov).className = 'btn ghost sm';
+    $('#mcqPaneCreate', ov).style.display = 'block';
+    $('#mcqPaneManage', ov).style.display = 'none';
+  };
+  $('#tabMcqManage', ov).onclick = () => {
+    $('#tabMcqManage', ov).className = 'btn sm';
+    $('#tabMcqCreate', ov).className = 'btn ghost sm';
+    $('#mcqPaneCreate', ov).style.display = 'none';
+    $('#mcqPaneManage', ov).style.display = 'block';
+    loadManageList();
+  };
 
   $('#mcqAiForm', ov).onsubmit = async (e) => {
     e.preventDefault();
     const btn = $('#btnAiGenMcq', ov);
     btn.disabled = true; btn.textContent = '⏳ BHARTI प्रश्न बना रही है...';
     const f = new FormData(e.target);
+    const neverExpire = $('#aiNeverExp', ov).checked;
     try {
-      const r = await api('/mcq/generate', { method: 'POST', body: { topic: f.get('topic'), count: Number(f.get('count')) || 10, durationMin: Number(f.get('durationMin')) || 15, publishLive: true } });
+      const r = await api('/mcq/generate', { method: 'POST', body: { topic: f.get('topic'), count: Number(f.get('count')) || 10, durationMin: Number(f.get('durationMin')) || 15, neverExpire, expiresAt: neverExpire ? '' : (f.get('expiresAt') || ''), publishLive: true } });
       toast(`Live CBT Test जारी: ${r.test.questions.length} प्रश्न ✅`, 'ok');
-      ov.close();
+      $('#tabMcqManage', ov).click();
     } catch (err) { toast(err.message, 'err'); }
     finally { btn.disabled = false; btn.textContent = '✨ BHARTI से बनाओ व Live Publish करो'; }
   };
@@ -1765,10 +1953,11 @@ function openMcqBuilderModal() {
   $('#mcqBForm', ov).onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
+    const neverExpire = $('#rawNeverExp', ov).checked;
     try {
-      const r = await api('/mcq/tests', { method: 'POST', body: { title: f.get('title'), subject: f.get('subject'), durationMin: Number(f.get('durationMin')) || 15, rawText: f.get('rawText'), isLive: true } });
+      const r = await api('/mcq/tests', { method: 'POST', body: { title: f.get('title'), subject: f.get('subject'), durationMin: Number(f.get('durationMin')) || 15, neverExpire, expiresAt: neverExpire ? '' : (f.get('expiresAt') || ''), rawText: f.get('rawText'), isLive: true } });
       toast(`Live CBT Test जारी: ${r.test.questions.length} प्रश्न ✅`, 'ok');
-      ov.close();
+      $('#tabMcqManage', ov).click();
     } catch (err) { toast(err.message, 'err'); }
   };
   $('#btnSendMcqReport', ov).onclick = async () => {
@@ -1845,10 +2034,21 @@ function openComplaintModal() {
 
         ${mcqTests.length ? `<div class="card" style="border-color:rgba(56,189,248,.55);background:linear-gradient(135deg,rgba(14,165,233,.16),rgba(11,20,40,.94));margin-bottom:14px;--i:0">
           <h3 style="margin:0 0 8px;color:#7dd3fc">📝 Live CBT MCQ टेस्ट</h3>
-          ${mcqTests.slice(0, 4).map((t) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid rgba(148,163,184,.18)">
-            <div style="min-width:0"><b>${esc(t.title)}</b><div class="mut" style="font-size:.76rem">${esc(t.subject)} • ${t.total} प्रश्न • ${t.durationMin} मिनट ${t.myResult ? `• ✅ Score: ${t.myResult.score}/${t.myResult.total}` : ''}</div></div>
-            <button type="button" class="btn sm" data-start-mcq="${esc(t.id)}">${t.myResult ? '🔄 फिर दें' : '▶ शुरू करें'}</button>
-          </div>`).join('')}
+          ${mcqTests.slice(0, 6).map((t) => {
+            const done = !!t.myResult;
+            const showAns = done && t.resultsPublished;
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid rgba(148,163,184,.18)">
+              <div style="min-width:0">
+                <b>${esc(t.title)}</b>
+                <div class="mut" style="font-size:.76rem">${esc(t.subject)} • ${t.total} प्रश्न • ${t.durationMin} मिनट ${showAns ? `• <b style="color:#6ee7b7">Score: ${t.myResult.score}/${t.myResult.total}</b>` : (done ? '• ⏳ Result प्रतीक्षित' : '')}</div>
+              </div>
+              ${showAns
+                ? `<button type="button" class="btn ghost sm" data-ans-mcq="${esc(t.id)}">📊 Answer Key</button>`
+                : (done
+                  ? '<span class="tag open">✅ Submitted</span>'
+                  : `<button type="button" class="btn sm" data-start-mcq="${esc(t.id)}">▶ शुरू करें</button>`)}
+            </div>`;
+          }).join('')}
         </div>` : ''}
 
         ${('Notification' in window && Notification.permission !== 'granted') ? `<div class="card" style="border-color:rgba(56,189,248,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;--i:0">
@@ -1912,6 +2112,12 @@ function openComplaintModal() {
           b.onclick = () => {
             const t = mcqTests.find((x) => x.id === b.dataset.startMcq);
             if (t) openMcqExamModal(t, loadDash);
+          };
+        });
+        v.querySelectorAll('[data-ans-mcq]').forEach((b) => {
+          b.onclick = () => {
+            const t = mcqTests.find((x) => x.id === b.dataset.ansMcq);
+            if (t) openMcqAnswerKeyModal(t);
           };
         });
         if ($('#btnEnablePush')) $('#btnEnablePush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
@@ -3487,25 +3693,45 @@ function openComplaintModal() {
       <button type="button" class="live-tool" id="lvSrcCam">📷 Camera</button>
       <button type="button" class="live-tool" id="lvCamPipBtn">🖼️+📷 +Cam Box</button>
       <button type="button" class="live-tool" id="lvCamFlipBtn" title="Front / Back Camera">🔄 Flip</button>
-      <button type="button" class="live-tool" id="lvSlideImgBtn" title="Slide / Photo / Notes Share">🖼️ Slide</button>
-      <input type="file" id="lvSlideFile" accept="image/*" style="display:none">
+      <button type="button" class="live-tool" id="lvInsertBtn" title="Insert Menu (PDF, Photo, Text, Table)">➕ Insert ▾</button>
+      <input type="file" id="lvSlideFile" accept="image/*,application/pdf" style="display:none">
       <button type="button" class="live-tool on" id="lvMicBtn">🎙️ Mic</button>
-      <button type="button" class="live-tool on" data-tool="pen">🖊️ Pen</button>
-      <button type="button" class="live-tool" data-tool="marker">🖍️ Marker</button>
-      <button type="button" class="live-tool" data-tool="eraser">🧹</button>
+      <select id="lvPenType" title="Pen / Brush Type" style="width:auto;margin:0;padding:5px 6px;font-size:.74rem;border-radius:9px">
+        <option value="pen">🖊️ Ball Pen</option>
+        <option value="marker">🖍️ Marker</option>
+        <option value="highlighter">🟨 Highlighter</option>
+        <option value="brush">🖌️ Soft Brush</option>
+        <option value="spray">💨 Spray</option>
+        <option value="calligraphy">✒️ Calligraphy</option>
+        <option value="eraser">🧹 Eraser</option>
+      </select>
+      <div style="display:inline-flex;align-items:center;gap:4px;background:rgba(255,255,255,.06);padding:3px 7px;border-radius:9px" title="Pen Size">
+        <input type="range" id="lvSize" min="1" max="40" value="6" style="width:68px;margin:0;accent-color:#f5c542">
+        <span id="lvSizeVal" style="font-size:.68rem;min-width:22px;color:#fde68a">6</span>
+      </div>
       <button type="button" class="live-col on" data-col="#0f172a" style="background:#0f172a" title="Black"></button>
       <button type="button" class="live-col" data-col="#ef4444" style="background:#ef4444" title="Red"></button>
       <button type="button" class="live-col" data-col="#2563eb" style="background:#2563eb" title="Blue"></button>
       <button type="button" class="live-col" data-col="#16a34a" style="background:#16a34a" title="Green"></button>
       <button type="button" class="live-col" data-col="#f59e0b" style="background:#f59e0b" title="Gold"></button>
+      <button type="button" class="live-col" data-col="#9333ea" style="background:#9333ea" title="Purple"></button>
+      <button type="button" class="live-col" data-col="#ec4899" style="background:#ec4899" title="Pink"></button>
+      <button type="button" class="live-col" data-col="#06b6d4" style="background:#06b6d4" title="Cyan"></button>
       <button type="button" class="live-col" data-col="#ffffff" style="background:#ffffff" title="White"></button>
-      <select id="lvSize" style="width:auto;margin:0;padding:5px 8px;font-size:.75rem;border-radius:9px">
-        <option value="3">Thin</option>
-        <option value="6" selected>Medium</option>
-        <option value="12">Bold</option>
-        <option value="22">Marker</option>
+      <input type="color" id="lvColorPick" value="#0f172a" title="More Colors" style="width:24px;height:24px;padding:0;border:0;background:none;cursor:pointer">
+      <select id="lvBgSelect" title="Board Background" style="width:auto;margin:0;padding:5px 6px;font-size:.74rem;border-radius:9px">
+        <option value="#ffffff">☀️ White</option>
+        <option value="#0b1220">🌙 Dark</option>
+        <option value="#14532d">🟢 Chalkboard</option>
+        <option value="grid">📐 Grid</option>
+        <option value="ruled">📒 Ruled</option>
+        <option value="#fef9c3">🗒️ Cream</option>
       </select>
-      <button type="button" class="live-tool" id="lvBgToggle">🌙 Dark</button>
+      <button type="button" class="live-tool" id="lvPgPrev" title="Prev Page">◀</button>
+      <span id="lvPgLbl" style="font-size:.72rem;font-weight:800;color:#fde68a;padding:0 3px">1/1</span>
+      <button type="button" class="live-tool" id="lvPgNext" title="Next Page">▶</button>
+      <button type="button" class="live-tool" id="lvPgAdd" title="Add New Page">➕Page</button>
+      <button type="button" class="live-tool" id="lvExportBtn" title="Export Current Page">💾 Export</button>
       <button type="button" class="live-tool" id="lvUndoBtn">↩️</button>
       <button type="button" class="live-tool" id="lvClearBtn">🗑️</button>
     </div>
@@ -3543,6 +3769,20 @@ function openComplaintModal() {
     let lineSize = 6;
     let undoStack = [];
     let drawing = false, lx = 0, ly = 0;
+    let pages = []; // Array of ImageData snapshots per page
+    let curPageIdx = 0;
+    const syncPgLbl = () => { const el = $('#lvPgLbl', ov); if (el) el.textContent = `${curPageIdx + 1}/${Math.max(1, pages.length)}`; };
+    const saveCurPage = () => { try { pages[curPageIdx] = dCtx.getImageData(0, 0, drawLayer.width, drawLayer.height); } catch { } };
+    const loadPage = (idx) => {
+      if (idx < 0 || idx >= pages.length) return;
+      saveCurPage();
+      curPageIdx = idx;
+      dCtx.clearRect(0, 0, drawLayer.width, drawLayer.height);
+      if (pages[idx]) { try { dCtx.putImageData(pages[idx], 0, 0); } catch { } }
+      syncPgLbl();
+    };
+    pages.push(null);
+    syncPgLbl();
 
     let isLive = false;
     let liveId = '';
@@ -3601,8 +3841,20 @@ function openComplaintModal() {
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         drawVidContain(slideImg, slideImg.naturalWidth, slideImg.naturalHeight);
       } else {
-        ctx.fillStyle = boardBg;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (boardBg === 'grid' || boardBg === 'ruled') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.save();
+          ctx.strokeStyle = boardBg === 'grid' ? 'rgba(148,163,184,0.35)' : 'rgba(96,165,250,0.4)';
+          ctx.lineWidth = 1;
+          const step = 42;
+          for (let y = step; y < canvas.height; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+          if (boardBg === 'grid') { for (let x = step; x < canvas.width; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); } }
+          ctx.restore();
+        } else {
+          ctx.fillStyle = boardBg;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
       }
       ctx.drawImage(drawLayer, 0, 0);
 
@@ -3741,19 +3993,47 @@ function openComplaintModal() {
       dCtx.lineJoin = 'round';
       if (tool === 'eraser') {
         dCtx.globalCompositeOperation = 'destination-out';
-        dCtx.lineWidth = Math.max(18, lineSize * 2.5);
-      } else if (tool === 'marker') {
-        dCtx.globalAlpha = 0.35;
+        dCtx.lineWidth = Math.max(16, lineSize * 2.4);
+        dCtx.beginPath(); dCtx.moveTo(lx, ly); dCtx.lineTo(p.x, p.y); dCtx.stroke();
+      } else if (tool === 'highlighter') {
+        dCtx.globalAlpha = 0.28;
         dCtx.strokeStyle = color;
-        dCtx.lineWidth = Math.max(16, lineSize * 2.2);
+        dCtx.lineCap = 'butt';
+        dCtx.lineWidth = Math.max(18, lineSize * 2.8);
+        dCtx.beginPath(); dCtx.moveTo(lx, ly); dCtx.lineTo(p.x, p.y); dCtx.stroke();
+      } else if (tool === 'marker') {
+        dCtx.globalAlpha = 0.65;
+        dCtx.strokeStyle = color;
+        dCtx.lineWidth = Math.max(10, lineSize * 1.8);
+        dCtx.beginPath(); dCtx.moveTo(lx, ly); dCtx.lineTo(p.x, p.y); dCtx.stroke();
+      } else if (tool === 'brush') {
+        dCtx.globalAlpha = 0.55;
+        dCtx.strokeStyle = color;
+        dCtx.shadowColor = color;
+        dCtx.shadowBlur = Math.max(4, lineSize);
+        dCtx.lineWidth = Math.max(6, lineSize * 1.4);
+        dCtx.beginPath(); dCtx.moveTo(lx, ly); dCtx.lineTo(p.x, p.y); dCtx.stroke();
+      } else if (tool === 'spray') {
+        dCtx.fillStyle = color;
+        const dens = Math.max(12, lineSize * 2);
+        const rad = Math.max(10, lineSize * 2);
+        for (let i = 0; i < dens; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = Math.random() * rad;
+          dCtx.fillRect(p.x + Math.cos(ang) * dist, p.y + Math.sin(ang) * dist, 2, 2);
+        }
+      } else if (tool === 'calligraphy') {
+        dCtx.strokeStyle = color;
+        dCtx.lineCap = 'square';
+        dCtx.lineWidth = Math.max(3, lineSize * 0.9);
+        const off = Math.max(3, lineSize * 0.6);
+        dCtx.beginPath(); dCtx.moveTo(lx - off, ly + off); dCtx.lineTo(p.x - off, p.y + off); dCtx.stroke();
+        dCtx.beginPath(); dCtx.moveTo(lx + off, ly - off); dCtx.lineTo(p.x + off, p.y - off); dCtx.stroke();
       } else {
         dCtx.strokeStyle = color;
         dCtx.lineWidth = lineSize;
+        dCtx.beginPath(); dCtx.moveTo(lx, ly); dCtx.lineTo(p.x, p.y); dCtx.stroke();
       }
-      dCtx.beginPath();
-      dCtx.moveTo(lx, ly);
-      dCtx.lineTo(p.x, p.y);
-      dCtx.stroke();
       dCtx.restore();
       lx = p.x; ly = p.y;
     });
@@ -3761,24 +4041,24 @@ function openComplaintModal() {
     canvas.addEventListener('pointerup', endDraw);
     canvas.addEventListener('pointercancel', endDraw);
 
-    // Toolbars
-    ov.querySelectorAll('[data-tool]').forEach((b) => {
-      b.onclick = () => {
-        tool = b.dataset.tool;
-        ov.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === tool));
-      };
-    });
+    // Pro Whiteboard Toolbars
+    if ($('#lvPenType', ov)) $('#lvPenType', ov).onchange = (e) => { tool = e.target.value; };
     ov.querySelectorAll('[data-col]').forEach((b) => {
       b.onclick = () => {
         color = b.dataset.col;
-        if (tool === 'eraser') {
-          tool = 'pen';
-          ov.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === 'pen'));
-        }
+        if ($('#lvColorPick', ov)) $('#lvColorPick', ov).value = color;
+        if (tool === 'eraser') { tool = 'pen'; if ($('#lvPenType', ov)) $('#lvPenType', ov).value = 'pen'; }
         ov.querySelectorAll('[data-col]').forEach((x) => x.classList.toggle('on', x.dataset.col === color));
       };
     });
-    $('#lvSize', ov).onchange = (e) => { lineSize = Number(e.target.value) || 6; };
+    if ($('#lvColorPick', ov)) $('#lvColorPick', ov).oninput = (e) => {
+      color = e.target.value;
+      if (tool === 'eraser') { tool = 'pen'; if ($('#lvPenType', ov)) $('#lvPenType', ov).value = 'pen'; }
+    };
+    if ($('#lvSize', ov)) $('#lvSize', ov).oninput = (e) => {
+      lineSize = Number(e.target.value) || 6;
+      if ($('#lvSizeVal', ov)) $('#lvSizeVal', ov).textContent = String(lineSize);
+    };
     $('#lvUndoBtn', ov).onclick = () => {
       const prev = undoStack.pop();
       if (prev) dCtx.putImageData(prev, 0, 0);
@@ -3787,11 +4067,63 @@ function openComplaintModal() {
       saveUndo();
       dCtx.clearRect(0, 0, drawLayer.width, drawLayer.height);
     };
-    $('#lvBgToggle', ov).onclick = () => {
-      boardBg = boardBg === '#ffffff' ? '#0b1220' : '#ffffff';
-      $('#lvBgToggle', ov).textContent = boardBg === '#ffffff' ? '🌙 Dark Board' : '☀️ White Board';
-      if (color === '#0f172a' && boardBg !== '#ffffff') color = '#ffffff';
-      else if (color === '#ffffff' && boardBg === '#ffffff') color = '#0f172a';
+    if ($('#lvBgSelect', ov)) $('#lvBgSelect', ov).onchange = (e) => {
+      boardBg = e.target.value;
+      if ((boardBg === '#0b1220' || boardBg === '#14532d') && color === '#0f172a') color = '#ffffff';
+      else if ((boardBg === '#ffffff' || boardBg === 'grid' || boardBg === 'ruled' || boardBg === '#fef9c3') && color === '#ffffff') color = '#0f172a';
+    };
+    if ($('#lvPgAdd', ov)) $('#lvPgAdd', ov).onclick = () => {
+      saveCurPage();
+      pages.push(null);
+      loadPage(pages.length - 1);
+      toast(`नया पेज ${curPageIdx + 1} जुड़ गया 📄`, 'ok');
+    };
+    if ($('#lvPgPrev', ov)) $('#lvPgPrev', ov).onclick = () => loadPage(curPageIdx - 1);
+    if ($('#lvPgNext', ov)) $('#lvPgNext', ov).onclick = () => loadPage(curPageIdx + 1);
+    if ($('#lvExportBtn', ov)) $('#lvExportBtn', ov).onclick = () => {
+      try {
+        const url = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = url; a.download = `bbcc-board-page-${curPageIdx + 1}.png`;
+        a.click();
+        toast(`Page ${curPageIdx + 1} एक्सपोर्ट हो गया 💾`, 'ok');
+      } catch { toast('Export असफल रहा', 'err'); }
+    };
+    if ($('#lvInsertBtn', ov)) $('#lvInsertBtn', ov).onclick = () => {
+      const m = sheet(`<h3>➕ Whiteboard Insert Menu</h3>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <button type="button" class="btn" id="insFile">🖼️ Photo / PDF</button>
+          <button type="button" class="btn ghost" id="insText">🔤 Text जोड़ें</button>
+          <button type="button" class="btn ghost" id="insTable">📊 Table जोड़ें</button>
+          <button type="button" class="btn ghost" id="insClearBg">🧹 Clear Slide</button>
+        </div>`);
+      $('#insFile', m).onclick = () => { m.close(); $('#lvSlideFile', ov).click(); };
+      $('#insText', m).onclick = () => {
+        m.close();
+        const t = prompt('बोर्ड पर लिखने के लिए टेक्स्ट डालें:');
+        if (!t) return;
+        saveUndo();
+        dCtx.save();
+        dCtx.font = `bold ${Math.max(24, lineSize * 4)}px system-ui,sans-serif`;
+        dCtx.fillStyle = color;
+        dCtx.fillText(t, 60, 120);
+        dCtx.restore();
+      };
+      $('#insTable', m).onclick = () => {
+        m.close();
+        const rows = Math.max(2, Math.min(8, Number(prompt('कितनी Rows चाहिए?', '3')) || 3));
+        const cols = Math.max(2, Math.min(6, Number(prompt('कितने Columns चाहिए?', '3')) || 3));
+        saveUndo();
+        dCtx.save();
+        dCtx.strokeStyle = color; dCtx.lineWidth = 3;
+        const x0 = 60, y0 = 120, tw = canvas.width - 120, th = Math.min(420, rows * 68);
+        dCtx.strokeRect(x0, y0, tw, th);
+        for (let r = 1; r < rows; r++) { const y = y0 + (th / rows) * r; dCtx.beginPath(); dCtx.moveTo(x0, y); dCtx.lineTo(x0 + tw, y); dCtx.stroke(); }
+        for (let c = 1; c < cols; c++) { const x = x0 + (tw / cols) * c; dCtx.beginPath(); dCtx.moveTo(x, y0); dCtx.lineTo(x, y0 + th); dCtx.stroke(); }
+        dCtx.restore();
+        toast(`Table (${rows}×${cols}) जुड़ गई 📊`, 'ok');
+      };
+      $('#insClearBg', m).onclick = () => { m.close(); slideImg = null; mode = 'wb'; updateSrcButtons(); };
     };
     async function ensureHostCam() {
       if (camStream && camStream.getVideoTracks().some((t) => t.readyState === 'live')) return true;
@@ -3810,7 +4142,7 @@ function openComplaintModal() {
       $('#lvSrcWb', ov).classList.toggle('on', mode === 'wb');
       $('#lvSrcSc', ov).classList.toggle('on', mode === 'screen');
       $('#lvSrcCam', ov).classList.toggle('on', mode === 'cam');
-      $('#lvSlideImgBtn', ov).classList.toggle('on', mode === 'slide');
+      if ($('#lvInsertBtn', ov)) $('#lvInsertBtn', ov).classList.toggle('on', mode === 'slide');
       $('#lvCamPipBtn', ov).classList.toggle('on', camPip && mode !== 'cam');
       hostPipBox.style.display = (mode !== 'cam' && camPip && camStream) ? 'block' : 'none';
     }
@@ -3835,10 +4167,37 @@ function openComplaintModal() {
       if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
       if (mode === 'cam' || camPip) await ensureHostCam();
     };
-    $('#lvSlideImgBtn', ov).onclick = () => $('#lvSlideFile', ov).click();
-    $('#lvSlideFile', ov).onchange = () => {
+    $('#lvSlideFile', ov).onchange = async () => {
       const f = $('#lvSlideFile', ov).files && $('#lvSlideFile', ov).files[0];
       if (!f) return;
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '')) {
+        toast('📄 PDF पेज बोर्ड पर लोड हो रहा है...', 'ok');
+        try {
+          if (!window.pdfjsLib) {
+            await new Promise((res, rej) => {
+              const sc = document.createElement('script');
+              sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+              sc.onload = res; sc.onerror = rej;
+              document.head.appendChild(sc);
+            });
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          }
+          const ab = await f.arrayBuffer();
+          const pdf = await window.pdfjsLib.getDocument({ data: ab }).promise;
+          const pgNo = pdf.numPages > 1 ? Math.max(1, Math.min(pdf.numPages, Number(prompt(`PDF में ${pdf.numPages} पेज हैं — कौन सा पेज खोलें?`, '1')) || 1)) : 1;
+          const page = await pdf.getPage(pgNo);
+          const vp = page.getViewport({ scale: 1.6 });
+          const c = document.createElement('canvas');
+          c.width = vp.width; c.height = vp.height;
+          await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+          const im = new Image();
+          im.onload = () => { slideImg = im; mode = 'slide'; updateSrcButtons(); toast(`PDF पेज ${pgNo}/${pdf.numPages} बोर्ड पर लोड हो गया 📄`, 'ok'); };
+          im.src = c.toDataURL('image/png');
+        } catch {
+          toast('PDF रेंडर नहीं हो सका — कृपया Photo/Screenshot चुनें', 'err');
+        }
+        return;
+      }
       const fr = new FileReader();
       fr.onload = () => {
         const im = new Image();

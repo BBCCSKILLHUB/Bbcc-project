@@ -2834,6 +2834,28 @@ function parseRawMcqText(rawText) {
     return out;
 }
 
+async function purgeExpiredMcqTests() {
+    try {
+        const tests = await db.all('mcq_tests');
+        const now = Date.now();
+        for (const t of tests) {
+            if (t.neverExpire || !t.expiresAt) continue;
+            const exp = new Date(t.expiresAt).getTime();
+            if (exp && exp <= now) {
+                await db.remove('mcq_tests', t.id).catch(() => { });
+            }
+        }
+    } catch { }
+}
+
+function normMcqExpiry(body) {
+    const neverExpire = body.neverExpire === true || body.neverExpire === 'true' || !body.expiresAt;
+    if (neverExpire) return { neverExpire: true, expiresAt: '' };
+    const d = new Date(body.expiresAt);
+    if (Number.isNaN(d.getTime())) return { neverExpire: true, expiresAt: '' };
+    return { neverExpire: false, expiresAt: d.toISOString() };
+}
+
 app.post('/api/mcq/generate', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
     const topic = str(req.body.topic, 160);
     const subject = str(req.body.subject, 80) || 'General';
@@ -2847,8 +2869,10 @@ app.post('/api/mcq/generate', auth('admin', 'director', 'teacher'), wrap(async (
         return bad(res, 'AI MCQ जनरेट नहीं हो पाया (GEMINI/GROQ API Key जाँचें या नीचे कच्चे प्रश्न पेस्ट करें)', 502);
     }
     if (!publishLive) return res.json({ ok: true, questions: gen.questions, provider: gen.provider });
+    const exp = normMcqExpiry(req.body);
     const doc = {
         id: 'mcq_' + uid(), title, subject, durationMin, isLive: true,
+        resultsPublished: false, neverExpire: exp.neverExpire, expiresAt: exp.expiresAt,
         questions: gen.questions, createdBy: req.user.name, createdById: req.user.id, createdAt: new Date().toISOString()
     };
     await db.insert('mcq_tests', doc);
@@ -2898,19 +2922,31 @@ app.post('/api/mcq/parse', auth('admin', 'director', 'teacher'), wrap(async (req
 }));
 
 app.get('/api/mcq/tests', auth(), wrap(async (req, res) => {
+    await purgeExpiredMcqTests();
     const role = normalizeRole(req.user.role);
     const isStaff = role === 'admin' || role === 'director' || role === 'teacher';
-    const [tests, myRes] = await Promise.all([db.all('mcq_tests'), db.all('mcq_results')]);
+    const [tests, allRes] = await Promise.all([db.all('mcq_tests'), db.all('mcq_results')]);
     const list = tests
         .filter((t) => isStaff || t.isLive)
         .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
         .map((t) => {
-            const mine = myRes.find((r) => r.testId === t.id && r.studentId === req.user.id);
+            const mine = allRes.find((r) => r.testId === t.id && r.studentId === req.user.id);
+            const resPub = !!t.resultsPublished;
+            const subCount = allRes.filter((r) => r.testId === t.id).length;
             return {
                 id: t.id, title: t.title, subject: t.subject, durationMin: t.durationMin || 15,
-                isLive: !!t.isLive, total: (t.questions || []).length, createdAt: t.createdAt,
-                createdBy: t.createdBy || '', myResult: mine ? { score: mine.score, total: mine.total, submittedAt: mine.submittedAt } : null,
-                questions: (t.questions || []).map((q, i) => isStaff ? q : { idx: i, q: q.q, options: q.options })
+                isLive: !!t.isLive, resultsPublished: resPub,
+                neverExpire: t.neverExpire !== false && !t.expiresAt, expiresAt: t.expiresAt || '',
+                total: (t.questions || []).length, subCount, createdAt: t.createdAt,
+                createdBy: t.createdBy || '', createdById: t.createdById || '',
+                canDelete: role === 'admin' || t.createdById === req.user.id,
+                myResult: mine ? {
+                    submitted: true, submittedAt: mine.submittedAt,
+                    score: (isStaff || resPub) ? mine.score : null,
+                    total: mine.total,
+                    answers: (isStaff || resPub) ? (mine.answers || []) : []
+                } : null,
+                questions: (t.questions || []).map((q, i) => (isStaff || (resPub && mine)) ? { idx: i, q: q.q, options: q.options, ansIndex: q.ansIndex } : { idx: i, q: q.q, options: q.options })
             };
         });
     res.json({ tests: list });
@@ -2930,8 +2966,10 @@ app.post('/api/mcq/tests', auth('admin', 'director', 'teacher'), wrap(async (req
         options: (Array.isArray(q.options) ? q.options : []).slice(0, 4).map((o) => str(o, 200)),
         ansIndex: Math.max(0, Math.min(3, Number(q.ansIndex) || 0))
     })).filter((q) => q.q && q.options.length >= 2);
+    const exp = normMcqExpiry(req.body);
     const doc = {
         id: 'mcq_' + uid(), title, subject, durationMin, isLive,
+        resultsPublished: false, neverExpire: exp.neverExpire, expiresAt: exp.expiresAt,
         questions: cleanQs, createdBy: req.user.name, createdById: req.user.id, createdAt: new Date().toISOString()
     };
     await db.insert('mcq_tests', doc);
@@ -2945,25 +2983,91 @@ app.post('/api/mcq/tests', auth('admin', 'director', 'teacher'), wrap(async (req
     res.json({ ok: true, test: doc });
 }));
 
-app.post('/api/mcq/tests/:id/submit', auth(), wrap(async (req, res) => {
+app.delete('/api/mcq/tests/:id', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
     const test = await db.get('mcq_tests', req.params.id);
-    if (!test || !test.isLive) return bad(res, 'टेस्ट उपलब्ध नहीं है', 404);
-    const answers = Array.isArray(req.body.answers) ? req.body.answers : [];
+    if (!test) return bad(res, 'टेस्ट नहीं मिला', 404);
+    const role = normalizeRole(req.user.role);
+    if (role !== 'admin' && test.createdById !== req.user.id) {
+        return bad(res, 'आप केवल अपना बनाया हुआ टेस्ट ही डिलीट कर सकते हैं', 403);
+    }
+    await db.remove('mcq_tests', test.id);
+    emitDbChange('mcq_test', { id: test.id, deleted: true });
+    res.json({ ok: true });
+}));
+
+app.get('/api/mcq/tests/:id/results', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const test = await db.get('mcq_tests', req.params.id);
+    if (!test) return bad(res, 'टेस्ट नहीं मिला', 404);
+    const allRes = await db.all('mcq_results');
+    const results = allRes
+        .filter((r) => r.testId === test.id)
+        .sort((a, b) => (b.score || 0) - (a.score || 0));
+    res.json({ ok: true, test: { id: test.id, title: test.title, resultsPublished: !!test.resultsPublished }, results });
+}));
+
+app.post('/api/mcq/tests/:id/publish-results', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const test = await db.get('mcq_tests', req.params.id);
+    if (!test) return bad(res, 'टेस्ट नहीं मिला', 404);
+    const role = normalizeRole(req.user.role);
+    if (role !== 'admin' && role !== 'director' && test.createdById !== req.user.id) {
+        return bad(res, 'आपको Result जारी करने की अनुमति नहीं है', 403);
+    }
+    await db.update('mcq_tests', test.id, { resultsPublished: true, resultsPublishedAt: new Date().toISOString() });
+    const [allRes, users] = await Promise.all([db.all('mcq_results'), db.all('users')]);
+    const subs = allRes.filter((r) => r.testId === test.id);
+    const userMap = new Map(users.map((u) => [u.id, u]));
+    let emailed = 0;
+    for (const r of subs) {
+        const stu = userMap.get(r.studentId);
+        if (stu && stu.email) {
+            sendBrevoEmail({
+                to: stu.email,
+                subject: `🎉 Result जारी हुआ: ${test.title} — Score: ${r.score}/${r.total}`,
+                html: `<div style="font-family:system-ui,sans-serif;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #f5c542">
+                    <h2 style="color:#f5c542;margin-top:0">🎉 CBT MCQ Test Result जारी!</h2>
+                    <p>नमस्ते <b>${escHtml(stu.name || r.studentName)}</b>,</p>
+                    <p><b>${escHtml(test.title)}</b> का आपका रिजल्ट और सही Answer Key अब Dashboard पर लाइव है:</p>
+                    <div style="font-size:26px;font-weight:800;color:#34d399;margin:10px 0">${r.score} / ${r.total}</div>
+                    <p>अभी <b>BBCC Skill Hub</b> ऐप खोलकर अपना पूरा Answer Key देखें!</p>
+                </div>`
+            }).catch(() => { });
+            emailed++;
+        }
+    }
+    dispatchPushToSubs(
+        (s) => subs.some((r) => r.studentId === s.userId),
+        { title: `🎉 Result जारी: ${test.title}`, body: 'अपना स्कोर और सही उत्तर देखने के लिए Dashboard खोलें!', icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }
+    ).catch(() => { });
+    emitDbChange('mcq_test', { id: test.id, resultsPublished: true });
+    res.json({ ok: true, resultsPublished: true, emailed, count: subs.length });
+}));
+
+app.post('/api/mcq/tests/:id/submit', auth(), wrap(async (req, res) => {
+    await purgeExpiredMcqTests();
+    const test = await db.get('mcq_tests', req.params.id);
+    if (!test || !test.isLive) return bad(res, 'टेस्ट उपलब्ध नहीं है या समाप्त हो चुका है', 404);
+    const existing = (await db.all('mcq_results')).find((r) => r.testId === test.id && r.studentId === req.user.id);
+    if (existing) return bad(res, 'आप यह टेस्ट पहले ही दे चुके हैं (केवल 1 बार अनुमति है)', 409);
+    const answers = Array.isArray(req.body.answers) ? req.body.answers.map((x) => (x === null || x === undefined) ? -1 : Number(x)) : [];
     const qs = Array.isArray(test.questions) ? test.questions : [];
     let score = 0;
-    const review = qs.map((q, i) => {
-        const picked = answers[i] !== undefined && answers[i] !== null ? Number(answers[i]) : -1;
-        const correct = picked === Number(q.ansIndex);
-        if (correct) score++;
-        return { idx: i, picked, correctAns: Number(q.ansIndex), correct };
-    });
+    qs.forEach((q, i) => { if (answers[i] === Number(q.ansIndex)) score++; });
+    const safeImg = (v) => (typeof v === 'string' && v.startsWith('data:image/') && v.length <= 160000) ? v : '';
     const rec = {
         id: 'res_' + uid(), testId: test.id, testTitle: test.title,
         studentId: req.user.id, studentName: req.user.name, studentRoll: req.user.roll || '',
-        score, total: qs.length, submittedAt: new Date().toISOString()
+        score, total: qs.length, answers,
+        startPhoto: safeImg(req.body.startPhoto),
+        endPhoto: safeImg(req.body.endPhoto),
+        submittedAt: new Date().toISOString()
     };
     await db.insert('mcq_results', rec);
-    res.json({ ok: true, result: rec, review });
+    res.json({
+        ok: true,
+        submitted: true,
+        resultsPublished: !!test.resultsPublished,
+        message: 'आपका टेस्ट सफलतापूर्वक सबमिट हो गया! Admin द्वारा Result जारी करने पर आपके Dashboard और Email पर मिलेगा।'
+    });
 }));
 
 app.post('/api/mcq/report', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
