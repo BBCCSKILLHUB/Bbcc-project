@@ -2,9 +2,16 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{font-size:clamp(13.5px,3.6vw,15.5px)}
 @media(min-width:640px){html{font-size:16px}}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;overscroll-behavior-y:contain;-webkit-font-smoothing:antialiased}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;overscroll-behavior-y:contain;-webkit-font-smoothing:antialiased;scroll-behavior:smooth;touch-action:manipulation}
 body{overflow:hidden;-webkit-user-select:none;user-select:none}
-body.site-mode{overflow-y:auto;overflow-x:hidden;height:auto;min-height:100%;-webkit-user-select:text;user-select:text}
+body.site-mode{overflow-y:auto;overflow-x:hidden;height:auto;min-height:100dvh;-webkit-user-select:text;user-select:text}
+html.app-mode body{height:100dvh;overflow:hidden;position:fixed;inset:0;width:100%;overscroll-behavior:none}
+html.app-mode #app{height:100dvh;width:100vw;max-width:100vw}
+html.app-mode .top{padding-top:calc(10px + env(safe-area-inset-top));min-height:56px}
+html.app-mode #view{padding-bottom:calc(var(--nav) + 24px + env(safe-area-inset-bottom));will-change:scroll-position}
+html.app-mode .btn:active,html.app-mode .row:active,html.app-mode .pill-btn:active{transform:scale(.97);transition:transform .12s ease}
+html.app-mode .card{will-change:transform}
+html.app-mode .sheet{border-radius:28px 28px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 input,select,textarea{-webkit-user-select:text;user-select:text}
 button{font:inherit;color:inherit;cursor:pointer}
 a{color:var(--gold)}

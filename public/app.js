@@ -3587,20 +3587,101 @@ function openComplaintModal() {
     }
   }
 
+  async function queryMediaPerm(name) {
+    try {
+      if (!navigator.permissions || !navigator.permissions.query) return 'prompt';
+      const r = await navigator.permissions.query({ name });
+      return r && r.state ? r.state : 'prompt';
+    } catch { return 'prompt'; }
+  }
+
   async function ensureNotificationPromptOnOpen() {
     if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
     if (Notification.permission === 'granted') {
       subscribePushIfPossible(false);
-      return;
     }
-    const delay = isAppMode() ? 3150 : 900;
+    const appMode = isAppMode();
+    if (!appMode && Notification.permission === 'granted') return;
+    try { if (sessionStorage.getItem('bbcc_perm_later') === '1') return; } catch { }
+
+    const delay = appMode ? 3150 : 900;
     setTimeout(async () => {
-      if (Notification.permission === 'granted' || $('.ov[data-push-ask]')) return;
-      if (Notification.permission === 'default' && isAppMode()) {
-        const ok = await subscribePushIfPossible(false);
-        if (ok) return;
+      if ($('.ov[data-push-ask]') || $('.ov')) return;
+
+      if (appMode) {
+        const [camSt, micSt] = await Promise.all([queryMediaPerm('camera'), queryMediaPerm('microphone')]);
+        const notifSt = Notification.permission;
+        if (notifSt === 'granted' && camSt === 'granted' && micSt === 'granted') return;
+
+        const badge = (st) => st === 'granted'
+          ? '<span class="tag open">✅ Allowed</span>'
+          : (st === 'denied' ? '<span class="tag off">🚫 Blocked</span>' : '<span class="tag lock">⏳ Pending</span>');
+
+        const ov = sheet(`
+        <div style="text-align:center">
+          <div style="width:58px;height:58px;margin:0 auto 8px;border-radius:18px;background:linear-gradient(135deg,rgba(245,197,66,.22),rgba(56,189,248,.18));border:1px solid rgba(245,197,66,.5);display:grid;place-items:center;font-size:1.8rem">📱</div>
+          <h3 style="margin:0 0 4px;color:var(--gold)">BBCC App Permissions</h3>
+          <p class="mut" style="margin:0 0 12px;font-size:.82rem">Android ऐप जैसा पूरा अनुभव पाने के लिए ज़रूरी अनुमतियाँ Allow करें:</p>
+          <div id="permListBox" style="text-align:left;display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)">
+              <div><b>🔔 Notifications</b><div class="mut" style="font-size:.73rem">Live Class, Notes, Test Result व Chat अलर्ट</div></div>
+              <span id="pStNotif">${badge(notifSt)}</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)">
+              <div><b>📷 Camera</b><div class="mut" style="font-size:.73rem">Live Class व CBT Exam सत्यापन के लिए</div></div>
+              <span id="pStCam">${badge(camSt)}</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)">
+              <div><b>🎙️ Microphone</b><div class="mut" style="font-size:.73rem">Live Class व BHARTI Voice Talk के लिए</div></div>
+              <span id="pStMic">${badge(micSt)}</span>
+            </div>
+          </div>
+          <button type="button" class="btn block" id="pnAllowAll">✅ Allow All Permissions</button>
+          <button type="button" class="btn ghost block" id="pnAskLater" style="margin-top:8px">बाद में</button>
+        </div>`, true);
+        ov.setAttribute('data-push-ask', '1');
+        $('#pnAskLater', ov).onclick = () => {
+          try { sessionStorage.setItem('bbcc_perm_later', '1'); } catch { }
+          ov.close();
+        };
+        $('#pnAllowAll', ov).onclick = async () => {
+          const btn = $('#pnAllowAll', ov);
+          btn.disabled = true; btn.textContent = '⏳ अनुमति ली जा रही है...';
+          let nOk = Notification.permission === 'granted';
+          if (!nOk) nOk = await subscribePushIfPossible(true).catch(() => false);
+          if ($('#pStNotif', ov)) $('#pStNotif', ov).innerHTML = badge(Notification.permission);
+
+          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            try {
+              const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+              s.getTracks().forEach((t) => t.stop()); // release immediately (battery-friendly)
+            } catch {
+              try {
+                const sv = await navigator.mediaDevices.getUserMedia({ video: true });
+                sv.getTracks().forEach((t) => t.stop());
+              } catch { }
+              try {
+                const sa = await navigator.mediaDevices.getUserMedia({ audio: true });
+                sa.getTracks().forEach((t) => t.stop());
+              } catch { }
+            }
+          }
+          const [c2, m2] = await Promise.all([queryMediaPerm('camera'), queryMediaPerm('microphone')]);
+          if ($('#pStCam', ov)) $('#pStCam', ov).innerHTML = badge(c2);
+          if ($('#pStMic', ov)) $('#pStMic', ov).innerHTML = badge(m2);
+          if (Notification.permission === 'granted' && c2 === 'granted' && m2 === 'granted') {
+            toast('सभी Permissions चालू हो गईं ✅', 'ok');
+            ov.close();
+          } else {
+            btn.disabled = false; btn.textContent = '🔄 दोबारा Check करें';
+            toast('जो अनुमति Blocked है उसे Phone Settings → App → Permissions में Allow करें', 'ok');
+          }
+        };
+        return;
       }
-      if (Notification.permission === 'granted' || $('.ov')) return;
+
+      // Website Mode: keep it clean & non-intrusive (Notification prompt only)
+      if (Notification.permission === 'granted') return;
       const isDenied = Notification.permission === 'denied';
       const ov = sheet(`
       <div style="text-align:center">
@@ -3612,7 +3693,7 @@ function openComplaintModal() {
           <div>💬 <b>Live Chat:</b> ऐप बंद होने पर भी बिना बैटरी खर्च किए अलर्ट</div>
         </div>
         <p class="mut" style="margin:0 0 14px">${isDenied
-          ? 'आपके डिवाइस में Notification बंद है। Browser (🔒 Lock Icon) या Phone App Settings → Notifications में जाकर Allow करें।'
+          ? 'आपके डिवाइस में Notification बंद है। Browser (🔒 Lock Icon) या Site Settings में जाकर Allow करें।'
           : 'नीचे Allow दबाएँ ताकि महत्वपूर्ण क्लास और नोटिस मिस न हों।'}</p>
         ${isDenied
           ? '<button type="button" class="btn block" id="pnAskRetry">🔄 सेटिंग्स बदलने के बाद Check करें</button>'
@@ -3623,7 +3704,10 @@ function openComplaintModal() {
       const allowBtn = $('#pnAskAllow', ov), retryBtn = $('#pnAskRetry', ov);
       if (allowBtn) allowBtn.onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) ov.close(); };
       if (retryBtn) retryBtn.onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) ov.close(); else toast('अभी भी Allow नहीं है — Browser Lock/Site Settings से Allow करें', 'err'); };
-      $('#pnAskLater', ov).onclick = () => ov.close();
+      $('#pnAskLater', ov).onclick = () => {
+        try { sessionStorage.setItem('bbcc_perm_later', '1'); } catch { }
+        ov.close();
+      };
     }, delay);
   }
 
