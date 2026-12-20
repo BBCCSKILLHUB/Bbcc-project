@@ -2169,12 +2169,23 @@ function openComplaintModal() {
         }).join('') : '<div class="mut">अभी कोई Director अकाउंट नहीं बना है — Menu → Director Setting में जोड़ें।</div>'}
       </div>` : '';
 
+        const instCard = (u.role === 'admin' || u.role === 'director') ? `<div class="card" id="instUsersCard" style="border-color:rgba(56,189,248,.45);--i:0">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div><b style="color:var(--blue)">📲 Installed App Users</b><div class="mut" style="font-size:.76rem" id="instUsersSum">लोड हो रहा है...</div></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn ghost sm" id="btnShowInstList">👥 सूची देखें</button>
+              ${u.role === 'admin' ? '<button type="button" class="btn sm" id="btnSendAppUpdate">🚀 Update भेजें</button>' : ''}
+            </div>
+          </div>
+          <div id="instUsersList" style="display:none;margin-top:8px;max-height:240px;overflow-y:auto"></div>
+        </div>` : '';
+
         v.innerHTML = `<div class="page"><h2>Dashboard <span class="live-dot">● Live Sync</span></h2>
         ${('Notification' in window && Notification.permission !== 'granted') ? `<div class="card" style="border-color:rgba(56,189,248,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;--i:0">
           <div><b>🔔 Live Chat &amp; App Alerts चालू करें</b><div class="mut" style="font-size:.78rem">कोई Student चैट करे तो तुरंत Push Notification पाएं (क्लिक पर सीधी चैट खुलेगी)</div></div>
           <button type="button" class="btn sm" id="btnEnableStaffPush">🔔 चालू करें</button>
         </div>` : ''}
-        ${liveClassCard}${menuCard}${dirDashCard}
+        ${liveClassCard}${menuCard}${instCard}${dirDashCard}
         ${liveReqs.length ? `<div class="card" style="border-color:rgba(56,189,248,.65);background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(11,20,40,.94));--i:0">
           <h3 style="color:var(--blue);margin-bottom:8px">💬 Live Chat Requests — कोई आपसे बात करना चाहता है (${liveReqs.length})</h3>
           ${liveReqs.map((lr, idx) => {
@@ -2194,6 +2205,31 @@ function openComplaintModal() {
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
         if ($('#btnOpenLiveStudio')) $('#btnOpenLiveStudio').onclick = openLiveStudioSheet;
         if ($('#btnOpenMcqBuilder')) $('#btnOpenMcqBuilder').onclick = openMcqBuilderModal;
+        if ($('#instUsersCard')) {
+          api('/app/installs').then((ir) => {
+            const sum = $('#instUsersSum');
+            const box = $('#instUsersList');
+            const list = ir.installs || [];
+            if (sum) sum.textContent = `App Installed: ${ir.appCount || 0} • कुल Active डिवाइस: ${ir.total || 0} (Latest: ${ir.appVersion || 'v30'})`;
+            if (box) {
+              box.innerHTML = list.length ? list.map((x) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(148,163,184,.16);font-size:.82rem">
+                <div style="min-width:0"><b>${esc(x.name || 'Guest')}</b> <small class="mut">(${esc(x.roll || x.role || 'guest')})</small><div class="mut" style="font-size:.72rem">${esc(x.platform || '')} • ${x.mode === 'app' ? '📱 Installed App' : '🌐 Web'} • ${esc(x.appVersion || '')}</div></div>
+                <span class="mut" style="font-size:.68rem;flex:none">${fmt(x.lastSeenAt || x.installedAt)}</span>
+              </div>`).join('') : '<div class="mut" style="font-size:.8rem">अभी कोई डिवाइस रिकॉर्ड नहीं हुआ है।</div>';
+            }
+          }).catch(() => { if ($('#instUsersSum')) $('#instUsersSum').textContent = 'डेटा लोड नहीं हुआ'; });
+          if ($('#btnShowInstList')) $('#btnShowInstList').onclick = () => {
+            const box = $('#instUsersList');
+            if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+          };
+          if ($('#btnSendAppUpdate')) $('#btnSendAppUpdate').onclick = async () => {
+            if (!confirm('सभी Mobile App और Web App यूज़र्स को "Update Now" बटन व Push अलर्ट भेजें?')) return;
+            try {
+              const r = await api('/app/broadcast-update', { method: 'POST', body: {} });
+              toast(`Update अलर्ट (${r.version}) ${r.sent} डिवाइस पर भेजा गया 🚀`, 'ok');
+            } catch (e) { toast(e.message, 'err'); }
+          };
+        }
         if ($('#btnEnableStaffPush')) $('#btnEnableStaffPush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
         if ($('#dashOpenDirMenu')) $('#dashOpenDirMenu').onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
         v.querySelectorAll('[data-dash-dir]').forEach((el) => {
@@ -4871,6 +4907,9 @@ function openComplaintModal() {
             const forMe = (msg.target === 'student' && msg.targetUserId === S.user.id) || (msg.target === 'all' && S.user.role === 'student');
             if (forMe && msg.title) toast(`🔔 ${msg.title}: ${msg.body || ''}`, 'ok');
           }
+          if (msg.col === 'app_update') {
+            showAppUpdateBanner(msg.version || 'v30', msg.message || '');
+          }
           if (msg.col === 'bharti_live_req' && S.user && (S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('bharti_chat'))) {
             toast(`💬 Live Chat Request: ${msg.who || 'Student/Visitor'} आपसे बात करना चाहता है!`, 'ok');
           }
@@ -4965,6 +5004,8 @@ function openComplaintModal() {
     startLiveDbSync();
     playWelcomeVoiceAndBgm(S.user ? S.user.name : '');
     ensureNotificationPromptOnOpen();
+    reportAppInstall();
+    checkAppVersionUpdate();
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', (ev) => {
         if (ev.data && ev.data.type === 'PUSH_NAV' && ev.data.url && S.user) {
@@ -4985,4 +5026,56 @@ function openComplaintModal() {
       }
     });
   })();
+
+  function getDeviceId() {
+    try {
+      let id = localStorage.getItem('bbcc_dev_id');
+      if (!id) { id = 'dev_' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('bbcc_dev_id', id); }
+      return id;
+    } catch { return 'dev_tmp'; }
+  }
+  function reportAppInstall(forceMode) {
+    try {
+      const ua = navigator.userAgent || '';
+      const plat = /android/i.test(ua) ? 'Android' : (/iphone|ipad/i.test(ua) ? 'iOS' : 'Desktop/Web');
+      const mode = forceMode || (isAppMode() ? 'app' : 'web');
+      api('/app/install', {
+        method: 'POST',
+        body: { deviceId: getDeviceId(), mode, platform: plat, appVersion: (S.cfg && S.cfg.appVersion) || 'v30' }
+      }).catch(() => { });
+    } catch { }
+  }
+  window.addEventListener('appinstalled', () => { reportAppInstall('app'); toast('BBCC App इंस्टॉल हो गया ✅', 'ok'); });
+
+  function applyAppUpdate(ver) {
+    try { localStorage.setItem('bbcc_app_ver', ver); } catch { }
+    const done = () => { location.href = location.pathname + '?u=' + Date.now() + (location.hash || ''); };
+    Promise.all([
+      (window.caches ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : Promise.resolve()),
+      (navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.update()))) : Promise.resolve())
+    ]).then(done).catch(done);
+  }
+  function showAppUpdateBanner(ver, msg) {
+    if ($('#bbccUpdatePop')) return;
+    const bar = document.createElement('div');
+    bar.id = 'bbccUpdatePop';
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:1100;background:linear-gradient(135deg,#0f172a,#1e1b4b);border:1.5px solid #f5c542;border-radius:16px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 12px 36px rgba(0,0,0,.7)';
+    bar.innerHTML = `<div style="min-width:0"><b style="color:#fde68a;display:block;font-size:.9rem">🚀 नया App Update (${esc(ver)})</b><span style="font-size:.76rem;color:#cbd5e1">${esc(msg || 'नए फीचर्स और बेहतर स्पीड के लिए अभी अपडेट करें')}</span></div>
+      <div style="display:flex;gap:6px;flex:none">
+        <button type="button" class="btn sm" id="bbccUpdNow">🔄 Update</button>
+        <button type="button" class="pill-btn" id="bbccUpdX" style="padding:4px 8px">✕</button>
+      </div>`;
+    document.body.appendChild(bar);
+    $('#bbccUpdNow', bar).onclick = () => applyAppUpdate(ver);
+    $('#bbccUpdX', bar).onclick = () => bar.remove();
+  }
+  function checkAppVersionUpdate() {
+    const serverVer = (S.cfg && S.cfg.appVersion) || '';
+    if (!serverVer) return;
+    try {
+      const localVer = localStorage.getItem('bbcc_app_ver') || '';
+      if (localVer && localVer !== serverVer) showAppUpdateBanner(serverVer, '');
+      else if (!localVer) localStorage.setItem('bbcc_app_ver', serverVer);
+    } catch { }
+  }
 })();

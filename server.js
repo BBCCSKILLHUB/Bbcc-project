@@ -121,8 +121,9 @@ let liveClass = null;
 const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [] };
+const APP_VERSION = 'v30';
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [] };
 let mongo = null;
 let saveTimer = null;
 
@@ -815,6 +816,7 @@ app.get('/api/config', wrap(async (req, res) => {
         if (fw) firebaseWebConfig = JSON.parse(fw);
     } catch (e) { }
     res.json({
+        appVersion: APP_VERSION,
         googleClientId: GOOGLE_CLIENT_ID,
         needSetup: !admins,
         otpEnabled: Boolean(BREVO_KEY()),
@@ -3073,6 +3075,62 @@ app.post('/api/mcq/tests/:id/submit', auth(), wrap(async (req, res) => {
 app.post('/api/mcq/report', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
     const info = await sendDailyMcqReportEmail(str(req.body.testId, 60));
     res.json(info);
+}));
+
+// ---- Installed App Users Tracker & Broadcast Update Alert
+app.post('/api/app/install', wrap(async (req, res) => {
+    const user = await optionalUser(req);
+    const deviceId = str(req.body.deviceId, 80);
+    if (!deviceId || deviceId.length < 6) return bad(res, 'Invalid deviceId');
+    const mode = req.body.mode === 'app' ? 'app' : 'web';
+    const platform = str(req.body.platform, 40) || 'Android/Web';
+    const appVersion = str(req.body.appVersion, 20) || APP_VERSION;
+    const now = new Date().toISOString();
+
+    const all = await db.all('app_installs');
+    const existing = all.find((x) => x.deviceId === deviceId);
+    const patch = {
+        mode: existing && existing.mode === 'app' ? 'app' : mode,
+        platform,
+        appVersion,
+        lastSeenAt: now,
+        userId: user ? user.id : ((existing && existing.userId) || ''),
+        name: user ? user.name : ((existing && existing.name) || 'Guest / Visitor'),
+        role: user ? normalizeRole(user.role) : ((existing && existing.role) || 'guest'),
+        roll: user ? (user.roll || '') : ((existing && existing.roll) || '')
+    };
+    if (existing) {
+        await db.update('app_installs', existing.id, patch);
+        return res.json({ ok: true, id: existing.id, appVersion: APP_VERSION });
+    }
+    const doc = Object.assign({ id: 'ins_' + uid(), deviceId, installedAt: now }, patch);
+    await db.insert('app_installs', doc);
+    emitDbChange('app_installs', { id: doc.id });
+    res.json({ ok: true, id: doc.id, appVersion: APP_VERSION });
+}));
+
+app.get('/api/app/installs', auth('admin', 'director'), wrap(async (req, res) => {
+    const list = (await db.all('app_installs'))
+        .sort((a, b) => String(b.lastSeenAt || b.installedAt || '').localeCompare(String(a.lastSeenAt || a.installedAt || '')));
+    const appOnly = list.filter((x) => x.mode === 'app');
+    res.json({ ok: true, total: list.length, appCount: appOnly.length, installs: list, appVersion: APP_VERSION });
+}));
+
+app.post('/api/app/broadcast-update', auth('admin'), wrap(async (req, res) => {
+    const ver = str(req.body.version, 20) || APP_VERSION;
+    const msg = str(req.body.message, 200) || `नया BBCC App अपडेट (${ver}) उपलब्ध है! कृपया Update Now दबाएँ।`;
+    emitDbChange('app_update', { version: ver, message: msg });
+    const stats = await dispatchPushToSubs(
+        () => true,
+        {
+            title: `🚀 नया App Update (${ver})`,
+            body: msg,
+            icon: '/icons/icon-192.png?v=3',
+            badge: '/icons/icon-192.png?v=3',
+            url: '/?update=' + encodeURIComponent(ver)
+        }
+    );
+    res.json({ ok: true, version: ver, sent: stats.totalTargeted || 0 });
 }));
 
 app.use('/api', (req, res) => bad(res, 'Not found', 404));
