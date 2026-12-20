@@ -1690,7 +1690,7 @@ function openMcqExamModal(test, onDone) {
 
   const ov = document.createElement('div');
   ov.className = 'live-ov';
-  ov.style.cssText = 'z-index:999;background:#050b18;display:flex;flex-direction:column;padding:14px;overflow-y:auto';
+  ov.style.cssText = 'z-index:150;background:#050b18;display:flex;flex-direction:column;padding:14px;overflow-y:auto';
   ov.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
       <b style="color:var(--gold);font-size:.98rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📝 ${esc(test.title)}</b>
@@ -3696,6 +3696,13 @@ function openComplaintModal() {
       <button type="button" class="live-tool" id="lvInsertBtn" title="Insert Menu (PDF, Photo, Text, Table)">➕ Insert ▾</button>
       <input type="file" id="lvSlideFile" accept="image/*,application/pdf" style="display:none">
       <button type="button" class="live-tool on" id="lvMicBtn">🎙️ Mic</button>
+      <button type="button" class="live-tool" id="lvPgPrev" title="Prev Page">◀</button>
+      <span id="lvPgLbl" style="font-size:.72rem;font-weight:800;color:#fde68a;padding:0 3px">1/1</span>
+      <button type="button" class="live-tool" id="lvPgNext" title="Next Page">▶</button>
+      <button type="button" class="live-tool" id="lvPgAdd" title="Add New Page">➕Page</button>
+      <button type="button" class="live-tool" id="lvExportBtn" title="Export Current Page">💾 Export</button>
+    </div>
+    <div class="live-tools row2">
       <select id="lvPenType" title="Pen / Brush Type" style="width:auto;margin:0;padding:5px 6px;font-size:.74rem;border-radius:9px">
         <option value="pen">🖊️ Ball Pen</option>
         <option value="marker">🖍️ Marker</option>
@@ -3705,9 +3712,9 @@ function openComplaintModal() {
         <option value="calligraphy">✒️ Calligraphy</option>
         <option value="eraser">🧹 Eraser</option>
       </select>
-      <div style="display:inline-flex;align-items:center;gap:4px;background:rgba(255,255,255,.06);padding:3px 7px;border-radius:9px" title="Pen Size">
-        <input type="range" id="lvSize" min="1" max="40" value="6" style="width:68px;margin:0;accent-color:#f5c542">
-        <span id="lvSizeVal" style="font-size:.68rem;min-width:22px;color:#fde68a">6</span>
+      <div style="display:inline-flex;align-items:center;gap:4px;background:rgba(255,255,255,.06);padding:3px 7px;border-radius:9px;flex:none" title="Pen Size">
+        <input type="range" id="lvSize" min="1" max="40" value="6" style="width:72px;margin:0;accent-color:#f5c542">
+        <span id="lvSizeVal" style="font-size:.68rem;min-width:20px;color:#fde68a;text-align:center">6</span>
       </div>
       <button type="button" class="live-col on" data-col="#0f172a" style="background:#0f172a" title="Black"></button>
       <button type="button" class="live-col" data-col="#ef4444" style="background:#ef4444" title="Red"></button>
@@ -3718,7 +3725,7 @@ function openComplaintModal() {
       <button type="button" class="live-col" data-col="#ec4899" style="background:#ec4899" title="Pink"></button>
       <button type="button" class="live-col" data-col="#06b6d4" style="background:#06b6d4" title="Cyan"></button>
       <button type="button" class="live-col" data-col="#ffffff" style="background:#ffffff" title="White"></button>
-      <input type="color" id="lvColorPick" value="#0f172a" title="More Colors" style="width:24px;height:24px;padding:0;border:0;background:none;cursor:pointer">
+      <input type="color" id="lvColorPick" value="#0f172a" title="More Colors" style="width:24px;height:24px;padding:0;border:0;background:none;cursor:pointer;flex:none">
       <select id="lvBgSelect" title="Board Background" style="width:auto;margin:0;padding:5px 6px;font-size:.74rem;border-radius:9px">
         <option value="#ffffff">☀️ White</option>
         <option value="#0b1220">🌙 Dark</option>
@@ -3727,15 +3734,22 @@ function openComplaintModal() {
         <option value="ruled">📒 Ruled</option>
         <option value="#fef9c3">🗒️ Cream</option>
       </select>
-      <button type="button" class="live-tool" id="lvPgPrev" title="Prev Page">◀</button>
-      <span id="lvPgLbl" style="font-size:.72rem;font-weight:800;color:#fde68a;padding:0 3px">1/1</span>
-      <button type="button" class="live-tool" id="lvPgNext" title="Next Page">▶</button>
-      <button type="button" class="live-tool" id="lvPgAdd" title="Add New Page">➕Page</button>
-      <button type="button" class="live-tool" id="lvExportBtn" title="Export Current Page">💾 Export</button>
       <button type="button" class="live-tool" id="lvUndoBtn">↩️</button>
       <button type="button" class="live-tool" id="lvClearBtn">🗑️</button>
     </div>
     <div class="live-stage" id="lvHostStage">
+      <div class="live-ins-pop" id="lvInsPop" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <b style="color:var(--gold);font-size:.88rem">➕ Insert Menu</b>
+          <button type="button" class="pill-btn" id="lvInsClose" style="padding:2px 8px;font-size:.72rem">✕</button>
+        </div>
+        <div class="live-ins-grid">
+          <button type="button" class="btn sm" id="insFile">🖼️ Photo / PDF</button>
+          <button type="button" class="btn ghost sm" id="insText">🔤 Text जोड़ें</button>
+          <button type="button" class="btn ghost sm" id="insTable">📊 Table जोड़ें</button>
+          <button type="button" class="btn ghost sm" id="insClearBg">🧹 Clear Slide</button>
+        </div>
+      </div>
       <div class="live-pip-box" id="lvHostPipBox" style="display:none;right:12px;bottom:12px">
         <video id="lvCamVid" autoplay muted playsinline></video>
         <span class="live-pip-lbl">👨‍🏫 Teacher (Move करें)</span>
@@ -4089,17 +4103,13 @@ function openComplaintModal() {
         toast(`Page ${curPageIdx + 1} एक्सपोर्ट हो गया 💾`, 'ok');
       } catch { toast('Export असफल रहा', 'err'); }
     };
-    if ($('#lvInsertBtn', ov)) $('#lvInsertBtn', ov).onclick = () => {
-      const m = sheet(`<h3>➕ Whiteboard Insert Menu</h3>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <button type="button" class="btn" id="insFile">🖼️ Photo / PDF</button>
-          <button type="button" class="btn ghost" id="insText">🔤 Text जोड़ें</button>
-          <button type="button" class="btn ghost" id="insTable">📊 Table जोड़ें</button>
-          <button type="button" class="btn ghost" id="insClearBg">🧹 Clear Slide</button>
-        </div>`);
-      $('#insFile', m).onclick = () => { m.close(); $('#lvSlideFile', ov).click(); };
-      $('#insText', m).onclick = () => {
-        m.close();
+    const insPop = $('#lvInsPop', ov);
+    if ($('#lvInsertBtn', ov) && insPop) {
+      $('#lvInsertBtn', ov).onclick = () => { insPop.hidden = !insPop.hidden; };
+      if ($('#lvInsClose', ov)) $('#lvInsClose', ov).onclick = () => { insPop.hidden = true; };
+      if ($('#insFile', ov)) $('#insFile', ov).onclick = () => { insPop.hidden = true; $('#lvSlideFile', ov).click(); };
+      if ($('#insText', ov)) $('#insText', ov).onclick = () => {
+        insPop.hidden = true;
         const t = prompt('बोर्ड पर लिखने के लिए टेक्स्ट डालें:');
         if (!t) return;
         saveUndo();
@@ -4109,8 +4119,8 @@ function openComplaintModal() {
         dCtx.fillText(t, 60, 120);
         dCtx.restore();
       };
-      $('#insTable', m).onclick = () => {
-        m.close();
+      if ($('#insTable', ov)) $('#insTable', ov).onclick = () => {
+        insPop.hidden = true;
         const rows = Math.max(2, Math.min(8, Number(prompt('कितनी Rows चाहिए?', '3')) || 3));
         const cols = Math.max(2, Math.min(6, Number(prompt('कितने Columns चाहिए?', '3')) || 3));
         saveUndo();
@@ -4123,8 +4133,8 @@ function openComplaintModal() {
         dCtx.restore();
         toast(`Table (${rows}×${cols}) जुड़ गई 📊`, 'ok');
       };
-      $('#insClearBg', m).onclick = () => { m.close(); slideImg = null; mode = 'wb'; updateSrcButtons(); };
-    };
+      if ($('#insClearBg', ov)) $('#insClearBg', ov).onclick = () => { insPop.hidden = true; slideImg = null; mode = 'wb'; updateSrcButtons(); };
+    }
     async function ensureHostCam() {
       if (camStream && camStream.getVideoTracks().some((t) => t.readyState === 'live')) return true;
       try {
