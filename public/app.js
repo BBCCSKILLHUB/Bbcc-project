@@ -681,16 +681,22 @@
   }
   function installGuideSheet() {
     sheet(`<h3>📲 BBCC Hub Android App इंस्टॉल करें</h3>
-    <p class="mut">इंस्टॉल करने के बाद होम स्क्रीन से खोलने पर ऐप सीधे Full-Screen Login और Dashboard के साथ खुलेगा।</p>
-    <div class="card" style="--i:0"><b>Android Chrome में:</b><p class="mut" style="margin:6px 0 0;line-height:1.6">1. ब्राउज़र के ऊपर दाईं ओर <b>⋮ (3 डॉट्स)</b> दबाएं<br>2. <b>Install app</b> या <b>Add to Home screen</b> चुनें<br>3. <b>Install</b> पर टैप करें</p></div>
-    <div class="card" style="--i:1"><b>iPhone Safari में:</b><p class="mut" style="margin:6px 0 0;line-height:1.6">नीचे <b>Share (⬆️)</b> दबाकर <b>Add to Home Screen</b> चुनें</p></div>`);
+    <p class="mut">Chrome शॉर्टकट बंद कर दिया गया है। नीचे से सीधा Android APK फ़ाइल डाउनलोड करें।</p>
+    <div class="card" style="--i:0"><b>📲 Android App (.apk)</b><p class="mut" style="margin:6px 0 10px;line-height:1.5">यदि <code>bbcc-app.apk</code> सर्वर पर अपलोड है तो नीचे क्लिक करते ही फ़ोन में डाउनलोड हो जाएगी।</p>
+    <a class="btn block" href="/download/bbcc-app.apk" download="bbcc-app.apk">⬇️ Download Android APK</a></div>`);
   }
   async function handleInstallClick() {
-    if (window.__bbccInstall && window.__bbccInstall.isReady()) {
-      const ok = await window.__bbccInstall.promptInstall();
-      if (ok) toast('BBCC Hub App इंस्टॉल हो रहा है 🎉', 'ok');
-      return;
-    }
+    try {
+      const r = await fetch('/download/bbcc-app.apk', { method: 'HEAD' });
+      if (r.ok) {
+        const a = document.createElement('a');
+        a.href = '/download/bbcc-app.apk';
+        a.download = 'bbcc-app.apk';
+        a.click();
+        toast('Android APK डाउनलोड शुरू हो रहा है 📲', 'ok');
+        return;
+      }
+    } catch { }
     installGuideSheet();
   }
 
