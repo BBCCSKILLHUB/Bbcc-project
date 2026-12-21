@@ -104,6 +104,9 @@ function envRoleForEmail(email) {
 const sseClients = new Set();
 const ssePeers = new Map();
 function emitDbChange(colName, extra = null) {
+    if (colName === 'users' || colName === 'library' || colName === 'series' || colName === 'settings') {
+        __cfgCache.exp = 0;
+    }
     if (!sseClients.size) return;
     const payload = `data: ${JSON.stringify(Object.assign({ col: colName, ts: Date.now() }, extra || {}))}\n\n`;
     for (const res of sseClients) {
@@ -121,9 +124,10 @@ let liveClass = null;
 const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
-const APP_VERSION = 'v30';
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [] };
+const APP_VERSION = 'v35';
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'useful_links'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], useful_links: [] };
+let __cfgCache = { data: null, exp: 0 };
 let mongo = null;
 let saveTimer = null;
 
@@ -803,6 +807,10 @@ app.get('/api/events', wrap(async (req, res) => {
 }));
 
 app.get('/api/config', wrap(async (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=30');
+    if (__cfgCache.data && Date.now() < __cfgCache.exp) {
+        return res.json(__cfgCache.data);
+    }
     const [users, library, series, site, rzp] = await Promise.all([
         db.all('users'), db.all('library'), db.all('series'), getSiteSettings(), getRazorpayCreds()
     ]);
@@ -815,7 +823,7 @@ app.get('/api/config', wrap(async (req, res) => {
         const fw = (process.env.FIREBASE_WEB_CONFIG || '').trim();
         if (fw) firebaseWebConfig = JSON.parse(fw);
     } catch (e) { }
-    res.json({
+    const payload = {
         appVersion: APP_VERSION,
         googleClientId: GOOGLE_CLIENT_ID,
         needSetup: !admins,
@@ -830,7 +838,9 @@ app.get('/api/config', wrap(async (req, res) => {
             directors: users.filter((u) => normalizeRole(u.role) === 'director').length,
             library: lbCnt
         }
-    });
+    };
+    __cfgCache = { data: payload, exp: Date.now() + 10000 };
+    res.json(payload);
 }));
 function sVal(override, real) {
     const t = String(override || '').trim();
@@ -3131,6 +3141,52 @@ app.post('/api/app/broadcast-update', auth('admin'), wrap(async (req, res) => {
         }
     );
     res.json({ ok: true, version: ver, sent: stats.totalTargeted || 0 });
+}));
+
+// ---- Useful Links (Admin / Director / Teacher add unlimited; all Students see them)
+app.get('/api/links', auth(), wrap(async (req, res) => {
+    const list = (await db.all('useful_links'))
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    res.json({ ok: true, links: list });
+}));
+
+app.post('/api/links', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const title = str(req.body.title, 120);
+    let url = str(req.body.url, 500);
+    const category = str(req.body.category, 60) || 'General';
+    const description = str(req.body.description, 300);
+    if (!title) return bad(res, 'लिंक का नाम लिखें');
+    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url)) return bad(res, 'सही URL डालें (जैसे: https://biharboardonline.bihar.gov.in)');
+    const doc = {
+        id: 'lnk_' + uid(),
+        title, url, category, description,
+        byName: req.user.name,
+        byRole: normalizeRole(req.user.role),
+        byId: req.user.id,
+        createdAt: new Date().toISOString()
+    };
+    await db.insert('useful_links', doc);
+    emitDbChange('useful_links', { id: doc.id, title });
+    if (req.body.notify === true) {
+        dispatchPushToSubs(
+            (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
+            { title: `🔗 नया Useful Link: ${title}`, body: description || `${category} • Useful Links टैब से खोलें`, icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/links' }
+        ).catch(() => { });
+    }
+    res.json({ ok: true, link: doc });
+}));
+
+app.delete('/api/links/:id', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const doc = await db.get('useful_links', req.params.id);
+    if (!doc) return bad(res, 'लिंक नहीं मिला', 404);
+    const role = normalizeRole(req.user.role);
+    if (role !== 'admin' && role !== 'director' && doc.byId !== req.user.id) {
+        return bad(res, 'आप केवल अपना जोड़ा हुआ लिंक डिलीट कर सकते हैं', 403);
+    }
+    await db.remove('useful_links', doc.id);
+    emitDbChange('useful_links', { id: doc.id, deleted: true });
+    res.json({ ok: true });
 }));
 
 app.use('/api', (req, res) => bad(res, 'Not found', 404));
