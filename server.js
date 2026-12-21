@@ -103,10 +103,12 @@ function envRoleForEmail(email) {
 // ---------------------------------------------------------------- realtime SSE sync & storage
 const sseClients = new Set();
 const ssePeers = new Map();
+const SSE_BROADCAST_COLS = new Set(['library', 'series', 'settings', 'useful_links', 'mcq_test', 'mcq_tests', 'live_class', 'live_sig', 'app_update', 'push_alert', 'bharti_live_req', 'bharti_chats', 'complaints', 'enquiries', 'payments', 'users']);
 function emitDbChange(colName, extra = null) {
     if (colName === 'users' || colName === 'library' || colName === 'series' || colName === 'settings') {
         __cfgCache.exp = 0;
     }
+    if (!SSE_BROADCAST_COLS.has(colName)) return;
     if (!sseClients.size) return;
     const payload = `data: ${JSON.stringify(Object.assign({ col: colName, ts: Date.now() }, extra || {}))}\n\n`;
     for (const res of sseClients) {
@@ -625,11 +627,49 @@ async function buildStudent(b, existing) {
 
 // ---------------------------------------------------------------- app
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(helmet({ contentSecurityPolicy: false, crossOriginOpenerPolicy: false, crossOriginResourcePolicy: false }));
-const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, message: { message: 'बहुत ज़्यादा कोशिशें, कुछ देर बाद प्रयास करें' } });
-app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false }));
+app.use(helmet({
+    contentSecurityPolicy: false,
+    crossOriginOpenerPolicy: false,
+    crossOriginResourcePolicy: false,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    frameguard: { action: 'sameorigin' },
+    hsts: { maxAge: 31536000, includeSubDomains: true },
+    xDnsPrefetchControl: { allow: false }
+}));
+const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50, standardHeaders: true, legacyHeaders: false, message: { message: 'बहुत ज़्यादा कोशिशें, कुछ देर बाद प्रयास करें' } });
+app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 400, standardHeaders: true, legacyHeaders: false, message: { message: 'Too many requests, please slow down.' } }));
 app.use(express.json({ limit: '15mb' }));
+// Prevent NoSQL operator injection ($where, $ne, etc.) & Prototype Pollution (__proto__, constructor, prototype)
+function stripDangerousKeys(obj, depth = 0) {
+    if (!obj || typeof obj !== 'object' || depth > 8) return obj;
+    if (Array.isArray(obj)) {
+        for (const item of obj) stripDangerousKeys(item, depth + 1);
+        return obj;
+    }
+    for (const k of Object.keys(obj)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype' || k.startsWith('$')) {
+            delete obj[k];
+        } else if (obj[k] && typeof obj[k] === 'object') {
+            stripDangerousKeys(obj[k], depth + 1);
+        }
+    }
+    return obj;
+}
+app.use((req, res, next) => {
+    if (req.body) stripDangerousKeys(req.body);
+    if (req.query) stripDangerousKeys(req.query);
+    if (req.params) stripDangerousKeys(req.params);
+    next();
+});
+// Block probing for sensitive dotfiles/configs/logs
+app.use((req, res, next) => {
+    if (/(\/\.(env|git|htaccess)|\.log$|\.ps1$|\/server\.js$|\/package(-lock)?\.json$)/i.test(req.path)) {
+        return res.status(403).json({ message: 'Forbidden' });
+    }
+    next();
+});
 app.use((err, req, res, next) => {
     if (err && (err.type === 'entity.too.large' || err.status === 413)) return res.status(413).json({ message: 'डेटा बहुत बड़ा है' });
     if (err && err.type === 'entity.parse.failed') return res.status(400).json({ message: 'गलत डेटा भेजा गया' });
@@ -3115,7 +3155,6 @@ app.post('/api/app/install', wrap(async (req, res) => {
     }
     const doc = Object.assign({ id: 'ins_' + uid(), deviceId, installedAt: now }, patch);
     await db.insert('app_installs', doc);
-    emitDbChange('app_installs', { id: doc.id });
     res.json({ ok: true, id: doc.id, appVersion: APP_VERSION });
 }));
 

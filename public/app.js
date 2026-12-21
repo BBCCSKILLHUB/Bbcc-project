@@ -5066,40 +5066,51 @@ function openComplaintModal() {
           if (typeof window.__reloadActiveView === 'function') window.__reloadActiveView();
           return;
         }
+        if (msg.col === 'bharti_chats') {
+          if (typeof window.__reloadActiveBharti === 'function') window.__reloadActiveBharti();
+          return;
+        }
+        if (msg.col === 'app_update') {
+          showAppUpdateBanner(msg.version || 'v38', msg.message || '');
+          return;
+        }
+        if (msg.col === 'push_alert') {
+          if (S.user) {
+            const forMe = (msg.target === 'student' && msg.targetUserId === S.user.id) || (msg.target === 'all' && S.user.role === 'student');
+            if (forMe && msg.title) toast(`🔔 ${msg.title}: ${msg.body || ''}`, 'ok');
+          }
+          return;
+        }
+        if (msg.col === 'bharti_live_req') {
+          if (S.user && (S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('bharti_chat'))) {
+            toast(`💬 Live Chat Request: ${msg.who || 'Student/Visitor'} आपसे बात करना चाहता है!`, 'ok');
+          }
+          return;
+        }
+        // Only reload active view on genuine shared content updates (never on visits/telemetry/typing)
+        const RELOAD_COLS = new Set(['library', 'series', 'useful_links', 'mcq_test', 'mcq_tests', 'settings']);
+        if (!RELOAD_COLS.has(msg.col)) return;
         clearTimeout(sseSyncTimer);
         sseSyncTimer = setTimeout(async () => {
           if ((msg.col === 'library' || msg.col === 'series') && S.user && S.user.role === 'student') {
             toast('📚 E-Library में नए Notes / PDF आए हैं!', 'ok');
           }
-          if (msg.col === 'push_alert' && S.user) {
-            const forMe = (msg.target === 'student' && msg.targetUserId === S.user.id) || (msg.target === 'all' && S.user.role === 'student');
-            if (forMe && msg.title) toast(`🔔 ${msg.title}: ${msg.body || ''}`, 'ok');
-          }
-          if (msg.col === 'app_update') {
-            showAppUpdateBanner(msg.version || 'v30', msg.message || '');
-          }
-          if (msg.col === 'bharti_live_req' && S.user && (S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('bharti_chat'))) {
-            toast(`💬 Live Chat Request: ${msg.who || 'Student/Visitor'} आपसे बात करना चाहता है!`, 'ok');
-          }
-          if (msg.col === 'bharti_chats' && typeof window.__reloadActiveBharti === 'function') {
-            window.__reloadActiveBharti();
-          }
-          if (['settings', 'library', 'series', 'users'].includes(msg.col)) {
+          if (['settings', 'library', 'series'].includes(msg.col)) {
             try { S.cfg = await api('/config'); } catch (e) { }
           }
-          if (S.token && ['users', 'payments'].includes(msg.col)) {
-            try { S.user = (await api('/me')).user; } catch (e) { }
-          }
+          // Never interrupt user while typing in a form or inside any modal/window/live class
+          const activeTag = document.activeElement ? document.activeElement.tagName : '';
+          const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+          const hasOverlay = !!document.querySelector('.ov, .bharti-ov, .doc-viewer-ov, .live-ov');
+          if (isTyping || hasOverlay) return;
           if (document.body.classList.contains('site-mode')) {
-            if (!document.querySelector('.ov, .bharti-ov, .doc-viewer-ov') && typeof loadPublicLibraryGrid === 'function') {
-              loadPublicLibraryGrid();
-            }
+            if (typeof loadPublicLibraryGrid === 'function') loadPublicLibraryGrid();
             return;
           }
           if (typeof window.__reloadActiveView === 'function') {
             window.__reloadActiveView();
           }
-        }, 280);
+        }, 450);
       };
     } catch (e) { }
   }
@@ -5199,10 +5210,8 @@ function openComplaintModal() {
       });
     }
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && S.token && typeof window.__reloadActiveView === 'function') {
-        api('/me').then((r) => { S.user = r.user; }).catch(() => { }).finally(() => {
-          if (typeof window.__reloadActiveView === 'function') window.__reloadActiveView();
-        });
+      if (document.visibilityState === 'visible' && S.token && !document.querySelector('.ov, .bharti-ov, .doc-viewer-ov, .live-ov')) {
+        api('/me').then((r) => { S.user = r.user; }).catch(() => { });
       }
     });
   })();
