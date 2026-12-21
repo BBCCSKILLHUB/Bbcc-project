@@ -402,6 +402,7 @@ body:not(.site-mode) .bharti-fab{bottom:calc(var(--nav) + 12px + env(safe-area-i
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 /* ---- Auto Pre-Festival & Weather/Season Themes ---- */
+.theme-fx-canvas{position:fixed;inset:0;width:100vw;height:100dvh;z-index:0;pointer-events:none;opacity:.22;mix-blend-mode:screen}
 .theme-auto-pill{position:fixed;left:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:40;padding:4px 10px;border-radius:999px;font-size:.66rem;font-weight:700;background:rgba(5,11,24,.72);border:1px solid var(--gold);color:var(--gold);backdrop-filter:blur(8px);pointer-events:none;opacity:.88}
 body.site-mode .theme-auto-pill{bottom:12px}
 html[data-theme="xmas"]{--bg:#061410;--gold:#fbbf24;--gold2:#ef4444;--blue:#34d399}

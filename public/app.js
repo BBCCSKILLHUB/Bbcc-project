@@ -5130,6 +5130,124 @@ function openComplaintModal() {
     if (m === 10 || m === 11) return { id: 'autumn', label: '🍂 Autumn (शरद)' };
     return { id: 'winter', label: '❄️ Winter (सर्दी)' };
   }
+  let __themeFxRaf = 0;
+  function startLiveThemeCanvas(th) {
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      let cv = document.getElementById('bbccThemeFx');
+      if (!cv) {
+        cv = document.createElement('canvas');
+        cv.id = 'bbccThemeFx';
+        cv.className = 'theme-fx-canvas';
+        const bgEl = document.querySelector('.bg');
+        if (bgEl && bgEl.nextSibling) document.body.insertBefore(cv, bgEl.nextSibling);
+        else document.body.insertBefore(cv, document.body.firstChild);
+      }
+      const ctx = cv.getContext('2d');
+      let W = 0, H = 0;
+      const resize = () => {
+        W = cv.width = window.innerWidth;
+        H = cv.height = window.innerHeight;
+      };
+      resize();
+      window.removeEventListener('resize', cv.__rs || (() => { }));
+      cv.__rs = resize;
+      window.addEventListener('resize', resize);
+
+      const palettes = {
+        xmas: ['#ffffff', '#fde68a', '#ef4444', '#34d399'],
+        winter: ['#e0f2fe', '#7dd3fc', '#ffffff', '#f5c542'],
+        diwali: ['#fde047', '#fb923c', '#f59e0b', '#ffffff'],
+        durga: ['#fbbf24', '#ef4444', '#fb923c', '#fde68a'],
+        navratri: ['#fb7185', '#f59e0b', '#ef4444', '#fef08a'],
+        holi: ['#ec4899', '#22d3ee', '#f59e0b', '#a855f7', '#34d399'],
+        monsoon: ['#7dd3fc', '#38bdf8', '#2dd4bf', '#bae6fd'],
+        summer: ['#fde047', '#38bdf8', '#fb923c', '#fef9c3'],
+        spring: ['#f9a8d4', '#fde047', '#6ee7b7', '#ffffff'],
+        saraswati: ['#fde047', '#facc15', '#fb923c', '#ffffff'],
+        makar: ['#fb923c', '#facc15', '#38bdf8', '#ef4444'],
+        republic: ['#f97316', '#ffffff', '#22c55e'],
+        independence: ['#f97316', '#ffffff', '#22c55e'],
+        shivratri: ['#c4b5fd', '#818cf8', '#38bdf8', '#ffffff'],
+        rakhi: ['#2dd4bf', '#f5c542', '#38bdf8', '#fde68a'],
+        autumn: ['#f59e0b', '#fb923c', '#fcd34d', '#fde68a']
+      };
+      const cols = palettes[th.id] || palettes.winter;
+      const isRain = th.id === 'monsoon';
+      const isRise = ['diwali', 'durga', 'navratri', 'republic', 'independence'].includes(th.id);
+      const isKite = th.id === 'makar';
+      const count = isRain ? 65 : 38;
+      const parts = Array.from({ length: count }, () => ({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: isRain ? (12 + Math.random() * 14) : (isKite ? (10 + Math.random() * 10) : (2.5 + Math.random() * 6)),
+        vx: isRain ? -1.8 : (Math.random() - 0.5) * (isKite ? 1.8 : 0.9),
+        vy: isRain ? (9 + Math.random() * 6) : (isRise ? -(0.6 + Math.random() * 1.4) : (0.5 + Math.random() * 1.2)),
+        c: cols[Math.floor(Math.random() * cols.length)],
+        ph: Math.random() * Math.PI * 2
+      }));
+
+      let promoX = W;
+      const promoText = `${th.label}  •  BBCC SKILL HUB  •  Bal Bharti Coaching Centre  •  Smart E-Library & Live Classes  •  `;
+
+      if (__themeFxRaf) cancelAnimationFrame(__themeFxRaf);
+      const tick = () => {
+        __themeFxRaf = requestAnimationFrame(tick);
+        if (document.hidden) return;
+        ctx.clearRect(0, 0, W, H);
+
+        // Animated glowing theme particles
+        for (const p of parts) {
+          p.ph += 0.03;
+          p.x += p.vx + (isRain ? 0 : Math.sin(p.ph) * 0.45);
+          p.y += p.vy;
+          if (p.y > H + 30) { p.y = -20; p.x = Math.random() * W; }
+          if (p.y < -30) { p.y = H + 20; p.x = Math.random() * W; }
+          if (p.x > W + 30) p.x = -20;
+          if (p.x < -30) p.x = W + 20;
+
+          ctx.save();
+          if (isRain) {
+            ctx.strokeStyle = p.c;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x - 4, p.y + p.r);
+            ctx.stroke();
+          } else if (isKite) {
+            ctx.translate(p.x, p.y);
+            ctx.rotate(Math.sin(p.ph) * 0.35);
+            ctx.fillStyle = p.c;
+            ctx.beginPath();
+            ctx.moveTo(0, -p.r); ctx.lineTo(p.r * 0.8, 0); ctx.lineTo(0, p.r); ctx.lineTo(-p.r * 0.8, 0);
+            ctx.closePath(); ctx.fill();
+          } else {
+            ctx.fillStyle = p.c;
+            ctx.shadowColor = p.c;
+            ctx.shadowBlur = isRise ? 14 : 8;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Smooth live scrolling promotional banner text in background
+        ctx.save();
+        ctx.font = `800 ${Math.max(18, Math.min(34, Math.round(W * 0.045)))}px system-ui, sans-serif`;
+        ctx.fillStyle = cols[0];
+        const tw = ctx.measureText(promoText).width;
+        promoX -= 0.7;
+        if (promoX < -tw) promoX = 0;
+        const yPos = H * 0.52;
+        ctx.fillText(promoText, promoX, yPos);
+        ctx.fillText(promoText, promoX + tw, yPos);
+        ctx.restore();
+      };
+      tick();
+    } catch { }
+  }
+
   function applyAutoSeasonalTheme() {
     try {
       const th = pickAutoTheme();
@@ -5143,6 +5261,7 @@ function openComplaintModal() {
       }
       badge.textContent = th.label;
       badge.title = 'ऑटो फेस्टिवल व मौसम थीम';
+      startLiveThemeCanvas(th);
     } catch { }
   }
 })();
