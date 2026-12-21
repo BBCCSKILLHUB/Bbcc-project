@@ -1157,7 +1157,7 @@
       k = 'menu';
     }
     const navKeys = getNavKeys(S.user);
-    const allowedExtra = ['payments'];
+    const allowedExtra = ['payments', 'links'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
     if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
     if (!$('#view')) shell();
@@ -2165,7 +2165,7 @@ function openComplaintModal() {
           <button type="button" class="btn sm" id="btnOpenLiveStudio" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🎥 Live Class शुरू करें</button>
         </div>
       </div>`;
-        const menuCard = hasAnyMenuPerm() ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</b><div class="mut">सभी सेटिंग्स, Director Access, BHARTI Prompt और Database यहाँ खोलें</div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><a href="#/links" class="btn ghost sm">🔗 Useful Links</a><a href="#/menu" class="btn sm">☰ Menu</a></div></div>` : '';
+        const menuCard = hasAnyMenuPerm() ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</b><div class="mut">सभी सेटिंग्स, Director Access, BHARTI Prompt और Database यहाँ खोलें</div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost sm" id="btnOpenUsefulLinks">🔗 Useful Links</button><a href="#/menu" class="btn sm">☰ Menu</a></div></div>` : '';
         const cmps = cmp.complaints || [];
         const liveReqs = liveRes.requests || [];
         const dirUsers = (staffRes.staff || []).filter((x) => x.role === 'director');
@@ -2220,6 +2220,7 @@ function openComplaintModal() {
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
         if ($('#btnOpenLiveStudio')) $('#btnOpenLiveStudio').onclick = openLiveStudioSheet;
         if ($('#btnOpenMcqBuilder')) $('#btnOpenMcqBuilder').onclick = openMcqBuilderModal;
+        if ($('#btnOpenUsefulLinks')) $('#btnOpenUsefulLinks').onclick = openUsefulLinksWindow;
         if ($('#instUsersCard')) {
           api('/app/installs').then((ir) => {
             const sum = $('#instUsersSum');
@@ -2267,6 +2268,78 @@ function openComplaintModal() {
       await loadDash();
       window.__reloadActiveView = () => loadDash().catch(() => { });
     } catch (e) { v.innerHTML = `<div class="empty"><big>😕</big>${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">दोबारा कोशिश</button></div>`; }
+  }
+
+  function openUsefulLinksWindow() {
+    const isStaff = S.user && ['admin', 'director', 'teacher'].includes(S.user.role);
+    const ov = sheet(`
+      <h3 style="margin:0 0 6px;color:var(--gold)">🔗 Useful Links ${isStaff ? '(जोड़ें / मैनेज करें)' : ''}</h3>
+      <p class="mut" style="margin:0 0 10px;font-size:.8rem">यहाँ से जोड़े गए सभी लिंक्स तुरंत सभी छात्रों के <b>🔗 Links</b> टैब पर दिखेंगे।</p>
+      ${isStaff ? `<form id="winLinkForm" style="background:rgba(245,197,66,.08);border:1px solid rgba(245,197,66,.4);border-radius:14px;padding:12px;margin-bottom:12px">
+        ${fld('title', 'लिंक का नाम *', '', 'text', 'required maxlength="120" placeholder="जैसे: Bihar Board Result Portal"')}
+        ${fld('url', 'Website / Link URL यहाँ पेस्ट करें *', '', 'text', 'required maxlength="500" placeholder="https://biharboardonline.bihar.gov.in"')}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          ${fld('category', 'Category', 'Board / Exam', 'text', 'maxlength="60" placeholder="Result / Notes"')}
+          ${fld('description', 'छोटी जानकारी (वैकल्पिक)', '', 'text', 'maxlength="300" placeholder="विवरण..."')}
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;margin:4px 0 10px"><input type="checkbox" name="notify" value="1"> 🔔 सभी छात्रों को Push Notification भी भेजें</label>
+        <button type="submit" class="btn block" id="btnWinSaveLink">💾 Link Save &amp; Publish करें</button>
+      </form>` : ''}
+      <div id="winLinksList" style="max-height:42dvh;overflow-y:auto">${skel}</div>
+    `);
+    const paintWinList = async () => {
+      const box = $('#winLinksList', ov);
+      if (!box) return;
+      try {
+        const res = await api('/links');
+        const list = res.links || [];
+        box.innerHTML = list.length ? list.map((lk) => {
+          const canDel = S.user && (S.user.role === 'admin' || S.user.role === 'director' || lk.byId === S.user.id);
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);margin-bottom:7px">
+            <div style="min-width:0;flex:1">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="font-size:.88rem">${esc(lk.title)}</b><span class="tag">${esc(lk.category || 'General')}</span></div>
+              ${lk.description ? `<div class="mut" style="font-size:.75rem;margin:2px 0">${esc(lk.description)}</div>` : ''}
+              <div class="mut" style="font-size:.7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(lk.url)}</div>
+            </div>
+            <div style="display:flex;gap:5px;flex:none">
+              <a class="btn sm" href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">खोलें ↗</a>
+              ${canDel ? `<button type="button" class="btn red sm" data-wdlnk="${esc(lk.id)}">🗑️</button>` : ''}
+            </div>
+          </div>`;
+        }).join('') : '<div class="empty"><big>🔗</big>अभी कोई Useful Link नहीं है।</div>';
+        box.querySelectorAll('[data-wdlnk]').forEach((b) => {
+          b.onclick = async () => {
+            if (!confirm('यह Useful Link हटाएं?')) return;
+            try { await api('/links/' + encodeURIComponent(b.dataset.wdlnk), { method: 'DELETE' }); toast('लिंक हटाया गया 🗑️', 'ok'); paintWinList(); }
+            catch (e) { toast(e.message, 'err'); }
+          };
+        });
+      } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    };
+    if (isStaff && $('#winLinkForm', ov)) {
+      $('#winLinkForm', ov).onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = $('#btnWinSaveLink', ov);
+        const fd = new FormData(e.target);
+        const payload = {
+          title: String(fd.get('title') || '').trim(),
+          url: String(fd.get('url') || '').trim(),
+          category: String(fd.get('category') || '').trim() || 'General',
+          description: String(fd.get('description') || '').trim(),
+          notify: !!fd.get('notify')
+        };
+        if (!payload.title || !payload.url) return toast('लिंक का नाम और URL दोनों भरें', 'err');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Save हो रहा है...'; }
+        try {
+          await api('/links', { method: 'POST', body: payload });
+          e.target.reset();
+          toast('Useful Link जोड़ दिया गया — सभी छात्रों को दिखेगा ✅', 'ok');
+          paintWinList();
+        } catch (err) { toast(err.message, 'err'); }
+        finally { if (btn) { btn.disabled = false; btn.textContent = '💾 Link Save & Publish करें'; } }
+      };
+    }
+    paintWinList();
   }
 
   async function vLinks(v) {
