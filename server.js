@@ -3253,20 +3253,61 @@ function waRoomId(a, b) {
 }
 
 app.get('/api/wa/contacts', auth(), wrap(async (req, res) => {
-    const users = await db.all('users');
+    const [users, allMsgs] = await Promise.all([db.all('users'), db.all('wa_messages')]);
+    const myId = req.user.id;
+    const roomStats = new Map();
+    for (const m of allMsgs) {
+        if (m.fromId !== myId && m.toId !== myId) continue;
+        const peerId = m.fromId === myId ? m.toId : m.fromId;
+        const cur = roomStats.get(peerId) || { lastMsgAt: '', lastMsgKind: '', lastMsgFromId: '', unread: 0 };
+        if (!cur.lastMsgAt || String(m.createdAt || '') > cur.lastMsgAt) {
+            cur.lastMsgAt = m.createdAt || '';
+            cur.lastMsgKind = m.kind || 'text';
+            cur.lastMsgFromId = m.fromId;
+        }
+        if (m.toId === myId && !m.read) cur.unread++;
+        roomStats.set(peerId, cur);
+    }
     const list = users
-        .filter((u) => u.id !== req.user.id && u.status !== 'inactive')
-        .map((u) => ({
-            id: u.id,
-            name: u.name || 'User',
-            role: normalizeRole(u.role),
-            roll: u.roll || '',
-            course: u.course || '',
-            photoUrl: u.photoUrl || '',
-            online: isUserOnline(u.id)
-        }))
-        .sort((a, b) => (Number(b.online) - Number(a.online)) || String(a.name).localeCompare(String(b.name)));
+        .filter((u) => u.id !== myId && u.status !== 'inactive')
+        .map((u) => {
+            const st = roomStats.get(u.id) || {};
+            return {
+                id: u.id,
+                name: u.name || 'User',
+                role: normalizeRole(u.role),
+                roll: u.roll || '',
+                course: u.course || '',
+                photoUrl: u.photoUrl || '',
+                online: isUserOnline(u.id),
+                lastMsgAt: st.lastMsgAt || '',
+                lastMsgKind: st.lastMsgKind || '',
+                lastMsgFromId: st.lastMsgFromId || '',
+                unreadCount: st.unread || 0
+            };
+        })
+        .sort((a, b) =>
+            String(b.lastMsgAt || '').localeCompare(String(a.lastMsgAt || ''))
+            || (Number(b.online) - Number(a.online))
+            || String(a.name).localeCompare(String(b.name))
+        );
     res.json({ ok: true, contacts: list });
+}));
+
+app.post('/api/wa/read/:peerId', auth(), wrap(async (req, res) => {
+    const peerId = str(req.params.peerId, 80);
+    if (!peerId) return bad(res, 'Invalid contact');
+    const room = waRoomId(req.user.id, peerId);
+    const all = await db.all('wa_messages');
+    let changed = 0;
+    for (const m of all) {
+        if (m.room === room && m.toId === req.user.id && !m.read) {
+            await db.update('wa_messages', m.id, { read: true, readAt: new Date().toISOString() });
+            changed++;
+        }
+    }
+    if (changed > 0) emitToUser(peerId, { col: 'wa_read', room, byId: req.user.id });
+    res.json({ ok: true, changed });
 }));
 
 app.get('/api/wa/messages/:peerId', auth(), wrap(async (req, res) => {
@@ -3301,6 +3342,7 @@ app.post('/api/wa/send', auth(), wrap(async (req, res) => {
         kind,
         ct,
         iv,
+        read: false,
         createdAt: new Date().toISOString()
     };
     await db.insert('wa_messages', doc);

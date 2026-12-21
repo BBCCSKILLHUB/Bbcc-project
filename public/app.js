@@ -1299,25 +1299,53 @@
 
     const closeAll = () => {
       window.__onWaMsg = null;
+      window.__onWaRead = null;
       ov.remove();
     };
 
     const roleLbl = (r) => ({ admin: 'Admin', director: 'Director', teacher: 'Teacher', student: 'Student' }[r] || r);
+    const kindPrev = (k) => ({ image: '📷 Photo', video: '🎥 Video', doc: '📄 Document', location: '📍 Live Location', text: '🔒 Encrypted संदेश' }[k] || '🔒 संदेश');
+    const shortTm = (iso) => {
+      if (!iso) return '';
+      try {
+        const d = new Date(iso);
+        const now = new Date();
+        if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+        return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      } catch { return ''; }
+    };
 
     const renderContacts = async () => {
       activePeer = null;
       activeRoom = '';
+      window.__onWaRead = null;
+      window.__onWaMsg = (data) => {
+        if (!data || !data.msg) return;
+        const pid = data.msg.fromId === S.user.id ? data.msg.toId : data.msg.fromId;
+        const c = contacts.find((x) => x.id === pid);
+        if (c) {
+          c.lastMsgAt = data.msg.createdAt;
+          c.lastMsgKind = data.msg.kind;
+          c.lastMsgFromId = data.msg.fromId;
+          if (data.msg.toId === S.user.id) c.unreadCount = (c.unreadCount || 0) + 1;
+          paint($('#waSearchInp', ov) ? $('#waSearchInp', ov).value : '');
+        }
+      };
       ov.innerHTML = `
         <div class="wa-head">
           <div style="display:flex;align-items:center;gap:10px">
-            <b style="font-size:1.08rem;color:#fff">💬 BBCC Chat</b>
-            <span class="tag" style="background:rgba(56,189,248,.22);color:#bae6fd;font-size:.66rem">🔒 Encrypted</span>
+            <b style="font-size:1.12rem;color:#fff;letter-spacing:.01em">BBCC Chat</b>
+            <span class="tag" style="background:rgba(56,189,248,.22);color:#bae6fd;font-size:.64rem">🔒 E2E</span>
           </div>
-          <button type="button" class="pill-btn" id="waCloseBtn">✕ बंद</button>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="pill-btn" id="waRefreshBtn" title="Refresh" style="padding:4px 9px">↻</button>
+            <button type="button" class="pill-btn" id="waCloseBtn">✕ बंद</button>
+          </div>
         </div>
-        <div class="wa-search"><input id="waSearchInp" placeholder="नाम या रोल खोजें (Admin / Teacher / Student)..." autocomplete="off"></div>
+        <div class="wa-search"><input id="waSearchInp" placeholder="🔍 नाम या रोल खोजें (Admin / Teacher / Student)..." autocomplete="off"></div>
         <div class="wa-list" id="waContactsBox"><div class="skel" style="margin:12px"></div></div>`;
       $('#waCloseBtn', ov).onclick = closeAll;
+      $('#waRefreshBtn', ov).onclick = renderContacts;
       try {
         const res = await api('/wa/contacts');
         contacts = res.contacts || [];
@@ -1327,18 +1355,47 @@
       }
       const paint = (q = '') => {
         const low = q.trim().toLowerCase();
-        const filtered = contacts.filter((c) => !low || `${c.name} ${c.role} ${c.course || ''} ${c.roll || ''}`.toLowerCase().includes(low));
+        const sorted = contacts.slice().sort((a, b) =>
+          String(b.lastMsgAt || '').localeCompare(String(a.lastMsgAt || ''))
+          || (Number(b.online) - Number(a.online))
+          || String(a.name).localeCompare(String(b.name))
+        );
+        const filtered = sorted.filter((c) => !low || `${c.name} ${c.role} ${c.course || ''} ${c.roll || ''}`.toLowerCase().includes(low));
         const box = $('#waContactsBox', ov);
         if (!box) return;
-        box.innerHTML = filtered.length ? filtered.map((c) => `
+        const showBhartiPin = !low || 'bharti ai assistant help'.includes(low);
+        const bhartiPinHtml = showBhartiPin ? `
+          <div class="wa-item wa-pinned" id="waPinBharti">
+            <div class="wa-av" style="border-color:var(--gold)"><img src="/bharti-avatar.jpg" alt="BHARTI" onerror="this.parentNode.textContent='🤖'"><i class="wa-on-dot"></i></div>
+            <div style="min-width:0;flex:1">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                <b style="font-size:.96rem;color:#fde68a">BHARTI AI <span class="tag" style="font-size:.6rem;margin-left:4px;color:var(--gold)">Assistant</span></b>
+                <small style="color:#fde68a;font-size:.68rem">📌 Pinned</small>
+              </div>
+              <div class="mut" style="font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">24×7 Online • पढ़ाई, PDF, MCQ और तुरंत मदद</div>
+            </div>
+          </div>` : '';
+        const listHtml = filtered.map((c) => {
+          const prev = c.lastMsgAt
+            ? `${c.lastMsgFromId === S.user.id ? '<span style="color:#38bdf8">✓✓</span> ' : ''}${kindPrev(c.lastMsgKind)}`
+            : `${c.online ? '🟢 Online' : (c.course ? esc(c.course) : 'BBCC Member')}${c.roll ? ' • ' + esc(c.roll) : ''}`;
+          return `
           <div class="wa-item" data-wa-u="${esc(c.id)}">
             <div class="wa-av">${c.photoUrl ? `<img src="${esc(c.photoUrl)}" alt="">` : init(c.name)}${c.online ? '<i class="wa-on-dot"></i>' : ''}</div>
             <div style="min-width:0;flex:1">
-              <div style="display:flex;align-items:center;gap:6px"><b style="font-size:.95rem">${esc(c.name)}</b><span class="tag" style="font-size:.65rem">${esc(roleLbl(c.role))}</span></div>
-              <div class="mut" style="font-size:.76rem">${c.online ? '🟢 Online' : (c.course ? esc(c.course) : 'BBCC Member')} ${c.roll ? '• ' + esc(c.roll) : ''}</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                <b style="font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.name)} <span class="tag" style="font-size:.62rem;font-weight:700">${esc(roleLbl(c.role))}</span></b>
+                <small class="mut" style="font-size:.68rem;flex:none;color:${c.unreadCount > 0 ? '#38bdf8' : ''}">${c.lastMsgAt ? esc(shortTm(c.lastMsgAt)) : ''}</small>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:2px">
+                <div class="mut" style="font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${prev}</div>
+                ${c.unreadCount > 0 ? `<span class="wa-unr">${c.unreadCount}</span>` : ''}
+              </div>
             </div>
-            <span style="color:#38bdf8;font-size:1.1rem">›</span>
-          </div>`).join('') : '<div class="empty"><big>👥</big>कोई यूज़र नहीं मिला।</div>';
+          </div>`;
+        }).join('');
+        box.innerHTML = bhartiPinHtml + (listHtml || '<div class="empty"><big>👥</big>कोई अन्य यूज़र नहीं मिला।</div>');
+        if ($('#waPinBharti', box)) $('#waPinBharti', box).onclick = () => { closeAll(); openBhartiChat(); };
         box.querySelectorAll('[data-wa-u]').forEach((el) => {
           el.onclick = () => {
             const c = contacts.find((x) => x.id === el.dataset.waU);
@@ -1360,7 +1417,7 @@
       const tm = m.createdAt ? new Date(m.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '';
       let body = '';
       if (m.kind === 'image' && dec.dataUrl) {
-        body = `<img src="${esc(dec.dataUrl)}" alt="photo">${dec.caption ? `<div>${esc(dec.caption)}</div>` : ''}`;
+        body = `<img src="${esc(dec.dataUrl)}" alt="photo" style="cursor:zoom-in">${dec.caption ? `<div>${esc(dec.caption)}</div>` : ''}`;
       } else if (m.kind === 'video' && dec.dataUrl) {
         body = `<video src="${esc(dec.dataUrl)}" controls playsinline></video>`;
       } else if (m.kind === 'doc' && dec.dataUrl) {
@@ -1371,7 +1428,8 @@
       } else {
         body = `<div>${esc(dec.text || '')}</div>`;
       }
-      return `<div class="wa-bbl ${me ? 'me' : 'them'}">${body}<small class="wt">🔒 ${tm}</small></div>`;
+      const tick = me ? (m.read ? '<span class="wa-tick read">✓✓</span>' : '<span class="wa-tick">✓✓</span>') : '';
+      return `<div class="wa-bbl ${me ? 'me' : 'them'}">${body}<small class="wt">${tm} ${tick}</small></div>`;
     };
 
     const openThread = async (peer) => {
@@ -1416,8 +1474,12 @@
       const sendEncrypted = async (kind, obj) => {
         try {
           const { ct, iv } = await waEncryptObj(activeRoom, obj);
-          await api('/wa/send', { method: 'POST', body: { toId: peer.id, kind, ct, iv } });
-        } catch (err) { toast(err.message, 'err'); }
+          const r = await api('/wa/send', { method: 'POST', body: { toId: peer.id, kind, ct, iv } });
+          if (r && r.msg && !msgs.some((x) => x.id === r.msg.id)) {
+            msgs.push(r.msg);
+            await paintMsgs();
+          }
+        } catch (err) { toast(err.message || 'संदेश भेजा नहीं जा सका', 'err'); }
       };
 
       const handleFile = (inp, kind) => {
@@ -1469,16 +1531,28 @@
         box.scrollTop = box.scrollHeight;
       };
 
+      const markRead = () => {
+        peer.unreadCount = 0;
+        api('/wa/read/' + encodeURIComponent(peer.id), { method: 'POST', body: {} }).catch(() => { });
+      };
+
       try {
         const r = await api('/wa/messages/' + encodeURIComponent(peer.id));
         msgs = r.messages || [];
         await paintMsgs();
+        markRead();
       } catch (e) { toast(e.message, 'err'); }
 
       window.__onWaMsg = async (data) => {
         if (!activePeer || data.room !== activeRoom || !data.msg) return;
         if (msgs.some((x) => x.id === data.msg.id)) return;
         msgs.push(data.msg);
+        await paintMsgs();
+        if (data.msg.toId === S.user.id) markRead();
+      };
+      window.__onWaRead = async (data) => {
+        if (!activePeer || data.room !== activeRoom) return;
+        msgs.forEach((m) => { if (m.fromId === S.user.id) m.read = true; });
         await paintMsgs();
       };
     };
@@ -1500,8 +1574,9 @@
         <h2 style="margin:0 0 4px">${esc(peer.name)}</h2>
         <div id="waCallStatus" style="color:#bae6fd;font-size:.9rem">${isIncoming ? (isVid ? '📹 Incoming Video Call...' : '📞 Incoming Voice Call...') : 'कॉल लगाई जा रही है...'}</div>
       </div>
-      <div class="wa-call-ui" id="waCallBtns" style="display:flex;gap:18px;align-items:center">
+      <div class="wa-call-ui" id="waCallBtns" style="display:flex;gap:14px;align-items:center">
         ${isIncoming ? `<button type="button" id="waCallAns" style="width:62px;height:62px;border-radius:50%;border:0;background:#22c55e;color:#fff;font-size:1.5rem;cursor:pointer">📞</button>` : ''}
+        ${isVid ? `<button type="button" id="waCallFlip" style="width:52px;height:52px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-size:1.15rem;cursor:pointer" ${isIncoming ? 'hidden' : ''}>🔄</button>` : ''}
         <button type="button" id="waCallMute" style="width:52px;height:52px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-size:1.2rem;cursor:pointer" ${isIncoming ? 'hidden' : ''}>🎙️</button>
         <button type="button" id="waCallEnd" style="width:62px;height:62px;border-radius:50%;border:0;background:#ef4444;color:#fff;font-size:1.5rem;cursor:pointer">📵</button>
       </div>`;
@@ -1510,25 +1585,53 @@
     let localStream = null;
     let pc = null;
     let muted = false;
-    const sendSig = (kind, payload = null) => api('/wa/call-signal', { method: 'POST', body: { toId: peer.id, kind, mode, payload } }).catch(() => { });
+    let facing = 'user';
+    let callTimer = null;
+    let callSec = 0;
+    const pendingIce = [];
+    const sendSig = (kind, payload = null) => api('/wa/call-signal', { method: 'POST', body: { toId: peer.id, kind, mode, payload } }).catch(() => ({ delivered: 0 }));
+    const startTimer = () => {
+      if (callTimer) return;
+      callTimer = setInterval(() => {
+        callSec++;
+        const mm = String(Math.floor(callSec / 60)).padStart(2, '0');
+        const ss = String(callSec % 60).padStart(2, '0');
+        if ($('#waCallStatus', ov)) $('#waCallStatus', ov).textContent = `🟢 Connected • ${mm}:${ss}`;
+      }, 1000);
+    };
+    const drainIce = async () => {
+      if (!pc || !pc.remoteDescription) return;
+      while (pendingIce.length) {
+        const cand = pendingIce.shift();
+        await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => { });
+      }
+    };
     const cleanup = (notify = false) => {
       if (notify) sendSig('hangup');
+      if (callTimer) { clearInterval(callTimer); callTimer = null; }
       if (pc) { try { pc.close(); } catch { } pc = null; }
       if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
       __activeWaCall = null;
       ov.remove();
     };
     const startMediaAndPc = async () => {
-      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVid ? { facingMode: 'user' } : false });
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: isVid ? { facingMode: facing } : false });
       const lv = $('#waLocVid', ov);
       if (lv && isVid) { lv.srcObject = localStream; lv.play().catch(() => { }); }
       pc = new RTCPeerConnection(RTC_CFG);
       localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
       pc.onicecandidate = (e) => { if (e.candidate) sendSig('ice', e.candidate); };
+      pc.onconnectionstatechange = () => {
+        if (!pc) return;
+        if (pc.connectionState === 'connected') startTimer();
+        else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+          if ($('#waCallStatus', ov)) $('#waCallStatus', ov).textContent = '⚠️ कनेक्शन कमज़ोर / टूट गया';
+        }
+      };
       pc.ontrack = (e) => {
         const rv = isVid ? $('#waRemVid', ov) : $('#waRemAud', ov);
         if (rv && e.streams[0]) { rv.srcObject = e.streams[0]; rv.play().catch(() => { }); }
-        if ($('#waCallStatus', ov)) $('#waCallStatus', ov).textContent = '🟢 Connected (Encrypted)';
+        startTimer();
       };
       return pc;
     };
@@ -1540,8 +1643,10 @@
           if (sig.kind === 'hangup' || sig.kind === 'reject') { toast('कॉल समाप्त हुई', 'ok'); cleanup(false); return; }
           if (sig.kind === 'answer' && pc && sig.payload) {
             await pc.setRemoteDescription(new RTCSessionDescription(sig.payload));
-          } else if (sig.kind === 'ice' && pc && sig.payload) {
-            await pc.addIceCandidate(new RTCIceCandidate(sig.payload)).catch(() => { });
+            await drainIce();
+          } else if (sig.kind === 'ice' && sig.payload) {
+            if (pc && pc.remoteDescription) await pc.addIceCandidate(new RTCIceCandidate(sig.payload)).catch(() => { });
+            else pendingIce.push(sig.payload);
           }
         } catch { }
       }
@@ -1553,18 +1658,36 @@
       if (localStream) localStream.getAudioTracks().forEach((t) => { t.enabled = !muted; });
       $('#waCallMute', ov).textContent = muted ? '🔇' : '🎙️';
     };
+    if ($('#waCallFlip', ov)) {
+      $('#waCallFlip', ov).onclick = async () => {
+        if (!isVid || !pc) return;
+        facing = facing === 'user' ? 'environment' : 'user';
+        try {
+          const ns = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
+          const newTrack = ns.getVideoTracks()[0];
+          const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+          if (sender) await sender.replaceTrack(newTrack);
+          if (localStream) localStream.getVideoTracks().forEach((t) => { t.stop(); localStream.removeTrack(t); });
+          localStream.addTrack(newTrack);
+          const lv = $('#waLocVid', ov);
+          if (lv) { lv.srcObject = localStream; lv.play().catch(() => { }); }
+        } catch { toast('कैमरा नहीं बदला जा सका', 'err'); }
+      };
+    }
 
     if (isIncoming) {
       $('#waCallAns', ov).onclick = async () => {
         try {
           $('#waCallAns', ov).remove();
           $('#waCallMute', ov).hidden = false;
+          if ($('#waCallFlip', ov)) $('#waCallFlip', ov).hidden = false;
           $('#waCallStatus', ov).textContent = 'कनेक्ट हो रहा है...';
           await startMediaAndPc();
           await pc.setRemoteDescription(new RTCSessionDescription(offerPayload));
+          await drainIce();
           const ans = await pc.createAnswer();
           await pc.setLocalDescription(ans);
-          sendSig('answer', ans);
+          await sendSig('answer', ans);
         } catch (e) { toast('Call connect नहीं हो सकी (Mic/Cam अनुमति देखें)', 'err'); cleanup(true); }
       };
     } else {
@@ -1572,7 +1695,10 @@
         await startMediaAndPc();
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
-        sendSig('offer', offer);
+        const sr = await sendSig('offer', offer);
+        if ($('#waCallStatus', ov)) {
+          $('#waCallStatus', ov).textContent = (sr && sr.delivered > 0) ? '🔔 Ringing...' : '⚠️ User ऑफ़लाइन हैं — Push अलर्ट भेजा गया';
+        }
       } catch (e) { toast('Mic/Cam अनुमति बंद है', 'err'); cleanup(false); }
     }
   }
@@ -5422,6 +5548,10 @@ function openComplaintModal() {
             bumpWaBadge(false);
             toast(`💬 ${msg.msg.fromName || 'New message'}: BBCC Chat में संदेश आया है!`, 'ok');
           }
+          return;
+        }
+        if (msg.col === 'wa_read') {
+          if (typeof window.__onWaRead === 'function') window.__onWaRead(msg);
           return;
         }
         if (msg.col === 'wa_call') {
