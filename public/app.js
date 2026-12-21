@@ -2277,11 +2277,24 @@ function openComplaintModal() {
       const res = await api('/links');
       const list = res.links || [];
       v.innerHTML = `<div class="page">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-          <h2 style="margin:0">🔗 Useful Links</h2>
-          ${isStaff ? '<button type="button" class="btn sm" id="btnAddUsefulLink">➕ नया Link जोड़ें</button>' : ''}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <h2 style="margin:0">🔗 Useful Links <span class="live-dot">● Live</span></h2>
+          <span class="tag">${list.length} Links</span>
         </div>
         <p class="mut" style="margin:0 0 12px;font-size:.82rem">सरकारी बोर्ड, एडमिट कार्ड, रिज़ल्ट, स्कॉलरशिप और पढ़ाई से जुड़े महत्वपूर्ण लिंक्स</p>
+        ${isStaff ? `<div class="card" style="border-color:rgba(245,197,66,.5);background:linear-gradient(135deg,rgba(245,197,66,.1),rgba(56,189,248,.08),rgba(11,20,40,.95));margin-bottom:14px;--i:0">
+          <h3 style="margin:0 0 10px;color:var(--gold)">➕ नया Useful Link जोड़ें</h3>
+          <form id="inlineLinkForm">
+            ${fld('title', 'लिंक का नाम *', '', 'text', 'required maxlength="120" placeholder="जैसे: Bihar Board Result Portal"')}
+            ${fld('url', 'Website / Link URL यहाँ पेस्ट करें *', '', 'text', 'required maxlength="500" placeholder="https://biharboardonline.bihar.gov.in"')}
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              ${fld('category', 'Category', 'Board / Exam', 'text', 'maxlength="60" placeholder="Result / Scholarship / Notes"')}
+              ${fld('description', 'छोटी जानकारी (वैकल्पिक)', '', 'text', 'maxlength="300" placeholder="यह लिंक किस काम आता है..."')}
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:.84rem;margin:6px 0 12px"><input type="checkbox" name="notify" value="1"> 🔔 सभी छात्रों को Push Notification भी भेजें</label>
+            <button type="submit" class="btn block" id="btnSaveInlineLink">💾 Link Save &amp; Publish करें</button>
+          </form>
+        </div>` : ''}
         ${list.length ? list.map((lk, i) => {
           const canDel = S.user && (S.user.role === 'admin' || S.user.role === 'director' || lk.byId === S.user.id);
           return `<div class="card" style="--i:${i};display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">
@@ -2300,21 +2313,28 @@ function openComplaintModal() {
           </div>`;
         }).join('') : '<div class="empty"><big>🔗</big>अभी कोई Useful Link नहीं जोड़ा गया है।</div>'}
       </div>`;
-      if (isStaff && $('#btnAddUsefulLink')) {
-        $('#btnAddUsefulLink').onclick = () => {
-          const ov = sheet(`<h3>🔗 नया Useful Link जोड़ें</h3>
-            <form>
-              ${fld('title', 'लिंक का नाम *', '', 'text', 'required maxlength="120" placeholder="जैसे: Bihar Board Result Portal"')}
-              ${fld('url', 'Website URL *', '', 'text', 'required maxlength="500" placeholder="https://biharboardonline.bihar.gov.in"')}
-              ${fld('category', 'Category', 'Board / Exam', 'text', 'maxlength="60" placeholder="Result / Scholarship / Notes / Tool"')}
-              ${fld('description', 'छोटी जानकारी (वैकल्पिक)', '', 'text', 'maxlength="300" placeholder="यह लिंक किस काम आता है..."')}
-              <label style="display:flex;align-items:center;gap:6px;font-size:.84rem;margin:6px 0 12px"><input type="checkbox" name="notify" value="1"> 🔔 सभी छात्रों को Push Notification भी भेजें</label>
-              <button type="submit" class="btn block">💾 Link Save करें</button>
-            </form>`);
-          onForm(ov, async (d) => {
-            await api('/links', { method: 'POST', body: { title: d.title, url: d.url, category: d.category, description: d.description, notify: !!d.notify } });
-            ov.close(); toast('Useful Link जोड़ दिया गया ✅', 'ok'); loadLinks();
-          });
+      if (isStaff && $('#inlineLinkForm')) {
+        $('#inlineLinkForm').onsubmit = async (e) => {
+          e.preventDefault();
+          const btn = $('#btnSaveInlineLink');
+          const fd = new FormData(e.target);
+          const payload = {
+            title: String(fd.get('title') || '').trim(),
+            url: String(fd.get('url') || '').trim(),
+            category: String(fd.get('category') || '').trim() || 'General',
+            description: String(fd.get('description') || '').trim(),
+            notify: !!fd.get('notify')
+          };
+          if (!payload.title || !payload.url) return toast('लिंक का नाम और URL दोनों भरें', 'err');
+          if (btn) { btn.disabled = true; btn.textContent = '⏳ Save हो रहा है...'; }
+          try {
+            await api('/links', { method: 'POST', body: payload });
+            toast('Useful Link जोड़ दिया गया — सभी छात्रों को दिखेगा ✅', 'ok');
+            loadLinks();
+          } catch (err) {
+            toast(err.message, 'err');
+            if (btn) { btn.disabled = false; btn.textContent = '💾 Link Save & Publish करें'; }
+          }
         };
       }
       v.querySelectorAll('[data-dlnk]').forEach((b) => {
