@@ -1,6 +1,17 @@
-// BBCC SKILL HUB — Service Worker: app-shell caching, offline fallback, push notifications
-const CACHE = 'bbcc-shell-v32';
-const PRECACHE = ['/offline', '/icons/icon-192.png?v=3', '/icons/icon-512.png?v=3', '/manifest.json'];
+// BBCC SKILL HUB — Service Worker: offline-first app shell, PDF cache, push notifications
+const CACHE = 'bbcc-shell-v33';
+const PDF_CACHE = 'bbcc-pdfs-v1';
+const PRECACHE = [
+  '/',
+  '/index.html',
+  '/app.js',
+  '/app.css',
+  '/pwa.js',
+  '/manifest.json',
+  '/offline',
+  '/icons/icon-192.png?v=3',
+  '/icons/icon-512.png?v=3'
+];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).catch(() => {}));
@@ -9,24 +20,75 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== PDF_CACHE).map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });
 
-// Pages: network first (always fresh), offline page if the network is down.
-// Same-origin images/fonts/icons: cache first. APIs, uploads and non-GET requests are never touched.
+// Offline-first strategy:
+// - Pages (navigate): network-first, fallback to cached app shell ('/' or '/index.html') so app opens offline!
+// - PDFs & /api/files/* (excluding /link) & pdf.js CDN: cached into PDF_CACHE so opened PDFs work offline.
+// - app.js / app.css / pwa.js / manifest.json: network-first, fallback to cache.
+// - Images/icons/fonts: cache-first.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/') || url.pathname.startsWith('/data/') && url.pathname.endsWith('.json')) return;
 
-  if (req.mode === 'navigate') {
-    event.respondWith(fetch(req).catch(() => caches.match('/offline')));
+  // Cache pdf.js CDN library for offline PDF rendering
+  if (url.hostname === 'cdnjs.cloudflare.com' && url.pathname.includes('/pdf.js/')) {
+    event.respondWith(
+      caches.open(PDF_CACHE).then((cache) =>
+        cache.match(req).then((hit) => hit || fetch(req).then((res) => {
+          if (res.ok) cache.put(req, res.clone());
+          return res;
+        }).catch(() => hit))
+      )
+    );
     return;
   }
+
+  if (url.origin !== self.location.origin) return;
+
+  // Cache binary PDF / file downloads (never cache auth/mutation APIs or /link endpoints)
+  const isPdfFile = /\.pdf(\?|$)/i.test(url.pathname + url.search) ||
+    (url.pathname.startsWith('/api/files/') && !url.pathname.endsWith('/link'));
+  if (isPdfFile) {
+    event.respondWith(
+      caches.open(PDF_CACHE).then((cache) =>
+        cache.match(req).then((hit) =>
+          fetch(req).then((res) => {
+            if (res.ok) cache.put(req, res.clone());
+            return res;
+          }).catch(() => hit || new Response('Offline PDF not cached yet', { status: 503 }))
+        )
+      )
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/') || (url.pathname.startsWith('/data/') && url.pathname.endsWith('.json'))) return;
+
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); }
+        return res;
+      }).catch(() => caches.match('/').then((h) => h || caches.match('/index.html')).then((h) => h || caches.match('/offline')))
+    );
+    return;
+  }
+
+  if (/\.(js|css|json)$/i.test(url.pathname)) {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        return res;
+      }).catch(() => caches.match(req))
+    );
+    return;
+  }
+
   if (/\.(png|jpe?g|svg|webp|ico|woff2?)$/i.test(url.pathname)) {
     event.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {

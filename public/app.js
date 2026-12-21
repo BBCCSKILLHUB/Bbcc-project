@@ -61,16 +61,30 @@
 
   // ------------------------------------------------------------ helpers
   async function api(path, o = {}) {
+    const method = (o.method || 'GET').toUpperCase();
     const h = { 'Content-Type': 'application/json' };
     if (S.token) h.Authorization = 'Bearer ' + S.token;
+    const isCacheableGet = method === 'GET' && /^\/(me|config|library|series|mcq\/tests|files\/[^/]+\/link)(\?|$)/.test(path);
+    const cacheKey = 'bbcc_api_c_' + path;
     let r;
-    try { r = await fetch('/api' + path, { method: o.method || 'GET', headers: h, body: o.body ? JSON.stringify(o.body) : undefined }); }
-    catch (e) { const er = new Error('इंटरनेट कनेक्शन जांचें'); er.status = 0; throw er; }
+    try { r = await fetch('/api' + path, { method, headers: h, body: o.body ? JSON.stringify(o.body) : undefined }); }
+    catch (e) {
+      if (isCacheableGet) {
+        try {
+          const hit = localStorage.getItem(cacheKey);
+          if (hit) return JSON.parse(hit);
+        } catch { }
+      }
+      const er = new Error('इंटरनेट बंद है (Offline Mode)'); er.status = 0; throw er;
+    }
     let j = {};
     try { j = await r.json(); } catch (e) { }
     if (!r.ok) {
       if (r.status === 401 && S.user) logout(true);
       const er = new Error(j.message || 'कुछ गड़बड़ हुई'); er.status = r.status; throw er;
+    }
+    if (isCacheableGet) {
+      try { localStorage.setItem(cacheKey, JSON.stringify(j)); } catch { }
     }
     return j;
   }
@@ -5006,6 +5020,18 @@ function openComplaintModal() {
     ensureNotificationPromptOnOpen();
     reportAppInstall();
     checkAppVersionUpdate();
+    applyAutoSeasonalTheme();
+    window.addEventListener('offline', () => {
+      toast('📴 Offline Mode — सेव किए हुए नोट्स व PDF खुलेंगे', 'ok');
+    });
+    window.addEventListener('online', async () => {
+      toast('🟢 Online — सभी डेटा पुनः सिंक हो रहे हैं...', 'ok');
+      try { startLiveDbSync(); } catch { }
+      try { reportAppInstall(); } catch { }
+      try { S.cfg = await api('/config'); } catch { }
+      if (S.token) { try { S.user = (await api('/me')).user; } catch { } }
+      if (typeof window.__reloadActiveView === 'function') window.__reloadActiveView();
+    });
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', (ev) => {
         if (ev.data && ev.data.type === 'PUSH_NAV' && ev.data.url && S.user) {
@@ -5076,6 +5102,47 @@ function openComplaintModal() {
       const localVer = localStorage.getItem('bbcc_app_ver') || '';
       if (localVer && localVer !== serverVer) showAppUpdateBanner(serverVer, '');
       else if (!localVer) localStorage.setItem('bbcc_app_ver', serverVer);
+    } catch { }
+  }
+
+  // ---- Auto Pre-Festival & Weather/Season Theme Engine
+  function pickAutoTheme(now = new Date()) {
+    const m = now.getMonth() + 1; // 1-12
+    const d = now.getDate();      // 1-31
+    const y = now.getFullYear();
+    const md = m * 100 + d;
+    // Upcoming festival windows start 5–7 days BEFORE the festival date
+    if (md >= 1220 || md <= 102) return { id: 'xmas', label: '🎄 Christmas & New Year Theme' };
+    if (md >= 108 && md <= 115) return { id: 'makar', label: '🪁 Makar Sankranti Theme' };
+    if (md >= 120 && md <= 126) return { id: 'republic', label: '🇮🇳 Republic Day Theme' };
+    if (md >= 128 && md <= 205) return { id: 'saraswati', label: '🌼 Saraswati Puja Theme' };
+    if (md >= 210 && md <= 217) return { id: 'shivratri', label: '🔱 Maha Shivratri Theme' };
+    if ((y === 2026 && md >= 226 && md <= 305) || (y === 2027 && md >= 315 && md <= 322)) return { id: 'holi', label: '🎨 Holi Festival Theme' };
+    if (md >= 322 && md <= 417) return { id: 'navratri', label: '🌺 Navratri & Ram Navami Theme' };
+    if (md >= 809 && md <= 815) return { id: 'independence', label: '🇮🇳 Independence Day Theme' };
+    if (md >= 822 && md <= 906) return { id: 'rakhi', label: '🦚 Janmashtami & Rakhi Theme' };
+    if (md >= 1010 && md <= 1022) return { id: 'durga', label: '🪔 Durga Puja & Dussehra Theme' };
+    if (md >= 1025 && md <= 1116) return { id: 'diwali', label: '✨ Diwali & Chhath Puja Theme' };
+    // Automatic Weather / Season fallback
+    if (m === 2 || m === 3) return { id: 'spring', label: '🌸 Spring (वसंत)' };
+    if (m >= 4 && m <= 6) return { id: 'summer', label: '☀️ Summer (गर्मी)' };
+    if (m >= 7 && m <= 9) return { id: 'monsoon', label: '🌧️ Monsoon (बारिश)' };
+    if (m === 10 || m === 11) return { id: 'autumn', label: '🍂 Autumn (शरद)' };
+    return { id: 'winter', label: '❄️ Winter (सर्दी)' };
+  }
+  function applyAutoSeasonalTheme() {
+    try {
+      const th = pickAutoTheme();
+      document.documentElement.setAttribute('data-theme', th.id);
+      let badge = document.getElementById('bbccThemePill');
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.id = 'bbccThemePill';
+        badge.className = 'theme-auto-pill';
+        document.body.appendChild(badge);
+      }
+      badge.textContent = th.label;
+      badge.title = 'ऑटो फेस्टिवल व मौसम थीम';
     } catch { }
   }
 })();

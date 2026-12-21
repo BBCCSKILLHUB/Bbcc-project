@@ -400,3 +400,25 @@ body:not(.site-mode) .bharti-fab{bottom:calc(var(--nav) + 12px + env(safe-area-i
 .live-pbtn.on{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;border-color:transparent}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* ---- Auto Pre-Festival & Weather/Season Themes ---- */
+.theme-auto-pill{position:fixed;left:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:40;padding:4px 10px;border-radius:999px;font-size:.66rem;font-weight:700;background:rgba(5,11,24,.72);border:1px solid var(--gold);color:var(--gold);backdrop-filter:blur(8px);pointer-events:none;opacity:.88}
+body.site-mode .theme-auto-pill{bottom:12px}
+html[data-theme="xmas"]{--bg:#061410;--gold:#fbbf24;--gold2:#ef4444;--blue:#34d399}
+html[data-theme="xmas"] .bg{background:radial-gradient(1100px 680px at 50% -10%,#0f3d2e 0,transparent 60%),var(--bg)}
+html[data-theme="makar"]{--bg:#091426;--gold:#fb923c;--gold2:#facc15;--blue:#38bdf8}
+html[data-theme="republic"],html[data-theme="independence"]{--bg:#071222;--gold:#f97316;--gold2:#22c55e;--blue:#38bdf8}
+html[data-theme="saraswati"]{--bg:#121006;--gold:#facc15;--gold2:#fde047;--blue:#fb923c}
+html[data-theme="shivratri"]{--bg:#0a0b1d;--gold:#c4b5fd;--gold2:#818cf8;--blue:#38bdf8}
+html[data-theme="holi"]{--bg:#17081c;--gold:#ec4899;--gold2:#f59e0b;--blue:#22d3ee}
+html[data-theme="holi"] .bg{background:radial-gradient(1100px 680px at 50% -10%,#4a124e 0,transparent 62%),var(--bg)}
+html[data-theme="navratri"]{--bg:#18090c;--gold:#f59e0b;--gold2:#ef4444;--blue:#fb7185}
+html[data-theme="rakhi"]{--bg:#05141a;--gold:#2dd4bf;--gold2:#f5c542;--blue:#38bdf8}
+html[data-theme="durga"]{--bg:#1a080a;--gold:#fbbf24;--gold2:#dc2626;--blue:#fb923c}
+html[data-theme="diwali"]{--bg:#140c04;--gold:#fbbf24;--gold2:#f97316;--blue:#fde047}
+html[data-theme="diwali"] .bg{background:radial-gradient(1100px 680px at 50% -10%,#472406 0,transparent 62%),var(--bg)}
+html[data-theme="spring"]{--bg:#071512;--gold:#f9a8d4;--gold2:#34d399;--blue:#6ee7b7}
+html[data-theme="summer"]{--bg:#04151e;--gold:#fbbf24;--gold2:#06b6d4;--blue:#22d3ee}
+html[data-theme="monsoon"]{--bg:#06121d;--gold:#38bdf8;--gold2:#2dd4bf;--blue:#60a5fa}
+html[data-theme="autumn"]{--bg:#140e07;--gold:#f59e0b;--gold2:#fb923c;--blue:#fcd34d}
+html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7dd3fc}
