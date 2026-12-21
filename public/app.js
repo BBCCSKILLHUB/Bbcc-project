@@ -1366,7 +1366,7 @@
         const showBhartiPin = !low || 'bharti ai assistant help'.includes(low);
         const bhartiPinHtml = showBhartiPin ? `
           <div class="wa-item wa-pinned" id="waPinBharti">
-            <div class="wa-av" style="border-color:var(--gold)"><img src="/bharti-avatar.jpg" alt="BHARTI" onerror="this.parentNode.textContent='🤖'"><i class="wa-on-dot"></i></div>
+            <div class="wa-av-wrap"><div class="wa-av" style="border-color:var(--gold)"><img src="/bharti-avatar.jpg" alt="BHARTI" onerror="this.parentNode.textContent='🤖'"></div><i class="wa-on-dot"></i></div>
             <div style="min-width:0;flex:1">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
                 <b style="font-size:.96rem;color:#fde68a">BHARTI AI <span class="tag" style="font-size:.6rem;margin-left:4px;color:var(--gold)">Assistant</span></b>
@@ -1381,7 +1381,7 @@
             : `${c.online ? '🟢 Online' : (c.course ? esc(c.course) : 'BBCC Member')}${c.roll ? ' • ' + esc(c.roll) : ''}`;
           return `
           <div class="wa-item" data-wa-u="${esc(c.id)}">
-            <div class="wa-av">${c.photoUrl ? `<img src="${esc(c.photoUrl)}" alt="">` : init(c.name)}${c.online ? '<i class="wa-on-dot"></i>' : ''}</div>
+            <div class="wa-av-wrap"><div class="wa-av">${c.photoUrl ? `<img src="${esc(c.photoUrl)}" alt="">` : init(c.name)}</div>${c.online ? '<i class="wa-on-dot"></i>' : ''}</div>
             <div style="min-width:0;flex:1">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
                 <b style="font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.name)} <span class="tag" style="font-size:.62rem;font-weight:700">${esc(roleLbl(c.role))}</span></b>
@@ -1428,7 +1428,7 @@
       } else {
         body = `<div>${esc(dec.text || '')}</div>`;
       }
-      const tick = me ? (m.read ? '<span class="wa-tick read">✓✓</span>' : '<span class="wa-tick">✓✓</span>') : '';
+      const tick = me ? (m.read ? '<span class="wa-tick read">✓✓</span>' : (m.delivered ? '<span class="wa-tick">✓✓</span>' : '<span class="wa-tick">✓</span>')) : '';
       return `<div class="wa-bbl ${me ? 'me' : 'them'}">${body}<small class="wt">${tm} ${tick}</small></div>`;
     };
 
@@ -1560,10 +1560,50 @@
     renderContacts();
   }
 
+  // Zero-dependency Web Audio API ringtone & ringback tone (works offline!)
+  function startWaRing(type = 'incoming') {
+    let timer = null;
+    let ctx = null;
+    const playTone = (freq1, freq2, dur) => {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!ctx) ctx = new AC();
+        if (ctx.state === 'suspended') ctx.resume().catch(() => { });
+        const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+        o1.type = 'sine'; o2.type = 'sine';
+        o1.frequency.value = freq1; o2.frequency.value = freq2;
+        g.gain.setValueAtTime(0.001, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(type === 'incoming' ? 0.16 : 0.08, ctx.currentTime + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+        o1.connect(g); o2.connect(g); g.connect(ctx.destination);
+        o1.start(); o2.start();
+        o1.stop(ctx.currentTime + dur + 0.02);
+        o2.stop(ctx.currentTime + dur + 0.02);
+      } catch { }
+    };
+    const pulse = () => {
+      if (type === 'incoming') {
+        playTone(660, 880, 0.45);
+        setTimeout(() => playTone(660, 880, 0.45), 550);
+        if (navigator.vibrate) try { navigator.vibrate([350, 200, 350]); } catch { }
+      } else {
+        playTone(440, 480, 1.1);
+      }
+    };
+    pulse();
+    timer = setInterval(pulse, type === 'incoming' ? 2400 : 3200);
+    return () => {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (ctx) { try { ctx.close(); } catch { } ctx = null; }
+    };
+  }
+
   // Real-time WebRTC Voice & Video Call Overlay for BBCC Chat
   let __activeWaCall = null;
   async function openWaCallOverlay({ peer, mode = 'audio', isIncoming = false, offerPayload = null }) {
     if (__activeWaCall) return;
+    const stopRing = startWaRing(isIncoming ? 'incoming' : 'outgoing');
     const isVid = mode === 'video';
     const ov = document.createElement('div');
     ov.className = 'wa-call-ov';
@@ -1591,6 +1631,7 @@
     const pendingIce = [];
     const sendSig = (kind, payload = null) => api('/wa/call-signal', { method: 'POST', body: { toId: peer.id, kind, mode, payload } }).catch(() => ({ delivered: 0 }));
     const startTimer = () => {
+      stopRing();
       if (callTimer) return;
       callTimer = setInterval(() => {
         callSec++;
@@ -1607,6 +1648,7 @@
       }
     };
     const cleanup = (notify = false) => {
+      stopRing();
       if (notify) sendSig('hangup');
       if (callTimer) { clearInterval(callTimer); callTimer = null; }
       if (pc) { try { pc.close(); } catch { } pc = null; }
@@ -1678,6 +1720,7 @@
     if (isIncoming) {
       $('#waCallAns', ov).onclick = async () => {
         try {
+          stopRing();
           $('#waCallAns', ov).remove();
           $('#waCallMute', ov).hidden = false;
           if ($('#waCallFlip', ov)) $('#waCallFlip', ov).hidden = false;

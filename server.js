@@ -3342,11 +3342,16 @@ app.post('/api/wa/send', auth(), wrap(async (req, res) => {
         kind,
         ct,
         iv,
+        delivered: false,
         read: false,
         createdAt: new Date().toISOString()
     };
     await db.insert('wa_messages', doc);
-    emitToUser(toId, { col: 'wa_msg', room, msg: doc });
+    const delivCount = emitToUser(toId, { col: 'wa_msg', room, msg: doc });
+    if (delivCount > 0) {
+        doc.delivered = true;
+        await db.update('wa_messages', doc.id, { delivered: true }).catch(() => { });
+    }
     emitToUser(req.user.id, { col: 'wa_msg', room, msg: doc });
     const kindLbl = { text: '🔒 नया Encrypted संदेश', image: '📷 Photo भेजा', video: '🎥 Video भेजा', doc: '📄 Document भेजा', location: '📍 Live Location भेजा' }[kind] || 'नया संदेश';
     dispatchPushToSubs(
