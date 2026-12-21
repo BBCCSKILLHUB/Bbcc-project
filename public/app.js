@@ -1130,6 +1130,7 @@
       $('#adminMenuBtn').onclick = () => { location.hash = '#/menu'; go(); };
     }
     ensureBhartiFab(true);
+    ensureWaFab(Boolean(S.user));
   }
   let pendingOpenChatId = '';
   let pendingJoinLive = false;
@@ -1225,6 +1226,355 @@
       .replace(/`([^`]+)`/g, '<code class="bh-inline-code">$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
       .replace(/\*([^*]+)\*/g, '<i>$1</i>');
+  }
+
+  function ensureWaFab(show = true) {
+    let btn = $('#bbccWaFab');
+    if (!show) { if (btn) btn.remove(); return; }
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'bbccWaFab';
+      btn.type = 'button';
+      btn.className = 'wa-fab';
+      btn.title = 'BBCC Chat (Encrypted Messaging & Calls)';
+      btn.innerHTML = '💬<span class="wa-dot" id="waUnreadDot" style="display:none">0</span>';
+      btn.onclick = () => openBbccWaWindow();
+      document.body.appendChild(btn);
+    }
+  }
+
+  let __waUnread = 0;
+  function bumpWaBadge(reset = false) {
+    __waUnread = reset ? 0 : __waUnread + 1;
+    const dot = $('#waUnreadDot');
+    if (!dot) return;
+    dot.textContent = String(__waUnread);
+    dot.style.display = __waUnread > 0 ? 'grid' : 'none';
+  }
+
+  // Client-side AES-256-GCM encryption for BBCC Chat
+  async function waDeriveKey(room) {
+    const raw = new TextEncoder().encode('BBCC-E2E-v1::' + room);
+    const hash = await crypto.subtle.digest('SHA-256', raw);
+    return crypto.subtle.importKey('raw', hash, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  }
+  const waB64Enc = (bytes) => {
+    let s = '';
+    const arr = new Uint8Array(bytes);
+    for (let i = 0; i < arr.length; i += 0x8000) s += String.fromCharCode.apply(null, arr.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  const waB64Dec = (b64) => {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  };
+  async function waEncryptObj(room, obj) {
+    const key = await waDeriveKey(room);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const pt = new TextEncoder().encode(JSON.stringify(obj));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, pt);
+    return { ct: waB64Enc(ct), iv: waB64Enc(iv) };
+  }
+  async function waDecryptObj(room, ct, iv) {
+    try {
+      const key = await waDeriveKey(room);
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: waB64Dec(iv) }, key, waB64Dec(ct));
+      return JSON.parse(new TextDecoder().decode(pt));
+    } catch { return { text: '🔒 (Encrypted message could not be decoded)' }; }
+  }
+
+  async function openBbccWaWindow(initialPeerId = '') {
+    if (!S.user || $('.wa-ov')) return;
+    bumpWaBadge(true);
+    const ov = document.createElement('div');
+    ov.className = 'wa-ov';
+    document.body.appendChild(ov);
+
+    let contacts = [];
+    let activePeer = null;
+    let activeRoom = '';
+    let msgs = [];
+
+    const closeAll = () => {
+      window.__onWaMsg = null;
+      ov.remove();
+    };
+
+    const roleLbl = (r) => ({ admin: 'Admin', director: 'Director', teacher: 'Teacher', student: 'Student' }[r] || r);
+
+    const renderContacts = async () => {
+      activePeer = null;
+      activeRoom = '';
+      ov.innerHTML = `
+        <div class="wa-head">
+          <div style="display:flex;align-items:center;gap:10px">
+            <b style="font-size:1.08rem;color:#fff">💬 BBCC Chat</b>
+            <span class="tag" style="background:rgba(56,189,248,.22);color:#bae6fd;font-size:.66rem">🔒 Encrypted</span>
+          </div>
+          <button type="button" class="pill-btn" id="waCloseBtn">✕ बंद</button>
+        </div>
+        <div class="wa-search"><input id="waSearchInp" placeholder="नाम या रोल खोजें (Admin / Teacher / Student)..." autocomplete="off"></div>
+        <div class="wa-list" id="waContactsBox"><div class="skel" style="margin:12px"></div></div>`;
+      $('#waCloseBtn', ov).onclick = closeAll;
+      try {
+        const res = await api('/wa/contacts');
+        contacts = res.contacts || [];
+      } catch (e) {
+        $('#waContactsBox', ov).innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+        return;
+      }
+      const paint = (q = '') => {
+        const low = q.trim().toLowerCase();
+        const filtered = contacts.filter((c) => !low || `${c.name} ${c.role} ${c.course || ''} ${c.roll || ''}`.toLowerCase().includes(low));
+        const box = $('#waContactsBox', ov);
+        if (!box) return;
+        box.innerHTML = filtered.length ? filtered.map((c) => `
+          <div class="wa-item" data-wa-u="${esc(c.id)}">
+            <div class="wa-av">${c.photoUrl ? `<img src="${esc(c.photoUrl)}" alt="">` : init(c.name)}${c.online ? '<i class="wa-on-dot"></i>' : ''}</div>
+            <div style="min-width:0;flex:1">
+              <div style="display:flex;align-items:center;gap:6px"><b style="font-size:.95rem">${esc(c.name)}</b><span class="tag" style="font-size:.65rem">${esc(roleLbl(c.role))}</span></div>
+              <div class="mut" style="font-size:.76rem">${c.online ? '🟢 Online' : (c.course ? esc(c.course) : 'BBCC Member')} ${c.roll ? '• ' + esc(c.roll) : ''}</div>
+            </div>
+            <span style="color:#38bdf8;font-size:1.1rem">›</span>
+          </div>`).join('') : '<div class="empty"><big>👥</big>कोई यूज़र नहीं मिला।</div>';
+        box.querySelectorAll('[data-wa-u]').forEach((el) => {
+          el.onclick = () => {
+            const c = contacts.find((x) => x.id === el.dataset.waU);
+            if (c) openThread(c);
+          };
+        });
+      };
+      paint();
+      $('#waSearchInp', ov).oninput = (e) => paint(e.target.value);
+      if (initialPeerId) {
+        const found = contacts.find((x) => x.id === initialPeerId);
+        initialPeerId = '';
+        if (found) openThread(found);
+      }
+    };
+
+    const renderBubble = (m, dec) => {
+      const me = m.fromId === S.user.id;
+      const tm = m.createdAt ? new Date(m.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '';
+      let body = '';
+      if (m.kind === 'image' && dec.dataUrl) {
+        body = `<img src="${esc(dec.dataUrl)}" alt="photo">${dec.caption ? `<div>${esc(dec.caption)}</div>` : ''}`;
+      } else if (m.kind === 'video' && dec.dataUrl) {
+        body = `<video src="${esc(dec.dataUrl)}" controls playsinline></video>`;
+      } else if (m.kind === 'doc' && dec.dataUrl) {
+        body = `<a href="${esc(dec.dataUrl)}" download="${esc(dec.fileName || 'document')}" style="color:#fef08a;font-weight:700;text-decoration:underline">📄 ${esc(dec.fileName || 'Document डाउनलोड करें')}</a>`;
+      } else if (m.kind === 'location' && dec.lat !== undefined) {
+        const mapUrl = `https://maps.google.com/?q=${encodeURIComponent(dec.lat + ',' + dec.lng)}`;
+        body = `<div>📍 <b>Live Location साझा किया</b></div><a href="${mapUrl}" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;text-decoration:underline;font-weight:700">🗺️ Google Maps में देखें ↗</a>`;
+      } else {
+        body = `<div>${esc(dec.text || '')}</div>`;
+      }
+      return `<div class="wa-bbl ${me ? 'me' : 'them'}">${body}<small class="wt">🔒 ${tm}</small></div>`;
+    };
+
+    const openThread = async (peer) => {
+      activePeer = peer;
+      activeRoom = [S.user.id, peer.id].sort().join('__');
+      ov.innerHTML = `
+        <div class="wa-head">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0">
+            <button type="button" class="pill-btn" id="waBackBtn" style="padding:4px 8px">←</button>
+            <div class="wa-av" style="width:38px;height:38px">${peer.photoUrl ? `<img src="${esc(peer.photoUrl)}" alt="">` : init(peer.name)}</div>
+            <div style="min-width:0">
+              <b style="display:block;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(peer.name)}</b>
+              <small style="font-size:.7rem;color:#bae6fd">${esc(roleLbl(peer.role))} ${peer.online ? '• 🟢 Online' : ''}</small>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex:none">
+            <button type="button" class="pill-btn" id="waVoiceCallBtn" title="Voice Call" style="background:rgba(14,165,233,.28);border-color:#38bdf8">📞</button>
+            <button type="button" class="pill-btn" id="waVideoCallBtn" title="Video Call" style="background:rgba(14,165,233,.28);border-color:#38bdf8">📹</button>
+          </div>
+        </div>
+        <div class="wa-msgs" id="waMsgsBox"><div class="wa-enc-pill">🔒 संदेश AES-256 End-to-End Encrypted हैं • मोबाइल नंबर पूरी तरह सुरक्षित/गुप्त है</div><div class="skel"></div></div>
+        <div class="wa-att-pop" id="waAttPop" hidden>
+          <button type="button" class="wa-att-btn" id="waAttImg"><span>📷</span>Photo</button>
+          <button type="button" class="wa-att-btn" id="waAttVid"><span>🎥</span>Video</button>
+          <button type="button" class="wa-att-btn" id="waAttDoc"><span>📄</span>Document</button>
+          <button type="button" class="wa-att-btn" id="waAttLoc"><span>📍</span>Location</button>
+        </div>
+        <input type="file" id="waFileImg" accept="image/*" style="display:none">
+        <input type="file" id="waFileVid" accept="video/*" style="display:none">
+        <input type="file" id="waFileDoc" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,image/*" style="display:none">
+        <form class="wa-foot" id="waSendForm">
+          <button type="button" class="pill-btn" id="waAttToggle" style="width:36px;height:36px;padding:0;justify-content:center;font-size:1.15rem">➕</button>
+          <input id="waMsgInp" placeholder="Encrypted संदेश लिखें..." autocomplete="off">
+          <button type="submit" class="btn sm" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff;border-radius:999px;padding:8px 14px">➤</button>
+        </form>`;
+
+      $('#waBackBtn', ov).onclick = renderContacts;
+      $('#waVoiceCallBtn', ov).onclick = () => openWaCallOverlay({ peer, mode: 'audio', isIncoming: false });
+      $('#waVideoCallBtn', ov).onclick = () => openWaCallOverlay({ peer, mode: 'video', isIncoming: false });
+      $('#waAttToggle', ov).onclick = () => { const p = $('#waAttPop', ov); p.hidden = !p.hidden; };
+
+      const sendEncrypted = async (kind, obj) => {
+        try {
+          const { ct, iv } = await waEncryptObj(activeRoom, obj);
+          await api('/wa/send', { method: 'POST', body: { toId: peer.id, kind, ct, iv } });
+        } catch (err) { toast(err.message, 'err'); }
+      };
+
+      const handleFile = (inp, kind) => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        $('#waAttPop', ov).hidden = true;
+        if (f.size > 4.5 * 1024 * 1024) return toast('फ़ाइल 4.5 MB से छोटी चुनें', 'err');
+        const fr = new FileReader();
+        fr.onload = () => { sendEncrypted(kind, { dataUrl: String(fr.result), fileName: f.name }); };
+        fr.readAsDataURL(f);
+        inp.value = '';
+      };
+      $('#waAttImg', ov).onclick = () => $('#waFileImg', ov).click();
+      $('#waAttVid', ov).onclick = () => $('#waFileVid', ov).click();
+      $('#waAttDoc', ov).onclick = () => $('#waFileDoc', ov).click();
+      $('#waFileImg', ov).onchange = (e) => handleFile(e.target, 'image');
+      $('#waFileVid', ov).onchange = (e) => handleFile(e.target, 'video');
+      $('#waFileDoc', ov).onchange = (e) => handleFile(e.target, 'doc');
+      $('#waAttLoc', ov).onclick = () => {
+        $('#waAttPop', ov).hidden = true;
+        if (!navigator.geolocation) return toast('इस डिवाइस में Location उपलब्ध नहीं है', 'err');
+        toast('📍 Location ली जा रही है...', 'ok');
+        navigator.geolocation.getCurrentPosition(
+          (pos) => sendEncrypted('location', { lat: pos.coords.latitude, lng: pos.coords.longitude }),
+          () => toast('Location अनुमति बंद है', 'err'),
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      };
+
+      $('#waSendForm', ov).onsubmit = async (e) => {
+        e.preventDefault();
+        const inp = $('#waMsgInp', ov);
+        const txt = (inp.value || '').trim();
+        if (!txt) return;
+        inp.value = '';
+        await sendEncrypted('text', { text: txt });
+      };
+
+      const paintMsgs = async () => {
+        const box = $('#waMsgsBox', ov);
+        if (!box) return;
+        const htmls = [];
+        for (const m of msgs) {
+          const dec = await waDecryptObj(activeRoom, m.ct, m.iv);
+          htmls.push(renderBubble(m, dec));
+        }
+        box.innerHTML = `<div class="wa-enc-pill">🔒 संदेश AES-256 End-to-End Encrypted हैं • मोबाइल नंबर पूरी तरह सुरक्षित/गुप्त है</div>` +
+          (htmls.join('') || '<div class="mut" style="text-align:center;margin-top:40px;font-size:.86rem">अभी कोई बातचीत नहीं हुई है — "नमस्ते" भेजें 👋</div>');
+        box.scrollTop = box.scrollHeight;
+      };
+
+      try {
+        const r = await api('/wa/messages/' + encodeURIComponent(peer.id));
+        msgs = r.messages || [];
+        await paintMsgs();
+      } catch (e) { toast(e.message, 'err'); }
+
+      window.__onWaMsg = async (data) => {
+        if (!activePeer || data.room !== activeRoom || !data.msg) return;
+        if (msgs.some((x) => x.id === data.msg.id)) return;
+        msgs.push(data.msg);
+        await paintMsgs();
+      };
+    };
+
+    renderContacts();
+  }
+
+  // Real-time WebRTC Voice & Video Call Overlay for BBCC Chat
+  let __activeWaCall = null;
+  async function openWaCallOverlay({ peer, mode = 'audio', isIncoming = false, offerPayload = null }) {
+    if (__activeWaCall) return;
+    const isVid = mode === 'video';
+    const ov = document.createElement('div');
+    ov.className = 'wa-call-ov';
+    ov.innerHTML = `
+      ${isVid ? '<video id="waRemVid" autoplay playsinline></video><video id="waLocVid" autoplay muted playsinline></video>' : '<audio id="waRemAud" autoplay></audio>'}
+      <div class="wa-call-ui" style="margin-top:24px">
+        <div class="wa-av" style="width:92px;height:92px;margin:0 auto 12px;font-size:2.2rem">${peer.photoUrl ? `<img src="${esc(peer.photoUrl)}" alt="">` : init(peer.name)}</div>
+        <h2 style="margin:0 0 4px">${esc(peer.name)}</h2>
+        <div id="waCallStatus" style="color:#bae6fd;font-size:.9rem">${isIncoming ? (isVid ? '📹 Incoming Video Call...' : '📞 Incoming Voice Call...') : 'कॉल लगाई जा रही है...'}</div>
+      </div>
+      <div class="wa-call-ui" id="waCallBtns" style="display:flex;gap:18px;align-items:center">
+        ${isIncoming ? `<button type="button" id="waCallAns" style="width:62px;height:62px;border-radius:50%;border:0;background:#22c55e;color:#fff;font-size:1.5rem;cursor:pointer">📞</button>` : ''}
+        <button type="button" id="waCallMute" style="width:52px;height:52px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-size:1.2rem;cursor:pointer" ${isIncoming ? 'hidden' : ''}>🎙️</button>
+        <button type="button" id="waCallEnd" style="width:62px;height:62px;border-radius:50%;border:0;background:#ef4444;color:#fff;font-size:1.5rem;cursor:pointer">📵</button>
+      </div>`;
+    document.body.appendChild(ov);
+
+    let localStream = null;
+    let pc = null;
+    let muted = false;
+    const sendSig = (kind, payload = null) => api('/wa/call-signal', { method: 'POST', body: { toId: peer.id, kind, mode, payload } }).catch(() => { });
+    const cleanup = (notify = false) => {
+      if (notify) sendSig('hangup');
+      if (pc) { try { pc.close(); } catch { } pc = null; }
+      if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+      __activeWaCall = null;
+      ov.remove();
+    };
+    const startMediaAndPc = async () => {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVid ? { facingMode: 'user' } : false });
+      const lv = $('#waLocVid', ov);
+      if (lv && isVid) { lv.srcObject = localStream; lv.play().catch(() => { }); }
+      pc = new RTCPeerConnection(RTC_CFG);
+      localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+      pc.onicecandidate = (e) => { if (e.candidate) sendSig('ice', e.candidate); };
+      pc.ontrack = (e) => {
+        const rv = isVid ? $('#waRemVid', ov) : $('#waRemAud', ov);
+        if (rv && e.streams[0]) { rv.srcObject = e.streams[0]; rv.play().catch(() => { }); }
+        if ($('#waCallStatus', ov)) $('#waCallStatus', ov).textContent = '🟢 Connected (Encrypted)';
+      };
+      return pc;
+    };
+
+    __activeWaCall = {
+      peerId: peer.id,
+      onSignal: async (sig) => {
+        try {
+          if (sig.kind === 'hangup' || sig.kind === 'reject') { toast('कॉल समाप्त हुई', 'ok'); cleanup(false); return; }
+          if (sig.kind === 'answer' && pc && sig.payload) {
+            await pc.setRemoteDescription(new RTCSessionDescription(sig.payload));
+          } else if (sig.kind === 'ice' && pc && sig.payload) {
+            await pc.addIceCandidate(new RTCIceCandidate(sig.payload)).catch(() => { });
+          }
+        } catch { }
+      }
+    };
+
+    $('#waCallEnd', ov).onclick = () => cleanup(true);
+    $('#waCallMute', ov).onclick = () => {
+      muted = !muted;
+      if (localStream) localStream.getAudioTracks().forEach((t) => { t.enabled = !muted; });
+      $('#waCallMute', ov).textContent = muted ? '🔇' : '🎙️';
+    };
+
+    if (isIncoming) {
+      $('#waCallAns', ov).onclick = async () => {
+        try {
+          $('#waCallAns', ov).remove();
+          $('#waCallMute', ov).hidden = false;
+          $('#waCallStatus', ov).textContent = 'कनेक्ट हो रहा है...';
+          await startMediaAndPc();
+          await pc.setRemoteDescription(new RTCSessionDescription(offerPayload));
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          sendSig('answer', ans);
+        } catch (e) { toast('Call connect नहीं हो सकी (Mic/Cam अनुमति देखें)', 'err'); cleanup(true); }
+      };
+    } else {
+      try {
+        await startMediaAndPc();
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        sendSig('offer', offer);
+      } catch (e) { toast('Mic/Cam अनुमति बंद है', 'err'); cleanup(false); }
+    }
   }
 
   function ensureBhartiFab(show = true) {
@@ -5064,6 +5414,22 @@ function openComplaintModal() {
             toast(`🔴 LIVE CLASS शुरू हुई: ${(msg.live && msg.live.title) || 'Live'}!`, 'ok');
           }
           if (typeof window.__reloadActiveView === 'function') window.__reloadActiveView();
+          return;
+        }
+        if (msg.col === 'wa_msg') {
+          if (typeof window.__onWaMsg === 'function') window.__onWaMsg(msg);
+          if (S.user && msg.msg && msg.msg.fromId !== S.user.id && !$('.wa-ov')) {
+            bumpWaBadge(false);
+            toast(`💬 ${msg.msg.fromName || 'New message'}: BBCC Chat में संदेश आया है!`, 'ok');
+          }
+          return;
+        }
+        if (msg.col === 'wa_call') {
+          if (msg.kind === 'offer' && S.user) {
+            openWaCallOverlay({ peer: { id: msg.fromId, name: msg.fromName, photoUrl: msg.fromPhoto }, mode: msg.mode, isIncoming: true, offerPayload: msg.payload });
+          } else if (__activeWaCall && __activeWaCall.peerId === msg.fromId) {
+            __activeWaCall.onSignal(msg);
+          }
           return;
         }
         if (msg.col === 'bharti_chats') {

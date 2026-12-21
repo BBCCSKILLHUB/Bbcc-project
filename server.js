@@ -104,6 +104,25 @@ function envRoleForEmail(email) {
 const sseClients = new Set();
 const ssePeers = new Map();
 const SSE_BROADCAST_COLS = new Set(['library', 'series', 'settings', 'useful_links', 'mcq_test', 'mcq_tests', 'live_class', 'live_sig', 'app_update', 'push_alert', 'bharti_live_req', 'bharti_chats', 'complaints', 'enquiries', 'payments', 'users']);
+function emitToUser(userId, obj) {
+    let delivered = 0;
+    const target = String(userId || '');
+    if (!target) return 0;
+    const line = `data: ${JSON.stringify(obj)}\n\n`;
+    for (const entry of ssePeers.values()) {
+        if (entry && entry.userId === target && entry.res) {
+            try { entry.res.write(line); delivered++; } catch (e) { }
+        }
+    }
+    return delivered;
+}
+function isUserOnline(userId) {
+    const target = String(userId || '');
+    for (const entry of ssePeers.values()) {
+        if (entry && entry.userId === target && entry.res) return true;
+    }
+    return false;
+}
 function emitDbChange(colName, extra = null) {
     if (colName === 'users' || colName === 'library' || colName === 'series' || colName === 'settings') {
         __cfgCache.exp = 0;
@@ -126,9 +145,9 @@ let liveClass = null;
 const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
-const APP_VERSION = 'v35';
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'useful_links'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], useful_links: [] };
+const APP_VERSION = 'v39';
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'useful_links', 'wa_messages'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], useful_links: [], wa_messages: [] };
 let __cfgCache = { data: null, exp: 0 };
 let mongo = null;
 let saveTimer = null;
@@ -3226,6 +3245,109 @@ app.delete('/api/links/:id', auth('admin', 'director', 'teacher'), wrap(async (r
     await db.remove('useful_links', doc.id);
     emitDbChange('useful_links', { id: doc.id, deleted: true });
     res.json({ ok: true });
+}));
+
+// ---- BBCC WhatsApp (Encrypted Chat, Photo/Video/Doc/Location, Voice & Video Call — Zero Phone Numbers Exposed)
+function waRoomId(a, b) {
+    return [String(a || ''), String(b || '')].sort().join('__');
+}
+
+app.get('/api/wa/contacts', auth(), wrap(async (req, res) => {
+    const users = await db.all('users');
+    const list = users
+        .filter((u) => u.id !== req.user.id && u.status !== 'inactive')
+        .map((u) => ({
+            id: u.id,
+            name: u.name || 'User',
+            role: normalizeRole(u.role),
+            roll: u.roll || '',
+            course: u.course || '',
+            photoUrl: u.photoUrl || '',
+            online: isUserOnline(u.id)
+        }))
+        .sort((a, b) => (Number(b.online) - Number(a.online)) || String(a.name).localeCompare(String(b.name)));
+    res.json({ ok: true, contacts: list });
+}));
+
+app.get('/api/wa/messages/:peerId', auth(), wrap(async (req, res) => {
+    const peerId = str(req.params.peerId, 80);
+    if (!peerId) return bad(res, 'Invalid contact');
+    const room = waRoomId(req.user.id, peerId);
+    const all = await db.all('wa_messages');
+    const msgs = all
+        .filter((m) => m.room === room)
+        .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
+        .slice(-100);
+    res.json({ ok: true, room, messages: msgs });
+}));
+
+app.post('/api/wa/send', auth(), wrap(async (req, res) => {
+    const toId = str(req.body.toId, 80);
+    const ct = typeof req.body.ct === 'string' ? req.body.ct : '';
+    const iv = str(req.body.iv, 60);
+    const kind = ['text', 'image', 'video', 'doc', 'location'].includes(req.body.kind) ? req.body.kind : 'text';
+    if (!toId || !ct || !iv) return bad(res, 'संदेश अधूरा है');
+    if (ct.length > 8 * 1024 * 1024) return bad(res, 'फ़ाइल बहुत बड़ी है (अधिकतम ~5MB)', 413);
+    const target = await db.get('users', toId);
+    if (!target || target.status === 'inactive') return bad(res, 'User उपलब्ध नहीं है', 404);
+    const room = waRoomId(req.user.id, toId);
+    const doc = {
+        id: 'wm_' + uid(),
+        room,
+        fromId: req.user.id,
+        fromName: req.user.name,
+        fromRole: normalizeRole(req.user.role),
+        toId,
+        kind,
+        ct,
+        iv,
+        createdAt: new Date().toISOString()
+    };
+    await db.insert('wa_messages', doc);
+    emitToUser(toId, { col: 'wa_msg', room, msg: doc });
+    emitToUser(req.user.id, { col: 'wa_msg', room, msg: doc });
+    const kindLbl = { text: '🔒 नया Encrypted संदेश', image: '📷 Photo भेजा', video: '🎥 Video भेजा', doc: '📄 Document भेजा', location: '📍 Live Location भेजा' }[kind] || 'नया संदेश';
+    dispatchPushToSubs(
+        (s) => s.userId === toId,
+        {
+            title: `💬 ${req.user.name} — BBCC Chat`,
+            body: kindLbl,
+            icon: '/icons/icon-192.png?v=3',
+            badge: '/icons/icon-192.png?v=3',
+            url: '/#/dash'
+        }
+    ).catch(() => { });
+    res.json({ ok: true, msg: doc });
+}));
+
+app.post('/api/wa/call-signal', auth(), wrap(async (req, res) => {
+    const toId = str(req.body.toId, 80);
+    const kind = str(req.body.kind, 30);
+    const mode = req.body.mode === 'video' ? 'video' : 'audio';
+    if (!toId || !kind) return bad(res, 'Invalid call signal');
+    const delivered = emitToUser(toId, {
+        col: 'wa_call',
+        kind,
+        mode,
+        fromId: req.user.id,
+        fromName: req.user.name,
+        fromPhoto: req.user.photoUrl || '',
+        fromRole: normalizeRole(req.user.role),
+        payload: req.body.payload || null
+    });
+    if (kind === 'offer') {
+        dispatchPushToSubs(
+            (s) => s.userId === toId,
+            {
+                title: `${mode === 'video' ? '📹 Incoming Video Call' : '📞 Incoming Voice Call'}`,
+                body: `${req.user.name} आपको BBCC Chat पर कॉल कर रहे हैं`,
+                icon: '/icons/icon-192.png?v=3',
+                badge: '/icons/icon-192.png?v=3',
+                url: '/#/dash'
+            }
+        ).catch(() => { });
+    }
+    res.json({ ok: true, delivered });
 }));
 
 app.use('/api', (req, res) => bad(res, 'Not found', 404));
