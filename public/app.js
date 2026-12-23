@@ -65,7 +65,7 @@
     const method = (o.method || 'GET').toUpperCase();
     const h = { 'Content-Type': 'application/json' };
     if (S.token) h.Authorization = 'Bearer ' + S.token;
-    const isCacheableGet = method === 'GET' && /^\/(me|config|library|series|links|mcq\/tests|files\/[^/]+\/link)(\?|$)/.test(path);
+    const isCacheableGet = method === 'GET' && /^\/(me|config|library|series|links|jobs|mcq\/tests|files\/[^/]+\/link)(\?|$)/.test(path);
     const cacheKey = 'bbcc_api_c_' + path;
     let r;
     try { r = await fetch('/api' + path, { method, headers: h, body: o.body ? JSON.stringify(o.body) : undefined }); }
@@ -369,10 +369,11 @@
     return url;
   }
 
-  async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '' }) {
+  async function openInAppDoc({ url, title, mime = '', kind = 'file', fileName = '', canDownload = undefined }) {
     const ov = document.createElement('div');
     ov.className = 'doc-viewer-ov';
-    const isStudent = S.user && S.user.role === 'student';
+    const allowDl = canDownload !== undefined ? Boolean(canDownload) : (S.user && S.user.role !== 'student');
+    const isStudent = !allowDl;
     const isPdf = mime === 'application/pdf' || /\.pdf$/i.test(fileName) || /\.pdf($|\?)/i.test(url);
     const isImg = /^image\//i.test(mime) || /\.(png|jpe?g|webp|gif)($|\?)/i.test(fileName);
     const isTxt = mime === 'text/plain' || /\.txt$/i.test(fileName);
@@ -1158,14 +1159,14 @@
       k = 'menu';
     }
     const navKeys = getNavKeys(S.user);
-    const allowedExtra = ['payments', 'links'];
+    const allowedExtra = ['payments', 'links', 'jobs'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
     if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
     if (!$('#view')) shell();
     document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
     const v = $('#view'); v.scrollTop = 0;
     window.__reloadActiveView = null;
-    ({ dash: vDash, students: vStudents, library: vLibrary, links: vLinks, payments: vPayments, menu: vMenu, profile: vProfile })[k](v);
+    ({ dash: vDash, students: vStudents, library: vLibrary, links: vLinks, jobs: (el) => vLinks(el, 'jobs'), payments: vPayments, menu: vMenu, profile: vProfile })[k](v);
   }
   window.addEventListener('hashchange', () => {
     if (S.user) go();
@@ -2861,50 +2862,138 @@ function openComplaintModal() {
     paintWinList();
   }
 
-  async function vLinks(v) {
+  async function vLinks(v, initialTab = 'links') {
     v = v || $('#view');
     const isStaff = S.user && ['admin', 'director', 'teacher'].includes(S.user.role);
-    v.innerHTML = `<div class="page"><h2>🔗 Useful Links <span class="live-dot">● Live</span></h2>${skel}</div>`;
+    let activeTab = initialTab === 'jobs' ? 'jobs' : 'links';
+    v.innerHTML = `<div class="page"><h2>🔗 Useful Links &amp; 💼 Jobs <span class="live-dot">● Live</span></h2>${skel}</div>`;
     const loadLinks = async () => {
-      const res = await api('/links');
+      const [res, jobRes] = await Promise.all([
+        api('/links').catch(() => ({ links: [] })),
+        api('/jobs').catch(() => ({ jobs: [] }))
+      ]);
       const list = res.links || [];
+      const jobs = jobRes.jobs || [];
+      const catMeta = [
+        { k: 'latest_job', label: '🔥 Latest Jobs', bg: 'rgba(239,68,68,.16)', bd: 'rgba(239,68,68,.45)' },
+        { k: 'admit_card', label: '🎫 Admit Card', bg: 'rgba(56,189,248,.14)', bd: 'rgba(56,189,248,.45)' },
+        { k: 'result', label: '📊 Results', bg: 'rgba(52,211,153,.14)', bd: 'rgba(52,211,153,.45)' },
+        { k: 'scholarship', label: '🎓 Scholarships', bg: 'rgba(245,197,66,.14)', bd: 'rgba(245,197,66,.45)' }
+      ];
+      const jobsHtml = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <div class="mut" style="font-size:.78rem">🤖 BHARTI ऑटोमेशन हर घंटे नई सरकारी भर्तियाँ अपडेट व Expired पोस्ट हटाता है</div>
+          ${isStaff ? `<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost sm" id="btnSyncJobs">🔄 Sync Now</button><button type="button" class="btn sm" id="btnAddJob">➕ Job जोड़ें</button></div>` : ''}
+        </div>
+        ${jobs.length ? catMeta.map((cm) => {
+          const items = jobs.filter((j) => (j.category || 'latest_job') === cm.k);
+          if (!items.length) return '';
+          return `<div class="card" style="margin-bottom:12px;border-color:${cm.bd};background:linear-gradient(180deg,${cm.bg},rgba(11,20,40,.94))">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <h3 style="margin:0">${cm.label}</h3><span class="tag">${items.length}</span>
+            </div>
+            ${items.map((j) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid rgba(148,163,184,.18)">
+              <div style="min-width:0;flex:1">
+                <b style="font-size:.9rem;display:block">${esc(j.title)}</b>
+                <div class="mut" style="font-size:.72rem;margin-top:2px">
+                  📅 Start: ${esc(j.startDate || '-')} • ⏳ Last: <b style="color:#fde68a">${esc(j.lastDate || '-')}</b> ${j.source === 'auto_bharti' ? '• 🤖 Auto' : ''}
+                </div>
+              </div>
+              <div style="display:flex;gap:5px;flex:none;align-items:center">
+                <a class="btn sm" href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">Official ↗</a>
+                ${isStaff ? `<button type="button" class="btn red sm" data-djob="${esc(j.id)}">🗑️</button>` : ''}
+              </div>
+            </div>`).join('')}
+          </div>`;
+        }).join('') : '<div class="empty"><big>💼</big>अभी कोई सक्रिय Sarkari Job नहीं है।<br>BHARTI ऑटोमेशन हर घंटे नई अपडेट जोड़ेगी।</div>'}
+      `;
+
       v.innerHTML = `<div class="page">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-          <h2 style="margin:0">🔗 Useful Links <span class="live-dot">● Live</span></h2>
-          <span class="tag">${list.length} Links</span>
+          <h2 style="margin:0">🔗 Useful Links &amp; 💼 Jobs <span class="live-dot">● Live</span></h2>
         </div>
-        <p class="mut" style="margin:0 0 12px;font-size:.82rem">सरकारी बोर्ड, एडमिट कार्ड, रिज़ल्ट, स्कॉलरशिप और पढ़ाई से जुड़े महत्वपूर्ण लिंक्स</p>
-        ${isStaff ? `<div class="card" style="border-color:rgba(245,197,66,.5);background:linear-gradient(135deg,rgba(245,197,66,.1),rgba(56,189,248,.08),rgba(11,20,40,.95));margin-bottom:14px;--i:0">
-          <h3 style="margin:0 0 10px;color:var(--gold)">➕ नया Useful Link जोड़ें</h3>
-          <form id="inlineLinkForm">
-            ${fld('title', 'लिंक का नाम *', '', 'text', 'required maxlength="120" placeholder="जैसे: Bihar Board Result Portal"')}
-            ${fld('url', 'Website / Link URL यहाँ पेस्ट करें *', '', 'text', 'required maxlength="500" placeholder="https://biharboardonline.bihar.gov.in"')}
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-              ${fld('category', 'Category', 'Board / Exam', 'text', 'maxlength="60" placeholder="Result / Scholarship / Notes"')}
-              ${fld('description', 'छोटी जानकारी (वैकल्पिक)', '', 'text', 'maxlength="300" placeholder="यह लिंक किस काम आता है..."')}
-            </div>
-            <label style="display:flex;align-items:center;gap:6px;font-size:.84rem;margin:6px 0 12px"><input type="checkbox" name="notify" value="1"> 🔔 सभी छात्रों को Push Notification भी भेजें</label>
-            <button type="submit" class="btn block" id="btnSaveInlineLink">💾 Link Save &amp; Publish करें</button>
-          </form>
-        </div>` : ''}
-        ${list.length ? list.map((lk, i) => {
-          const canDel = S.user && (S.user.role === 'admin' || S.user.role === 'director' || lk.byId === S.user.id);
-          return `<div class="card" style="--i:${i};display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">
-            <div style="min-width:0;flex:1">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                <b>${esc(lk.title)}</b>
-                <span class="tag">${esc(lk.category || 'General')}</span>
+        <div class="auth-tabs" style="max-width:360px;margin-bottom:12px">
+          <button type="button" class="${activeTab === 'links' ? 'on' : ''}" id="tabUlinks">🔗 Useful Links (${list.length})</button>
+          <button type="button" class="${activeTab === 'jobs' ? 'on' : ''}" id="tabSjobs">💼 Sarkari Jobs (${jobs.length})</button>
+        </div>
+        <div id="paneUlinks" style="display:${activeTab === 'links' ? 'block' : 'none'}">
+          <p class="mut" style="margin:0 0 12px;font-size:.82rem">सरकारी बोर्ड, एडमिट कार्ड, रिज़ल्ट, स्कॉलरशिप और पढ़ाई से जुड़े महत्वपूर्ण लिंक्स</p>
+          ${isStaff ? `<div class="card" style="border-color:rgba(245,197,66,.5);background:linear-gradient(135deg,rgba(245,197,66,.1),rgba(56,189,248,.08),rgba(11,20,40,.95));margin-bottom:14px;--i:0">
+            <h3 style="margin:0 0 10px;color:var(--gold)">➕ नया Useful Link जोड़ें</h3>
+            <form id="inlineLinkForm">
+              ${fld('title', 'लिंक का नाम *', '', 'text', 'required maxlength="120" placeholder="जैसे: Bihar Board Result Portal"')}
+              ${fld('url', 'Website / Link URL यहाँ पेस्ट करें *', '', 'text', 'required maxlength="500" placeholder="https://biharboardonline.bihar.gov.in"')}
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                ${fld('category', 'Category', 'Board / Exam', 'text', 'maxlength="60" placeholder="Result / Scholarship / Notes"')}
+                ${fld('description', 'छोटी जानकारी (वैकल्पिक)', '', 'text', 'maxlength="300" placeholder="यह लिंक किस काम आता है..."')}
               </div>
-              ${lk.description ? `<div class="mut" style="font-size:.8rem;margin:3px 0">${esc(lk.description)}</div>` : ''}
-              <div class="mut" style="font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(lk.url)} • By: ${esc(lk.byName || 'Staff')}</div>
-            </div>
-            <div style="display:flex;gap:6px;flex:none;align-items:center">
-              <a class="btn sm" href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">खोलें ↗</a>
-              ${canDel ? `<button type="button" class="btn red sm" data-dlnk="${esc(lk.id)}">🗑️</button>` : ''}
-            </div>
-          </div>`;
-        }).join('') : '<div class="empty"><big>🔗</big>अभी कोई Useful Link नहीं जोड़ा गया है।</div>'}
+              <label style="display:flex;align-items:center;gap:6px;font-size:.84rem;margin:6px 0 12px"><input type="checkbox" name="notify" value="1"> 🔔 सभी छात्रों को Push Notification भी भेजें</label>
+              <button type="submit" class="btn block" id="btnSaveInlineLink">💾 Link Save &amp; Publish करें</button>
+            </form>
+          </div>` : ''}
+          ${list.length ? list.map((lk, i) => {
+            const canDel = S.user && (S.user.role === 'admin' || S.user.role === 'director' || lk.byId === S.user.id);
+            return `<div class="card" style="--i:${i};display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">
+              <div style="min-width:0;flex:1">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <b>${esc(lk.title)}</b>
+                  <span class="tag">${esc(lk.category || 'General')}</span>
+                </div>
+                ${lk.description ? `<div class="mut" style="font-size:.8rem;margin:3px 0">${esc(lk.description)}</div>` : ''}
+                <div class="mut" style="font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(lk.url)} • By: ${esc(lk.byName || 'Staff')}</div>
+              </div>
+              <div style="display:flex;gap:6px;flex:none;align-items:center">
+                <a class="btn sm" href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">खोलें ↗</a>
+                ${canDel ? `<button type="button" class="btn red sm" data-dlnk="${esc(lk.id)}">🗑️</button>` : ''}
+              </div>
+            </div>`;
+          }).join('') : '<div class="empty"><big>🔗</big>अभी कोई Useful Link नहीं जोड़ा गया है।</div>'}
+        </div>
+        <div id="paneSjobs" style="display:${activeTab === 'jobs' ? 'block' : 'none'}">${jobsHtml}</div>
       </div>`;
+
+      $('#tabUlinks').onclick = () => { activeTab = 'links'; $('#tabUlinks').classList.add('on'); $('#tabSjobs').classList.remove('on'); $('#paneUlinks').style.display = 'block'; $('#paneSjobs').style.display = 'none'; };
+      $('#tabSjobs').onclick = () => { activeTab = 'jobs'; $('#tabSjobs').classList.add('on'); $('#tabUlinks').classList.remove('on'); $('#paneSjobs').style.display = 'block'; $('#paneUlinks').style.display = 'none'; };
+
+      if (isStaff && $('#btnSyncJobs')) {
+        $('#btnSyncJobs').onclick = async () => {
+          const btn = $('#btnSyncJobs'); btn.disabled = true; btn.textContent = '⏳ Sync...';
+          try {
+            const r = await api('/jobs/sync', { method: 'POST', body: {} });
+            toast(`Jobs Sync पूरा: +${r.added || 0} नए, -${r.removed || 0} Expired हटाए ✅`, 'ok');
+            loadLinks();
+          } catch (e) { toast(e.message, 'err'); btn.disabled = false; btn.textContent = '🔄 Sync Now'; }
+        };
+      }
+      if (isStaff && $('#btnAddJob')) {
+        $('#btnAddJob').onclick = () => {
+          const ov = sheet(`<h3>💼 नई Sarkari Job / Exam जोड़ें</h3><form id="addJobF">
+            ${fld('title', 'पद / परीक्षा का नाम *', '', 'text', 'required maxlength="160" placeholder="जैसे: Bihar Police Constable Online Form 2027"')}
+            <label>Category</label>
+            <select name="category">
+              <option value="latest_job">🔥 Latest Job</option>
+              <option value="admit_card">🎫 Admit Card</option>
+              <option value="result">📊 Result</option>
+              <option value="scholarship">🎓 Scholarship</option>
+            </select>
+            ${fld('org', 'विभाग / बोर्ड', '', 'text', 'maxlength="80" placeholder="जैसे: CSBC / BPSC / SSC / BSEB"')}
+            <div class="two">${fld('startDate', 'Start Date', new Date().toISOString().slice(0, 10), 'date')}${fld('lastDate', 'Last Date (Expiry) *', '', 'date', 'required')}</div>
+            ${fld('url', 'Official Website Link *', '', 'text', 'required placeholder="https://..."')}
+            <button type="submit" class="btn block">💾 Job Publish करें</button>
+          </form>`);
+          onForm(ov, async (d) => {
+            await api('/jobs', { method: 'POST', body: d });
+            ov.close(); toast('Job जोड़ दी गई ✅', 'ok'); activeTab = 'jobs'; loadLinks();
+          });
+        };
+      }
+      v.querySelectorAll('[data-djob]').forEach((b) => {
+        b.onclick = async () => {
+          if (!confirm('यह Job पोस्ट हटाएं?')) return;
+          try { await api('/jobs/' + encodeURIComponent(b.dataset.djob), { method: 'DELETE' }); toast('Job हटाई गई', 'ok'); loadLinks(); }
+          catch (e) { toast(e.message, 'err'); }
+        };
+      });
       if (isStaff && $('#inlineLinkForm')) {
         $('#inlineLinkForm').onsubmit = async (e) => {
           e.preventDefault();
@@ -3237,27 +3326,88 @@ function openComplaintModal() {
     };
   }
 
+  function dlPermsHtml(doc = null, label = '⬇️ किसे डाउनलोड (Save) की अनुमति है?') {
+    const roles = (doc && Array.isArray(doc.downloadRoles)) ? doc.downloadRoles : ['admin', 'director', 'teacher'];
+    const users = (doc && Array.isArray(doc.downloadUsers)) ? doc.downloadUsers.join(', ') : '';
+    return `<div style="background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0">
+      <div style="font-size:.82rem;font-weight:700;color:var(--gold);margin-bottom:6px">${label}</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:.8rem;margin-bottom:6px">
+        <label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" name="dl_admin" checked disabled> Admin</label>
+        <label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" name="dl_director" ${roles.includes('director') ? 'checked' : ''}> Director</label>
+        <label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" name="dl_teacher" ${roles.includes('teacher') ? 'checked' : ''}> Teacher</label>
+        <label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" name="dl_student" ${roles.includes('student') ? 'checked' : ''}> Students (Unlocked)</label>
+      </div>
+      <input name="downloadUsers" value="${esc(users)}" placeholder="खास Student Roll No / ID (कॉमा से अलग, जैसे: BBCC-101, BBCC-105)" style="margin:0;font-size:.78rem;padding:7px 10px">
+    </div>`;
+  }
+  function collectDlPerms(formEl) {
+    const roles = ['admin'];
+    if ($('input[name="dl_director"]', formEl)?.checked) roles.push('director');
+    if ($('input[name="dl_teacher"]', formEl)?.checked) roles.push('teacher');
+    if ($('input[name="dl_student"]', formEl)?.checked) roles.push('student');
+    const rawU = ($('input[name="downloadUsers"]', formEl)?.value || '').trim();
+    return { downloadRoles: roles, downloadUsers: rawU ? rawU.split(/[,\s]+/).filter(Boolean) : [] };
+  }
+
   function libSheet(it) {
     if (!it) return;
     const canDelete = S.user.role === 'admin' || (hasPerm('library_manage') && (S.user.role === 'director' || it.byId === S.user.id)) || (S.user.role === 'teacher' && it.byId === S.user.id);
+    const canDl = it.canDownload !== undefined ? Boolean(it.canDownload) : (S.user.role !== 'student');
     const ov = sheet(`<h3>${libIcon(it)} ${esc(it.title)}</h3>
     ${it.coverUrl ? `<img src="${esc(it.coverUrl)}" style="width:100%;max-height:180px;object-fit:contain;border-radius:14px;margin-bottom:10px;background:rgba(0,0,0,.3)" alt="">` : ''}
     ${it.description ? `<p class="mut">${esc(it.description)}</p>` : ''}
-    ${kv([['विषय', it.subject], ['कीमत', (Number(it.price) || 0) > 0 ? '₹' + it.price : 'Free'], ['स्थिति', it.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड'], ['किसने डाला', it.byName], ['तारीख', fmt(it.createdAt)], ['फ़ाइल', it.fileName]])}
+    ${kv([['विषय', it.subject], ['कीमत', (Number(it.price) || 0) > 0 ? '₹' + it.price : 'Free'], ['स्थिति', it.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड'], ['डाउनलोड', canDl ? '⬇️ अनुमत' : '🔒 View-Only'], ['किसने डाला', it.byName], ['तारीख', fmt(it.createdAt)], ['फ़ाइल', it.fileName]])}
     <div class="${canDelete ? 'two' : ''}">
       ${it.unlocked
-        ? `<button class="btn block" data-o>${it.kind === 'link' ? '🔗 लिंक खोलें' : (S.user.role === 'student' ? '📖 ऐप में पढ़ें (View Only)' : '📖 खोलें / Save PDF')}</button>`
+        ? `<button class="btn block" data-o>${it.kind === 'link' ? '🔗 लिंक खोलें' : (canDl ? '📖 खोलें / Save PDF' : '📖 ऐप में पढ़ें (View Only)')}</button>`
         : `<button class="btn block" data-pay>💳 ₹${Number(it.price) || 0} पेमेंट कर अनलॉक करें</button>`}
-      ${canDelete ? '<button class="btn red" data-d>🗑️ हटाएं</button>' : ''}
-    </div>`);
+      ${canDelete ? '<button class="btn ghost" data-edit-lib>✏️ Edit / Download</button>' : ''}
+    </div>
+    ${canDelete ? '<button class="btn red block" style="margin-top:8px" data-d>🗑️ हटाएं</button>' : ''}`);
 
     if (it.unlocked && $('[data-o]', ov)) {
       $('[data-o]', ov).onclick = async () => {
         try {
-          const url = it.kind === 'link' ? it.url : (await api('/files/' + it.fileId + '/link')).url;
+          const r = it.kind === 'link' ? { url: it.url, canDownload: canDl } : (await api('/files/' + it.fileId + '/link'));
           ov.close();
-          openInAppDoc({ url, title: it.title, mime: it.mime || '', kind: it.kind, fileName: it.fileName || '' });
+          openInAppDoc({ url: r.url, title: it.title, mime: it.mime || '', kind: it.kind, fileName: it.fileName || '', canDownload: r.canDownload });
         } catch (e) { toast(e.message, 'err'); }
+      };
+    }
+    if (canDelete && $('[data-edit-lib]', ov)) {
+      $('[data-edit-lib]', ov).onclick = () => {
+        ov.remove();
+        const el = sheet(`<h3>✏️ E-Book / PDF Edit करें</h3><form id="editLibForm">
+          ${fld('title', 'बुक / नोट्स का नाम *', it.title, 'text', 'required maxlength="120"')}
+          ${fld('subject', 'विषय', it.subject || '', 'text', 'maxlength="60"')}
+          ${fld('price', 'कीमत (₹) — 0 मतलब Free', String(Number(it.price) || 0), 'number', 'min="0" required')}
+          <label>संक्षिप्त विवरण</label><textarea name="description" rows="2" maxlength="350">${esc(it.description || '')}</textarea>
+          <label>नया कवर फोटो (सिर्फ बदलना हो तो)</label><input name="cover" type="file" accept="image/png,image/jpeg,image/webp">
+          ${fld('link', 'नया लिंक (सिर्फ बदलना हो तो)', it.kind === 'link' ? (it.url || '') : '', 'url', 'placeholder="https://..."')}
+          <label>या नया PDF / फ़ाइल चुनें (सिर्फ बदलना हो तो, 7 MB तक)</label><input name="f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx,.ppt,.pptx,.xls,.xlsx">
+          ${dlPermsHtml(it)}
+          <button type="submit" class="btn block">💾 E-Book Save करें</button>
+        </form>`);
+        const ef = $('#editLibForm', el);
+        ef.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const b = $('button[type=submit]', ef); b.disabled = true;
+          try {
+            const d = Object.fromEntries(new FormData(ef));
+            const body = Object.assign({ title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 }, collectDlPerms(ef));
+            const cov = $('input[name="cover"]', ef).files[0];
+            if (cov) body.coverData = await readB64(cov);
+            const file = $('input[name="f"]', ef).files[0];
+            if (file) {
+              if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
+              const b64 = await readB64(file);
+              body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
+            } else if (d.link) body.link = d.link;
+            await api('/library/' + it.id, { method: 'PUT', body });
+            el.close(); toast('E-Book / PDF अपडेट हो गई ✅', 'ok');
+            if (window.__reloadLib) window.__reloadLib(); else go();
+          } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
+        });
       };
     }
     if (!it.unlocked && $('[data-pay]', ov)) {
@@ -3281,27 +3431,29 @@ function openComplaintModal() {
     ${sr.description ? `<p class="mut">${esc(sr.description)}</p>` : ''}
     ${kv([['विषय', sr.subject], ['कुल Days', String(days.length)], ['कीमत', (Number(sr.price) || 0) > 0 ? '₹' + sr.price : 'Free'], ['स्थिति', sr.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड']])}
     ${!sr.unlocked ? `<button class="btn block" style="margin-bottom:12px" data-pay-sr>💳 ₹${Number(sr.price) || 0} देकर पूरी Series अनलॉक करें</button>` : ''}
-    ${canDelSeries ? '<button class="btn ghost block" style="margin-bottom:12px" data-edit-sr>✏️ Series Edit करें (नाम / कीमत / कवर)</button>' : ''}
+    ${canDelSeries ? '<button class="btn ghost block" style="margin-bottom:12px" data-edit-sr>✏️ Series Edit व Download Setting</button>' : ''}
     <h4>📂 Series File Explorer (${days.length} फ़ाइलें / Days)</h4>
     <div class="file-explorer-head"><span>📁 / ${esc(sr.title)}</span><span>${days.length} Items</span></div>
     <div id="srDaysList">${days.length ? days.map((d) => {
       const fIcon = d.kind === 'link' ? '🔗' : (d.mime === 'application/pdf' || /\.pdf$/i.test(d.fileName || '') ? '📕' : (/^image/.test(d.mime || '') ? '🖼️' : '📄'));
       const ext = d.kind === 'link' ? 'LINK' : ((d.fileName && d.fileName.includes('.')) ? d.fileName.split('.').pop().slice(0, 6) : 'PDF');
+      const dayLocked = Boolean(d.locked);
+      const canOpenDay = sr.unlocked && (canDelSeries || canEdit || !dayLocked);
       return `
-      <div class="file-card">
-        <div class="file-card-ic">${fIcon}</div>
+      <div class="file-card" style="${dayLocked ? 'opacity:.85;border-color:rgba(248,113,113,.38)' : ''}">
+        <div class="file-card-ic">${dayLocked ? '🔒' : fIcon}</div>
         <div class="file-card-meta">
-          <b>${esc(d.title)}</b>
+          <b>${esc(d.title)} ${dayLocked ? '<span class="tag off" style="font-size:.64rem">Locked</span>' : ''}</b>
           <div class="file-card-sub">
             <span class="file-ext">Day ${esc(d.dayNo || 1)} • ${esc(ext)}</span>
             ${d.size ? `<span>${fmtBytes(d.size)}</span>` : ''}
             ${d.date ? `<span>📅 ${esc(d.date)}</span>` : ''}
-            ${d.fileName ? `<span>${esc(d.fileName)}</span>` : ''}
+            ${d.canDownload ? '<span style="color:#6ee7b7">⬇️ DL On</span>' : ''}
           </div>
         </div>
-        <div style="display:flex;gap:5px;align-items:center">
-          ${sr.unlocked ? `<button class="btn sm" data-open-day="${esc(d.id)}">📖 खोलें</button>` : '<span class="tag lock">🔒</span>'}
-          ${canDelSeries ? `<button class="btn ghost sm" data-edit-day="${esc(d.id)}">✏️</button><button class="btn red sm" data-del-day="${esc(d.id)}">🗑️</button>` : ''}
+        <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+          ${canOpenDay ? `<button class="btn sm" data-open-day="${esc(d.id)}">📖 खोलें</button>` : '<span class="tag lock">🔒</span>'}
+          ${canDelSeries ? `<button class="btn ghost sm" data-lock-day="${esc(d.id)}" title="${dayLocked ? 'Unlock करें' : 'Lock करें'}">${dayLocked ? '🔓' : '🔒'}</button><button class="btn ghost sm" data-edit-day="${esc(d.id)}">✏️</button><button class="btn red sm" data-del-day="${esc(d.id)}">🗑️</button>` : ''}
         </div>
       </div>`;
     }).join('') : '<div class="empty"><big>📂</big>इस फोल्डर में अभी कोई फ़ाइल / Day नहीं जुड़ा है।</div>'}
@@ -3312,6 +3464,8 @@ function openComplaintModal() {
         ${fld('title', 'Day का टॉपिक / नाम *', '', 'text', 'required maxlength="120"')}
         ${fld('link', 'लिंक (वैकल्पिक)', '', 'url', 'placeholder="https://..."')}
         <label>या PDF / फ़ाइल चुनें (7 MB तक)</label><input name="f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx">
+        <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;margin:6px 0"><input type="checkbox" name="locked" value="1"> 🔒 इस Day को अभी Lock रखें</label>
+        ${dlPermsHtml(sr, '⬇️ इस Day के Download नियम (वैकल्पिक)')}
         <button type="submit" class="btn block">＋ Day जोड़ें</button>
       </form>` : ''}
     ${canDelSeries ? '<button class="btn red block" style="margin-top:12px" data-del-sr>🗑️ पूरी Series हटाएं</button>' : ''}`);
@@ -3328,6 +3482,7 @@ function openComplaintModal() {
         ${fld('price', 'कीमत (₹) — 0 मतलब Free', String(Number(sr.price) || 0), 'number', 'min="0" required')}
         <label>विवरण</label><textarea name="description" rows="2" maxlength="350">${esc(sr.description || '')}</textarea>
         <label>नया कवर फोटो (सिर्फ बदलना हो तो)</label><input name="cover" type="file" accept="image/*">
+        ${dlPermsHtml(sr, '⬇️ पूरी Series के लिए Download अनुमति')}
         <button type="submit" class="btn block">💾 Series Save करें</button></form>`);
         const ef = $('form', es);
         ef.addEventListener('submit', async (e) => {
@@ -3335,7 +3490,7 @@ function openComplaintModal() {
           const b = $('button[type=submit]', ef); b.disabled = true;
           try {
             const d = Object.fromEntries(new FormData(ef));
-            const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
+            const body = Object.assign({ title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 }, collectDlPerms(ef));
             const cov = $('input[name="cover"]', ef).files[0];
             if (cov) body.coverData = await readB64(cov);
             await api('/series/' + sr.id, { method: 'PUT', body });
@@ -3345,6 +3500,21 @@ function openComplaintModal() {
         });
       };
     }
+    ov.querySelectorAll('[data-lock-day]').forEach((b) => {
+      b.onclick = async () => {
+        const d = days.find((x) => x.id === b.dataset.lockDay);
+        if (!d) return;
+        const nextLock = !d.locked;
+        try {
+          await api(`/series/${sr.id}/days/${d.id}`, { method: 'PUT', body: { locked: nextLock } });
+          d.locked = nextLock;
+          ov.close();
+          toast(nextLock ? `Day ${d.dayNo} लॉक हो गया 🔒` : `Day ${d.dayNo} अनलॉक हो गया 🔓`, 'ok');
+          if (window.__reloadLib) await window.__reloadLib();
+          seriesSheet(Object.assign({}, sr, { days }));
+        } catch (er) { toast(er.message, 'err'); }
+      };
+    });
     ov.querySelectorAll('[data-edit-day]').forEach((b) => {
       b.onclick = () => {
         const d = days.find((x) => x.id === b.dataset.editDay);
@@ -3355,6 +3525,8 @@ function openComplaintModal() {
         ${fld('title', 'Day का टॉपिक / नाम *', d.title, 'text', 'required maxlength="120"')}
         ${fld('link', 'नया लिंक (सिर्फ बदलना हो तो)', d.kind === 'link' ? d.url : '', 'url', 'placeholder="https://..."')}
         <label>या नया PDF / फ़ाइल चुनें (सिर्फ बदलना हो तो)</label><input name="f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx">
+        <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;margin:6px 0"><input type="checkbox" name="locked" ${d.locked ? 'checked' : ''}> 🔒 यह Day छात्रों के लिए Lock रखें</label>
+        ${dlPermsHtml(Array.isArray(d.downloadRoles) ? d : sr, '⬇️ इस Day के Download नियम')}
         <button type="submit" class="btn block">💾 Day Save करें</button></form>`);
         const ef = $('form', ed);
         ef.addEventListener('submit', async (e) => {
@@ -3362,7 +3534,7 @@ function openComplaintModal() {
           const btn = $('button[type=submit]', ef); btn.disabled = true;
           try {
             const fd = Object.fromEntries(new FormData(ef));
-            const body = { dayNo: Number(fd.dayNo) || 1, title: fd.title, date: fd.date };
+            const body = Object.assign({ dayNo: Number(fd.dayNo) || 1, title: fd.title, date: fd.date, locked: $('input[name="locked"]', ef).checked }, collectDlPerms(ef));
             const file = $('input[name="f"]', ef).files[0];
             if (file) {
               if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
@@ -3381,9 +3553,9 @@ function openComplaintModal() {
         const d = days.find((x) => x.id === b.dataset.openDay);
         if (!d) return;
         try {
-          const url = d.kind === 'link' ? d.url : (await api('/files/' + d.fileId + '/link')).url;
+          const r = d.kind === 'link' ? { url: d.url, canDownload: d.canDownload } : (await api('/files/' + d.fileId + '/link'));
           ov.close();
-          openInAppDoc({ url, title: `Day ${d.dayNo || 1}: ${d.title}`, mime: d.mime || '', kind: d.kind, fileName: d.fileName || '' });
+          openInAppDoc({ url: r.url, title: `Day ${d.dayNo || 1}: ${d.title}`, mime: d.mime || '', kind: d.kind, fileName: d.fileName || '', canDownload: r.canDownload });
         } catch (e) { toast(e.message, 'err'); }
       };
     });
@@ -3404,7 +3576,7 @@ function openComplaintModal() {
         const btn = $('button[type=submit]', df); btn.disabled = true;
         try {
           const d = Object.fromEntries(new FormData(df));
-          const body = { dayNo: Number(d.dayNo) || 1, title: d.title, date: d.date };
+          const body = Object.assign({ dayNo: Number(d.dayNo) || 1, title: d.title, date: d.date, locked: $('input[name="locked"]', df).checked }, collectDlPerms(df));
           const file = $('input[name="f"]', df).files[0];
           if (file) {
             if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
@@ -5627,7 +5799,7 @@ function openComplaintModal() {
           return;
         }
         // Only reload active view on genuine shared content updates (never on visits/telemetry/typing)
-        const RELOAD_COLS = new Set(['library', 'series', 'useful_links', 'mcq_test', 'mcq_tests', 'settings']);
+        const RELOAD_COLS = new Set(['library', 'series', 'useful_links', 'jobs', 'mcq_test', 'mcq_tests', 'settings']);
         if (!RELOAD_COLS.has(msg.col)) return;
         clearTimeout(sseSyncTimer);
         sseSyncTimer = setTimeout(async () => {

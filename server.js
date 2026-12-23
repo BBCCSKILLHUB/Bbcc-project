@@ -103,7 +103,7 @@ function envRoleForEmail(email) {
 // ---------------------------------------------------------------- realtime SSE sync & storage
 const sseClients = new Set();
 const ssePeers = new Map();
-const SSE_BROADCAST_COLS = new Set(['library', 'series', 'settings', 'useful_links', 'mcq_test', 'mcq_tests', 'live_class', 'live_sig', 'app_update', 'push_alert', 'bharti_live_req', 'bharti_chats', 'complaints', 'enquiries', 'payments', 'users']);
+const SSE_BROADCAST_COLS = new Set(['library', 'series', 'settings', 'useful_links', 'jobs', 'mcq_test', 'mcq_tests', 'live_class', 'live_sig', 'app_update', 'push_alert', 'bharti_live_req', 'bharti_chats', 'complaints', 'enquiries', 'payments', 'users']);
 function emitToUser(userId, obj) {
     let delivered = 0;
     const target = String(userId || '');
@@ -145,9 +145,9 @@ let liveClass = null;
 const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
-const APP_VERSION = 'v39';
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'useful_links', 'wa_messages'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], useful_links: [], wa_messages: [] };
+const APP_VERSION = 'v42';
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'useful_links', 'jobs', 'wa_messages'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], useful_links: [], jobs: [], wa_messages: [] };
 let __cfgCache = { data: null, exp: 0 };
 let mongo = null;
 let saveTimer = null;
@@ -477,6 +477,40 @@ async function saveImageAsset(val, fallbackUrl) {
     }
     if (v.startsWith('/') || /^https?:\/\//i.test(v)) return v.slice(0, 500);
     return fallbackUrl || '';
+}
+
+function normDownloadPerms(body, fallback = null) {
+    const allowedRoles = ['admin', 'director', 'teacher', 'student'];
+    let downloadRoles = null;
+    if (Array.isArray(body.downloadRoles)) {
+        downloadRoles = Array.from(new Set(body.downloadRoles.map((r) => normalizeRole(r)).filter((r) => allowedRoles.includes(r))));
+        if (!downloadRoles.includes('admin')) downloadRoles.unshift('admin');
+    } else if (fallback && Array.isArray(fallback.downloadRoles)) {
+        downloadRoles = fallback.downloadRoles.slice();
+    } else {
+        downloadRoles = ['admin', 'director', 'teacher'];
+    }
+    let downloadUsers = [];
+    if (Array.isArray(body.downloadUsers)) {
+        downloadUsers = Array.from(new Set(body.downloadUsers.map((x) => str(x, 60)).filter(Boolean)));
+    } else if (typeof body.downloadUsers === 'string') {
+        downloadUsers = Array.from(new Set(body.downloadUsers.split(/[,\s]+/).map((x) => str(x, 60)).filter(Boolean)));
+    } else if (fallback && Array.isArray(fallback.downloadUsers)) {
+        downloadUsers = fallback.downloadUsers.slice();
+    }
+    return { downloadRoles, downloadUsers };
+}
+
+function canUserDownload(user, doc, subDay = null) {
+    if (!user) return false;
+    const role = normalizeRole(user.role);
+    if (role === 'admin') return true;
+    const src = (subDay && Array.isArray(subDay.downloadRoles)) ? subDay : doc;
+    const roles = (src && Array.isArray(src.downloadRoles)) ? src.downloadRoles : ['admin', 'director', 'teacher'];
+    const users = (src && Array.isArray(src.downloadUsers)) ? src.downloadUsers : [];
+    const uidMatch = users.includes(user.id) || (user.roll && users.includes(String(user.roll)));
+    if (uidMatch) return true;
+    return roles.includes(role);
 }
 
 function hasContentAccess(user, kind, doc) {
@@ -1526,16 +1560,19 @@ app.delete('/api/complaints/:id', authStaffPerm('complaints'), wrap(async (req, 
     res.json({ ok: true });
 }));
 
-// ---- library (ONLY admin/permitted director/teacher can upload; students CANNOT upload)
+// ---- library (ONLY admin/permitted director/teacher can upload/edit; students CANNOT upload)
 app.get('/api/library', auth(), wrap(async (req, res) => {
     const all = (await db.all('library')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     const items = all.map((it) => {
         const unlocked = hasContentAccess(req.user, 'library', it);
+        const canDownload = unlocked && canUserDownload(req.user, it);
         const safe = {
             id: it.id, title: it.title, subject: it.subject || 'General', description: it.description || '',
             price: Math.max(0, Number(it.price) || 0), coverUrl: it.coverUrl || '',
             kind: it.kind, fileName: it.fileName || '', mime: it.mime || '', size: it.size || 0,
-            byId: it.byId, byName: it.byName, byRole: it.byRole, createdAt: it.createdAt, unlocked
+            downloadRoles: Array.isArray(it.downloadRoles) ? it.downloadRoles : ['admin', 'director', 'teacher'],
+            downloadUsers: Array.isArray(it.downloadUsers) ? it.downloadUsers : [],
+            byId: it.byId, byName: it.byName, byRole: it.byRole, createdAt: it.createdAt, unlocked, canDownload
         };
         if (unlocked) {
             if (it.fileId) safe.fileId = it.fileId;
@@ -1559,9 +1596,11 @@ app.post('/api/library', authStaffPerm('library_manage', true), wrap(async (req,
         if (!fileBuf.length || fileBuf.length > MAX_FILE) return bad(res, 'फ़ाइल 7 MB से छोटी होनी चाहिए');
     }
     const coverUrl = await saveImageAsset(req.body.coverData || req.body.coverUrl, '');
+    const dlPerms = normDownloadPerms(req.body);
 
     const item = {
         id: uid(), title, subject, description, price, coverUrl,
+        downloadRoles: dlPerms.downloadRoles, downloadUsers: dlPerms.downloadUsers,
         byId: req.user.id, byName: req.user.name, byRole: req.user.role,
         createdAt: new Date().toISOString()
     };
@@ -1577,7 +1616,47 @@ app.post('/api/library', authStaffPerm('library_manage', true), wrap(async (req,
     }
     await db.insert('library', item);
     notifyAllStudentsNewContent({ title: item.title, subject: item.subject, kindLabel: 'E-Book / Notes', byName: req.user.name });
-    res.json({ item: Object.assign({}, item, { unlocked: true }) });
+    res.json({ item: Object.assign({}, item, { unlocked: true, canDownload: canUserDownload(req.user, item) }) });
+}));
+
+app.put('/api/library/:id', authStaffPerm('library_manage', true), wrap(async (req, res) => {
+    const it = await db.get('library', req.params.id);
+    if (!it) return bad(res, 'आइटम नहीं मिला', 404);
+    if (req.user.role !== 'admin' && req.user.role !== 'director' && it.byId !== req.user.id) {
+        return bad(res, 'आप सिर्फ अपना डाला हुआ E-Book एडिट कर सकते हैं', 403);
+    }
+    const patch = {};
+    if (req.body.title !== undefined && str(req.body.title, 120).length >= 2) patch.title = str(req.body.title, 120);
+    if (req.body.subject !== undefined) patch.subject = str(req.body.subject, 60) || 'General';
+    if (req.body.description !== undefined) patch.description = str(req.body.description, 350);
+    if (req.body.price !== undefined) patch.price = Math.max(0, Math.round(Number(req.body.price) || 0));
+    if (req.body.coverData || req.body.coverUrl) {
+        patch.coverUrl = await saveImageAsset(req.body.coverData || req.body.coverUrl, it.coverUrl || '');
+    }
+    if (req.body.downloadRoles !== undefined || req.body.downloadUsers !== undefined) {
+        const dl = normDownloadPerms(req.body, it);
+        patch.downloadRoles = dl.downloadRoles;
+        patch.downloadUsers = dl.downloadUsers;
+    }
+    const f = req.body.file;
+    if (f && f.data) {
+        const mime = str(f.mime, 100);
+        if (!MIME_OK[mime]) return bad(res, 'यह फ़ाइल प्रकार अनुमत नहीं है (PDF, फोटो, Word, PPT, Excel, Text)');
+        const buf = Buffer.from(String(f.data), 'base64');
+        if (!buf.length || buf.length > MAX_FILE) return bad(res, 'फ़ाइल 7 MB से छोटी होनी चाहिए');
+        if (it.fileId) await db.remove('files', it.fileId).catch(() => { });
+        const fid = uid();
+        const extractedText = bharti.extractTextFromFileBuffer(buf, mime, str(f.name, 120));
+        await db.insert('files', { id: fid, name: str(f.name, 120) || 'file', mime, size: buf.length, isPublicAsset: false, extractedText, data: buf.toString('base64') });
+        Object.assign(patch, { kind: 'file', fileId: fid, fileName: str(f.name, 120) || 'file', mime, size: buf.length, url: '' });
+    } else if (req.body.link && /^https?:\/\/\S+$/i.test(str(req.body.link, 500))) {
+        if (it.fileId) await db.remove('files', it.fileId).catch(() => { });
+        Object.assign(patch, { kind: 'link', url: str(req.body.link, 500), fileId: '', fileName: '', mime: '', size: 0 });
+    }
+    patch.updatedAt = new Date().toISOString();
+    await db.update('library', it.id, patch);
+    const updated = await db.get('library', it.id);
+    res.json({ ok: true, item: Object.assign({}, updated, { unlocked: true, canDownload: canUserDownload(req.user, updated) }) });
 }));
 
 app.delete('/api/library/:id', authStaffPerm('library_manage', true), wrap(async (req, res) => {
@@ -1592,12 +1671,22 @@ app.delete('/api/library/:id', authStaffPerm('library_manage', true), wrap(async
 
 // ---- e-book series (Day-wise unlockable series by Admin/Permitted Director/Teacher)
 app.get('/api/series', auth(), wrap(async (req, res) => {
+    const isStaff = req.user.role === 'admin' || req.user.role === 'director' || req.user.role === 'teacher';
     const all = (await db.all('series')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     const list = all.map((s) => {
         const unlocked = hasContentAccess(req.user, 'series', s);
         const days = (Array.isArray(s.days) ? s.days : []).map((d) => {
-            const out = { id: d.id, dayNo: d.dayNo, title: d.title, date: d.date || '', kind: d.kind, fileName: d.fileName || '', mime: d.mime || '' };
-            if (unlocked) {
+            const isDayLocked = Boolean(d.locked);
+            const dayUnlocked = isStaff || (unlocked && !isDayLocked);
+            const canDownload = dayUnlocked && canUserDownload(req.user, s, d);
+            const out = {
+                id: d.id, dayNo: d.dayNo, title: d.title, date: d.date || '', kind: d.kind,
+                fileName: d.fileName || '', mime: d.mime || '', size: d.size || 0,
+                locked: isDayLocked, unlocked: dayUnlocked, canDownload,
+                downloadRoles: Array.isArray(d.downloadRoles) ? d.downloadRoles : null,
+                downloadUsers: Array.isArray(d.downloadUsers) ? d.downloadUsers : null
+            };
+            if (dayUnlocked) {
                 if (d.fileId) out.fileId = d.fileId;
                 if (d.url) out.url = d.url;
             }
@@ -1606,8 +1695,10 @@ app.get('/api/series', auth(), wrap(async (req, res) => {
         return {
             id: s.id, title: s.title, subject: s.subject || 'Series', description: s.description || '',
             price: Math.max(0, Number(s.price) || 0), coverUrl: s.coverUrl || '',
+            downloadRoles: Array.isArray(s.downloadRoles) ? s.downloadRoles : ['admin', 'director', 'teacher'],
+            downloadUsers: Array.isArray(s.downloadUsers) ? s.downloadUsers : [],
             byId: s.byId, byName: s.byName, byRole: s.byRole, createdAt: s.createdAt,
-            days, unlocked
+            days, unlocked, canDownload: unlocked && canUserDownload(req.user, s)
         };
     });
     res.json({ series: list });
@@ -1618,14 +1709,16 @@ app.post('/api/series', authStaffPerm('library_manage', true), wrap(async (req, 
     if (title.length < 2) return bad(res, 'सीरीज़ का नाम लिखें');
     const price = Math.max(0, Math.round(Number(req.body.price) || 0));
     const coverUrl = await saveImageAsset(req.body.coverData || req.body.coverUrl, '');
+    const dl = normDownloadPerms(req.body);
     const s = {
         id: 'ser_' + uid(), title, subject: subject || 'E-Book Series', description, price, coverUrl,
+        downloadRoles: dl.downloadRoles, downloadUsers: dl.downloadUsers,
         days: [], byId: req.user.id, byName: req.user.name, byRole: req.user.role,
         createdAt: new Date().toISOString()
     };
     await db.insert('series', s);
     notifyAllStudentsNewContent({ title: s.title, subject: s.subject, kindLabel: 'E-Book Series', byName: req.user.name });
-    res.json({ series: Object.assign({}, s, { unlocked: true }) });
+    res.json({ series: Object.assign({}, s, { unlocked: true, canDownload: canUserDownload(req.user, s) }) });
 }));
 
 app.put('/api/series/:id', authStaffPerm('library_manage', true), wrap(async (req, res) => {
@@ -1637,6 +1730,11 @@ app.put('/api/series/:id', authStaffPerm('library_manage', true), wrap(async (re
     if (req.body.subject !== undefined) patch.subject = str(req.body.subject, 60) || 'E-Book Series';
     if (req.body.description !== undefined) patch.description = str(req.body.description, 350);
     if (req.body.price !== undefined) patch.price = Math.max(0, Math.round(Number(req.body.price) || 0));
+    if (req.body.downloadRoles !== undefined || req.body.downloadUsers !== undefined) {
+        const dl = normDownloadPerms(req.body, s);
+        patch.downloadRoles = dl.downloadRoles;
+        patch.downloadUsers = dl.downloadUsers;
+    }
     if (req.body.coverData || req.body.coverUrl) {
         patch.coverUrl = await saveImageAsset(req.body.coverData || req.body.coverUrl, s.coverUrl || '');
     }
@@ -1657,6 +1755,12 @@ app.put('/api/series/:id/days/:dayId', authStaffPerm('library_manage', true), wr
     if (req.body.dayNo !== undefined) cur.dayNo = Number(req.body.dayNo) || cur.dayNo;
     if (req.body.title !== undefined && str(req.body.title, 120).length >= 2) cur.title = str(req.body.title, 120);
     if (req.body.date !== undefined) cur.date = str(req.body.date, 30);
+    if (req.body.locked !== undefined) cur.locked = Boolean(req.body.locked);
+    if (req.body.downloadRoles !== undefined || req.body.downloadUsers !== undefined) {
+        const dl = normDownloadPerms(req.body, cur.downloadRoles ? cur : s);
+        cur.downloadRoles = dl.downloadRoles;
+        cur.downloadUsers = dl.downloadUsers;
+    }
 
     const f = req.body.file;
     if (f && f.data) {
@@ -1691,7 +1795,12 @@ app.post('/api/series/:id/days', authStaffPerm('library_manage', true), wrap(asy
     const days = Array.isArray(s.days) ? s.days.slice() : [];
     const dayNo = Number(req.body.dayNo) || (days.length + 1);
     const date = str(req.body.date, 30);
-    const dObj = { id: 'day_' + uid(), dayNo, title, date };
+    const dObj = { id: 'day_' + uid(), dayNo, title, date, locked: Boolean(req.body.locked) };
+    if (req.body.downloadRoles !== undefined || req.body.downloadUsers !== undefined) {
+        const dl = normDownloadPerms(req.body, s);
+        dObj.downloadRoles = dl.downloadRoles;
+        dObj.downloadUsers = dl.downloadUsers;
+    }
 
     const f = req.body.file;
     if (f && f.data) {
@@ -1737,23 +1846,33 @@ app.delete('/api/series/:id', authStaffPerm('library_manage', true), wrap(async 
     res.json({ ok: true });
 }));
 
-// ---- protected file links (enforces Student Unlock / Payment / Access Grant)
+// ---- protected file links (enforces Student Unlock / Day Lock / Per-item Download Permissions)
 app.get('/api/files/:id/link', auth(), wrap(async (req, res) => {
     const fid = req.params.id;
     const f = await db.get('files', fid);
     if (!f) return bad(res, 'File नहीं मिली', 404);
+    const libItem = await db.findOne('library', { fileId: fid });
+    let parentDoc = libItem || null;
+    let parentDay = null;
+    if (!parentDoc) {
+        const allSeries = await db.all('series');
+        for (const s of allSeries) {
+            const d = Array.isArray(s.days) ? s.days.find((x) => x.fileId === fid) : null;
+            if (d) { parentDoc = s; parentDay = d; break; }
+        }
+    }
     if (req.user.role === 'student') {
-        const libItem = await db.findOne('library', { fileId: fid });
-        let allowed = libItem ? hasContentAccess(req.user, 'library', libItem) : false;
-        if (!allowed) {
-            const allSeries = await db.all('series');
-            const ser = allSeries.find((s) => Array.isArray(s.days) && s.days.some((d) => d.fileId === fid));
-            if (ser && hasContentAccess(req.user, 'series', ser)) allowed = true;
+        let allowed = false;
+        if (libItem) allowed = hasContentAccess(req.user, 'library', libItem);
+        else if (parentDoc && parentDay) {
+            if (parentDay.locked) return bad(res, 'यह Day अभी Admin / Teacher द्वारा लॉक किया गया है 🔒', 403);
+            allowed = hasContentAccess(req.user, 'series', parentDoc);
         }
         if (!allowed) return bad(res, 'यह फ़ाइल लॉक्ड है! इसे पढ़ने के लिए पहले अनलॉक/भुगतान करें।', 403);
     }
-    const k = jwt.sign({ f: fid, dl: req.user.role !== 'student' }, JWT_SECRET, { expiresIn: '2m' });
-    res.json({ url: `/api/files/${fid}?k=${k}` });
+    const canDownload = parentDoc ? canUserDownload(req.user, parentDoc, parentDay) : (req.user.role !== 'student');
+    const k = jwt.sign({ f: fid, dl: canDownload }, JWT_SECRET, { expiresIn: '2m' });
+    res.json({ url: `/api/files/${fid}?k=${k}`, canDownload });
 }));
 
 app.get('/api/files/:id', wrap(async (req, res) => {
@@ -3247,6 +3366,148 @@ app.delete('/api/links/:id', auth('admin', 'director', 'teacher'), wrap(async (r
     res.json({ ok: true });
 }));
 
+// ---- Sarkari Result-Style Jobs Tab + Hourly BHARTI Automation (Zero Paid Tokens!)
+function todayYmd() { return new Date().toISOString().slice(0, 10); }
+function addDaysYmd(baseYmd, days) {
+    const d = new Date(baseYmd ? baseYmd + 'T00:00:00Z' : Date.now());
+    if (Number.isNaN(d.getTime())) return todayYmd();
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+}
+function decodeXmlText(s) {
+    return String(s || '')
+        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+        .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+        .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function parseRssItems(xml) {
+    const out = [];
+    const re = /<item>([\s\S]*?)<\/item>/gi;
+    let m;
+    while ((m = re.exec(String(xml || ''))) !== null && out.length < 15) {
+        const blk = m[1];
+        const t = (blk.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '';
+        const l = (blk.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '';
+        const p = (blk.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '';
+        const title = decodeXmlText(t).replace(/\s+-\s+[^-]{2,40}$/, '').trim();
+        const url = decodeXmlText(l).trim();
+        let pubYmd = todayYmd();
+        if (p) {
+            const pd = new Date(p);
+            if (!Number.isNaN(pd.getTime())) pubYmd = pd.toISOString().slice(0, 10);
+        }
+        if (title.length >= 6 && /^https?:\/\//i.test(url)) out.push({ title: title.slice(0, 140), url: url.slice(0, 500), pubYmd });
+    }
+    return out;
+}
+
+async function purgeExpiredJobs() {
+    const today = todayYmd();
+    const all = await db.all('jobs');
+    let removed = 0;
+    for (const j of all) {
+        if (j.lastDate && /^\d{4}-\d{2}-\d{2}$/.test(j.lastDate) && j.lastDate < today) {
+            await db.remove('jobs', j.id).catch(() => { });
+            removed++;
+        }
+    }
+    return removed;
+}
+
+let __jobsSyncRunning = false;
+async function syncSarkariJobsAuto() {
+    if (__jobsSyncRunning) return { ok: true, added: 0, removed: 0, skipped: true };
+    __jobsSyncRunning = true;
+    try {
+        const removed = await purgeExpiredJobs();
+        const existing = await db.all('jobs');
+        const seen = new Set(existing.map((j) => String(j.title || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, '').slice(0, 40)));
+        const feeds = [
+            { cat: 'latest_job', q: 'sarkari+result+latest+online+form+2026+2027', ttlDays: 30, org: 'Govt Exam / Recruitment' },
+            { cat: 'admit_card', q: 'sarkari+exam+admit+card+bihar+ssc+railway', ttlDays: 21, org: 'Exam Admit Card' },
+            { cat: 'result', q: 'sarkari+result+bihar+board+bseb+ssc+result', ttlDays: 21, org: 'Exam Result' },
+            { cat: 'scholarship', q: 'bihar+scholarship+online+form+student', ttlDays: 30, org: 'Student Scholarship' }
+        ];
+        let added = 0;
+        for (const f of feeds) {
+            const rssUrl = `https://news.google.com/rss/search?q=${f.q}&hl=en-IN&gl=IN&ceid=IN:en`;
+            try {
+                const ac = new AbortController();
+                const tm = setTimeout(() => ac.abort(), 9000);
+                const resp = await fetch(rssUrl, { headers: { 'User-Agent': 'Mozilla/5.0 BBCC-BhartiJobs/1.0' }, signal: ac.signal });
+                clearTimeout(tm);
+                if (!resp.ok) continue;
+                const xml = await resp.text();
+                const items = parseRssItems(xml).slice(0, 5);
+                for (const it of items) {
+                    const key = it.title.toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, '').slice(0, 40);
+                    if (!key || seen.has(key)) continue;
+                    seen.add(key);
+                    const lastDate = addDaysYmd(it.pubYmd, f.ttlDays);
+                    if (lastDate < todayYmd()) continue;
+                    await db.insert('jobs', {
+                        id: 'job_' + uid(),
+                        title: it.title,
+                        category: f.cat,
+                        org: f.org,
+                        startDate: it.pubYmd,
+                        lastDate,
+                        url: it.url,
+                        source: 'auto_bharti',
+                        createdAt: new Date().toISOString()
+                    });
+                    added++;
+                }
+            } catch { }
+        }
+        if (added > 0 || removed > 0) emitDbChange('jobs', { added, removed });
+        return { ok: true, added, removed };
+    } finally {
+        __jobsSyncRunning = false;
+    }
+}
+
+app.get('/api/jobs', auth(), wrap(async (req, res) => {
+    await purgeExpiredJobs();
+    const list = (await db.all('jobs'))
+        .sort((a, b) => String(b.startDate || b.createdAt || '').localeCompare(String(a.startDate || a.createdAt || '')));
+    res.json({ ok: true, jobs: list });
+}));
+
+app.post('/api/jobs', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const title = str(req.body.title, 160);
+    let url = str(req.body.url, 500);
+    const category = ['latest_job', 'admit_card', 'result', 'scholarship'].includes(req.body.category) ? req.body.category : 'latest_job';
+    const org = str(req.body.org, 80) || 'Official Notice';
+    const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.startDate || '')) ? String(req.body.startDate) : todayYmd();
+    const lastDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.lastDate || '')) ? String(req.body.lastDate) : addDaysYmd(startDate, 30);
+    if (!title) return bad(res, 'Job / Form का नाम लिखें');
+    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url)) return bad(res, 'सही Official Link डालें');
+    const doc = {
+        id: 'job_' + uid(), title, category, org, startDate, lastDate, url,
+        source: 'manual', byId: req.user.id, byName: req.user.name,
+        createdAt: new Date().toISOString()
+    };
+    await db.insert('jobs', doc);
+    emitDbChange('jobs', { id: doc.id });
+    res.json({ ok: true, job: doc });
+}));
+
+app.post('/api/jobs/sync', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const r = await syncSarkariJobsAuto();
+    res.json(r);
+}));
+
+app.delete('/api/jobs/:id', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const doc = await db.get('jobs', req.params.id);
+    if (!doc) return bad(res, 'Job नहीं मिला', 404);
+    await db.remove('jobs', doc.id);
+    emitDbChange('jobs', { id: doc.id, deleted: true });
+    res.json({ ok: true });
+}));
+
 // ---- BBCC WhatsApp (Encrypted Chat, Photo/Video/Doc/Location, Voice & Video Call — Zero Phone Numbers Exposed)
 function waRoomId(a, b) {
     return [String(a || ''), String(b || '')].sort().join('__');
@@ -3421,6 +3682,8 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
         console.log('[setup] Admin created from ADMIN_USERNAME / ADMIN_PASSWORD + ADMIN_EMAIL');
     }
     setInterval(purgeExpiredChats, 10 * 60 * 1000);
+    setInterval(syncSarkariJobsAuto, 60 * 60 * 1000); // Hourly BHARTI Sarkari Jobs auto-sync & expiry cleanup
+    setTimeout(() => { syncSarkariJobsAuto().catch(() => { }); }, 15000);
     app.listen(PORT, () => {
         console.log('BBCC Hub running on port ' + PORT);
         const selfUrl = (process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || '').trim().replace(/\/$/, '');
