@@ -3637,10 +3637,11 @@ function openComplaintModal() {
       const fIcon = d.kind === 'link' ? '🔗' : (d.mime === 'application/pdf' || /\.pdf$/i.test(d.fileName || '') ? '📕' : (/^image/.test(d.mime || '') ? '🖼️' : '📄'));
       const ext = d.kind === 'link' ? 'LINK' : ((d.fileName && d.fileName.includes('.')) ? d.fileName.split('.').pop().slice(0, 6) : 'PDF');
       const dayLocked = Boolean(d.locked);
+      const isPayOrLockedDay = !sr.unlocked || dayLocked;
       const canOpenDay = sr.unlocked && (canDelSeries || canEdit || !dayLocked);
       return `
-      <div class="file-card" style="${dayLocked ? 'opacity:.85;border-color:rgba(248,113,113,.38)' : ''}">
-        <div class="file-card-ic">${dayLocked ? '🔒' : fIcon}</div>
+      <div class="file-card ${isPayOrLockedDay ? 'day-fire-lock' : ''}">
+        <div class="file-card-ic">${isPayOrLockedDay ? '🔥' : fIcon}</div>
         <div class="file-card-meta">
           <b>${esc(d.title)} ${dayLocked ? '<span class="tag off" style="font-size:.64rem">Locked</span>' : ''}</b>
           <div class="file-card-sub">
