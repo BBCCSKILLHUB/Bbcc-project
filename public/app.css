@@ -460,3 +460,55 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .wa-call-ov video#waRemVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
 .wa-call-ov video#waLocVid{position:absolute;right:14px;top:calc(70px + env(safe-area-inset-top));width:108px;height:146px;border-radius:14px;object-fit:cover;border:2px solid #38bdf8;z-index:2;background:#000}
 .wa-call-ui{position:relative;z-index:3;text-align:center}
+
+
+/* BBCC Sarkari-style job detail post */
+.job-post-page{max-width:1100px;margin:0 auto;color:#172033}
+.jp-brand{background:#fff;text-align:center;padding:18px 14px 13px;border:1px solid #d9e0e9;border-radius:10px 10px 0 0;color:#14213d}
+.jp-brand-name{display:block;color:#102544;font-size:clamp(1.55rem,5vw,2.25rem);font-weight:850;letter-spacing:.01em;text-decoration:none}
+.jp-brand-sub{font-size:.86rem;color:#526176;margin-top:3px}
+.jp-nav{display:flex;gap:4px;align-items:center;overflow-x:auto;white-space:nowrap;padding:7px;background:#102747;border-radius:0 0 8px 8px;margin-bottom:13px;scrollbar-width:thin}
+.jp-nav a,.jp-nav button{flex:none;color:#fff;text-decoration:none;border:0;background:transparent;font:inherit;font-size:.8rem;font-weight:700;padding:9px 10px;border-radius:5px}
+.jp-nav a:hover,.jp-nav button:hover{background:#244a78}
+.jp-article{background:#fff;color:#182235;border:1px solid #d8e0e9;border-radius:9px;padding:clamp(14px,3.6vw,28px);box-shadow:0 8px 28px rgba(15,23,42,.08)}
+.jp-meta{font-size:.78rem;color:#637083;margin-bottom:8px}
+.jp-article h1{font-size:clamp(1.45rem,4vw,2.2rem);line-height:1.2;color:#102747;margin:0 0 12px}
+.jp-summary{line-height:1.7;color:#364357;margin:0 0 14px;white-space:pre-line}
+.jp-actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px}
+.jp-actions a,.jp-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 13px;border:0;border-radius:6px;background:#1769aa;color:white;text-decoration:none;font:inherit;font-weight:750;font-size:.82rem;cursor:pointer}
+.jp-actions a:nth-child(2){background:#16854a}.jp-actions a:nth-child(3){background:#1684c7}
+.jp-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.jp-summary-grid section,.jp-box{min-width:0;border:1px solid #d7e0eb;border-radius:7px;padding:13px;background:#fbfcfe}
+.jp-summary-grid h2,.jp-box h2{font-size:1rem;color:#12345a;margin:0 0 8px}
+.jp-summary-grid p{font-size:.9rem;margin:5px 0;line-height:1.55}.jp-summary-grid small{color:#5e6d81}
+.jp-box{margin-top:12px;line-height:1.7}.jp-box p{margin:5px 0;white-space:pre-line}.jp-box ul{padding-left:22px;margin:6px 0}.jp-box li{padding:2px 0}
+.jp-table-wrap{overflow-x:auto}.jp-table{border-collapse:collapse;width:100%;font-size:.9rem}.jp-table th,.jp-table td{border:1px solid #cbd5e1;padding:9px;text-align:left}.jp-table th{background:#eaf0f7;color:#17385f}.jp-table a{color:#075ba8;font-weight:700}
+.jp-faq details{border:1px solid #d8e0e9;border-radius:6px;margin:8px 0;padding:9px 11px}.jp-faq summary{font-weight:750;color:#193b63;cursor:pointer}.jp-faq details p{color:#3d4b5e;margin:8px 0 1px}
+@media(max-width:520px){.jp-summary-grid{grid-template-columns:1fr}.jp-nav{margin-left:-2px;margin-right:-2px}.jp-table th,.jp-table td{padding:7px;font-size:.82rem}}
+@media print{body{background:#fff!important;color:#111!important}.job-post-page{max-width:none;padding:0!important}.jp-brand,.jp-article{box-shadow:none;border-color:#bbb;background:#fff!important}.jp-nav,.jp-actions,#backJobs,.tabs,.bottom-nav{display:none!important}.jp-article{padding:0;border:0}.jp-summary-grid section,.jp-box{break-inside:avoid;background:#fff}.jp-faq details{break-inside:avoid}a{color:#111!important;text-decoration:none!important}}
+
+
+/* 3D Flip + Shining Rotating Ring Logo Animation for Student Photo & BBCC Logo */
+@keyframes coinSpin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+@keyframes coinFlip{0%,38%{transform:rotateY(0deg)}48%,82%{transform:rotateY(180deg)}92%,100%{transform:rotateY(360deg)}}
+@keyframes ringGlow{0%,100%{box-shadow:0 0 10px rgba(245,197,66,.65),0 0 18px rgba(56,189,248,.4)}50%{box-shadow:0 0 16px rgba(56,189,248,.9),0 0 26px rgba(245,197,66,.75)}}
+.coin-logo{position:relative;width:40px;height:40px;flex:none;border-radius:50%;padding:3px;perspective:700px;display:inline-grid;place-items:center}
+.coin-logo.coin-md{width:54px;height:54px;padding:3.5px}
+.coin-logo.coin-lg{width:84px;height:84px;padding:4px;margin:0 auto 10px}
+.coin-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#f5c542,#38bdf8,#34d399,#f472b6,#fde047,#f5c542);animation:coinSpin 3.2s linear infinite,ringGlow 2.4s ease-in-out infinite;-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px));pointer-events:none}
+.coin-logo.coin-lg .coin-ring{-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4.5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 4.5px),#000 calc(100% - 4px))}
+.coin-flip{position:relative;width:100%;height:100%;transform-style:preserve-3d;animation:coinFlip 6.4s ease-in-out infinite;border-radius:50%}
+.coin-logo.coin-bbcc .coin-flip{animation-delay:-1.2s}
+.coin-face{position:absolute;inset:0;border-radius:50%;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,#0f1d38,#1c2f58);border:1px solid rgba(255,255,255,.22)}
+.coin-front img{width:100%;height:100%;object-fit:cover;display:block}
+.coin-front .coin-init{font-weight:800;font-size:.86rem;color:#fde68a}
+.coin-logo.coin-lg .coin-front .coin-init{font-size:1.75rem}
+.coin-back{transform:rotateY(180deg);background:radial-gradient(circle at 30% 25%,#264073,#0b152a);text-align:center;padding:2px;line-height:1.05}
+.coin-back .coin-emo{font-size:.95rem;line-height:1}
+.coin-back small{font-size:.46rem;font-weight:800;color:#fde68a;letter-spacing:.01em;max-width:94%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coin-logo.coin-md .coin-back .coin-emo{font-size:1.15rem}
+.coin-logo.coin-md .coin-back small{font-size:.54rem}
+.coin-logo.coin-lg .coin-back .coin-emo{font-size:1.7rem;margin-bottom:2px}
+.coin-logo.coin-lg .coin-back small{font-size:.66rem}
+.row .av.ring-av{position:relative;border-radius:50%;padding:2.5px;background:conic-gradient(from 0deg,#f5c542,#38bdf8,#34d399,#f472b6,#f5c542);animation:ringGlow 2.4s ease-in-out infinite}
+.row .av.ring-av img{border-radius:50%;border:2px solid #091326}

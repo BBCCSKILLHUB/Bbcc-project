@@ -3511,7 +3511,7 @@ app.put('/api/jobs/:id', auth('admin', 'director', 'teacher'), wrap(async (req, 
     if (!doc) return bad(res, 'Job नहीं मिला', 404);
     let officialUrl = str(req.body.officialUrl, 500);
     if (officialUrl && !/^https?:\/\//i.test(officialUrl)) officialUrl = 'https://' + officialUrl;
-    if (officialUrl && !/^https:\/\/[^\s/$.?#].[^\s]*$/i.test(officialUrl)) return bad(res, 'सही Official Website URL डालें');
+    if (officialUrl && !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(officialUrl)) return bad(res, 'सही Official Website URL डालें');
     await db.update('jobs', doc.id, { officialUrl, ...(doc.source !== 'auto_bharti' ? { url: officialUrl } : {}) });
     emitDbChange('jobs', { id: doc.id, officialUrlUpdated: true });
     res.json({ ok: true, officialUrl });

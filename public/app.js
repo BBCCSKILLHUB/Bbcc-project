@@ -1112,6 +1112,44 @@
     if (S.cfg.needSetup) setTimeout(setupSheet, 350);
   }
 
+  function getThemeCoinMeta() {
+    const th = typeof pickAutoTheme === 'function' ? pickAutoTheme() : { id: 'xmas', label: '🎄 Christmas Day' };
+    const map = {
+      xmas: ['🎄', 'Christmas'],
+      makar: ['🪁', 'Sankranti'],
+      republic: ['🇮🇳', '26 Jan'],
+      saraswati: ['🌼', 'Saraswati'],
+      shivratri: ['🔱', 'Shivratri'],
+      holi: ['🎨', 'Holi'],
+      navratri: ['🌺', 'Navratri'],
+      independence: ['🇮🇳', '15 Aug'],
+      rakhi: ['🦚', 'Rakhi'],
+      durga: ['🪔', 'Durga Puja'],
+      diwali: ['✨', 'Diwali'],
+      spring: ['🌸', 'Spring'],
+      summer: ['☀️', 'Summer'],
+      monsoon: ['🌧️', 'Monsoon'],
+      autumn: ['🍂', 'Autumn'],
+      winter: ['❄️', 'Winter']
+    };
+    return map[th.id] || ['✨', 'BBCC'];
+  }
+  function coinBadgeHtml(imgUrl, altText, fallbackText, extraCls = '') {
+    const [emo, shortLbl] = getThemeCoinMeta();
+    return `<div class="coin-logo ${extraCls}" title="${esc(altText)}">
+      <span class="coin-ring" aria-hidden="true"></span>
+      <div class="coin-flip">
+        <div class="coin-face coin-front">
+          ${imgUrl ? `<img src="${esc(imgUrl)}" alt="${esc(altText)}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block'">` : ''}
+          <span class="coin-init" style="${imgUrl ? 'display:none' : ''}">${esc(fallbackText)}</span>
+        </div>
+        <div class="coin-face coin-back">
+          <span class="coin-emo">${emo}</span>
+          <small>${esc(shortLbl)}</small>
+        </div>
+      </div>
+    </div>`;
+  }
   // ------------------------------------------------------------ logged-in shell & router
   function shell() {
     clearInterval(sliderTimer);
@@ -1121,7 +1159,9 @@
     const navKeys = getNavKeys(S.user);
     const menuBtn = hasAnyMenuPerm() ? '<button class="pill-btn gear" id="adminMenuBtn" title="System Menu">☰ Menu</button>' : '';
     const webBack = '<button class="pill-btn" id="backSiteBtn" title="Website Index">🌐 Site</button>';
-    app.innerHTML = `<header class="top"><div class="brand"><img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="" onerror="this.src='/icons/icon-192.png'"><b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${menuBtn}${webBack}<span class="pill r-${r}">${ROLE[r] || r}</span></div></header>
+    const leftLogo = coinBadgeHtml(S.user.photoUrl || '', S.user.name || 'Student', init(S.user.name || 'BB'), 'coin-hdr');
+    const rightBbccLogo = coinBadgeHtml(site.logoUrl || '/icons/icon-192.png', site.boardTitle || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc');
+    app.innerHTML = `<header class="top"><div class="brand">${leftLogo}<b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${menuBtn}${webBack}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>
     <main id="view"></main>
     <nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>`;
     if ($('#backSiteBtn')) {
@@ -1182,7 +1222,7 @@
   const stuRow = (s, i) => {
     const hidePhone = S.user && S.user.role === 'teacher';
     const sub = hidePhone ? esc(s.course || 'Course नहीं भरा') : `${esc(s.course || 'Course नहीं भरा')} • ${esc(s.phone || '-')}`;
-    return `<div class="row" data-s="${esc(s.id)}" style="--i:${i}"><div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${sub}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : `<span class="tag">${esc(s.roll)}</span>`}</div>`;
+    return `<div class="row" data-s="${esc(s.id)}" style="--i:${i}"><div class="av ${s.photoUrl ? 'ring-av' : ''}">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${sub}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : `<span class="tag">${esc(s.roll)}</span>`}</div>`;
   };
   const libIcon = (it) => it.kind === 'link' ? '🔗' : it.mime === 'application/pdf' ? '📕' : /^image/.test(it.mime || '') ? '🖼️' : '📄';
   const libRow = (it, i) => {
@@ -2557,7 +2597,7 @@ function openComplaintModal() {
 
         v.innerHTML = `<div class="page">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
-          <div class="av" style="width:48px;height:48px;border-radius:16px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800;overflow:hidden">${S.user.photoUrl ? `<img src="${esc(S.user.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(S.user.name)}</div>
+          ${coinBadgeHtml(S.user.photoUrl || '', S.user.name, init(S.user.name), 'coin-md')}
           <div style="flex:1;min-width:0"><h2 style="margin:0">नमस्ते, ${esc(S.user.name.split(' ')[0])} 👋</h2><small class="mut">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</small></div>
         </div>
 
@@ -2883,38 +2923,38 @@ function openComplaintModal() {
       if (initialTab === 'job-detail') {
         const resolvedId = String(jobId || '').split('--').pop();
         const j = jobs.find((item) => String(item.id) === resolvedId);
-        if (!j) { v.innerHTML = `<div class="page"><div class="card"><h2>Job à¤¨à¤¹à¥€à¤‚ à¤®à¤¿à¤²à¤¾</h2><a class="btn" href="#/jobs">Jobs à¤ªà¤° à¤µà¤¾à¤ªà¤¸ à¤œà¤¾à¤à¤</a></div></div>`; return; }
-        const safeText = (value, fallback = 'à¤†à¤§à¤¿à¤•à¤¾à¤°à¤¿à¤• à¤¨à¥‹à¤Ÿà¤¿à¤¸ à¤®à¥‡à¤‚ à¤¦à¥‡à¤–à¥‡à¤‚') => esc(String(value || fallback));
-        const published = j.createdAt ? new Date(j.createdAt).toLocaleString('hi-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'à¤¤à¤¿à¤¥à¤¿ à¤‰à¤ªà¤²à¤¬à¥à¤§ à¤¨à¤¹à¥€à¤‚';
-        const summary = String(j.description || `${j.org || 'à¤¸à¤‚à¤¬à¤‚à¤§à¤¿à¤¤ à¤µà¤¿à¤­à¤¾à¤—'} à¤•à¥€ ${j.title} à¤¸à¥‚à¤šà¤¨à¤¾à¥¤ à¤†à¤µà¥‡à¤¦à¤¨ à¤•à¥€ à¤¤à¤¿à¤¥à¤¿à¤¯à¤¾à¤, à¤ªà¤¾à¤¤à¥à¤°à¤¤à¤¾ à¤”à¤° à¤…à¤¨à¥à¤¯ à¤¶à¤°à¥à¤¤à¥‡à¤‚ à¤†à¤§à¤¿à¤•à¤¾à¤°à¤¿à¤• à¤¨à¥‹à¤Ÿà¤¿à¤¸ à¤•à¥‡ à¤…à¤¨à¥à¤¸à¤¾à¤° à¤®à¤¾à¤¨à¥à¤¯ à¤¹à¥‹à¤‚à¤—à¥€à¥¤`).trim();
-        const listBlock = (value, fallback) => `<ul>${String(value || fallback).split(/\n|â€¢/).map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x.replace(/^[-*\d.)\s]+/, ''))}</li>`).join('')}</ul>`;
+        if (!j) { v.innerHTML = `<div class="page"><div class="card"><h2>Job nahi mila</h2><a class="btn" href="#/jobs">Jobs par wapas jayein</a></div></div>`; return; }
+        const safeText = (value, fallback = 'Official notice mein dekhein') => esc(String(value || fallback));
+        const published = j.createdAt ? new Date(j.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Date available nahi';
+        const summary = String(j.description || `${j.org || 'Related department'} ki ${j.title} update. Apply dates, eligibility aur baaki rules official notification ke according honge. Apply karne se pehle official portal par details verify karein.`).trim();
+        const listBlock = (value, fallback) => `<ul>${String(value || fallback).split(/\n|•/).map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x.replace(/^[-*\d.)\s]+/, ''))}</li>`).join('')}</ul>`;
         const verifiedOfficialUrl = j.officialUrl || (j.source === 'auto_bharti' ? '' : j.url);
         const officialLink = `${verifiedOfficialUrl ? `<a href="${esc(verifiedOfficialUrl)}" target="_blank" rel="noopener noreferrer">Official Government Website ↗</a>` : '<span>Official portal link abhi add nahi hua hai.</span>'}${isStaff ? ` <button type="button" class="btn sm" id="jpSetOfficial">${verifiedOfficialUrl ? 'Official URL edit karein' : 'Official URL add karein'}</button>` : ''}`;
         const faqText = String(j.faq || '').trim();
-        const faqItems = faqText ? faqText.split(/\n+/).filter(Boolean).map((line) => { const pos = line.indexOf('|'); return pos > 0 ? [line.slice(0, pos), line.slice(pos + 1)] : [line, 'à¤…à¤§à¤¿à¤•à¥ƒà¤¤ à¤¸à¥‚à¤šà¤¨à¤¾ à¤®à¥‡à¤‚ à¤ªà¥à¤·à¥à¤Ÿà¤¿ à¤•à¤°à¥‡à¤‚à¥¤']; }) : [['à¤†à¤µà¥‡à¤¦à¤¨ à¤•à¤¹à¤¾à¤ à¤•à¤°à¤¨à¤¾ à¤¹à¥ˆ?', 'à¤¨à¥€à¤šà¥‡ à¤¦à¤¿à¤ à¤—à¤ official link à¤ªà¤° à¤œà¤¾à¤•à¤° à¤µà¤¿à¤­à¤¾à¤—à¥€à¤¯ à¤¸à¥‚à¤šà¤¨à¤¾ à¤”à¤° à¤†à¤µà¥‡à¤¦à¤¨ à¤¨à¤¿à¤°à¥à¤¦à¥‡à¤¶ à¤¦à¥‡à¤–à¥‡à¤‚à¥¤'], ['à¤•à¥à¤¯à¤¾ à¤¯à¤¹à¤¾à¤ à¤¦à¤¿à¤–à¤¾à¤ˆ à¤—à¤ˆ à¤œà¤¾à¤¨à¤•à¤¾à¤°à¥€ à¤…à¤‚à¤¤à¤¿à¤® à¤¹à¥ˆ?', 'à¤•à¥ƒà¤ªà¤¯à¤¾ à¤†à¤µà¥‡à¤¦à¤¨ à¤¸à¥‡ à¤ªà¤¹à¤²à¥‡ à¤†à¤§à¤¿à¤•à¤¾à¤°à¤¿à¤• à¤µà¥‡à¤¬à¤¸à¤¾à¤‡à¤Ÿ à¤ªà¤° à¤¸à¤­à¥€ à¤µà¤¿à¤µà¤°à¤£ à¤¸à¤¤à¥à¤¯à¤¾à¤ªà¤¿à¤¤ à¤•à¤°à¥‡à¤‚à¥¤']];
+        const faqItems = faqText ? faqText.split(/\n+/).filter(Boolean).map((line) => { const pos = line.indexOf('|'); return pos > 0 ? [line.slice(0, pos), line.slice(pos + 1)] : [line, 'Official notification mein check karein.']; }) : [['Apply kahan karna hai?', 'Neeche diye gaye Official Website link par jakar department portal par apply karein.'], ['Kya yahan di gayi jankari final hai?', 'Form bharne se pehle official notification zaroor verify karein.']];
         const shareUrl = encodeURIComponent(location.href);
         const shareTitle = encodeURIComponent(j.title || 'BBCC Job Update');
         v.innerHTML = `<div class="page job-post-page">
-          <header class="jp-brand"><a href="#/jobs" class="jp-brand-name">BBCC Skill Hub</a><div class="jp-brand-sub">à¤¸à¤°à¤•à¤¾à¤°à¥€ à¤¨à¥Œà¤•à¤°à¥€, à¤ªà¤°à¥€à¤•à¥à¤·à¤¾ à¤”à¤° à¤›à¤¾à¤¤à¥à¤°à¤µà¥ƒà¤¤à¥à¤¤à¤¿ à¤…à¤ªà¤¡à¥‡à¤Ÿ</div></header>
-          <nav class="jp-nav" aria-label="Job categories"><a href="#/jobs">Home</a><a href="#/jobs">Latest Job</a><a href="#/jobs">Admit Card</a><a href="#/jobs">Result</a><a href="#/jobs">Admission</a><a href="#/jobs">Syllabus</a><a href="#/jobs">Answer Key</a><a href="#/jobs">More</a><button type="button" id="jpSearch" aria-label="Search jobs">âŒ•</button></nav>
-          <article class="jp-article"><div class="jp-meta">${esc(j.org || 'BBCC Update')} Â· ${esc(published)} Â· ${j.source === 'auto_bharti' ? 'Auto update' : 'Staff update'}</div>
+          <header class="jp-brand"><a href="#/jobs" class="jp-brand-name">BBCC Skill Hub</a><div class="jp-brand-sub">Sarkari Naukri, Exam, Admit Card &amp; Result Updates</div></header>
+          <nav class="jp-nav" aria-label="Job categories"><a href="#/jobs">Home</a><a href="#/jobs">Latest Job</a><a href="#/jobs">Admit Card</a><a href="#/jobs">Result</a><a href="#/jobs">Admission</a><a href="#/jobs">Syllabus</a><a href="#/jobs">Answer Key</a><a href="#/jobs">More</a><button type="button" id="jpSearch" aria-label="Search jobs">🔍</button></nav>
+          <article class="jp-article"><div class="jp-meta">${esc(j.org || 'BBCC Update')} · ${esc(published)} · ${j.source === 'auto_bharti' ? 'Auto update' : 'Staff update'}</div>
             <h1>${esc(j.title)}</h1><p class="jp-summary">${esc(summary)}</p>
-            <div class="jp-actions"><button type="button" id="jpInstall">ðŸ“² App Download</button><a target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${shareTitle}%20${shareUrl}">WhatsApp</a><a target="_blank" rel="noopener noreferrer" href="https://t.me/share/url?url=${shareUrl}&text=${shareTitle}">Telegram</a></div>
-            <div class="jp-summary-grid"><section><h2>Important Dates (Zaroori Tareekhein)</h2><p>à¤†à¤µà¥‡à¤¦à¤¨ à¤¶à¥à¤°à¥‚: <b>${safeText(j.startDate, 'à¤¨à¤¹à¥€à¤‚ à¤¦à¥€ à¤—à¤ˆ')}</b></p><p>à¤…à¤‚à¤¤à¤¿à¤® à¤¤à¤¿à¤¥à¤¿: <b>${safeText(j.lastDate, 'à¤¨à¤¹à¥€à¤‚ à¤¦à¥€ à¤—à¤ˆ')}</b></p></section><section><h2>Application Fee (Form Fees)</h2><p>${safeText(j.fee)}</p></section><section><h2>Age Limit (Umar Seema)</h2><p>${safeText(j.ageLimit)}</p><small>As On: ${safeText(j.asOn, j.lastDate || 'à¤¨à¥‹à¤Ÿà¤¿à¤¸ à¤®à¥‡à¤‚ à¤¦à¥‡à¤–à¥‡à¤‚')}</small></section><section><h2>Total Posts / Beneficiaries (Kul Pad)</h2><p>${safeText(j.vacancy)}</p></section></div>
+            <div class="jp-actions"><button type="button" id="jpInstall">📲 App Download</button><a target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${shareTitle}%20${shareUrl}">WhatsApp</a><a target="_blank" rel="noopener noreferrer" href="https://t.me/share/url?url=${shareUrl}&text=${shareTitle}">Telegram</a></div>
+            <div class="jp-summary-grid"><section><h2>Important Dates (Zaroori Tareekhein)</h2><p>Apply Start: <b>${safeText(j.startDate, 'Nahi di gayi')}</b></p><p>Last Date: <b>${safeText(j.lastDate, 'Nahi di gayi')}</b></p></section><section><h2>Application Fee (Form Fees)</h2><p>${safeText(j.fee)}</p></section><section><h2>Age Limit (Umar Seema)</h2><p>${safeText(j.ageLimit)}</p><small>As On: ${safeText(j.asOn, j.lastDate || 'Notice mein dekhein')}</small></section><section><h2>Total Posts / Beneficiaries (Kul Pad)</h2><p>${safeText(j.vacancy)}</p></section></div>
             <section class="jp-box"><h2>Eligibility Criteria (Yogyata)</h2><p>${safeText(j.eligibility)}</p></section>
-            <section class="jp-box"><h2>Required Documents (Zaroori Documents)</h2>${listBlock(j.documents, 'à¤†à¤µà¤¶à¥à¤¯à¤• à¤¦à¤¸à¥à¤¤à¤¾à¤µà¥‡à¤œà¥‹à¤‚ à¤•à¥€ à¤¸à¥‚à¤šà¥€ à¤†à¤§à¤¿à¤•à¤¾à¤°à¤¿à¤• à¤¨à¥‹à¤Ÿà¤¿à¤¸ à¤®à¥‡à¤‚ à¤¦à¥‡à¤–à¥‡à¤‚à¥¤')}</section>
-            <section class="jp-box"><h2>How to Apply / Form Kaise Bharein</h2>${listBlock(j.howToApply, 'Official website à¤–à¥‹à¤²à¥‡à¤‚ à¤”à¤° à¤µà¤¿à¤­à¤¾à¤— à¤¦à¥à¤µà¤¾à¤°à¤¾ à¤¦à¤¿à¤ à¤—à¤ à¤†à¤µà¥‡à¤¦à¤¨ à¤¨à¤¿à¤°à¥à¤¦à¥‡à¤¶à¥‹à¤‚ à¤•à¤¾ à¤ªà¤¾à¤²à¤¨ à¤•à¤°à¥‡à¤‚à¥¤')}</section>
+            <section class="jp-box"><h2>Required Documents (Zaroori Documents)</h2>${listBlock(j.documents, 'Zaroori documents ki list official notice mein dekhein.')}</section>
+            <section class="jp-box"><h2>How to Apply / Form Kaise Bharein</h2>${listBlock(j.howToApply, 'Official website kholein aur department ke instructions ke mutabik form bharein.')}</section>
             <section class="jp-box"><h2>Some Useful Important Links (Zaroori Links)</h2><div class="jp-table-wrap"><table class="jp-table"><thead><tr><th>Particular</th><th>Action Link</th></tr></thead><tbody><tr><td>Official Website / Notification</td><td>${officialLink}</td></tr><tr><td>BBCC Jobs List</td><td><a href="#/jobs">All Latest Jobs</a></td></tr></tbody></table></div></section>
             <section class="jp-box jp-faq"><h2>FAQ (Aksar Pooche Jane Wale Sawal)</h2>${faqItems.map(([q,a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>
           </article></div>`;
         const installBtn = $('#jpInstall');
-        if (installBtn) installBtn.onclick = async () => { if (window.__bbccInstall && window.__bbccInstall.promptInstall) { const ok = await window.__bbccInstall.promptInstall(); if (!ok) toast('à¤‡à¤¸ browser à¤®à¥‡à¤‚ install prompt à¤‰à¤ªà¤²à¤¬à¥à¤§ à¤¨à¤¹à¥€à¤‚ à¤¹à¥ˆà¥¤', 'err'); } else toast('Browser menu à¤¸à¥‡ Install app à¤šà¥à¤¨à¥‡à¤‚à¥¤', 'info'); };
+        if (installBtn) installBtn.onclick = async () => { if (window.__bbccInstall && window.__bbccInstall.promptInstall) { const ok = await window.__bbccInstall.promptInstall(); if (!ok) toast('Is browser mein install prompt available nahi hai.', 'err'); } else toast('Browser menu se Install App chunein.', 'info'); };
         $('#jpSearch').onclick = () => { const term = prompt('Job / exam search karein:'); if (term) { location.hash = '#/jobs'; setTimeout(() => { const input = document.querySelector('#jobSearch'); if (input) { input.value = term; input.dispatchEvent(new Event('input')); } }, 250); } };
         const setOfficial = $('#jpSetOfficial');
         if (setOfficial) setOfficial.onclick = async () => {
           const value = prompt('Is job ka verified government portal / application URL paste karein:');
           if (!value) return;
-          try { await api('/jobs/' + encodeURIComponent(j.id), { method: 'PUT', body: { officialUrl: value.trim() } }); toast('Official URL save ho gaya', 'ok'); loadLinks(); }
+          try { await api('/jobs/' + encodeURIComponent(j.id), { method: 'PUT', body: { officialUrl: value.trim() } }); toast('Official URL save ho gaya ✅', 'ok'); loadLinks(); }
           catch (err) { toast(err.message, 'err'); }
         };
         return;
@@ -2928,6 +2968,7 @@ function openComplaintModal() {
       const jobsHtml = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
           <div class="mut" style="font-size:.78rem">🤖 BHARTI ऑटोमेशन हर घंटे नई सरकारी भर्तियाँ अपडेट व Expired पोस्ट हटाता है</div>
+          <input id="jobSearch" type="search" placeholder="🔍 Job / Exam khojein..." style="max-width:230px;margin:0;padding:7px 10px;font-size:.82rem">
           ${isStaff ? `<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost sm" id="btnSyncJobs">🔄 Sync Now</button><button type="button" class="btn sm" id="btnAddJob">➕ Job जोड़ें</button></div>` : ''}
         </div>
         ${jobs.length ? catMeta.map((cm) => {
@@ -2937,7 +2978,7 @@ function openComplaintModal() {
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
               <h3 style="margin:0">${cm.label}</h3><span class="tag">${items.length}</span>
             </div>
-            ${items.map((j) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid rgba(148,163,184,.18)">
+            ${items.map((j) => `<div class="job-row-item" data-jtitle="${esc((j.title + ' ' + (j.org || '')).toLowerCase())}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid rgba(148,163,184,.18)">
               <div style="min-width:0;flex:1">
                 <a href="${jobHref(j)}" style="font-size:.9rem;font-weight:700;display:block;color:inherit;text-decoration:none">${esc(j.title)} → विवरण देखें</a>
                 <div class="mut" style="font-size:.72rem;margin-top:2px">
@@ -2999,6 +3040,14 @@ function openComplaintModal() {
 
       $('#tabUlinks').onclick = () => { activeTab = 'links'; $('#tabUlinks').classList.add('on'); $('#tabSjobs').classList.remove('on'); $('#paneUlinks').style.display = 'block'; $('#paneSjobs').style.display = 'none'; };
       $('#tabSjobs').onclick = () => { activeTab = 'jobs'; $('#tabSjobs').classList.add('on'); $('#tabUlinks').classList.remove('on'); $('#paneSjobs').style.display = 'block'; $('#paneUlinks').style.display = 'none'; };
+      if ($('#jobSearch')) {
+        $('#jobSearch').oninput = () => {
+          const q = $('#jobSearch').value.trim().toLowerCase();
+          v.querySelectorAll('.job-row-item').forEach((row) => {
+            row.style.display = !q || (row.dataset.jtitle || '').includes(q) ? 'flex' : 'none';
+          });
+        };
+      }
 
       if (isStaff && $('#btnSyncJobs')) {
         $('#btnSyncJobs').onclick = async () => {
@@ -4421,7 +4470,7 @@ function openComplaintModal() {
 
   function vProfile(v) {
     const u = S.user;
-    v.innerHTML = `<div class="page"><div class="card" style="text-align:center;--i:0"><div class="av row" style="margin:0 auto 10px;width:78px;height:78px;font-size:2rem;border-radius:24px;display:grid;place-items:center;padding:0;overflow:hidden;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1200;font-weight:800">${u.photoUrl ? `<img src="${esc(u.photoUrl)}" style="width:100%;height:100%;object-fit:cover" alt="">` : init(u.name)}</div>
+    v.innerHTML = `<div class="page"><div class="card" style="text-align:center;--i:0">${coinBadgeHtml(u.photoUrl || '', u.name, init(u.name), 'coin-lg')}
     <h3 style="margin:0">${esc(u.name)}</h3><span class="pill r-${u.role}">${ROLE[u.role] || u.role}</span></div>
     <div class="card" style="--i:1">${kv([['Roll No.', u.roll], ['Username', u.username], ['Mobile', u.phone], ['Email', u.email], ['Course', u.course], ['पिता', u.fatherName], ['पता', u.address]])}</div>
     ${hasAnyMenuPerm() ? '<a href="#/menu" class="btn block" style="margin-bottom:10px">☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</a>' : ''}
