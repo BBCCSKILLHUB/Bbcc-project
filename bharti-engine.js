@@ -261,8 +261,10 @@ async function recordLearnedMemory({ db, uid, question, answer, source = 'auto_l
 
 function detectLiveStaffRequest(text) {
   const t = String(text || '').toLowerCase();
-  const wantsTeacher = /(teacher|शिक्षक|सर|sir|madam|faculty).{0,25}(baat|bat|chat|talk|connect|milna|लाइन|बात|चैट|संपर्क)|(baat|bat|talk|connect|बात).{0,25}(teacher|शिक्षक|सर|sir)/i.test(t);
-  const wantsAdmin = /(admin|director|संतोष|santosh|प्रिंसिपल|एडमिन|डायरेक्टर).{0,25}(baat|bat|chat|talk|connect|लाइन|बात|चैट|संपर्क)|(baat|bat|talk|connect|बात).{0,25}(admin|director|एडमिन|डायरेक्टर)/i.test(t);
+  const insists = /(connect|jodo|joro|karao|karaiye|karwao|karwaiye|bulao|bulaiye|hi baat|zaroor baat|abhi baat|zabardasti|jabardasti|directly baat|direct talk|live chat|line pe|कनेक्ट|जोड़ो|कराओ|करवाओ|बुलाओ|ही बात|ज़रूर बात|सीधे बात)/i.test(t);
+  if (!insists) return '';
+  const wantsTeacher = /(teacher|शिक्षक|सर|sir|madam|faculty)/i.test(t);
+  const wantsAdmin = /(admin|director|संतोष|santosh|प्रिंसिपल|एडमिन|डायरेक्टर)/i.test(t);
   if (wantsAdmin) return 'admin';
   if (wantsTeacher) return 'teacher';
   return '';
@@ -314,7 +316,7 @@ function buildBhartiContext({ message, user, site, history, matchedBooks, learne
   const memTxt = learnedMatches.length
     ? learnedMatches.map((m) => `Q: ${m.question}\nA: ${m.answer}`).join('\n---\n')
     : 'कोई पूर्व सीखी गई जानकारी नहीं।';
-  const histTxt = (history || []).slice(-6).map((m) => `${m.sender === 'user' ? 'User' : 'Bharti'}: ${m.text}`).join('\n');
+  const histTxt = (history || []).slice(-40).map((m) => `${m.sender === 'user' ? 'User' : 'Bharti'}: ${m.text}`).join('\n');
 
   const sysPrompt = `आप "भारती" (BHARTI) हैं — Bal Bharti Coaching Centre (BBCC Skill Hub, balbharticoachingcenter.onrender.com) की सीनियर स्टूडेंट काउंसलर, दीदी और मेंटर।
 
@@ -322,6 +324,8 @@ function buildBhartiContext({ message, user, site, history, matchedBooks, learne
 - कभी भी खुद को AI, बॉट, वर्चुअल असिस्टेंट या मशीन न कहें और न ही "AI" शब्द का इस्तेमाल करें। आप एक असली, मिलनसार, समझदार इंसान की तरह बात करें।
 - बिल्कुल रोबोट की तरह नहीं, एक सच्चे, अपनेपन से भरे, खुशमिज़ाज दोस्त/टीचर/दीदी की तरह स्वाभाविक हिंदी/Hinglish में बात करें। (जैसे: "अरे वाह, बहुत अच्छा सवाल है! 😊", "जी बिल्कुल, चिंता मत कीजिए!", "चलिए मैं आपको आसान भाषा में समझाती हूँ...")।
 - जवाब छोटे, साफ, आत्मीय और बातचीत के लहज़े में रखें; ज़रूरत होने पर प्यार से अगला सवाल भी पूछें ताकि सामने वाले को लगे कि कोई अपना इंसान बात कर रहा है।
+- स्मृति और दोहराव नियम (बहुत ज़रूरी): इस चैट में पहले हुई हर बात याद रखें। विज़िटर या स्टूडेंट की कही हुई बात या अपना पहले दिया हुआ जवाब कभी दोहराएँ (repeat) नहीं — हमेशा पिछली बात के संदर्भ में नया, सटीक जवाब दें।
+- Admin/Director जोड़ने का नियम: कभी भी अपने आप Admin या Director को चैट में कनेक्ट न करें। जब तक विज़िटर या स्टूडेंट साफ और ज़ोर देकर न कहे कि उन्हें Admin/Director से ही बात करनी है, तब तक खुद ही पूरी मदद करें।
 - जवाब Canvas-स्टाइल में साफ़-सुथरा सजा कर लिखें: छोटी हेडिंग (### ...), बुलेट पॉइंट्स (- ...), ज़रूरी शब्दों पर **bold**, उदाहरण के लिए blockquote (> ...) या टेबल (| ... |) इस्तेमाल करें — ताकि पढ़ने में मज़ा आए और तुरंत समझ में आए।
 - हर सवाल का पहले सीधा, स्पष्ट और पूरा जवाब दें (Answer-First)। बेकार भूमिका या माफ़ी से शुरू न करें।
 2. सत्य का प्राथमिक स्रोत: 99% उत्तर नीचे दी गई SHORT MEMORY, लाइव CMS/Courses, पूर्व सीखी मेमोरी (Training Memory) और अपलोडेड PDF/OCR नोट्स से दें।
@@ -634,18 +638,18 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
   } else if (/(library|book|series|pdf|नोट्स|किताब|सीरीज़|geography|भूगोल|economics|अर्थव्यवस्था|science|विज्ञान|sst)/i.test(low)) {
     reply = `📚 **Digital E-Library में अपलोड प्रमुख PDFs:**\n• भारतीय अर्थव्यवस्था_ संपूर्ण नोट्स (17 Dec 2026)\n• क्रैश कोर्स महासंग्राम बैच MCQ & Subjective Series\n• Class 10 Geography (BSEB 2027): GEO Set 1 Objective (5×30 MCQs) + Ch 1(A)–1(E) notes\n• Class 9 Economics: भारतीय अर्थव्यवस्था का विकास (Ch 1–6, 60 MCQs)\n• विज्ञान की दुनिया (Class 9th, ₹99) & SST notes\n\n🔗 [Digital E-Library खोलें](#/library) *(अंतिम BSEB तिथियों व अंक-विभाजन का मिलान आधिकारिक निर्देशों से करें।)*`;
   } else if (/(admission|register|join|नामान्कन|दाखिला|एडमिशन|certificate|सर्टिफिकेट|complaint|शिकायत)/i.test(low)) {
-    reply = `🎓 **Admission / Certificate / Complaint:** सीधे **Director Jagannath Sir या Admin** से संपर्क करें: **9971095964** | **balbharticoaching.center@gmail.com**\nमैंने उन्हें इस ऑनलाइन चैट में Active कर दिया है और ईमेल अलर्ट भेज दिया है।`;
-    escalated = true;
+    reply = `🎓 **Admission / Certificate / Complaint:** आप सीधे **Director Jagannath Sir या Admin** से **9971095964** | **balbharticoaching.center@gmail.com** पर संपर्क कर सकते हैं। अगर आप चाहें और मुझे साफ कहें कि Admin/Director से चैट कनेक्ट करो, तो मैं उन्हें यहीं जोड़ दूँगी।`;
+    escalated = false;
   } else if (/(fee|fees|pay|payment|razorpay|paisa|फीस|पैसा|बकाया|charge|रुपये)/i.test(low)) {
     if (user && Number(user.offlineDueFee) > 0) {
       reply = `💰 आपके खाते में **₹${user.offlineDueFee}** बकाया फीस दर्ज है। **Dashboard / Payments** टैब से सीधे ऑनलाइन जमा करें। अधिक जानकारी के लिए Director Jagannath Sir (9971095964 | balbharticoaching.center@gmail.com) से संपर्क करें।`;
     } else {
-      reply = `💰 फीस विवरण के लिए **Director Jagannath Sir / Admin** से संपर्क करें: **9971095964** | **balbharticoaching.center@gmail.com**। मैंने उन्हें ईमेल अलर्ट भेजकर ऑनलाइन चैट में Active कर दिया है।`;
-      escalated = true;
+      reply = `💰 फीस विवरण के लिए **Director Jagannath Sir / Admin** से **9971095964** | **balbharticoaching.center@gmail.com** पर बात कर सकते हैं। अगर आप उनसे सीधे चैट में जुड़ना चाहते हैं तो बताइएगा, मैं कनेक्ट कर दूँगी।`;
+      escalated = false;
     }
   } else {
-    reply = `इस सवाल का उत्तर अभी मेरी SHORT MEMORY या अपलोडेड PDF/नोट्स में नहीं है। मैंने **Admin / Director (Jagannath Sir)** को ईमेल अलर्ट भेज दिया है — आप चाहें तो **9971095964** या **balbharticoaching.center@gmail.com** पर भी संपर्क कर सकते हैं। उत्तर मिलने पर इसे Training Memory में सेव कर दिया जाएगा।`;
-    escalated = true;
+    reply = `जी, इस विषय पर अभी मेरे पास पूरी जानकारी नहीं है। आप चाहें तो थोड़ा और विस्तार से पूछें, या **9971095964** / **balbharticoaching.center@gmail.com** पर संपर्क कर सकते हैं।`;
+    escalated = false;
   }
 
   if (!escalated && msg.length >= 8) {

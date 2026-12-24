@@ -531,3 +531,9 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .stu-red-box h3{color:#fca5a5!important}
 .stu-red-box .btn{background:linear-gradient(135deg,#ef4444,#dc2626)!important;color:#fff!important}
 .high-alert-sheet{border:2px solid rgba(239,68,68,.85)!important;background:linear-gradient(155deg,rgba(127,29,29,.42),rgba(11,20,40,.98))!important;box-shadow:0 0 40px rgba(239,68,68,.45)!important}
+
+
+/* BHARTI message bubble background photo at 80% transparency */
+.bh-msg.bharti{position:relative;overflow:hidden}
+.bh-msg.bharti::before{content:"";position:absolute;inset:0;background:url('/bharti-avatar.jpg') center/cover no-repeat;opacity:.20;pointer-events:none;z-index:0}
+.bh-msg.bharti>*{position:relative;z-index:1}

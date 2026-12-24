@@ -2793,29 +2793,17 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
             hasContentAccess,
             uid
         });
-        if (aiRes.escalated) {
-            replyMsg = await activateOnlineAdminOrDirector({
-                roleWanted: 'admin',
-                staffId: '',
-                reasonLabel: 'BHARTI Escalation (Admin/Director Help)',
-                customReplyText: aiRes.text
-            });
-            replyMsg.provider = aiRes.provider || 'local';
-            replyMsg.model = aiRes.model || '';
-            replyMsg.matchedBooks = aiRes.matchedBooks || [];
-        } else {
-            replyMsg = {
-                id: 'bm_' + uid(),
-                sender: 'bharti',
-                senderName: 'BHARTI (Director Desk)',
-                text: aiRes.text,
-                provider: aiRes.provider || 'local',
-                model: aiRes.model || '',
-                matchedBooks: aiRes.matchedBooks || [],
-                escalated: false,
-                createdAt: new Date().toISOString()
-            };
-        }
+        replyMsg = {
+            id: 'bm_' + uid(),
+            sender: 'bharti',
+            senderName: 'BHARTI (Director Desk)',
+            text: aiRes.text,
+            provider: aiRes.provider || 'local',
+            model: aiRes.model || '',
+            matchedBooks: aiRes.matchedBooks || [],
+            escalated: false,
+            createdAt: new Date().toISOString()
+        };
     }
 
     if (replyMsg) messages.push(replyMsg);
