@@ -2580,6 +2580,19 @@ function openComplaintModal() {
     }
   }
 
+  function getRecentOpens() {
+    if (!S.user) return [];
+    try { return JSON.parse(localStorage.getItem('bbcc_recent_open_' + S.user.id) || '[]'); } catch { return []; }
+  }
+  function recordRecentOpen(kind, id) {
+    if (!S.user || !id) return;
+    try {
+      const k = 'bbcc_recent_open_' + S.user.id;
+      const cur = getRecentOpens().filter((x) => !(x.kind === kind && x.id === id));
+      cur.unshift({ kind, id, at: Date.now() });
+      localStorage.setItem(k, JSON.stringify(cur.slice(0, 12)));
+    } catch { }
+  }
   async function vDash(v) {
     const u = S.user;
     v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>${skel}</div>`;
@@ -2589,11 +2602,15 @@ function openComplaintModal() {
         const liveNow = liveSt && liveSt.live;
         const mcqTests = (mcqRes && mcqRes.tests) || [];
         const allSeries = ser.series || [];
-        const unlockedBooks = (lib.items || []).filter((i) => i.unlocked);
-        const unlockedSeries = allSeries.filter((s) => s.unlocked);
-        const lockedCount = (lib.items || []).filter((i) => !i.unlocked).length + allSeries.filter((s) => !s.unlocked).length;
+        const allBooks = lib.items || [];
         const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
         const autoNotices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
+        const recentEntries = getRecentOpens()
+          .map((r) => r.kind === 'series'
+            ? { kind: 'series', item: allSeries.find((x) => x.id === r.id) }
+            : { kind: 'book', item: allBooks.find((x) => x.id === r.id) })
+          .filter((r) => r.item)
+          .slice(0, 8);
 
         v.innerHTML = `<div class="page">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
@@ -2601,8 +2618,17 @@ function openComplaintModal() {
           <div style="flex:1;min-width:0"><h2 style="margin:0">नमस्ते, ${esc(S.user.name.split(' ')[0])} 👋</h2><small class="mut">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</small></div>
         </div>
 
-        ${liveNow ? `<div class="card" style="border-color:rgba(239,68,68,.75);background:linear-gradient(135deg,rgba(239,68,68,.22),rgba(11,20,40,.95));margin-bottom:14px;--i:0">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        ${allSeries.length ? `<div class="vip-live-banner" id="stuMagicBanner">
+          <div style="position:relative;z-index:1;min-width:0;flex:1">
+            <span class="vip-live-pill"><i class="vip-live-dot"></i> 👑 VIP LIVE SERIES चल रही है</span>
+            <h3 style="margin:7px 0 3px;color:#fef08a;font-size:1.05rem">${esc(allSeries.slice(0, 2).map((x) => x.title).join(' • '))}</h3>
+            <div class="mut" style="font-size:.8rem;color:#e2e8f0">✨ ${allSeries.length} सीरीज़ उपलब्ध • सभी Days खोलें</div>
+          </div>
+          <a href="#/library" class="btn sm vip-live-cta">VIP खोलें ➔</a>
+        </div>` : ''}
+
+        ${liveNow ? `<div class="card vip-live-banner" style="border-color:rgba(239,68,68,.85);background:linear-gradient(135deg,rgba(239,68,68,.26),rgba(11,20,40,.95));margin-bottom:14px;--i:0">
+          <div style="position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;width:100%">
             <div>
               <span class="live-badge on">🔴 LIVE CLASS चल रही है</span>
               <h3 style="margin:6px 0 2px;color:#fef08a">${esc(liveNow.title)}</h3>
@@ -2636,15 +2662,6 @@ function openComplaintModal() {
           <button type="button" class="btn sm" id="btnEnablePush">🔔 चालू करें</button>
         </div>` : ''}
 
-        ${allSeries.length ? `<div class="magic-banner" id="stuMagicBanner">
-          <div>
-            <span class="magic-spark-pill">✨ LIVE E-BOOK SERIES चल रही है</span>
-            <h3 style="margin:6px 0 2px;color:#fef08a">${esc(allSeries.slice(0, 2).map((x) => x.title).join(' • '))}</h3>
-            <div class="mut" style="font-size:.8rem">📂 फ़ाइल व्यू में सभी Days खोलें (${allSeries.length} सीरीज़ उपलब्ध) ✨</div>
-          </div>
-          <a href="#/library" class="btn sm">खोलें ➔</a>
-        </div>` : ''}
-
         ${autoNotices.length ? `<div class="card" style="border-color:rgba(52,211,153,.55);background:linear-gradient(135deg,rgba(16,185,129,.16),rgba(11,20,40,.92));--i:0">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
             <h3 style="color:#6ee7b7;margin:0">🧾 लेटेस्ट पेमेंट ऑटो-नोटिस</h3>
@@ -2661,23 +2678,22 @@ function openComplaintModal() {
           <p style="margin:0;line-height:1.55;color:#fef3c7">${esc(S.user.specialNotice)}</p>
         </div>` : ''}
 
-        <div class="card" style="border-color:${due > 0 ? 'rgba(248,113,113,.5)' : 'rgba(52,211,153,.4)'};--i:1">
+        ${due > 0 ? `<div class="card" style="border-color:rgba(248,113,113,.5);--i:1">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div>
               <h3 style="margin:0 0 4px">💰 ऑफ़लाइन कोचिंग बकाया फीस</h3>
-              <div style="font-size:1.35rem;font-weight:800;color:${due > 0 ? '#fca5a5' : 'var(--ok)'}">₹${due} ${due === 0 ? '<span style="font-size:.82rem;font-weight:600">✅ कोई बकाया नहीं</span>' : ''}</div>
+              <div style="font-size:1.35rem;font-weight:800;color:#fca5a5">₹${due}</div>
               ${S.user.offlineDueNote ? `<div class="mut">${esc(S.user.offlineDueNote)}</div>` : ''}
             </div>
-            ${due > 0 ? `<button type="button" class="btn sm" id="btnPayDueFee">💳 ₹${due} अभी जमा करें</button>` : '<a href="#/payments" class="btn ghost sm">💳 Payments टैब</a>'}
+            <button type="button" class="btn sm" id="btnPayDueFee">💳 ₹${due} अभी जमा करें</button>
           </div>
+        </div>` : ''}
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 8px">
+          <h3 style="margin:0">🕘 Recent Open Series &amp; E-Books</h3>
+          <a href="#/library" class="btn ghost sm">📚 Library ➔</a>
         </div>
-
-        <div class="card" style="--i:2"><h3>मेरी जानकारी</h3>${kv([['Roll No.', S.user.roll], ['Course', S.user.course], ['Mobile', S.user.phone], ['Email', S.user.email], ['पिता', S.user.fatherName], ['पता', S.user.address]])}</div>
-        <div class="grid"><a class="stat" href="#/library" style="--i:3;text-decoration:none;color:inherit"><b data-n="${unlockedBooks.length + unlockedSeries.length}">0</b><small>🔓 मेरी अनलॉक सामग्री</small></a>
-        <a class="stat" href="#/library" style="--i:4;text-decoration:none;color:inherit"><b data-n="${lockedCount}">0</b><small>🔒 अनलॉक के लिए उपलब्ध</small></a></div>
-
-        <h3 style="margin-top:18px">🔓 अनलॉक E-Books &amp; Series</h3>
-        ${unlockedSeries.map(seriesRow).join('')}${unlockedBooks.map(libRow).join('') || (!unlockedSeries.length ? '<div class="empty"><big>🔒</big>अभी कोई बुक/सीरीज़ अनलॉक नहीं है।<br>Library में जाकर अनलॉक करें।</div>' : '')}
+        ${recentEntries.length ? recentEntries.map((r, i) => r.kind === 'series' ? seriesRow(r.item, i) : libRow(r.item, i)).join('') : '<div class="empty"><big>📖</big>अभी तक कोई Series या E-Book खोली नहीं गई है।<br>Library से कोई भी Series या E-Book खोलें — वह यहाँ दिखेगी।</div>'}
       </div>`;
         if ($('#btnViewLiveClass')) $('#btnViewLiveClass').onclick = () => openLiveViewerSheet(liveNow);
         if (pendingJoinLive) {
@@ -2704,7 +2720,7 @@ function openComplaintModal() {
         if ($('#btnQuickHelp')) $('#btnQuickHelp').onclick = () => openBhartiChat();
         if ($('#btnOpenHelp')) $('#btnOpenHelp').onclick = () => openBhartiChat();
         if ($('#stuMagicBanner')) $('#stuMagicBanner').onclick = () => { location.hash = '#/library'; go(); };
-        bindRows(v, [], lib.items, [], allSeries, []);
+        bindRows(v, [], allBooks, [], allSeries, []);
       } else {
         const canStu = u.role === 'admin' || u.role === 'teacher' || hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant');
         const canEnq = u.role === 'admin' || u.role === 'teacher' || hasPerm('enquiries');
@@ -3452,6 +3468,7 @@ function openComplaintModal() {
 
   function libSheet(it) {
     if (!it) return;
+    recordRecentOpen('book', it.id);
     const canDelete = S.user.role === 'admin' || (hasPerm('library_manage') && (S.user.role === 'director' || it.byId === S.user.id)) || (S.user.role === 'teacher' && it.byId === S.user.id);
     const canDl = it.canDownload !== undefined ? Boolean(it.canDownload) : (S.user.role !== 'student');
     const ov = sheet(`<h3>${libIcon(it)} ${esc(it.title)}</h3>
@@ -3524,6 +3541,7 @@ function openComplaintModal() {
 
   function seriesSheet(sr) {
     if (!sr) return;
+    recordRecentOpen('series', sr.id);
     const canEdit = S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('library_manage');
     const canDelSeries = S.user.role === 'admin' || (hasPerm('library_manage') && (S.user.role === 'director' || sr.byId === S.user.id)) || (S.user.role === 'teacher' && sr.byId === S.user.id);
     const days = Array.isArray(sr.days) ? sr.days : [];
@@ -6106,9 +6124,54 @@ function openComplaintModal() {
     return { id: 'winter', label: '❄️ Winter (सर्दी)' };
   }
   let __themeFxRaf = 0;
-  function startLiveThemeCanvas(th) {
+  let __liveWxState = null;
+  async function loadLiveWeatherState(th) {
+    try {
+      const cached = JSON.parse(localStorage.getItem('bbcc_wx_cache') || 'null');
+      if (cached && (Date.now() - cached.ts) < 30 * 60 * 1000) return cached;
+      let lat = 25.6, lon = 85.1;
+      if (navigator.permissions && navigator.geolocation) {
+        try {
+          const perm = await navigator.permissions.query({ name: 'geolocation' });
+          if (perm.state === 'granted') {
+            const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 3000 }));
+            lat = pos.coords.latitude; lon = pos.coords.longitude;
+          }
+        } catch { }
+      }
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&current=temperature_2m,weather_code`);
+      if (!r.ok) throw new Error('wx');
+      const d = await r.json();
+      const temp = Number(d?.current?.temperature_2m);
+      const code = Number(d?.current?.weather_code);
+      const isRainCode = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 95 && code <= 99);
+      const isSnowCode = (code >= 71 && code <= 77) || code === 85 || code === 86;
+      const mode = isRainCode ? 'rain' : (isSnowCode || temp <= 18 ? 'snow' : (temp >= 30 ? 'fire' : 'leaf'));
+      const out = { ts: Date.now(), temp: Number.isFinite(temp) ? Math.round(temp) : null, mode };
+      localStorage.setItem('bbcc_wx_cache', JSON.stringify(out));
+      return out;
+    } catch {
+      const fb = th.id === 'monsoon' ? 'rain' : (th.id === 'summer' ? 'fire' : ((th.id === 'xmas' || th.id === 'winter') ? 'snow' : 'leaf'));
+      return { ts: Date.now(), temp: null, mode: fb };
+    }
+  }
+  function startLiveThemeCanvas(th, wxOverride = null) {
     try {
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (!wxOverride && !__liveWxState) {
+        loadLiveWeatherState(th).then((wx) => {
+          __liveWxState = wx;
+          const badge = document.getElementById('bbccThemePill');
+          if (badge) {
+            const lbl = wx.mode === 'rain' ? '🌧️ Barish' : (wx.mode === 'snow' ? '❄️ Barf' : (wx.mode === 'fire' ? '🔥 Dhoop/Aag' : '🍃 Patta'));
+            badge.textContent = (wx.temp !== null ? `${wx.temp}°C • ` : '') + lbl;
+          }
+          startLiveThemeCanvas(th, wx);
+        }).catch(() => { });
+      }
+      const wx = wxOverride || __liveWxState || { mode: (th.id === 'monsoon' ? 'rain' : (th.id === 'summer' ? 'fire' : ((th.id === 'xmas' || th.id === 'winter') ? 'snow' : 'leaf'))) };
+      const mode = wx.mode || 'snow';
+
       let cv = document.getElementById('bbccThemeFx');
       if (!cv) {
         cv = document.createElement('canvas');
@@ -6129,35 +6192,26 @@ function openComplaintModal() {
       cv.__rs = resize;
       window.addEventListener('resize', resize);
 
-      const palettes = {
-        xmas: ['#ffffff', '#fde68a', '#ef4444', '#34d399'],
-        winter: ['#e0f2fe', '#7dd3fc', '#ffffff', '#f5c542'],
-        diwali: ['#fde047', '#fb923c', '#f59e0b', '#ffffff'],
-        durga: ['#fbbf24', '#ef4444', '#fb923c', '#fde68a'],
-        navratri: ['#fb7185', '#f59e0b', '#ef4444', '#fef08a'],
-        holi: ['#ec4899', '#22d3ee', '#f59e0b', '#a855f7', '#34d399'],
-        monsoon: ['#7dd3fc', '#38bdf8', '#2dd4bf', '#bae6fd'],
-        summer: ['#fde047', '#38bdf8', '#fb923c', '#fef9c3'],
-        spring: ['#f9a8d4', '#fde047', '#6ee7b7', '#ffffff'],
-        saraswati: ['#fde047', '#facc15', '#fb923c', '#ffffff'],
-        makar: ['#fb923c', '#facc15', '#38bdf8', '#ef4444'],
-        republic: ['#f97316', '#ffffff', '#22c55e'],
-        independence: ['#f97316', '#ffffff', '#22c55e'],
-        shivratri: ['#c4b5fd', '#818cf8', '#38bdf8', '#ffffff'],
-        rakhi: ['#2dd4bf', '#f5c542', '#38bdf8', '#fde68a'],
-        autumn: ['#f59e0b', '#fb923c', '#fcd34d', '#fde68a']
+      const modePalettes = {
+        snow: ['#ffffff', '#e0f2fe', '#bae6fd', '#f8fafc'],
+        rain: ['#38bdf8', '#7dd3fc', '#bae6fd', '#60a5fa'],
+        fire: ['#f97316', '#ef4444', '#facc15', '#fb923c'],
+        leaf: ['#22c55e', '#4ade80', '#eab308', '#84cc16', '#f59e0b']
       };
-      const cols = palettes[th.id] || palettes.winter;
-      const isRain = th.id === 'monsoon';
-      const isRise = ['diwali', 'durga', 'navratri', 'republic', 'independence'].includes(th.id);
-      const isKite = th.id === 'makar';
-      const count = isRain ? 65 : 38;
-      const parts = Array.from({ length: count }, () => ({
-        x: Math.random() * W,
+      const cols = modePalettes[mode] || modePalettes.snow;
+      const count = mode === 'rain' ? 75 : 44;
+      const spawnX = (idx) => {
+        if (idx % 3 === 0) return Math.min(W - 14, 16 + Math.random() * 70); // Left photo logo zone
+        if (idx % 3 === 1) return Math.max(14, W - 86 + Math.random() * 70); // Right BBCC logo zone
+        return Math.random() * W;
+      };
+      const parts = Array.from({ length: count }, (_, idx) => ({
+        idx,
+        x: spawnX(idx),
         y: Math.random() * H,
-        r: isRain ? (12 + Math.random() * 14) : (isKite ? (10 + Math.random() * 10) : (2.5 + Math.random() * 6)),
-        vx: isRain ? -1.8 : (Math.random() - 0.5) * (isKite ? 1.8 : 0.9),
-        vy: isRain ? (9 + Math.random() * 6) : (isRise ? -(0.6 + Math.random() * 1.4) : (0.5 + Math.random() * 1.2)),
+        r: mode === 'rain' ? (12 + Math.random() * 14) : (mode === 'snow' ? (3.5 + Math.random() * 5.5) : (4 + Math.random() * 5.5)),
+        vx: mode === 'rain' ? -1.4 : (Math.random() - 0.5) * 0.9,
+        vy: mode === 'rain' ? (9.5 + Math.random() * 6) : (mode === 'fire' ? (1.8 + Math.random() * 2.2) : (1.1 + Math.random() * 1.6)),
         c: cols[Math.floor(Math.random() * cols.length)],
         ph: Math.random() * Math.PI * 2
       }));
@@ -6171,43 +6225,57 @@ function openComplaintModal() {
         if (document.hidden) return;
         ctx.clearRect(0, 0, W, H);
 
-        // Animated glowing theme particles
         for (const p of parts) {
-          p.ph += 0.03;
-          p.x += p.vx + (isRain ? 0 : Math.sin(p.ph) * 0.45);
-          p.y += p.vy;
-          if (p.y > H + 30) { p.y = -20; p.x = Math.random() * W; }
-          if (p.y < -30) { p.y = H + 20; p.x = Math.random() * W; }
+          p.ph += 0.04;
+          p.x += p.vx + (mode === 'rain' ? 0 : Math.sin(p.ph) * 0.55);
+          p.y += p.vy; // Always fall downward from top logo bar
+          if (p.y > H + 30) { p.y = -12 - Math.random() * 18; p.x = spawnX(p.idx); }
           if (p.x > W + 30) p.x = -20;
           if (p.x < -30) p.x = W + 20;
 
           ctx.save();
-          if (isRain) {
+          if (mode === 'rain') {
             ctx.strokeStyle = p.c;
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = 1.7;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
-            ctx.lineTo(p.x - 4, p.y + p.r);
+            ctx.lineTo(p.x - 3.5, p.y + p.r);
             ctx.stroke();
-          } else if (isKite) {
-            ctx.translate(p.x, p.y);
-            ctx.rotate(Math.sin(p.ph) * 0.35);
-            ctx.fillStyle = p.c;
-            ctx.beginPath();
-            ctx.moveTo(0, -p.r); ctx.lineTo(p.r * 0.8, 0); ctx.lineTo(0, p.r); ctx.lineTo(-p.r * 0.8, 0);
-            ctx.closePath(); ctx.fill();
-          } else {
-            ctx.fillStyle = p.c;
-            ctx.shadowColor = p.c;
-            ctx.shadowBlur = isRise ? 14 : 8;
+          } else if (mode === 'snow') {
+            const g = ctx.createRadialGradient(p.x - p.r * 0.28, p.y - p.r * 0.28, p.r * 0.1, p.x, p.y, p.r);
+            g.addColorStop(0, '#ffffff');
+            g.addColorStop(0.7, '#e0f2fe');
+            g.addColorStop(1, 'rgba(186,230,253,0.15)');
+            ctx.fillStyle = g;
+            ctx.shadowColor = '#ffffff';
+            ctx.shadowBlur = 10;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (mode === 'fire') {
+            ctx.translate(p.x, p.y);
+            ctx.fillStyle = p.c;
+            ctx.shadowColor = '#f97316';
+            ctx.shadowBlur = 14;
+            ctx.beginPath();
+            ctx.moveTo(0, -p.r * 1.45);
+            ctx.quadraticCurveTo(p.r * 0.95, 0, 0, p.r);
+            ctx.quadraticCurveTo(-p.r * 0.95, 0, 0, -p.r * 1.45);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.translate(p.x, p.y);
+            ctx.rotate(Math.sin(p.ph) * 0.9);
+            ctx.fillStyle = p.c;
+            ctx.shadowColor = p.c;
+            ctx.shadowBlur = 5;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.r * 1.25, p.r * 0.62, 0, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
         }
 
-        // Smooth live scrolling promotional banner text in background
         ctx.save();
         ctx.font = `800 ${Math.max(18, Math.min(34, Math.round(W * 0.045)))}px system-ui, sans-serif`;
         ctx.fillStyle = cols[0];
@@ -6222,7 +6290,6 @@ function openComplaintModal() {
       tick();
     } catch { }
   }
-
   function applyAutoSeasonalTheme() {
     try {
       const th = pickAutoTheme();

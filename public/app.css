@@ -512,3 +512,14 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .coin-logo.coin-lg .coin-back small{font-size:.66rem}
 .row .av.ring-av{position:relative;border-radius:50%;padding:2.5px;background:conic-gradient(from 0deg,#f5c542,#38bdf8,#34d399,#f472b6,#f5c542);animation:ringGlow 2.4s ease-in-out infinite}
 .row .av.ring-av img{border-radius:50%;border:2px solid #091326}
+
+
+/* VIP Live Series Banner Animation on Student Home */
+@keyframes vipBorderFlow{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@keyframes vipShineSweep{0%{transform:translateX(-140%) skewX(-22deg)}100%{transform:translateX(260%) skewX(-22deg)}}
+@keyframes vipPulseGlow{0%,100%{box-shadow:0 0 18px rgba(245,197,66,.35),0 10px 28px rgba(14,165,233,.25)}50%{box-shadow:0 0 28px rgba(245,197,66,.65),0 12px 36px rgba(56,189,248,.45)}}
+.vip-live-banner{position:relative;overflow:hidden;border-radius:18px;padding:15px 16px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;cursor:pointer;border:1.5px solid rgba(245,197,66,.65);background:linear-gradient(125deg,rgba(245,197,66,.22),rgba(14,165,233,.2),rgba(236,72,153,.18),rgba(11,20,40,.96));background-size:240% 240%;animation:vipBorderFlow 5.5s ease infinite,vipPulseGlow 2.8s ease-in-out infinite}
+.vip-live-banner::after{content:"";position:absolute;top:0;bottom:0;left:0;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);animation:vipShineSweep 3.4s ease-in-out infinite;pointer-events:none}
+.vip-live-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:.7rem;font-weight:800;letter-spacing:.04em;background:linear-gradient(90deg,#f5c542,#fb923c);color:#1a1000;box-shadow:0 0 12px rgba(245,197,66,.55)}
+.vip-live-dot{width:8px;height:8px;border-radius:50%;background:#dc2626;box-shadow:0 0 8px #ef4444;animation:coinSpin 1.4s linear infinite}
+.vip-live-cta{position:relative;z-index:1;background:linear-gradient(135deg,#f5c542,#38bdf8)!important;color:#081226!important;font-weight:800!important;box-shadow:0 4px 16px rgba(245,197,66,.45)}
