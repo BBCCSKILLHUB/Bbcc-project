@@ -1158,6 +1158,7 @@
       else menuActiveTab = 'setting';
       k = 'menu';
     }
+    const jobId = qIdx >= 0 ? new URLSearchParams(rawHash.slice(qIdx + 1)).get('job') : '';
     const navKeys = getNavKeys(S.user);
     const allowedExtra = ['payments', 'links', 'jobs'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
@@ -1166,7 +1167,7 @@
     document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
     const v = $('#view'); v.scrollTop = 0;
     window.__reloadActiveView = null;
-    ({ dash: vDash, students: vStudents, library: vLibrary, links: vLinks, jobs: (el) => vLinks(el, 'jobs'), payments: vPayments, menu: vMenu, profile: vProfile })[k](v);
+    ({ dash: vDash, students: vStudents, library: vLibrary, links: vLinks, jobs: (el) => vLinks(el, jobId ? 'job-detail' : 'jobs', jobId), payments: vPayments, menu: vMenu, profile: vProfile })[k](v);
   }
   window.addEventListener('hashchange', () => {
     if (S.user) go();
@@ -2862,7 +2863,7 @@ function openComplaintModal() {
     paintWinList();
   }
 
-  async function vLinks(v, initialTab = 'links') {
+  async function vLinks(v, initialTab = 'links', jobId = '') {
     v = v || $('#view');
     const isStaff = S.user && ['admin', 'director', 'teacher'].includes(S.user.role);
     let activeTab = initialTab === 'jobs' ? 'jobs' : 'links';
@@ -2874,6 +2875,14 @@ function openComplaintModal() {
       ]);
       const list = res.links || [];
       const jobs = jobRes.jobs || [];
+      if (initialTab === 'job-detail') {
+        const j = jobs.find((item) => String(item.id) === String(jobId));
+        if (!j) { v.innerHTML = `<div class="page"><div class="card"><h2>Job नहीं मिला</h2><button class="btn" id="backJobs">Jobs पर वापस जाएँ</button></div></div>`; $('#backJobs').onclick = () => { location.hash = '#/jobs'; }; return; }
+        const sections = [['विवरण', j.description || j.notes || 'अधिक जानकारी के लिए आधिकारिक नोटिस देखें।'], ['महत्वपूर्ण तिथियाँ', `आवेदन शुरू: ${j.startDate || 'नहीं दी गई'}\nआवेदन की अंतिम तिथि: ${j.lastDate || 'नहीं दी गई'}`], ['आवेदन शुल्क', j.fee || 'नोटिस में देखें'], ['आयु सीमा', j.ageLimit || 'नोटिस में देखें'], ['योग्यता / रिक्तियाँ', j.eligibility || j.vacancy || 'नोटिस में देखें']];
+        v.innerHTML = `<div class="page"><button class="btn ghost sm" id="backJobs">← सभी Jobs</button><article class="card" style="margin-top:12px"><div class="tag">${esc(j.category || 'latest_job')}</div><h1>${esc(j.title)}</h1><p class="mut">${esc(j.org || 'Organization')} • स्रोत: ${esc(j.source === 'auto_bharti' ? 'Auto discovery (official details unverified)' : 'BBCC staff')}</p>${sections.map(([title, value]) => `<section style="border-top:1px solid rgba(148,163,184,.2);padding:12px 0"><h3>${esc(title)}</h3><p style="white-space:pre-line">${esc(value)}</p></section>`).join('')}<a class="btn" href="${esc(j.url || '#')}" target="_blank" rel="noopener noreferrer">${j.source === 'auto_bharti' ? 'Discovery source (verify official notice) ↗' : 'Official Website / Notice ↗'}</a></article></div>`;
+        $('#backJobs').onclick = () => { location.hash = '#/jobs'; };
+        return;
+      }
       const catMeta = [
         { k: 'latest_job', label: '🔥 Latest Jobs', bg: 'rgba(239,68,68,.16)', bd: 'rgba(239,68,68,.45)' },
         { k: 'admit_card', label: '🎫 Admit Card', bg: 'rgba(56,189,248,.14)', bd: 'rgba(56,189,248,.45)' },
@@ -2894,7 +2903,7 @@ function openComplaintModal() {
             </div>
             ${items.map((j) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid rgba(148,163,184,.18)">
               <div style="min-width:0;flex:1">
-                <b style="font-size:.9rem;display:block">${esc(j.title)}</b>
+                <a href="#/jobs?job=${encodeURIComponent(j.id)}" style="font-size:.9rem;font-weight:700;display:block;color:inherit;text-decoration:none">${esc(j.title)} → विवरण देखें</a>
                 <div class="mut" style="font-size:.72rem;margin-top:2px">
                   📅 Start: ${esc(j.startDate || '-')} • ⏳ Last: <b style="color:#fde68a">${esc(j.lastDate || '-')}</b> ${j.source === 'auto_bharti' ? '• 🤖 Auto' : ''}
                 </div>
