@@ -3453,7 +3453,9 @@ async function syncSarkariJobsAuto() {
                         org: f.org,
                         startDate: it.pubYmd,
                         lastDate,
-                        url: it.url,
+                        url: '',
+                        sourceUrl: it.url,
+                        officialUrl: '',
                         source: 'auto_bharti',
                         createdAt: new Date().toISOString()
                     });
@@ -3486,7 +3488,7 @@ app.post('/api/jobs', auth('admin', 'director', 'teacher'), wrap(async (req, res
     if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
     if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url)) return bad(res, 'सही Official Link डालें');
     const doc = {
-        id: 'job_' + uid(), title, category, org, startDate, lastDate, url,
+        id: 'job_' + uid(), title, category, org, startDate, lastDate, url, officialUrl: url,
         description: str(req.body.description, 3000), fee: str(req.body.fee, 300),
         ageLimit: str(req.body.ageLimit, 300), eligibility: str(req.body.eligibility, 500),
         vacancy: str(req.body.vacancy, 300), asOn: /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.asOn || '')) ? String(req.body.asOn) : '',
@@ -3502,6 +3504,17 @@ app.post('/api/jobs', auth('admin', 'director', 'teacher'), wrap(async (req, res
 app.post('/api/jobs/sync', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
     const r = await syncSarkariJobsAuto();
     res.json(r);
+}));
+
+app.put('/api/jobs/:id', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const doc = await db.get('jobs', req.params.id);
+    if (!doc) return bad(res, 'Job नहीं मिला', 404);
+    let officialUrl = str(req.body.officialUrl, 500);
+    if (officialUrl && !/^https?:\/\//i.test(officialUrl)) officialUrl = 'https://' + officialUrl;
+    if (officialUrl && !/^https:\/\/[^\s/$.?#].[^\s]*$/i.test(officialUrl)) return bad(res, 'सही Official Website URL डालें');
+    await db.update('jobs', doc.id, { officialUrl, ...(doc.source !== 'auto_bharti' ? { url: officialUrl } : {}) });
+    emitDbChange('jobs', { id: doc.id, officialUrlUpdated: true });
+    res.json({ ok: true, officialUrl });
 }));
 
 app.delete('/api/jobs/:id', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
