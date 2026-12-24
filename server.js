@@ -3487,6 +3487,9 @@ app.post('/api/jobs', auth('admin', 'director', 'teacher'), wrap(async (req, res
     if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url)) return bad(res, 'सही Official Link डालें');
     const doc = {
         id: 'job_' + uid(), title, category, org, startDate, lastDate, url,
+        description: str(req.body.description, 3000), fee: str(req.body.fee, 300),
+        ageLimit: str(req.body.ageLimit, 300), eligibility: str(req.body.eligibility, 500),
+        vacancy: str(req.body.vacancy, 300),
         source: 'manual', byId: req.user.id, byName: req.user.name,
         createdAt: new Date().toISOString()
     };

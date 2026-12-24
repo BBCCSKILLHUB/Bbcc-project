@@ -2909,7 +2909,7 @@ function openComplaintModal() {
                 </div>
               </div>
               <div style="display:flex;gap:5px;flex:none;align-items:center">
-                <a class="btn sm" href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">Official ↗</a>
+                <a class="btn sm" href="#/jobs?job=${encodeURIComponent(j.id)}">Official Details ↗</a>
                 ${isStaff ? `<button type="button" class="btn red sm" data-djob="${esc(j.id)}">🗑️</button>` : ''}
               </div>
             </div>`).join('')}
@@ -2987,7 +2987,10 @@ function openComplaintModal() {
             </select>
             ${fld('org', 'विभाग / बोर्ड', '', 'text', 'maxlength="80" placeholder="जैसे: CSBC / BPSC / SSC / BSEB"')}
             <div class="two">${fld('startDate', 'Start Date', new Date().toISOString().slice(0, 10), 'date')}${fld('lastDate', 'Last Date (Expiry) *', '', 'date', 'required')}</div>
-            ${fld('url', 'Official Website Link *', '', 'text', 'required placeholder="https://..."')}
+            ${fld('url', 'Official Website / Notice URL *', '', 'text', 'required placeholder="https://official-recruitment-site..."')}
+            <label>Job की पूरी जानकारी / नोटिस विवरण</label><textarea name="description" maxlength="3000" placeholder="पद, आवेदन प्रक्रिया, चयन प्रक्रिया आदि"></textarea>
+            <div class="two">${fld('fee', 'आवेदन शुल्क', '', 'text', 'maxlength="300"')}${fld('ageLimit', 'आयु सीमा', '', 'text', 'maxlength="300"')}</div>
+            <div class="two">${fld('eligibility', 'योग्यता', '', 'text', 'maxlength="500"')}${fld('vacancy', 'कुल पद / रिक्तियाँ', '', 'text', 'maxlength="300"')}</div>
             <button type="submit" class="btn block">💾 Job Publish करें</button>
           </form>`);
           onForm(ov, async (d) => {
