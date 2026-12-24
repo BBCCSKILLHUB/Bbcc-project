@@ -1,5 +1,5 @@
 // BBCC SKILL HUB — Service Worker: offline-first app shell, PDF cache, push notifications
-const CACHE = 'bbcc-shell-v46';
+const CACHE = 'bbcc-shell-v47';
 const PDF_CACHE = 'bbcc-pdfs-v1';
 const PRECACHE = [
   '/',

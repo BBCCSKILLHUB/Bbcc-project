@@ -755,7 +755,7 @@
         form.reset();
         resBox.style.display = 'block';
         resBox.innerHTML = `<div style="font-weight:700;color:#6ee7b7">✅ ${esc(res.message)}</div>
-        <div style="margin-top:8px"><button type="button" class="btn sm" data-open-bh-enq>🤖 BHARTI AI से तुरंत बात करें</button></div>`;
+        <div style="margin-top:8px"><button type="button" class="btn sm" data-open-bh-enq>🤖 BHARTI से तुरंत बात करें</button></div>`;
         if ($('[data-open-bh-enq]', resBox)) $('[data-open-bh-enq]', resBox).onclick = () => openBhartiChat();
         toast('Enquiry सेव हो गई ✅', 'ok');
       } catch (er) {
@@ -786,7 +786,7 @@
     const logoUrl = site.logoUrl || '/logo.png';
 
     app.innerHTML = `
-    <div class="site-notice">${esc(site.noticeText || '📢 Admissions Open 2026-27 • Help Desk: BHARTI AI Chat')}</div>
+    <div class="site-notice">${esc(site.noticeText || '📢 Admissions Open 2026-27 • Help Desk: BHARTI Chat')}</div>
     <header class="site-nav">
       <a href="/" class="site-nav-brand">
         <img src="${esc(logoUrl)}" alt="BBCC Logo" onerror="this.src='/icons/icon-192.png'">
@@ -800,7 +800,7 @@
         <a href="#enquiry">Enquiry</a>
       </nav>
       <div class="site-actions">
-        <button class="btn site-btn-sm" id="wBhartiTop" style="padding-left:6px"><img src="/bharti-avatar.jpg" alt="BHARTI" style="width:22px;height:22px;border-radius:50%;object-fit:cover;border:1px solid #1a1200"> BHARTI AI</button>
+        <button class="btn site-btn-sm" id="wBhartiTop" style="padding-left:6px"><img src="/bharti-avatar.jpg" alt="BHARTI" style="width:22px;height:22px;border-radius:50%;object-fit:cover;border:1px solid #1a1200"> BHARTI</button>
         <a href="#elibrary" class="btn ghost site-btn-sm">📚 E-Library</a>
         <button class="btn ghost site-btn-sm" id="wInstallTop">📲 App</button>
         ${S.user
@@ -1160,12 +1160,29 @@
     const menuBtn = hasAnyMenuPerm() ? '<button class="pill-btn gear" id="adminMenuBtn" title="System Menu">☰ Menu</button>' : '';
     const webBack = '<button class="pill-btn" id="backSiteBtn" title="Website Index">🌐 Site</button>';
     const leftLogo = coinBadgeHtml(S.user.photoUrl || '', S.user.name || 'Student', init(S.user.name || 'BB'), 'coin-hdr');
-    const rightBbccLogo = coinBadgeHtml(site.logoUrl || '/icons/icon-192.png', site.boardTitle || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc');
+    const teamSlides = [
+      { photoUrl: site.logoUrl || '/icons/icon-192.png', name: site.boardTitle || 'BBCC Logo' },
+      ...(Array.isArray(S.cfg.teamPhotos) ? S.cfg.teamPhotos : [])
+    ].filter((x) => x && x.photoUrl);
+    const rightBbccLogo = coinBadgeHtml(teamSlides[0]?.photoUrl || '/icons/icon-192.png', teamSlides[0]?.name || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc');
     app.innerHTML = `<header class="top"><div class="brand">${leftLogo}<b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${menuBtn}${webBack}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>
     <main id="view"></main>
     <nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>`;
     if ($('#backSiteBtn')) {
       $('#backSiteBtn').onclick = () => { location.hash = ''; websiteHome(false); };
+    }
+    if (window.__bbccTeamCoinTimer) clearInterval(window.__bbccTeamCoinTimer);
+    if (teamSlides.length > 1) {
+      let tIdx = 0;
+      window.__bbccTeamCoinTimer = setInterval(() => {
+        const box = document.querySelector('.top-r .coin-bbcc');
+        if (!box) return;
+        tIdx = (tIdx + 1) % teamSlides.length;
+        const item = teamSlides[tIdx];
+        const img = box.querySelector('.coin-front img');
+        if (img && item.photoUrl) img.src = item.photoUrl;
+        box.title = item.name || 'BBCC Team';
+      }, 3200);
     }
     if ($('#adminMenuBtn')) {
       $('#adminMenuBtn').onclick = () => { location.hash = '#/menu'; go(); };
@@ -1241,7 +1258,7 @@
     openBhartiChat();
   }
 
-  // ------------------------------------------------------------ BHARTI AI & Live Director/Teacher Chat
+  // ------------------------------------------------------------ BHARTI & Live Director/Teacher Chat
   function getBhartiSessionKey() {
     try {
       let k = localStorage.getItem('bbcc_bharti_sk');
@@ -1409,13 +1426,13 @@
         const filtered = sorted.filter((c) => !low || `${c.name} ${c.role} ${c.course || ''} ${c.roll || ''}`.toLowerCase().includes(low));
         const box = $('#waContactsBox', ov);
         if (!box) return;
-        const showBhartiPin = !low || 'bharti ai assistant help'.includes(low);
+        const showBhartiPin = !low || 'bharti assistant help'.includes(low);
         const bhartiPinHtml = showBhartiPin ? `
           <div class="wa-item wa-pinned" id="waPinBharti">
             <div class="wa-av-wrap"><div class="wa-av" style="border-color:var(--gold)"><img src="/bharti-avatar.jpg" alt="BHARTI" onerror="this.parentNode.textContent='🤖'"></div><i class="wa-on-dot"></i></div>
             <div style="min-width:0;flex:1">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
-                <b style="font-size:.96rem;color:#fde68a">BHARTI AI <span class="tag" style="font-size:.6rem;margin-left:4px;color:var(--gold)">Assistant</span></b>
+                <b style="font-size:.96rem;color:#fde68a">BHARTI <span class="tag" style="font-size:.6rem;margin-left:4px;color:var(--gold)">Assistant</span></b>
                 <small style="color:#fde68a;font-size:.68rem">📌 Pinned</small>
               </div>
               <div class="mut" style="font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">24×7 Online • पढ़ाई, PDF, MCQ और तुरंत मदद</div>
@@ -1800,7 +1817,7 @@
       btn.id = 'bhartiFab';
       btn.type = 'button';
       btn.className = 'bharti-fab';
-      btn.innerHTML = '<img src="/bharti-avatar.jpg" alt="BHARTI" onerror="this.style.display=\'none\'"><span>BHARTI AI</span>';
+      btn.innerHTML = '<img src="/bharti-avatar.jpg" alt="BHARTI" onerror="this.style.display=\'none\'"><span>BHARTI</span>';
       btn.onclick = () => openBhartiChat();
       document.body.appendChild(btn);
     }
@@ -1817,7 +1834,7 @@
         <div style="display:flex;align-items:center;gap:10px;min-width:0">
           <div class="bh-av"><img src="/bharti-avatar.jpg" alt="BHARTI" onerror="this.parentNode.textContent='🤖'"></div>
           <div style="min-width:0">
-            <b style="display:block;font-size:.98rem;color:var(--gold)">BHARTI AI • Director Desk</b>
+            <b style="display:block;font-size:.98rem;color:var(--gold)">BHARTI • Director Desk</b>
             <span class="bh-status" id="bhStatusPill">🟢 Director Guide Active</span>
           </div>
         </div>
@@ -1915,7 +1932,7 @@
           const r = await api('/bharti/mode', { method: 'POST', body: { threadId: state.thread.id, sessionKey: sk, mode: 'ai' } });
           state.thread = r.thread;
           renderThread();
-          toast('BHARTI AI मोड वापस चालू हो गया 🤖', 'ok');
+          toast('BHARTI चैट वापस चालू हो गया 😊', 'ok');
         } catch (e) { toast(e.message, 'err'); }
       };
     }
@@ -1946,7 +1963,7 @@
         ? `नमस्ते **${S.user.name}**! मैं **BHARTI** (Director Desk AI Help) हूँ।\nआप मुझसे पढ़ाई, PDF बुक्स या कोई भी मदद पूछ सकते हैं — और यदि कोई समस्या हो तो मैं तुरंत **Admin / Director** को यहीं ऑनलाइन चैट में Active कर दूँगी! *(चैट हिस्ट्री 24 घंटे बाद स्वतः हट जाती है)*`
         : `नमस्ते! **BBCC SKILL HUB (bbcc skill hub.com)** में आपका स्वागत है। 🙏\nमैं **BHARTI Help Desk** हूँ — कोर्स, फीस या एडमिशन के बारे में पूछें। जरूरत पड़ने पर मैं यहीं **Admin / Director** को लाइव चैट में जोड़ दूँगी! *(चैट हिस्ट्री 24 घंटे बाद स्वतः हट जाती है)*`;
 
-      const allMsgs = [{ sender: 'bharti', senderName: 'BHARTI AI (Director Desk)', text: welcome }, ...msgs];
+      const allMsgs = [{ sender: 'bharti', senderName: 'BHARTI (Director Desk)', text: welcome }, ...msgs];
       const htmlParts = allMsgs.map((m) => {
         const displayTxt = (state.animateMsgId && m.id === state.animateMsgId) ? state.typedText : m.text;
         return `
@@ -1960,7 +1977,7 @@
       </div>`;
       });
       if (state.typing) {
-        htmlParts.push('<div class="bh-msg bharti"><span class="bh-sender">BHARTI AI • टाइप कर रही हैं</span><div class="bh-typing"><i></i><i></i><i></i></div></div>');
+        htmlParts.push('<div class="bh-msg bharti"><span class="bh-sender">BHARTI • टाइप कर रही हैं</span><div class="bh-typing"><i></i><i></i><i></i></div></div>');
       }
       body.innerHTML = htmlParts.join('');
       body.querySelectorAll('[data-copy-msg]').forEach((cb) => {
@@ -2401,7 +2418,7 @@ function openMcqBuilderModal() {
     </div>
     <div id="mcqPaneCreate">
       <div style="background:linear-gradient(135deg,rgba(14,165,233,.14),rgba(245,197,66,.12));border:1px solid rgba(56,189,248,.4);border-radius:14px;padding:12px;margin-bottom:12px">
-        <b style="color:var(--gold);display:block;margin-bottom:6px">🤖 तरीका 1: BHARTI AI से Topic लिखकर Auto-Generate करें</b>
+        <b style="color:var(--gold);display:block;margin-bottom:6px">✨ तरीका 1: BHARTI से Topic लिखकर Auto-Generate करें</b>
         <form id="mcqAiForm">
           ${fld('topic', 'Topic / Chapter का नाम *', '', 'text', 'required placeholder="जैसे: Class 10 Geography भारत संसाधन एवं उपयोग"')}
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
@@ -2605,6 +2622,8 @@ function openComplaintModal() {
         const allBooks = lib.items || [];
         const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
         const autoNotices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
+        const missingPhone = !/^\d{10}$/.test(String(S.user.phone || '').replace(/\D/g, ''));
+        const missingEmail = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(S.user.email || '').trim());
         const recentEntries = getRecentOpens()
           .map((r) => r.kind === 'series'
             ? { kind: 'series', item: allSeries.find((x) => x.id === r.id) }
@@ -2689,6 +2708,24 @@ function openComplaintModal() {
           </div>
         </div>` : ''}
 
+        ${missingPhone ? `<div class="card stu-red-box" style="--i:0">
+          <h3 style="margin:0 0 6px">🚨 मोबाइल नंबर दर्ज नहीं है (ज़रूरी)</h3>
+          <p class="mut" style="margin:0 0 8px;color:#fecaca;font-size:.82rem">कृपया अपना 10-अंकों का मोबाइल नंबर यहाँ डालें ताकि सभी अलर्ट मिल सकें:</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input id="stuQuickPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10 अंकों का मोबाइल नंबर" style="flex:1;min-width:170px;margin:0">
+            <button type="button" class="btn sm" id="btnSaveQuickPhone">📱 मोबाइल सेव करें</button>
+          </div>
+        </div>` : ''}
+
+        ${missingEmail ? `<div class="card stu-red-box" style="--i:0">
+          <h3 style="margin:0 0 6px">🚨 Email ID दर्ज नहीं है (ज़रूरी)</h3>
+          <p class="mut" style="margin:0 0 8px;color:#fecaca;font-size:.82rem">कृपया अपनी सही Email ID यहाँ डालें:</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input id="stuQuickEmail" type="email" maxlength="120" placeholder="example@gmail.com" style="flex:1;min-width:190px;margin:0">
+            <button type="button" class="btn sm" id="btnSaveQuickEmail">📧 Email सेव करें</button>
+          </div>
+        </div>` : ''}
+
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 8px">
           <h3 style="margin:0">🕘 Recent Open Series &amp; E-Books</h3>
           <a href="#/library" class="btn ghost sm">📚 Library ➔</a>
@@ -2703,6 +2740,49 @@ function openComplaintModal() {
           else toast('Live Class अभी समाप्त हो चुकी है', 'err');
         }
         if ($('#btnPayDueFee')) $('#btnPayDueFee').onclick = () => payAndUnlock('due_fee', null, () => go());
+        if ($('#btnSaveQuickPhone')) {
+          $('#btnSaveQuickPhone').onclick = async () => {
+            const ph = ($('#stuQuickPhone')?.value || '').replace(/\D/g, '');
+            if (!/^\d{10}$/.test(ph)) return toast('सही 10 अंकों का मोबाइल नंबर लिखें', 'err');
+            try {
+              const r = await api('/me', { method: 'PUT', body: { quickContact: true, phone: ph } });
+              S.user = r.user; toast('मोबाइल नंबर सेव हो गया ✅', 'ok'); loadDash();
+            } catch (e) { toast(e.message, 'err'); }
+          };
+        }
+        if ($('#btnSaveQuickEmail')) {
+          $('#btnSaveQuickEmail').onclick = async () => {
+            const em = ($('#stuQuickEmail')?.value || '').trim().toLowerCase();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return toast('सही Email ID लिखें', 'err');
+            try {
+              const r = await api('/me', { method: 'PUT', body: { quickContact: true, email: em } });
+              S.user = r.user; toast('Email ID सेव हो गई ✅', 'ok'); loadDash();
+            } catch (e) { toast(e.message, 'err'); }
+          };
+        }
+        if (S.user.specialNotice || due > 0) {
+          const alertSig = String(S.user.specialNotice || '') + '|' + due;
+          let seenSig = '';
+          try { seenSig = sessionStorage.getItem('bbcc_high_alert_' + S.user.id) || ''; } catch { }
+          if (seenSig !== alertSig) {
+            try { sessionStorage.setItem('bbcc_high_alert_' + S.user.id, alertSig); } catch { }
+            const ha = sheet(`<div style="text-align:center">
+              <div style="font-size:2.2rem;line-height:1">🚨</div>
+              <h3 style="color:#fca5a5;margin:6px 0 10px">HIGH ALERT — महत्वपूर्ण सूचना</h3>
+              ${S.user.specialNotice ? `<div style="text-align:left;padding:11px 12px;border-radius:12px;background:rgba(245,197,66,.14);border:1px solid rgba(245,197,66,.5);margin-bottom:10px"><b style="color:var(--gold);display:block;margin-bottom:4px">📢 Admin / Director का नोटिस:</b><div style="color:#fef3c7;line-height:1.5">${esc(S.user.specialNotice)}</div></div>` : ''}
+              ${due > 0 ? `<div style="text-align:left;padding:11px 12px;border-radius:12px;background:rgba(239,68,68,.18);border:1px solid rgba(239,68,68,.55);margin-bottom:12px"><b style="color:#fca5a5;display:block;margin-bottom:4px">💰 बकाया कोचिंग फीस: ₹${due}</b>${S.user.offlineDueNote ? `<div class="mut" style="color:#fecaca">${esc(S.user.offlineDueNote)}</div>` : ''}</div>` : ''}
+              <div class="${due > 0 ? 'two' : ''}">
+                ${due > 0 ? `<button type="button" class="btn" id="haPayBtn">💳 ₹${due} अभी जमा करें</button>` : ''}
+                <button type="button" class="btn ghost block" id="haOkBtn">✅ ठीक है / समझ गया</button>
+              </div>
+            </div>`);
+            const box = ha.querySelector('.sheet');
+            if (box) box.classList.add('high-alert-sheet');
+            if ($('#haPayBtn', ha)) $('#haPayBtn', ha).onclick = () => { ha.close(); payAndUnlock('due_fee', null, () => go()); };
+            if ($('#haOkBtn', ha)) $('#haOkBtn', ha).onclick = () => ha.close();
+          }
+        }
+
         if ($('#btnStuBharti')) $('#btnStuBharti').onclick = () => openBhartiChat();
         v.querySelectorAll('[data-start-mcq]').forEach((b) => {
           b.onclick = () => {
@@ -3809,7 +3889,7 @@ function openComplaintModal() {
           id: 'offer',
           label: '✨ Special Offer Promo',
           title: '🎁 विशेष स्कॉलरशिप व कोर्स ऑफर — BBCC SKILL HUB',
-          body: 'सीमित समय के लिए Computer (ADCA/DCA) व Crash Course पर विशेष लाभ! अभी पोर्टल पर चेक करें या BHARTI AI से पूछें।',
+          body: 'सीमित समय के लिए Computer (ADCA/DCA) व Crash Course पर विशेष लाभ! अभी पोर्टल पर चेक करें या BHARTI से पूछें।',
           url: '/'
         }
       ];
@@ -3909,7 +3989,7 @@ function openComplaintModal() {
       });
     }
 
-    // ---- 1. SETTING SECTION (Site Settings + BHARTI AI Prompt & Memory)
+    // ---- 1. SETTING SECTION (Site Settings + BHARTI Prompt & Memory)
     async function renderSettingSection(box) {
       box.innerHTML = skel;
       try {
@@ -3920,7 +4000,7 @@ function openComplaintModal() {
         function paintSettings() {
           box.innerHTML = `
           <div class="set-box" style="border-color:rgba(245,197,66,.5)">
-            <h3>🤖 BHARTI AI Prompt, Custom Knowledge व Memory</h3>
+            <h3>💬 BHARTI Prompt, Custom Knowledge व Memory</h3>
             <p class="mut" style="margin:0 0 8px">यहाँ संस्थान की जितनी भी जानकारी, फीस, बैच टाइमिंग, नियम या खास बातें लिखेंगे — BHARTI सीधे अपनी मेमोरी में याद रखकर वही जवाब देगी!</p>
             <label>🧠 BHARTI Custom Prompt / Knowledge Base (अधिकतम 8000 अक्षर)</label>
             <textarea id="setBhartiPrompt" rows="5" maxlength="8000" placeholder="उदाहरण: Class 10th बैच सुबह 6 से 8 और शाम 3 से 5 बजे चलता है। मासिक फीस ₹500 है...">${esc(st.bhartiCustomPrompt || '')}</textarea>
@@ -4108,7 +4188,7 @@ function openComplaintModal() {
               const txt = $('#setBhartiPrompt', box).value;
               st.bhartiCustomPrompt = txt;
               await api('/settings', { method: 'PUT', body: { bhartiCustomPrompt: txt } });
-              toast('BHARTI AI Prompt व Knowledge सेव हो गया ✅', 'ok');
+              toast('BHARTI Prompt व Knowledge सेव हो गया ✅', 'ok');
             } catch (er) { toast(er.message, 'err'); } finally { btn.disabled = false; }
           };
 
@@ -6219,17 +6299,51 @@ function openComplaintModal() {
       let promoX = W;
       const promoText = `${th.label}  •  BBCC SKILL HUB  •  Bal Bharti Coaching Centre  •  Smart E-Library & Live Classes  •  `;
 
+      const pileCols = 48;
+      const snowPile = new Array(pileCols).fill(4);
       if (__themeFxRaf) cancelAnimationFrame(__themeFxRaf);
       const tick = () => {
         __themeFxRaf = requestAnimationFrame(tick);
         if (document.hidden) return;
         ctx.clearRect(0, 0, W, H);
 
+        if (mode === 'snow') {
+          const colW = W / pileCols;
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(0, H);
+          for (let i = 0; i < pileCols; i++) {
+            const cx = i * colW + colW * 0.5;
+            const cy = H - snowPile[i];
+            ctx.lineTo(cx, cy);
+          }
+          ctx.lineTo(W, H - snowPile[pileCols - 1]);
+          ctx.lineTo(W, H);
+          ctx.closePath();
+          const sg = ctx.createLinearGradient(0, H - 38, 0, H);
+          sg.addColorStop(0, 'rgba(255,255,255,0.88)');
+          sg.addColorStop(1, 'rgba(186,230,253,0.95)');
+          ctx.fillStyle = sg;
+          ctx.shadowColor = '#ffffff';
+          ctx.shadowBlur = 10;
+          ctx.fill();
+          ctx.restore();
+        }
+
         for (const p of parts) {
           p.ph += 0.04;
           p.x += p.vx + (mode === 'rain' ? 0 : Math.sin(p.ph) * 0.55);
           p.y += p.vy; // Always fall downward from top logo bar
-          if (p.y > H + 30) { p.y = -12 - Math.random() * 18; p.x = spawnX(p.idx); }
+          if (mode === 'snow') {
+            const ci = Math.max(0, Math.min(pileCols - 1, Math.floor((p.x / Math.max(1, W)) * pileCols)));
+            if (p.y >= H - snowPile[ci]) {
+              snowPile[ci] = Math.min(34, snowPile[ci] + 0.55);
+              if (ci > 0) snowPile[ci - 1] = Math.min(34, snowPile[ci - 1] + 0.2);
+              if (ci < pileCols - 1) snowPile[ci + 1] = Math.min(34, snowPile[ci + 1] + 0.2);
+              p.y = -12 - Math.random() * 18;
+              p.x = spawnX(p.idx);
+            }
+          } else if (p.y > H + 30) { p.y = -12 - Math.random() * 18; p.x = spawnX(p.idx); }
           if (p.x > W + 30) p.x = -20;
           if (p.x < -30) p.x = W + 20;
 

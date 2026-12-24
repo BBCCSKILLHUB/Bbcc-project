@@ -258,7 +258,7 @@ function defaultSiteSettings() {
         id: 'site',
         boardTitle: 'BBCC SKILL HUB',
         boardSubTitle: 'Bal Bharti Coaching Center',
-        noticeText: '📢 Admissions Open 2026-27 • Bal Bharti Coaching Center (PTCC+BBCC), Chakdah Chowk, Madhubani • Online Help: BHARTI AI Chat',
+        noticeText: '📢 Admissions Open 2026-27 • Bal Bharti Coaching Center (PTCC+BBCC), Chakdah Chowk, Madhubani • Online Help: BHARTI Chat',
         logoUrl: '/logo.png',
         bhartiCustomPrompt: '',
         statStudentsOverride: '',
@@ -916,6 +916,15 @@ app.get('/api/config', wrap(async (req, res) => {
         const fw = (process.env.FIREBASE_WEB_CONFIG || '').trim();
         if (fw) firebaseWebConfig = JSON.parse(fw);
     } catch (e) { }
+    const teamPhotos = [];
+    if (site.founder && site.founder.photoUrl) teamPhotos.push({ name: site.founder.name || 'Founder', role: 'Founder & Director', photoUrl: site.founder.photoUrl });
+    if (Array.isArray(site.directors)) site.directors.forEach((d) => { if (d && d.photoUrl && !teamPhotos.some((t) => t.photoUrl === d.photoUrl)) teamPhotos.push({ name: d.name || 'Director', role: d.designation || 'Director', photoUrl: d.photoUrl }); });
+    users.filter((u) => ['admin', 'director', 'teacher'].includes(normalizeRole(u.role)) && u.status !== 'inactive' && u.photoUrl)
+        .forEach((u) => {
+            if (!teamPhotos.some((t) => t.photoUrl === u.photoUrl)) {
+                teamPhotos.push({ name: u.name, role: normalizeRole(u.role), photoUrl: u.photoUrl });
+            }
+        });
     const payload = {
         appVersion: APP_VERSION,
         googleClientId: GOOGLE_CLIENT_ID,
@@ -925,6 +934,7 @@ app.get('/api/config', wrap(async (req, res) => {
         fcmConfigured: fcm.isFcmConfigured(),
         ...(firebaseWebConfig ? { firebaseWebConfig, firebaseVapidKey: (process.env.FIREBASE_VAPID_KEY || '').trim() } : {}),
         site: publicSiteView(site, false),
+        teamPhotos,
         stats: {
             students: stCnt,
             teachers: tcCnt,
@@ -1270,10 +1280,29 @@ app.put('/api/me', auth(), wrap(async (req, res) => {
             patch.photoUrl = await saveImageAsset(req.body.photoData || req.body.photoUrl, u.photoUrl || '');
         }
         await db.update('users', u.id, patch);
+    } else if (req.body.quickContact) {
+        const patch = {};
+        if (req.body.phone !== undefined) {
+            const ph = digits(req.body.phone);
+            if (!/^\d{10}$/.test(ph)) return bad(res, 'सही 10 अंकों का मोबाइल नंबर लिखें');
+            const allU = await db.all('users');
+            if (allU.some((x) => x.id !== u.id && digits(x.phone) === ph)) return bad(res, 'यह मोबाइल नंबर पहले से दर्ज है');
+            patch.phone = ph;
+        }
+        if (req.body.email !== undefined) {
+            const em = str(req.body.email, 120).toLowerCase();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return bad(res, 'सही Email ID लिखें');
+            const allU = await db.all('users');
+            if (allU.some((x) => x.id !== u.id && String(x.email || '').toLowerCase() === em)) return bad(res, 'यह Email पहले से दर्ज है');
+            patch.email = em;
+        }
+        if (!Object.keys(patch).length) return bad(res, 'मोबाइल या Email लिखें');
+        await db.update('users', u.id, patch);
     } else {
-        const r = await buildStudent(Object.assign({ email: u.email }, req.body, { email: u.email }), u);
+        const allowNewEmail = !u.email && req.body.email;
+        const r = await buildStudent(Object.assign({ email: u.email }, req.body, allowNewEmail ? {} : { email: u.email }), u);
         if (r.error) return bad(res, r.error);
-        delete r.data.email;
+        if (!allowNewEmail) delete r.data.email;
         await db.update('users', u.id, r.data);
     }
     res.json({ user: pub(await db.get('users', u.id)) });
@@ -2715,7 +2744,7 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
         return {
             id: 'bm_' + uid(),
             sender: 'bharti',
-            senderName: 'BHARTI AI (Admin/Director Online)',
+            senderName: 'BHARTI (Admin/Director Online)',
             text: customReplyText || `🔔 मैंने **${targetName}** को **ईमेल अलर्ट** भेज दिया है और उन्हें इस **ऑनलाइन चैट में Active** कर दिया है।\nजैसे ही Admin / Director ऑनलाइन आते हैं, **यहीं इसी चैट में** आपसे बात करेंगे!`,
             escalated: true,
             createdAt: new Date().toISOString()
@@ -2745,7 +2774,7 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
             replyMsg = {
                 id: 'bm_' + uid(),
                 sender: 'bharti',
-                senderName: 'BHARTI AI',
+                senderName: 'BHARTI',
                 text: `⏳ आपका संदेश लाइव लाइन में जोड़ दिया गया है। **${thread.targetStaffName || 'Admin / Director'}** के आते ही यहीं ऑनलाइन चैट में जवाब मिलेगा।`,
                 createdAt: new Date().toISOString()
             };
@@ -2778,7 +2807,7 @@ app.post('/api/bharti/chat', wrap(async (req, res) => {
             replyMsg = {
                 id: 'bm_' + uid(),
                 sender: 'bharti',
-                senderName: 'BHARTI AI (Director Desk)',
+                senderName: 'BHARTI (Director Desk)',
                 text: aiRes.text,
                 provider: aiRes.provider || 'local',
                 model: aiRes.model || '',
@@ -3094,7 +3123,7 @@ async function sendDailyMcqReportEmail(targetTestId = '') {
             to: mailTo,
             subject: `📊 BBCC CBT MCQ Test Score Report (${todayPrefix}) — ${filtered.length} Results`,
             html: `<div style="font-family:system-ui,sans-serif;padding:20px;background:#0b1220;color:#f8fafc;border-radius:14px;border:1px solid #f5c542">
-                <h2 style="color:#f5c542;margin-top:0">📊 BHARTI AI — Daily CBT MCQ Score Report</h2>
+                <h2 style="color:#f5c542;margin-top:0">📊 BHARTI — Daily CBT MCQ Score Report</h2>
                 <p>कुल सबमिशन: <b>${filtered.length}</b> (${escHtml(todayPrefix)})</p>
                 <table style="border-collapse:collapse;width:100%;font-size:13px"><thead><tr style="background:#1e293b"><th style="padding:6px 10px;border:1px solid #334155">Student</th><th style="padding:6px 10px;border:1px solid #334155">Roll</th><th style="padding:6px 10px;border:1px solid #334155">Test</th><th style="padding:6px 10px;border:1px solid #334155">Score</th></tr></thead><tbody>${rowsHtml}</tbody></table>
             </div>`

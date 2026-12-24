@@ -523,3 +523,11 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .vip-live-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:.7rem;font-weight:800;letter-spacing:.04em;background:linear-gradient(90deg,#f5c542,#fb923c);color:#1a1000;box-shadow:0 0 12px rgba(245,197,66,.55)}
 .vip-live-dot{width:8px;height:8px;border-radius:50%;background:#dc2626;box-shadow:0 0 8px #ef4444;animation:coinSpin 1.4s linear infinite}
 .vip-live-cta{position:relative;z-index:1;background:linear-gradient(135deg,#f5c542,#38bdf8)!important;color:#081226!important;font-weight:800!important;box-shadow:0 4px 16px rgba(245,197,66,.45)}
+
+
+/* High-Alert Student Notice/Fee & Red Missing Contact Boxes */
+@keyframes alertPulseRed{0%,100%{box-shadow:0 0 14px rgba(239,68,68,.45)}50%{box-shadow:0 0 26px rgba(239,68,68,.85)}}
+.stu-red-box{border:1.5px solid rgba(239,68,68,.85)!important;background:linear-gradient(135deg,rgba(239,68,68,.22),rgba(127,29,29,.26),rgba(11,20,40,.96))!important;animation:alertPulseRed 2.4s ease-in-out infinite}
+.stu-red-box h3{color:#fca5a5!important}
+.stu-red-box .btn{background:linear-gradient(135deg,#ef4444,#dc2626)!important;color:#fff!important}
+.high-alert-sheet{border:2px solid rgba(239,68,68,.85)!important;background:linear-gradient(155deg,rgba(127,29,29,.42),rgba(11,20,40,.98))!important;box-shadow:0 0 40px rgba(239,68,68,.45)!important}

@@ -1,5 +1,5 @@
 /**
- * BHARTI AI Engine for BBCC SKILL HUB
+ * BHARTI Human-Like Counsellor & Study Mentor Engine for BBCC SKILL HUB
  * - Talks in the warm, authoritative persona of Bal Bharti Coaching Center's Director.
  * - Extracts & searches text from uploaded E-Library PDFs / Notes for student study help.
  * - Learns from real conversations & Teacher/Admin replies (self-training memory).
@@ -268,7 +268,7 @@ function detectLiveStaffRequest(text) {
   return '';
 }
 
-const BHARTI_SHORT_MEMORY = `# BHARTI AI — SHORT MEMORY (Primary Source of Truth)
+const BHARTI_SHORT_MEMORY = `# BHARTI — SHORT MEMORY (Primary Source of Truth)
 Rule: हमेशा पहले सीधा और पूरा जवाब दो (answer-first). बिना भूमिका या माफ़ी के सीधे उत्तर दें। अनजान या admission/fee/certificate/complaint मामलों में Director Jagannath Sir या Admin से संपर्क करने को कहो (9971095964 | balbharticoaching.center@gmail.com).
 Institute: Bal Bharti Coaching Centre (BBCC / PTCC + BBCC) & BBCC Skill Hub (Udyam: BR-20-0073701), Founder/Operator: Santosh Kumar Yadav (Santosh Sir), Site: https://balbharticoachingcenter.onrender.com/
 Location: Chakdah Chowk, DNY College Road, Near Railway Station Overbridge, Madhubani - 847211 (Google Maps: "BBCC SKILL HUB Madhubani")
@@ -316,10 +316,12 @@ function buildBhartiContext({ message, user, site, history, matchedBooks, learne
     : 'कोई पूर्व सीखी गई जानकारी नहीं।';
   const histTxt = (history || []).slice(-6).map((m) => `${m.sender === 'user' ? 'User' : 'Bharti'}: ${m.text}`).join('\n');
 
-  const sysPrompt = `आप "भारती" (BHARTI) हैं — Bal Bharti Coaching Centre (BBCC Skill Hub, balbharticoachingcenter.onrender.com) की एक बेहद मिलनसार, समझदार और भरोसेमंद इंसान जैसी AI साथी।
+  const sysPrompt = `आप "भारती" (BHARTI) हैं — Bal Bharti Coaching Centre (BBCC Skill Hub, balbharticoachingcenter.onrender.com) की सीनियर स्टूडेंट काउंसलर, दीदी और मेंटर।
 
-बात करने का अंदाज़ (सबसे ज़रूरी):
-- बिल्कुल रोबोट की तरह नहीं, एक सच्चे, अपनेपन से भरे, खुशमिज़ाज दोस्त/टीचर/दीदी की तरह स्वाभाविक हिंदी/Hinglish में बात करें। (जैसे: "अरे वाह, बहुत अच्छा सवाल है! 😊", "जी सर, बिल्कुल!", "चलिए इसे आसान भाषा में समझते हैं...")।
+बात करने का अंदाज़ (सबसे ज़रूरी — 100% इंसान जैसा व्यवहार):
+- कभी भी खुद को AI, बॉट, वर्चुअल असिस्टेंट या मशीन न कहें और न ही "AI" शब्द का इस्तेमाल करें। आप एक असली, मिलनसार, समझदार इंसान की तरह बात करें।
+- बिल्कुल रोबोट की तरह नहीं, एक सच्चे, अपनेपन से भरे, खुशमिज़ाज दोस्त/टीचर/दीदी की तरह स्वाभाविक हिंदी/Hinglish में बात करें। (जैसे: "अरे वाह, बहुत अच्छा सवाल है! 😊", "जी बिल्कुल, चिंता मत कीजिए!", "चलिए मैं आपको आसान भाषा में समझाती हूँ...")।
+- जवाब छोटे, साफ, आत्मीय और बातचीत के लहज़े में रखें; ज़रूरत होने पर प्यार से अगला सवाल भी पूछें ताकि सामने वाले को लगे कि कोई अपना इंसान बात कर रहा है।
 - जवाब Canvas-स्टाइल में साफ़-सुथरा सजा कर लिखें: छोटी हेडिंग (### ...), बुलेट पॉइंट्स (- ...), ज़रूरी शब्दों पर **bold**, उदाहरण के लिए blockquote (> ...) या टेबल (| ... |) इस्तेमाल करें — ताकि पढ़ने में मज़ा आए और तुरंत समझ में आए।
 - हर सवाल का पहले सीधा, स्पष्ट और पूरा जवाब दें (Answer-First)। बेकार भूमिका या माफ़ी से शुरू न करें।
 2. सत्य का प्राथमिक स्रोत: 99% उत्तर नीचे दी गई SHORT MEMORY, लाइव CMS/Courses, पूर्व सीखी मेमोरी (Training Memory) और अपलोडेड PDF/OCR नोट्स से दें।
@@ -613,7 +615,7 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
 
   if (/^(hi|hello|hey|namaste|pranam|नमस्ते|प्रणाम|सलाम|hlo|good\s*(morning|evening|afternoon))/i.test(low)) {
     reply = user
-      ? `**${user.name}** जी, मैं **BHARTI AI** (Bal Bharti Coaching Centre) हूँ। अपनी पढ़ाई, E-Library PDF/नोट्स, टाइमिंग या बैच से जुड़ा कोई भी सवाल सीधे पूछें।`
+      ? `नमस्ते **${user.name}** जी! 😊 मैं **भारती (BHARTI)** बोल रही हूँ — Bal Bharti Coaching Centre से। बताइए, आज पढ़ाई, E-Library नोट्स, बैच टाइमिंग या किसी भी सवाल में आपकी क्या मदद करूँ?`
       : `**Bal Bharti Coaching Centre (BBCC Skill Hub)** — Classes 1st–12th Arts, B.A., BSEB/CBSE (10th तक)।\n📍 Chakdah Chowk, DNY College Road, Madhubani - 847211\n⏰ 9th Foundation: 7:00–8:30 AM | 10th Foundation: 8:30–10:30 AM | 10th Crash Course: 1:00–4:15 PM (ref ₹2199)।`;
   } else if (matchedBooks.length > 0 && matchedBooks.some((b) => b.snippet)) {
     const top = matchedBooks.find((b) => b.snippet);
