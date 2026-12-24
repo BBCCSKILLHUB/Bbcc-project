@@ -1158,7 +1158,11 @@
       else menuActiveTab = 'setting';
       k = 'menu';
     }
-    const jobId = qIdx >= 0 ? new URLSearchParams(rawHash.slice(qIdx + 1)).get('job') : '';
+    const queryJobId = qIdx >= 0 ? new URLSearchParams(rawHash.slice(qIdx + 1)).get('job') : '';
+    const routeJobMatch = rawHash.match(/^jobs\/([^?]+)$/);
+    const routeJobId = routeJobMatch ? decodeURIComponent(routeJobMatch[1]).split('--').pop() : '';
+    const jobId = queryJobId || routeJobId;
+    if (routeJobMatch) k = 'jobs';
     const navKeys = getNavKeys(S.user);
     const allowedExtra = ['payments', 'links', 'jobs'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
@@ -2875,12 +2879,36 @@ function openComplaintModal() {
       ]);
       const list = res.links || [];
       const jobs = jobRes.jobs || [];
+      const jobHref = (j) => `#/jobs/${String(j.title || 'job').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'job'}--${encodeURIComponent(j.id)}`;
       if (initialTab === 'job-detail') {
-        const j = jobs.find((item) => String(item.id) === String(jobId));
-        if (!j) { v.innerHTML = `<div class="page"><div class="card"><h2>Job नहीं मिला</h2><button class="btn" id="backJobs">Jobs पर वापस जाएँ</button></div></div>`; $('#backJobs').onclick = () => { location.hash = '#/jobs'; }; return; }
-        const sections = [['विवरण', j.description || j.notes || 'अधिक जानकारी के लिए आधिकारिक नोटिस देखें।'], ['महत्वपूर्ण तिथियाँ', `आवेदन शुरू: ${j.startDate || 'नहीं दी गई'}\nआवेदन की अंतिम तिथि: ${j.lastDate || 'नहीं दी गई'}`], ['आवेदन शुल्क', j.fee || 'नोटिस में देखें'], ['आयु सीमा', j.ageLimit || 'नोटिस में देखें'], ['योग्यता / रिक्तियाँ', j.eligibility || j.vacancy || 'नोटिस में देखें']];
-        v.innerHTML = `<div class="page"><button class="btn ghost sm" id="backJobs">← सभी Jobs</button><article class="card" style="margin-top:12px"><div class="tag">${esc(j.category || 'latest_job')}</div><h1>${esc(j.title)}</h1><p class="mut">${esc(j.org || 'Organization')} • स्रोत: ${esc(j.source === 'auto_bharti' ? 'Auto discovery (official details unverified)' : 'BBCC staff')}</p>${sections.map(([title, value]) => `<section style="border-top:1px solid rgba(148,163,184,.2);padding:12px 0"><h3>${esc(title)}</h3><p style="white-space:pre-line">${esc(value)}</p></section>`).join('')}<a class="btn" href="${esc(j.url || '#')}" target="_blank" rel="noopener noreferrer">${j.source === 'auto_bharti' ? 'Discovery source (verify official notice) ↗' : 'Official Website / Notice ↗'}</a></article></div>`;
-        $('#backJobs').onclick = () => { location.hash = '#/jobs'; };
+        const resolvedId = String(jobId || '').split('--').pop();
+        const j = jobs.find((item) => String(item.id) === resolvedId);
+        if (!j) { v.innerHTML = `<div class="page"><div class="card"><h2>Job à¤¨à¤¹à¥€à¤‚ à¤®à¤¿à¤²à¤¾</h2><a class="btn" href="#/jobs">Jobs à¤ªà¤° à¤µà¤¾à¤ªà¤¸ à¤œà¤¾à¤à¤</a></div></div>`; return; }
+        const safeText = (value, fallback = 'à¤†à¤§à¤¿à¤•à¤¾à¤°à¤¿à¤• à¤¨à¥‹à¤Ÿà¤¿à¤¸ à¤®à¥‡à¤‚ à¤¦à¥‡à¤–à¥‡à¤‚') => esc(String(value || fallback));
+        const published = j.createdAt ? new Date(j.createdAt).toLocaleString('hi-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'à¤¤à¤¿à¤¥à¤¿ à¤‰à¤ªà¤²à¤¬à¥à¤§ à¤¨à¤¹à¥€à¤‚';
+        const summary = String(j.description || `${j.org || 'à¤¸à¤‚à¤¬à¤‚à¤§à¤¿à¤¤ à¤µà¤¿à¤­à¤¾à¤—'} à¤•à¥€ ${j.title} à¤¸à¥‚à¤šà¤¨à¤¾à¥¤ à¤†à¤µà¥‡à¤¦à¤¨ à¤•à¥€ à¤¤à¤¿à¤¥à¤¿à¤¯à¤¾à¤, à¤ªà¤¾à¤¤à¥à¤°à¤¤à¤¾ à¤”à¤° à¤…à¤¨à¥à¤¯ à¤¶à¤°à¥à¤¤à¥‡à¤‚ à¤†à¤§à¤¿à¤•à¤¾à¤°à¤¿à¤• à¤¨à¥‹à¤Ÿà¤¿à¤¸ à¤•à¥‡ à¤…à¤¨à¥à¤¸à¤¾à¤° à¤®à¤¾à¤¨à¥à¤¯ à¤¹à¥‹à¤‚à¤—à¥€à¥¤`).trim();
+        const listBlock = (value, fallback) => `<ul>${String(value || fallback).split(/\n|â€¢/).map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x.replace(/^[-*\d.)\s]+/, ''))}</li>`).join('')}</ul>`;
+        const officialLink = j.url ? `<a href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">${j.source === 'auto_bharti' ? 'Source / notice à¤–à¥‹à¤œà¥‡à¤‚ â†—' : 'Official Website / Notification â†—'}</a>` : '<span>à¤²à¤¿à¤‚à¤• à¤‰à¤ªà¤²à¤¬à¥à¤§ à¤¨à¤¹à¥€à¤‚</span>';
+        const faqText = String(j.faq || '').trim();
+        const faqItems = faqText ? faqText.split(/\n+/).filter(Boolean).map((line) => { const pos = line.indexOf('|'); return pos > 0 ? [line.slice(0, pos), line.slice(pos + 1)] : [line, 'à¤…à¤§à¤¿à¤•à¥ƒà¤¤ à¤¸à¥‚à¤šà¤¨à¤¾ à¤®à¥‡à¤‚ à¤ªà¥à¤·à¥à¤Ÿà¤¿ à¤•à¤°à¥‡à¤‚à¥¤']; }) : [['à¤†à¤µà¥‡à¤¦à¤¨ à¤•à¤¹à¤¾à¤ à¤•à¤°à¤¨à¤¾ à¤¹à¥ˆ?', 'à¤¨à¥€à¤šà¥‡ à¤¦à¤¿à¤ à¤—à¤ official link à¤ªà¤° à¤œà¤¾à¤•à¤° à¤µà¤¿à¤­à¤¾à¤—à¥€à¤¯ à¤¸à¥‚à¤šà¤¨à¤¾ à¤”à¤° à¤†à¤µà¥‡à¤¦à¤¨ à¤¨à¤¿à¤°à¥à¤¦à¥‡à¤¶ à¤¦à¥‡à¤–à¥‡à¤‚à¥¤'], ['à¤•à¥à¤¯à¤¾ à¤¯à¤¹à¤¾à¤ à¤¦à¤¿à¤–à¤¾à¤ˆ à¤—à¤ˆ à¤œà¤¾à¤¨à¤•à¤¾à¤°à¥€ à¤…à¤‚à¤¤à¤¿à¤® à¤¹à¥ˆ?', 'à¤•à¥ƒà¤ªà¤¯à¤¾ à¤†à¤µà¥‡à¤¦à¤¨ à¤¸à¥‡ à¤ªà¤¹à¤²à¥‡ à¤†à¤§à¤¿à¤•à¤¾à¤°à¤¿à¤• à¤µà¥‡à¤¬à¤¸à¤¾à¤‡à¤Ÿ à¤ªà¤° à¤¸à¤­à¥€ à¤µà¤¿à¤µà¤°à¤£ à¤¸à¤¤à¥à¤¯à¤¾à¤ªà¤¿à¤¤ à¤•à¤°à¥‡à¤‚à¥¤']];
+        const shareUrl = encodeURIComponent(location.href);
+        const shareTitle = encodeURIComponent(j.title || 'BBCC Job Update');
+        v.innerHTML = `<div class="page job-post-page">
+          <header class="jp-brand"><a href="#/jobs" class="jp-brand-name">BBCC Skill Hub</a><div class="jp-brand-sub">à¤¸à¤°à¤•à¤¾à¤°à¥€ à¤¨à¥Œà¤•à¤°à¥€, à¤ªà¤°à¥€à¤•à¥à¤·à¤¾ à¤”à¤° à¤›à¤¾à¤¤à¥à¤°à¤µà¥ƒà¤¤à¥à¤¤à¤¿ à¤…à¤ªà¤¡à¥‡à¤Ÿ</div></header>
+          <nav class="jp-nav" aria-label="Job categories"><a href="#/jobs">Home</a><a href="#/jobs">Latest Job</a><a href="#/jobs">Admit Card</a><a href="#/jobs">Result</a><a href="#/jobs">Admission</a><a href="#/jobs">Syllabus</a><a href="#/jobs">Answer Key</a><a href="#/jobs">More</a><button type="button" id="jpSearch" aria-label="Search jobs">âŒ•</button></nav>
+          <article class="jp-article"><div class="jp-meta">${esc(j.org || 'BBCC Update')} Â· ${esc(published)} Â· ${j.source === 'auto_bharti' ? 'Auto-discovered' : 'Staff posted'}</div>
+            <h1>${esc(j.title)}</h1><p class="jp-summary">${esc(summary)}</p>
+            <div class="jp-actions"><button type="button" id="jpInstall">ðŸ“² App Download</button><a target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${shareTitle}%20${shareUrl}">WhatsApp</a><a target="_blank" rel="noopener noreferrer" href="https://t.me/share/url?url=${shareUrl}&text=${shareTitle}">Telegram</a></div>
+            <div class="jp-summary-grid"><section><h2>Important Dates</h2><p>à¤†à¤µà¥‡à¤¦à¤¨ à¤¶à¥à¤°à¥‚: <b>${safeText(j.startDate, 'à¤¨à¤¹à¥€à¤‚ à¤¦à¥€ à¤—à¤ˆ')}</b></p><p>à¤…à¤‚à¤¤à¤¿à¤® à¤¤à¤¿à¤¥à¤¿: <b>${safeText(j.lastDate, 'à¤¨à¤¹à¥€à¤‚ à¤¦à¥€ à¤—à¤ˆ')}</b></p></section><section><h2>Application Fee</h2><p>${safeText(j.fee)}</p></section><section><h2>Age Limit</h2><p>${safeText(j.ageLimit)}</p><small>As On: ${safeText(j.asOn, j.lastDate || 'à¤¨à¥‹à¤Ÿà¤¿à¤¸ à¤®à¥‡à¤‚ à¤¦à¥‡à¤–à¥‡à¤‚')}</small></section><section><h2>Total Posts / Beneficiaries</h2><p>${safeText(j.vacancy)}</p></section></div>
+            <section class="jp-box"><h2>Eligibility Criteria</h2><p>${safeText(j.eligibility)}</p></section>
+            <section class="jp-box"><h2>Required Documents</h2>${listBlock(j.documents, 'à¤†à¤µà¤¶à¥à¤¯à¤• à¤¦à¤¸à¥à¤¤à¤¾à¤µà¥‡à¤œà¥‹à¤‚ à¤•à¥€ à¤¸à¥‚à¤šà¥€ à¤†à¤§à¤¿à¤•à¤¾à¤°à¤¿à¤• à¤¨à¥‹à¤Ÿà¤¿à¤¸ à¤®à¥‡à¤‚ à¤¦à¥‡à¤–à¥‡à¤‚à¥¤')}</section>
+            <section class="jp-box"><h2>How to Apply / Fill Form</h2>${listBlock(j.howToApply, 'Official website à¤–à¥‹à¤²à¥‡à¤‚ à¤”à¤° à¤µà¤¿à¤­à¤¾à¤— à¤¦à¥à¤µà¤¾à¤°à¤¾ à¤¦à¤¿à¤ à¤—à¤ à¤†à¤µà¥‡à¤¦à¤¨ à¤¨à¤¿à¤°à¥à¤¦à¥‡à¤¶à¥‹à¤‚ à¤•à¤¾ à¤ªà¤¾à¤²à¤¨ à¤•à¤°à¥‡à¤‚à¥¤')}</section>
+            <section class="jp-box"><h2>Some Useful Important Links</h2><div class="jp-table-wrap"><table class="jp-table"><thead><tr><th>Particular</th><th>Action Link</th></tr></thead><tbody><tr><td>Official Website / Notification</td><td>${officialLink}</td></tr><tr><td>BBCC Jobs List</td><td><a href="#/jobs">All Latest Jobs</a></td></tr></tbody></table></div></section>
+            <section class="jp-box jp-faq"><h2>Frequently Asked Questions</h2>${faqItems.map(([q,a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>
+          </article></div>`;
+        const installBtn = $('#jpInstall');
+        if (installBtn) installBtn.onclick = async () => { if (window.__bbccInstall && window.__bbccInstall.promptInstall) { const ok = await window.__bbccInstall.promptInstall(); if (!ok) toast('à¤‡à¤¸ browser à¤®à¥‡à¤‚ install prompt à¤‰à¤ªà¤²à¤¬à¥à¤§ à¤¨à¤¹à¥€à¤‚ à¤¹à¥ˆà¥¤', 'err'); } else toast('Browser menu à¤¸à¥‡ Install app à¤šà¥à¤¨à¥‡à¤‚à¥¤', 'info'); };
+        $('#jpSearch').onclick = () => { const term = prompt('Job / à¤ªà¤°à¥€à¤•à¥à¤·à¤¾ à¤–à¥‹à¤œà¥‡à¤‚:'); if (term) { location.hash = '#/jobs'; setTimeout(() => { const input = document.querySelector('#jobSearch'); if (input) { input.value = term; input.dispatchEvent(new Event('input')); } }, 250); } };
         return;
       }
       const catMeta = [
@@ -2903,13 +2931,13 @@ function openComplaintModal() {
             </div>
             ${items.map((j) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid rgba(148,163,184,.18)">
               <div style="min-width:0;flex:1">
-                <a href="#/jobs?job=${encodeURIComponent(j.id)}" style="font-size:.9rem;font-weight:700;display:block;color:inherit;text-decoration:none">${esc(j.title)} → विवरण देखें</a>
+                <a href="${jobHref(j)}" style="font-size:.9rem;font-weight:700;display:block;color:inherit;text-decoration:none">${esc(j.title)} → विवरण देखें</a>
                 <div class="mut" style="font-size:.72rem;margin-top:2px">
                   📅 Start: ${esc(j.startDate || '-')} • ⏳ Last: <b style="color:#fde68a">${esc(j.lastDate || '-')}</b> ${j.source === 'auto_bharti' ? '• 🤖 Auto' : ''}
                 </div>
               </div>
               <div style="display:flex;gap:5px;flex:none;align-items:center">
-                <a class="btn sm" href="#/jobs?job=${encodeURIComponent(j.id)}">Official Details ↗</a>
+                <a class="btn sm" href="${jobHref(j)}">पूरा विवरण ↗</a>
                 ${isStaff ? `<button type="button" class="btn red sm" data-djob="${esc(j.id)}">🗑️</button>` : ''}
               </div>
             </div>`).join('')}
@@ -2991,6 +3019,10 @@ function openComplaintModal() {
             <label>Job की पूरी जानकारी / नोटिस विवरण</label><textarea name="description" maxlength="3000" placeholder="पद, आवेदन प्रक्रिया, चयन प्रक्रिया आदि"></textarea>
             <div class="two">${fld('fee', 'आवेदन शुल्क', '', 'text', 'maxlength="300"')}${fld('ageLimit', 'आयु सीमा', '', 'text', 'maxlength="300"')}</div>
             <div class="two">${fld('eligibility', 'योग्यता', '', 'text', 'maxlength="500"')}${fld('vacancy', 'कुल पद / रिक्तियाँ', '', 'text', 'maxlength="300"')}</div>
+            ${fld('asOn', 'Age Limit As On', '', 'date')}
+            <label>Required Documents (हर item नई लाइन में)</label><textarea name="documents" maxlength="2000"></textarea>
+            <label>How to Apply (हर step नई लाइन में)</label><textarea name="howToApply" maxlength="3000"></textarea>
+            <label>FAQ (हर लाइन: प्रश्न | उत्तर)</label><textarea name="faq" maxlength="2000" placeholder="आवेदन कब तक? | अंतिम तिथि देखें"></textarea>
             <button type="submit" class="btn block">💾 Job Publish करें</button>
           </form>`);
           onForm(ov, async (d) => {

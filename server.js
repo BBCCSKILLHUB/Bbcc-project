@@ -3489,7 +3489,8 @@ app.post('/api/jobs', auth('admin', 'director', 'teacher'), wrap(async (req, res
         id: 'job_' + uid(), title, category, org, startDate, lastDate, url,
         description: str(req.body.description, 3000), fee: str(req.body.fee, 300),
         ageLimit: str(req.body.ageLimit, 300), eligibility: str(req.body.eligibility, 500),
-        vacancy: str(req.body.vacancy, 300),
+        vacancy: str(req.body.vacancy, 300), asOn: /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.asOn || '')) ? String(req.body.asOn) : '',
+        documents: str(req.body.documents, 2000), howToApply: str(req.body.howToApply, 3000), faq: str(req.body.faq, 2000),
         source: 'manual', byId: req.user.id, byName: req.user.name,
         createdAt: new Date().toISOString()
     };
