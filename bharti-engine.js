@@ -304,7 +304,7 @@ function searchCustomPromptKnowledge(customPrompt, tokens) {
   return bestScore > 0 ? bestLine.slice(0, 500) : '';
 }
 
-function buildBhartiContext({ message, user, site, history, matchedBooks, learnedMatches, isIndex }) {
+function buildBhartiContext({ message, user, site, history, matchedBooks, learnedMatches, isIndex, studentExtraContext }) {
   const coursesTxt = (site.courses || []).map((c) => `- ${c.title}: ${c.desc}`).join('\n');
   const slidesTxt = (site.slides || []).map((s) => `- ${s.title}: ${s.desc}`).join('\n');
   const founder = site.founder || {};
@@ -345,6 +345,7 @@ ${BHARTI_SHORT_MEMORY}
 - मुख्य प्रचार:\n${slidesTxt}
 
 ${customPrompt ? `Admin द्वारा जोड़ी गई विशेष जानकारी (Custom Prompt / Memory):\n${customPrompt}\n` : ''}
+${studentExtraContext ? `इस Student का व्यक्तिगत रिकॉर्ड (Admission, Fee, Payment History — इसे याद रखें और इसी के अनुसार अलग बात करें):\n${studentExtraContext}\n` : ''}
 पूर्व अनुभव व Admin/Director से सीखी Training Memory:\n${memTxt}
 
 E-Library PDF / Notes से प्राप्त अंश:\n${booksTxt}`;
@@ -577,7 +578,7 @@ Where ansIndex is 0, 1, 2, or 3.`;
   return { ok: false, err: 'AI API key unavailable or generation failed' };
 }
 
-async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeriesCount, history, db, hasContentAccess, uid }) {
+async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeriesCount, history, db, hasContentAccess, uid, studentExtraContext = '' }) {
   const msg = String(message || '').trim();
   const low = msg.toLowerCase();
   const founder = site.founder || {};
@@ -591,7 +592,7 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
   ]);
 
   // 2. Try Gemini API first, then Groq API if configured
-  const ctx = { message: msg, user, site, history, matchedBooks, learnedMatches, isIndex: !user };
+  const ctx = { message: msg, user, site, history, matchedBooks, learnedMatches, isIndex: !user, studentExtraContext };
   const gemRes = await callGeminiIfConfigured(ctx);
   let aiOut = gemRes.ok ? gemRes : null;
   let groqRes = null;
@@ -762,11 +763,115 @@ Kam se kam 8-12 latest verified items (dono latest_job aur result mix) do.`;
   return { ok: false, err: 'Gemini verified jobs fetch failed', items: [] };
 }
 
+async function parseAndFormatRawStudentsWithBharti(rawText) {
+  const txt = String(rawText || '').trim();
+  if (!txt) return [];
+
+  const fallbackParse = (input) => {
+    const lines = input.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    const out = [];
+    for (const ln of lines) {
+      const phMatch = ln.match(/(?:\+?91[\s-]?)?([6-9]\d{9})/);
+      const phone = phMatch ? phMatch[1] : '';
+      if (!phone) continue;
+      const parts = ln.split(/[,|\t;]+/).map((x) => x.trim()).filter(Boolean);
+      const namePart = parts.find((p) => !/\d{6,}/.test(p) && !/^(paid|due|adm|fee|roll)/i.test(p)) || 'Student';
+      const admMatch = ln.match(/(?:adm(?:ission)?(?:\s*date)?|जॉइन|date)\s*[:=-]?\s*([0-9]{1,4}[-\/][0-9]{1,2}[-\/][0-9]{1,4})/i);
+      const dueMatch = ln.match(/(?:due|बकाया|baaki|pending)\s*[:=-]?\s*(?:rs\.?|₹)?\s*(\d+)/i);
+      const paidMatches = [...ln.matchAll(/(?:paid|pay|jama|जमा)\s*[:=-]?\s*(?:rs\.?|₹)?\s*(\d+)(?:\s*(?:on|ko|date)?\s*([0-9]{1,4}[-\/][0-9]{1,2}[-\/][0-9]{1,4}))?/gi)];
+      const paymentHistory = paidMatches.map((m) => `${m[2] ? m[2] + ': ' : ''}RS. ${m[1]}`);
+      const totalPaid = paidMatches.reduce((acc, m) => acc + (Number(m[1]) || 0), 0);
+      const due = dueMatch ? Number(dueMatch[1]) : 0;
+      const coursePart = parts.find((p) => /\b(class|10th|12th|9th|11th|adca|dca|arts|b\.?a|crash|foundation)\b/i.test(p)) || 'BBCC';
+      const rollMatch = ln.match(/(?:roll|id)\s*[:=-]?\s*([A-Z0-9_-]+)/i);
+      const rec = {
+        name: namePart.slice(0, 80),
+        phone,
+        roll: rollMatch ? rollMatch[1] : '',
+        course: coursePart.slice(0, 60),
+        admissionDate: admMatch ? admMatch[1] : '',
+        paymentHistory,
+        totalPaid,
+        due,
+        rawText: ln.slice(0, 500)
+      };
+      rec.formattedSms = `नमस्ते *${rec.name}* जी 🙏\nBal Bharti Coaching Centre (BBCC Skill Hub) से आपका Fee & Admission अपडेट:\n• Course: ${rec.course}${rec.admissionDate ? '\n• Admission Date: ' + rec.admissionDate : ''}${rec.paymentHistory.length ? '\n• Payment History: ' + rec.paymentHistory.join(', ') : ''}\n• Total Paid: *₹${rec.totalPaid}*${rec.due > 0 ? '\n• Pending Due: *₹' + rec.due + '*' : '\n• Status: ✅ No Due'}\n\nकोई सवाल हो तो यहीं रिप्लाई करें — भारती (BBCC)`;
+      out.push(rec);
+    }
+    return out;
+  };
+
+  const gKey = cleanKey(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  if (!gKey) return fallbackParse(txt);
+
+  const prompt = `Neeche raw student fee & admission data diya gaya hai. Isko padhkar har student ka alag structured JSON object banao aur BHARTI (Bal Bharti Coaching Centre ki human counselor) ki tarah ek clean, polite Hinglish WhatsApp SMS "formattedSms" likho jisme uska naam, course, admission date, kab-kab kitna pay kiya aur kitna due hai sab saaf likha ho.
+
+Raw Data:
+${txt.slice(0, 6000)}
+
+Sirf valid JSON array return karo (bina markdown ke), har object mein:
+{
+  "name": "Student Name",
+  "phone": "10 digit mobile",
+  "roll": "Roll or ''",
+  "course": "Course/Class",
+  "admissionDate": "YYYY-MM-DD or DD-MM-YYYY or ''",
+  "paymentHistory": ["15-01-2026: RS. 500", "10-02-2026: RS. 500"],
+  "totalPaid": 1000,
+  "due": 500,
+  "formattedSms": "BHARTI ka clean WhatsApp message..."
+}`;
+
+  for (const model of [(process.env.GEMINI_MODEL || '').trim(), 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(Boolean)) {
+    try {
+      const genCfg = { temperature: 0.2, maxOutputTokens: 3500 };
+      if (model.includes('2.5')) genCfg.thinkingConfig = { thinkingBudget: 0 };
+      const resp = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(gKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'User-Agent': 'BBCC-Skill-Hub/1.0' },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: genCfg })
+        },
+        20000
+      );
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const raw = parts.filter((p) => !p.thought && p.text).map((p) => p.text).join('\n').trim();
+      const sIdx = raw.indexOf('[');
+      const eIdx = raw.lastIndexOf(']');
+      if (sIdx < 0 || eIdx <= sIdx) continue;
+      const arr = JSON.parse(raw.slice(sIdx, eIdx + 1));
+      if (!Array.isArray(arr) || !arr.length) continue;
+      const cleaned = arr.map((x) => {
+        const ph = String(x.phone || '').replace(/\D/g, '').slice(-10);
+        if (!/^\d{10}$/.test(ph)) return null;
+        return {
+          name: String(x.name || 'Student').trim().slice(0, 80),
+          phone: ph,
+          roll: String(x.roll || '').trim().slice(0, 40),
+          course: String(x.course || 'BBCC').trim().slice(0, 60),
+          admissionDate: String(x.admissionDate || '').trim().slice(0, 30),
+          paymentHistory: Array.isArray(x.paymentHistory) ? x.paymentHistory.map((h) => String(h).trim()).filter(Boolean).slice(0, 12) : [],
+          totalPaid: Math.max(0, Math.round(Number(x.totalPaid) || 0)),
+          due: Math.max(0, Math.round(Number(x.due) || 0)),
+          formattedSms: String(x.formattedSms || '').trim().slice(0, 1800),
+          rawText: txt.slice(0, 300)
+        };
+      }).filter(Boolean);
+      if (cleaned.length) return cleaned;
+    } catch { }
+  }
+  return fallbackParse(txt);
+}
+
 module.exports = {
   extractTextFromFileBuffer,
   generateBhartiReply,
   generateMcqQuestionsWithAI,
   fetchVerifiedJobsAndResultsWithGemini,
+  parseAndFormatRawStudentsWithBharti,
   recordLearnedMemory,
   detectLiveStaffRequest,
   getAiCapabilities

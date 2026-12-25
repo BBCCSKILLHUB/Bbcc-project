@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const bharti = require('./bharti-engine');
 const openwa = require('./openwa-bridge');
+const billGen = require('./bill-generator');
 const webpush = require('./webpush-lite');
 const fcm = require('./fcm-lite');
 
@@ -147,8 +148,8 @@ const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
 const APP_VERSION = 'v42';
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'useful_links', 'jobs', 'wa_messages', 'wa_campaigns', 'referrals'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], useful_links: [], jobs: [], wa_messages: [], wa_campaigns: [], referrals: [] };
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'useful_links', 'jobs', 'wa_messages', 'wa_campaigns', 'wa_student_records', 'referrals'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], useful_links: [], jobs: [], wa_messages: [], wa_campaigns: [], wa_student_records: [], referrals: [] };
 let __cfgCache = { data: null, exp: 0 };
 let mongo = null;
 let saveTimer = null;
@@ -3982,8 +3983,33 @@ openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => 
     try {
         const cfg = await getDueScheduleConfig();
         if (!cfg.bhartiAutoReplyEnabled) return;
-        const [users, site] = await Promise.all([db.all('users'), getSiteSettings()]);
+        const [users, site, rawRecs, allPays] = await Promise.all([
+            db.all('users'),
+            getSiteSettings(),
+            db.all('wa_student_records').catch(() => []),
+            db.all('payments').catch(() => [])
+        ]);
         const matchedUser = users.find((u) => u.status !== 'inactive' && digits(u.phone) === phone) || null;
+        const waRec = rawRecs.find((r) => digits(r.phone) === phone) || null;
+        const stuPays = matchedUser
+            ? allPays.filter((p) => p.userId === matchedUser.id && p.status === 'paid').slice(-8)
+            : [];
+
+        const extraLines = [];
+        if (matchedUser) {
+            extraLines.push(`नाम: ${matchedUser.name}, Roll: ${matchedUser.roll || '-'}, Course: ${matchedUser.course || '-'}, Mobile: ${matchedUser.phone || phone}`);
+            if (matchedUser.createdAt) extraLines.push(`Portal Join Date: ${String(matchedUser.createdAt).slice(0, 10)}`);
+            if (Number(matchedUser.offlineDueFee) > 0) extraLines.push(`Portal Due Fee: ₹${matchedUser.offlineDueFee} (${matchedUser.offlineDueNote || 'Coaching Fee'})`);
+        }
+        if (waRec) {
+            extraLines.push(`Uploaded Record — नाम: ${waRec.name}, Course: ${waRec.course || '-'}, Admission Date: ${waRec.admissionDate || '-'}`);
+            if (Array.isArray(waRec.paymentHistory) && waRec.paymentHistory.length) extraLines.push(`Payment History: ${waRec.paymentHistory.join(' | ')}`);
+            extraLines.push(`Total Paid: ₹${waRec.totalPaid || 0}, Pending Due: ₹${waRec.due || 0}`);
+        }
+        if (stuPays.length) {
+            extraLines.push(`Online Payments: ${stuPays.map((p) => `₹${p.amount} (${String(p.paidAt || p.createdAt).slice(0, 10)})`).join(', ')}`);
+        }
+
         const out = await bharti.generateBhartiReply({
             message: text,
             user: matchedUser,
@@ -3991,11 +4017,30 @@ openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => 
             hasContentAccess,
             site,
             history: history || [],
-            isIndex: !matchedUser
+            isIndex: !matchedUser,
+            studentExtraContext: extraLines.join('\n')
         });
+        const fb = await getOpenWaDbFallback();
         if (out && out.text) {
             const cleanReply = String(out.text).replace(/\[([^\]]+)\]\(#\/[^)]+\)/g, '$1').trim();
-            await openwa.sendOpenWaText({ to: jid, text: cleanReply }, await getOpenWaDbFallback());
+            await openwa.sendOpenWaText({ to: jid, text: cleanReply }, fb);
+        }
+        // If student specifically asks for their Bill / Receipt / Fee Slip, send Bill Photo with BBCC Logo
+        if (/(bill|receipt|rasid|रसीद|बिल|slip)/i.test(text) && (waRec || matchedUser)) {
+            const billData = {
+                name: (waRec && waRec.name) || (matchedUser && matchedUser.name) || name || 'Student',
+                roll: (waRec && waRec.roll) || (matchedUser && matchedUser.roll) || '-',
+                course: (waRec && waRec.course) || (matchedUser && matchedUser.course) || 'BBCC',
+                phone,
+                admissionDate: (waRec && waRec.admissionDate) || (matchedUser && String(matchedUser.createdAt || '').slice(0, 10)) || '-',
+                paymentHistory: (waRec && waRec.paymentHistory && waRec.paymentHistory.length)
+                    ? waRec.paymentHistory
+                    : stuPays.map((p) => `${String(p.paidAt || p.createdAt).slice(0, 10)}: RS. ${p.amount}`),
+                totalPaid: (waRec && waRec.totalPaid) || stuPays.reduce((a, b) => a + (Number(b.amount) || 0), 0),
+                due: (waRec && waRec.due) ?? (matchedUser ? Number(matchedUser.offlineDueFee) || 0 : 0)
+            };
+            const png = billGen.generateBillPngBuffer(billData);
+            await openwa.sendOpenWaImage({ to: jid, imageBuffer: png.buffer, caption: `🧾 *${billData.name}* — Official Fee Bill (BBCC Skill Hub)` });
         }
     } catch { }
 });
@@ -4214,6 +4259,53 @@ app.post('/api/openwa/campaigns/:id/run', auth('admin', 'director'), wrap(async 
         lastErr: out.lastErr || ''
     });
     res.json({ ok: true, ...out });
+}));
+
+app.post('/api/openwa/raw-import-preview', auth('admin', 'director'), wrap(async (req, res) => {
+    const rawText = str(req.body.rawText, 12000);
+    if (!rawText) return bad(res, 'कृपया Students का Raw Data पेस्ट करें');
+    const parsed = await bharti.parseAndFormatRawStudentsWithBharti(rawText);
+    if (!parsed.length) return bad(res, 'डेटा में कोई वैध 10-अंकों का मोबाइल नंबर नहीं मिला');
+    const out = [];
+    for (const r of parsed) {
+        const id = 'wa_rec_' + r.phone;
+        const doc = Object.assign({ id, updatedAt: new Date().toISOString() }, r);
+        const existing = await db.get('wa_student_records', id).catch(() => null);
+        if (existing) await db.update('wa_student_records', id, doc);
+        else await db.insert('wa_student_records', doc);
+        const bill = billGen.generateBillPngBuffer(doc);
+        out.push(Object.assign({}, doc, { billDataUrl: bill.dataUrl }));
+    }
+    res.json({ ok: true, records: out });
+}));
+
+app.post('/api/openwa/raw-send', auth('admin', 'director'), wrap(async (req, res) => {
+    const items = Array.isArray(req.body.records) ? req.body.records : [];
+    const sendBillPhoto = req.body.sendBillPhoto !== false;
+    if (!items.length) return bad(res, 'भेजने के लिए कम से कम 1 Student चुनें');
+    const fb = await getOpenWaDbFallback();
+    let sent = 0, failed = 0, lastErr = '';
+    for (let i = 0; i < items.length; i++) {
+        const r = items[i];
+        const ph = digits(r.phone);
+        if (!/^\d{10}$/.test(ph)) { failed++; continue; }
+        const smsText = str(r.formattedSms, 1800) || `नमस्ते *${r.name || 'Student'}* जी, BBCC Skill Hub से आपका Fee अपडेट: Paid ₹${r.totalPaid || 0}, Due ₹${r.due || 0}.`;
+        let ok = false;
+        if (sendBillPhoto) {
+            const bill = billGen.generateBillPngBuffer(r);
+            const imgRes = await openwa.sendOpenWaImage({ to: ph, imageBuffer: bill.buffer, caption: smsText });
+            ok = imgRes.ok;
+            if (!ok) lastErr = imgRes.err || 'Image send failed';
+        } else {
+            const txtRes = await openwa.sendOpenWaText({ to: ph, text: smsText }, fb);
+            ok = txtRes.ok;
+            if (!ok) lastErr = txtRes.err || 'Text send failed';
+        }
+        if (ok) sent++;
+        else failed++;
+        if (i < items.length - 1) await new Promise((res2) => setTimeout(res2, 2400));
+    }
+    res.json({ ok: true, sent, failed, lastErr });
 }));
 
 app.delete('/api/openwa/campaigns/:id', auth('admin', 'director'), wrap(async (req, res) => {

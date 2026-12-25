@@ -435,6 +435,26 @@ async function sendOpenWaText({ to, text, sessionId = '' }, dbFallback = null) {
   }
 }
 
+async function sendOpenWaImage({ to, imageBuffer, caption = '' }) {
+  const pace = checkAndBumpPacing();
+  if (!pace.ok) return pace;
+  if (!builtIn.sock || builtIn.state !== 'connected') {
+    return { ok: false, status: 503, err: 'WhatsApp कनेक्ट नहीं है — पहले OpenWA Tab में QR स्कैन करें' };
+  }
+  const jid = toWhatsAppJid(to);
+  if (!jid) return { ok: false, status: 400, err: 'सही मोबाइल नंबर या Group चुनें' };
+  if (!imageBuffer || !Buffer.isBuffer(imageBuffer)) return { ok: false, status: 400, err: 'Bill image invalid' };
+  try {
+    const out = await builtIn.sock.sendMessage(jid, { image: imageBuffer, caption: String(caption || '').slice(0, 1500) });
+    pacingState.sentToday++;
+    pacingState.lastSentAt = Date.now();
+    recordChatMessage({ jid, fromMe: true, text: '🧾 [Bill Photo] ' + String(caption || '').slice(0, 160), ts: Date.now(), msgId: out?.key?.id, senderName: 'BBCC WhatsApp' });
+    return { ok: true, status: 200, data: { id: out?.key?.id || 'sent', to: jid } };
+  } catch (e) {
+    return { ok: false, status: 500, err: e.message || 'Image send failed' };
+  }
+}
+
 module.exports = {
   getOpenWaConfig,
   getBuiltInStatus,
@@ -442,6 +462,7 @@ module.exports = {
   stopBuiltInWaSession,
   checkOpenWaHealth,
   sendOpenWaText,
+  sendOpenWaImage,
   getWaChatsAndGroups,
   getWaChatDetail,
   setIncomingMessageHandler

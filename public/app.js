@@ -4980,6 +4980,7 @@ function openComplaintModal() {
             <button type="button" class="${owaTab === 'chat' ? 'on' : ''}" data-owa-tab="chat">💬 Mobile Chats (${mobileChats.length}) &amp; QR</button>
             <button type="button" class="${owaTab === 'due' ? 'on' : ''}" data-owa-tab="due">💰 Due Fee Auto (${dueStudents.length})</button>
             <button type="button" class="${owaTab === 'bulk' ? 'on' : ''}" data-owa-tab="bulk">📢 Group/Community &amp; Bulk (${campaigns.length})</button>
+            <button type="button" class="${owaTab === 'rawbill' ? 'on' : ''}" data-owa-tab="rawbill">🧾 Raw Data &amp; Bill Photo</button>
           </div>
 
           <div class="owa-pane">
@@ -5173,6 +5174,19 @@ function openComplaintModal() {
                 </div>`).join('') : '<div class="mut" style="font-size:.8rem">अभी कोई Scheduled Broadcast नहीं है।</div>'}
               </div>
             </div>
+
+            <!-- TAB 4: Raw Student Data -> BHARTI Format + Bill Photo -->
+            <div id="owaPaneRawbill" style="display:${owaTab === 'rawbill' ? 'block' : 'none'}">
+              <div class="owa-card">
+                <h3 style="margin:0 0 6px;color:#25d366">🧾 Raw Student Data → BHARTI Format + BBCC Logo Bill Photo</h3>
+                <p class="mut" style="font-size:.76rem;margin:0 0 10px">यहाँ किसी भी तरह के रफ़ (Raw) डेटा में छात्रों का नाम, मोबाइल, Admission Date, कब-कब कितना Pay किया और कितना Due है पेस्ट करें — <b>BHARTI</b> उसे सही फॉर्मेट में सेट करेगी, BBCC Logo के साथ Bill फोटो बनाएगी, और WhatsApp पर भेज देगी। बाद में कोई छात्र SMS करे तो BHARTI यह पूरा रिकॉर्ड याद रखकर अलग-अलग जवाब भी देगी!</p>
+                <textarea id="owaRawInput" rows="5" placeholder="उदाहरण:&#10;Rahul Kumar, 9876543210, 10th Crash, Adm 10-01-2026, Paid 500 on 15-01-2026, Paid 500 on 12-02-2026, Due 500&#10;Priya Kumari | 9123456789 | 12th Arts | Adm: 02-02-2026 | Paid 1200 | Due 0"></textarea>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                  <button type="button" class="btn owa-btn" id="btnRawParse">✨ BHARTI से Format &amp; Bill बनाएँ</button>
+                </div>
+              </div>
+              <div id="owaRawPreviewList"></div>
+            </div>
           </div>
         </div>
       </div>`;
@@ -5226,6 +5240,7 @@ function openComplaintModal() {
         $('#owaPaneChat', v).style.display = t === 'chat' ? 'block' : 'none';
         $('#owaPaneDue', v).style.display = t === 'due' ? 'block' : 'none';
         $('#owaPaneBulk', v).style.display = t === 'bulk' ? 'block' : 'none';
+        if ($('#owaPaneRawbill', v)) $('#owaPaneRawbill', v).style.display = t === 'rawbill' ? 'block' : 'none';
       };
       v.querySelectorAll('[data-owa-tab]').forEach((b) => { b.onclick = () => showOwaTab(b.dataset.owaTab); });
 
@@ -5365,6 +5380,64 @@ function openComplaintModal() {
         };
       });
 
+      let parsedRawRecords = [];
+      if ($('#btnRawParse', v)) {
+        $('#btnRawParse', v).onclick = async () => {
+          const rawText = ($('#owaRawInput', v)?.value || '').trim();
+          if (!rawText) return toast('पहले Raw Student Data पेस्ट करें', 'err');
+          const b = $('#btnRawParse', v); b.disabled = true; b.textContent = '⏳ BHARTI Format व Bill बना रही है...';
+          try {
+            const r = await api('/openwa/raw-import-preview', { method: 'POST', body: { rawText } });
+            parsedRawRecords = r.records || [];
+            const box = $('#owaRawPreviewList', v);
+            if (box) {
+              box.innerHTML = `<div class="owa-card">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+                  <b style="color:#25d366">✅ ${parsedRawRecords.length} Students तैयार हैं (Memory में भी Save हो गए)</b>
+                  <button type="button" class="btn sm owa-btn" id="btnRawSendAll">🚀 सभी को Bill Photo + SMS भेजें</button>
+                </div>
+                ${parsedRawRecords.map((rec, idx) => `<div style="border-top:1px solid #2a3942;padding:10px 0;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start">
+                  <div>
+                    <b>${esc(rec.name)}</b> <small class="mut">(${esc(rec.phone)} • ${esc(rec.course)})</small>
+                    <div class="mut" style="font-size:.74rem;margin:2px 0">Adm: ${esc(rec.admissionDate || '-')} • Paid: ₹${rec.totalPaid} • Due: <b style="color:#fca5a5">₹${rec.due}</b></div>
+                    <textarea class="owa-raw-sms" data-idx="${idx}" rows="3" style="font-size:.78rem;margin:4px 0">${esc(rec.formattedSms)}</textarea>
+                    <button type="button" class="btn sm owa-btn" data-raw-send-one="${idx}">📤 इस छात्र को Bill + SMS भेजें</button>
+                  </div>
+                  <img src="${esc(rec.billDataUrl)}" alt="Bill" style="width:150px;border-radius:8px;border:1px solid #2a3942;background:#fff">
+                </div>`).join('')}
+              </div>`;
+
+              box.querySelectorAll('.owa-raw-sms').forEach((ta) => {
+                ta.oninput = () => { const i = Number(ta.dataset.idx); if (parsedRawRecords[i]) parsedRawRecords[i].formattedSms = ta.value; };
+              });
+              box.querySelectorAll('[data-raw-send-one]').forEach((sb) => {
+                sb.onclick = async () => {
+                  const rec = parsedRawRecords[Number(sb.dataset.rawSendOne)];
+                  if (!rec) return;
+                  sb.disabled = true; sb.textContent = '⏳...';
+                  try {
+                    const out = await api('/openwa/raw-send', { method: 'POST', body: { records: [rec], sendBillPhoto: true } });
+                    toast(out.sent ? 'Bill Photo + SMS भेजा गया ✅' : (out.lastErr || 'Failed'), out.sent ? 'ok' : 'err');
+                  } catch (e) { toast(e.message, 'err'); }
+                  finally { sb.disabled = false; sb.textContent = '📤 इस छात्र को Bill + SMS भेजें'; }
+                };
+              });
+              if ($('#btnRawSendAll', box)) {
+                $('#btnRawSendAll', box).onclick = async () => {
+                  if (!confirm(`सभी ${parsedRawRecords.length} छात्रों को Bill Photo + WhatsApp SMS भेजें?`)) return;
+                  const ab = $('#btnRawSendAll', box); ab.disabled = true; ab.textContent = '⏳ भेजा जा रहा है...';
+                  try {
+                    const out = await api('/openwa/raw-send', { method: 'POST', body: { records: parsedRawRecords, sendBillPhoto: true } });
+                    toast(`Sent: ${out.sent}, Failed: ${out.failed} ✅`, out.sent ? 'ok' : 'err');
+                  } catch (e) { toast(e.message, 'err'); }
+                  finally { ab.disabled = false; ab.textContent = '🚀 सभी को Bill Photo + SMS भेजें'; }
+                };
+              }
+            }
+          } catch (err) { toast(err.message, 'err'); }
+          finally { b.disabled = false; b.textContent = '✨ BHARTI से Format & Bill बनाएँ'; }
+        };
+      }
       if (!isExt && (st.state === 'connecting' || st.state === 'qr')) {
         pollTimer = setTimeout(() => { if (location.hash.startsWith('#/openwa')) loadOpenWa(); }, 2500);
       }
