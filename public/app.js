@@ -1134,6 +1134,28 @@
     };
     return map[th.id] || ['✨', 'BBCC'];
   }
+  function getThemeCelebrationText() {
+    const th = typeof pickAutoTheme === 'function' ? pickAutoTheme() : { id: 'xmas', label: '🎄 Christmas Day' };
+    const map = {
+      xmas: '🎄 Merry Christmas! ✨',
+      makar: '🪁 Happy Makar Sankranti!',
+      republic: '🇮🇳 Happy Republic Day!',
+      saraswati: '🌼 Happy Saraswati Puja!',
+      shivratri: '🔱 Har Har Mahadev!',
+      holi: '🎨 Happy Holi Celebration!',
+      navratri: '🌺 Shubh Navratri!',
+      independence: '🇮🇳 Happy Independence Day!',
+      rakhi: '🦚 Happy Janmashtami & Rakhi!',
+      durga: '🪔 Shubh Durga Puja!',
+      diwali: '✨ Happy Diwali & Chhath!',
+      spring: '🌸 Happy Spring!',
+      summer: '☀️ Summer Vibes!',
+      monsoon: '🌧️ Happy Monsoon!',
+      autumn: '🍂 Shubh Sharad!',
+      winter: '❄️ Happy Winter!'
+    };
+    return map[th.id] || (th.label || '🎉 BBCC Celebration!');
+  }
   function coinBadgeHtml(imgUrl, altText, fallbackText, extraCls = '') {
     const [emo, shortLbl] = getThemeCoinMeta();
     return `<div class="coin-logo ${extraCls}" title="${esc(altText)}">
@@ -1165,7 +1187,8 @@
       ...(Array.isArray(S.cfg.teamPhotos) ? S.cfg.teamPhotos : [])
     ].filter((x) => x && x.photoUrl);
     const rightBbccLogo = coinBadgeHtml(teamSlides[0]?.photoUrl || '/icons/icon-192.png', teamSlides[0]?.name || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc');
-    app.innerHTML = `<header class="top"><div class="brand">${leftLogo}<b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${menuBtn}${refreshBtn}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>
+    const brandFlipHtml = `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><div class="brand-flip-3d"><b class="brand-face brand-front">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b><b class="brand-face brand-back">${esc(getThemeCelebrationText())}</b></div><span class="brand-sparkles" aria-hidden="true">🎉</span></div>`;
+    app.innerHTML = `<header class="top"><div class="brand">${leftLogo}${brandFlipHtml}</div><div class="top-r">${menuBtn}${refreshBtn}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>
     <main id="view"></main>
     <nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>`;
     if ($('#hdrRefreshBtn')) {
@@ -2617,9 +2640,26 @@ function openComplaintModal() {
       localStorage.setItem(k, JSON.stringify(cur.slice(0, 12)));
     } catch { }
   }
+  function getDashGreeting(u) {
+    if (!u) return 'नमस्ते';
+    const first = esc((u.name || 'User').split(' ')[0]);
+    try {
+      if (window.__bbccGreetText && window.__bbccGreetUid === u.id) return window.__bbccGreetText;
+      const k = 'bbcc_seen_greet_' + u.id;
+      const seen = localStorage.getItem(k);
+      const isNew = !seen;
+      if (!seen) localStorage.setItem(k, '1');
+      window.__bbccGreetUid = u.id;
+      window.__bbccGreetText = isNew ? `नमस्ते, ${first} 👋` : `Welcome Back, ${first} 👋`;
+      return window.__bbccGreetText;
+    } catch {
+      return `Welcome Back, ${first} 👋`;
+    }
+  }
   async function vDash(v) {
     const u = S.user;
-    v.innerHTML = `<div class="page"><h2>नमस्ते, ${esc(u.name.split(' ')[0])} 👋</h2>${skel}</div>`;
+    const greetTxt = getDashGreeting(u);
+    v.innerHTML = `<div class="page"><h2>${greetTxt}</h2>${skel}</div>`;
     const loadDash = async () => {
       if (u.role === 'student') {
         const [lib, ser, liveSt, mcqRes] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null })), api('/mcq/tests').catch(() => ({ tests: [] }))]);
@@ -2641,7 +2681,7 @@ function openComplaintModal() {
         v.innerHTML = `<div class="page">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
           ${coinBadgeHtml(S.user.photoUrl || '', S.user.name, init(S.user.name), 'coin-md')}
-          <div style="flex:1;min-width:0"><h2 style="margin:0">नमस्ते, ${esc(S.user.name.split(' ')[0])} 👋</h2><small class="mut">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</small></div>
+          <div style="flex:1;min-width:0"><h2 style="margin:0">${greetTxt}</h2><small class="mut">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</small></div>
         </div>
 
         ${allSeries.length ? `<div class="vip-live-banner" id="stuMagicBanner">
