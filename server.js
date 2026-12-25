@@ -16,6 +16,7 @@ const path = require('path');
 const bharti = require('./bharti-engine');
 const openwa = require('./openwa-bridge');
 const billGen = require('./bill-generator');
+const waAdminBot = require('./wa-admin-bot');
 const webpush = require('./webpush-lite');
 const fcm = require('./fcm-lite');
 
@@ -3981,6 +3982,15 @@ async function notifyStaffWa(text) {
 
 openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => {
     try {
+        // 1. Check if sender is an authorized Admin / Director / Staff WhatsApp Number
+        const admHandled = await waAdminBot.handleAdminWaMessage({
+            jid, phone, text, history, db, bharti, openwa, billGen,
+            nextRoll, hash, uid, makeUniqueReferralCode, getSiteSettings,
+            getDueScheduleConfig, getIstNowParts, getOpenWaDbFallback, hasContentAccess
+        });
+        if (admHandled && admHandled.handled) return;
+
+        // 2. Student / Visitor BHARTI Auto-Reply
         const cfg = await getDueScheduleConfig();
         if (!cfg.bhartiAutoReplyEnabled) return;
         const [users, site, rawRecs, allPays] = await Promise.all([
@@ -4139,6 +4149,21 @@ app.get('/api/openwa/chats/:jid', auth('admin', 'director'), wrap(async (req, re
     const chat = openwa.getWaChatDetail(jid);
     if (!chat) return bad(res, 'चैट नहीं मिली', 404);
     res.json({ ok: true, chat });
+}));
+
+app.get('/api/openwa/staff-access', auth('admin', 'director'), wrap(async (req, res) => {
+    const rec = await db.get('settings', 'openwa_staff_access').catch(() => null);
+    res.json({
+        ok: true,
+        permsMeta: waAdminBot.WA_STAFF_PERMS,
+        config: waAdminBot.normalizeWaStaffConfig(rec || {})
+    });
+}));
+
+app.post('/api/openwa/staff-access', auth('admin'), wrap(async (req, res) => {
+    const norm = waAdminBot.normalizeWaStaffConfig(req.body || {});
+    await db.update('settings', 'openwa_staff_access', norm);
+    res.json({ ok: true, config: norm });
 }));
 
 app.get('/api/openwa/automation', auth('admin', 'director'), wrap(async (req, res) => {

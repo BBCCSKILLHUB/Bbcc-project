@@ -4929,11 +4929,14 @@ function openComplaintModal() {
 
     const loadOpenWa = async () => {
       stopPoll();
-      const [st, auto, chatData] = await Promise.all([
+      const [st, auto, chatData, staffAcc] = await Promise.all([
         api('/openwa/status').catch((e) => ({ ok: false, mode: 'builtin', state: 'disconnected', err: e.message })),
         api('/openwa/automation').catch(() => ({ dueSchedule: { enabled: false, bhartiAutoReplyEnabled: true, notifyOnEvents: true, times: ['09:00', '18:00'], frequency: 'daily', template: '' }, dueStudents: [], allStudents: [], campaigns: [], groups: [] })),
-        api('/openwa/chats').catch(() => ({ chats: [], groups: [] }))
+        api('/openwa/chats').catch(() => ({ chats: [], groups: [] })),
+        api('/openwa/staff-access').catch(() => ({ permsMeta: [], config: { adminNumber: '', directorNumber: '', staffList: [] } }))
       ]);
+      const staffCfg = staffAcc.config || { adminNumber: '', directorNumber: '', staffList: [] };
+      const permsMeta = staffAcc.permsMeta || [];
       if (!document.body.contains(v)) return;
       const isExt = st.mode === 'external' && st.dashboardUrl && st.dashboardUrl !== '#/openwa';
       const dueCfg = auto.dueSchedule || {};
@@ -4981,6 +4984,7 @@ function openComplaintModal() {
             <button type="button" class="${owaTab === 'due' ? 'on' : ''}" data-owa-tab="due">💰 Due Fee Auto (${dueStudents.length})</button>
             <button type="button" class="${owaTab === 'bulk' ? 'on' : ''}" data-owa-tab="bulk">📢 Group/Community &amp; Bulk (${campaigns.length})</button>
             <button type="button" class="${owaTab === 'rawbill' ? 'on' : ''}" data-owa-tab="rawbill">🧾 Raw Data &amp; Bill Photo</button>
+            <button type="button" class="${owaTab === 'adminwa' ? 'on' : ''}" data-owa-tab="adminwa">🛡️ Admin &amp; Staff Numbers</button>
           </div>
 
           <div class="owa-pane">
@@ -5187,6 +5191,61 @@ function openComplaintModal() {
               </div>
               <div id="owaRawPreviewList"></div>
             </div>
+
+            <!-- TAB 5: Admin, Director & Staff WhatsApp Numbers + Granular Permissions -->
+            <div id="owaPaneAdminwa" style="display:${owaTab === 'adminwa' ? 'block' : 'none'}">
+              <div class="owa-card">
+                <h3 style="margin:0 0 6px;color:#25d366">🛡️ WhatsApp से Admin Control (Admin, Director &amp; Staff Numbers)</h3>
+                <p class="mut" style="font-size:.76rem;margin:0 0 10px">यहाँ जो भी नंबर सेव होंगे, उन नंबरों से कनेक्टेड WhatsApp पर <b>"Hi"</b> लिखते ही BHARTI काम की पूरी लिस्ट (बटन जैसा मेनू) भेजेगी — और आप चैट से ही <b>Student List, New Admission, PDF Unlock, Block, Raw Data, Reminder, Group Schedule और Bill Photo</b> करा सकते हैं!</p>
+                <form id="owaMainNumsForm">
+                  <div class="two">
+                    ${fld('adminNumber', '👑 Admin WhatsApp Number (10 अंक)', staffCfg.adminNumber || '', 'tel', 'maxlength="10" placeholder="9876543210"')}
+                    ${fld('directorNumber', '👔 Director WhatsApp Number (10 अंक)', staffCfg.directorNumber || '', 'tel', 'maxlength="10" placeholder="9123456789"')}
+                  </div>
+                  ${isAdm ? '<button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button>' : '<div class="mut" style="font-size:.76rem">🔒 नंबर व अधिकार बदलने की अनुमति सिर्फ Admin को है।</div>'}
+                </form>
+              </div>
+
+              ${isAdm ? `<div class="owa-card">
+                <h3 style="margin:0 0 8px">➕ अन्य नंबर, Role व WhatsApp Permissions जोड़ें</h3>
+                <form id="owaAddStaffNumForm">
+                  <div class="two">
+                    ${fld('name', 'व्यक्ति का नाम *', '', 'text', 'required maxlength="60" placeholder="जैसे: Vikash Sir"')}
+                    ${fld('phone', 'WhatsApp Number (10 अंक) *', '', 'tel', 'required maxlength="10" placeholder="9876543210"')}
+                  </div>
+                  <label>Role चुनें</label>
+                  <select name="role">
+                    <option value="director">👔 Director</option>
+                    <option value="teacher">👨‍🏫 Teacher</option>
+                    <option value="staff">🛠️ Staff / Operator</option>
+                    <option value="admin">👑 Co-Admin</option>
+                  </select>
+                  <label style="margin-top:6px">✅ इस नंबर को WhatsApp चैट से क्या-क्या करने की अनुमति हो?</label>
+                  <div class="perm-grid" style="margin:6px 0 10px">
+                    ${permsMeta.map((pm) => `<label class="perm-chk"><input type="checkbox" name="perm_${esc(pm.key)}" value="1" checked><span>${esc(pm.label)}</span></label>`).join('')}
+                  </div>
+                  <button type="submit" class="btn block owa-btn">➕ Staff WhatsApp Number जोड़ें</button>
+                </form>
+              </div>` : ''}
+
+              <div class="owa-card">
+                <h3 style="margin:0 0 8px">📋 Authorized WhatsApp Numbers (${(staffCfg.staffList || []).length})</h3>
+                ${(staffCfg.staffList || []).length ? (staffCfg.staffList || []).map((stMem, idx) => `<div style="border-top:1px solid #2a3942;padding:10px 0">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                    <div>
+                      <b>${esc(stMem.name)}</b> <span class="tag">${esc(stMem.role.toUpperCase())}</span> • <span style="color:#25d366">${esc(stMem.phone)}</span>
+                    </div>
+                    ${isAdm ? `<div style="display:flex;gap:6px;align-items:center">
+                      <label style="display:flex;align-items:center;gap:4px;font-size:.76rem;margin:0;cursor:pointer"><input type="checkbox" data-wa-st-active="${idx}" ${stMem.active !== false ? 'checked' : ''} style="width:15px;height:15px;margin:0"> Active</label>
+                      <button type="button" class="btn red sm" data-wa-st-del="${idx}">🗑️</button>
+                    </div>` : ''}
+                  </div>
+                  <div class="perm-grid" style="margin-top:8px">
+                    ${permsMeta.map((pm) => `<label class="perm-chk" style="padding:5px 8px;font-size:.74rem"><input type="checkbox" data-wa-st-perm="${idx}:${esc(pm.key)}" ${stMem.permissions && stMem.permissions[pm.key] ? 'checked' : ''} ${isAdm ? '' : 'disabled'}><span>${esc(pm.label)}</span></label>`).join('')}
+                  </div>
+                </div>`).join('') : '<div class="mut" style="font-size:.8rem">अभी कोई अतिरिक्त Staff WhatsApp Number नहीं जोड़ा गया है।</div>'}
+              </div>
+            </div>
           </div>
         </div>
       </div>`;
@@ -5241,6 +5300,7 @@ function openComplaintModal() {
         $('#owaPaneDue', v).style.display = t === 'due' ? 'block' : 'none';
         $('#owaPaneBulk', v).style.display = t === 'bulk' ? 'block' : 'none';
         if ($('#owaPaneRawbill', v)) $('#owaPaneRawbill', v).style.display = t === 'rawbill' ? 'block' : 'none';
+        if ($('#owaPaneAdminwa', v)) $('#owaPaneAdminwa', v).style.display = t === 'adminwa' ? 'block' : 'none';
       };
       v.querySelectorAll('[data-owa-tab]').forEach((b) => { b.onclick = () => showOwaTab(b.dataset.owaTab); });
 
@@ -5437,6 +5497,66 @@ function openComplaintModal() {
           } catch (err) { toast(err.message, 'err'); }
           finally { b.disabled = false; b.textContent = '✨ BHARTI से Format & Bill बनाएँ'; }
         };
+      }
+      const saveStaffCfg = async (nextCfg) => {
+        try {
+          await api('/openwa/staff-access', { method: 'POST', body: nextCfg });
+          toast('WhatsApp Admin/Staff सेटिंग सेव हो गई ✅', 'ok');
+          owaTab = 'adminwa';
+          loadOpenWa();
+        } catch (err) { toast(err.message, 'err'); }
+      };
+      if (isAdm && $('#owaMainNumsForm', v)) {
+        $('#owaMainNumsForm', v).onsubmit = (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          saveStaffCfg(Object.assign({}, staffCfg, {
+            adminNumber: String(fd.get('adminNumber') || '').replace(/\D/g, '').slice(-10),
+            directorNumber: String(fd.get('directorNumber') || '').replace(/\D/g, '').slice(-10)
+          }));
+        };
+      }
+      if (isAdm && $('#owaAddStaffNumForm', v)) {
+        $('#owaAddStaffNumForm', v).onsubmit = (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const ph = String(fd.get('phone') || '').replace(/\D/g, '').slice(-10);
+          if (!/^\d{10}$/.test(ph)) return toast('सही 10 अंकों का WhatsApp नंबर लिखें', 'err');
+          const perms = {};
+          permsMeta.forEach((pm) => { perms[pm.key] = !!fd.get('perm_' + pm.key); });
+          const nextList = (staffCfg.staffList || []).filter((x) => x.phone !== ph);
+          nextList.push({ id: 'ws_' + ph, name: String(fd.get('name') || '').trim(), phone: ph, role: String(fd.get('role') || 'staff'), active: true, permissions: perms });
+          saveStaffCfg(Object.assign({}, staffCfg, { staffList: nextList }));
+        };
+      }
+      if (isAdm) {
+        v.querySelectorAll('[data-wa-st-active]').forEach((chk) => {
+          chk.onchange = () => {
+            const idx = Number(chk.dataset.waStActive);
+            const nextList = (staffCfg.staffList || []).slice();
+            if (nextList[idx]) nextList[idx].active = chk.checked;
+            saveStaffCfg(Object.assign({}, staffCfg, { staffList: nextList }));
+          };
+        });
+        v.querySelectorAll('[data-wa-st-perm]').forEach((chk) => {
+          chk.onchange = () => {
+            const [idxStr, key] = String(chk.dataset.waStPerm || '').split(':');
+            const idx = Number(idxStr);
+            const nextList = (staffCfg.staffList || []).slice();
+            if (nextList[idx]) {
+              nextList[idx].permissions = Object.assign({}, nextList[idx].permissions || {}, { [key]: chk.checked });
+              saveStaffCfg(Object.assign({}, staffCfg, { staffList: nextList }));
+            }
+          };
+        });
+        v.querySelectorAll('[data-wa-st-del]').forEach((btn) => {
+          btn.onclick = () => {
+            if (!confirm('इस नंबर को WhatsApp Admin Access से हटाएँ?')) return;
+            const idx = Number(btn.dataset.waStDel);
+            const nextList = (staffCfg.staffList || []).filter((_, i) => i !== idx);
+            saveStaffCfg(Object.assign({}, staffCfg, { staffList: nextList }));
+          };
+        });
       }
       if (!isExt && (st.state === 'connecting' || st.state === 'qr')) {
         pollTimer = setTimeout(() => { if (location.hash.startsWith('#/openwa')) loadOpenWa(); }, 2500);
