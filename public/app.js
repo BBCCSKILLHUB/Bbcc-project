@@ -4,6 +4,16 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const S = { token: null, user: null, cfg: {}, pubLib: { books: [], series: [] }, pendingAction: null };
   try { S.token = localStorage.getItem('bbcc_t'); } catch (e) { }
+  try {
+    const _refQ = new URLSearchParams(location.search).get('ref');
+    if (_refQ) localStorage.setItem('bbcc_ref_code', _refQ.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''));
+  } catch (e) { }
+  function getSavedRefCode() {
+    try { return (localStorage.getItem('bbcc_ref_code') || '').trim().toUpperCase(); } catch { return ''; }
+  }
+  function clearSavedRefCode() {
+    try { localStorage.removeItem('bbcc_ref_code'); } catch { }
+  }
   const ROLE = { admin: 'Admin', director: 'Director', teacher: 'Teacher', student: 'Student' };
   const DIRECTOR_PERMS = [
     ['students_view', '🎓 Students देखें'],
@@ -292,9 +302,17 @@
     });
   }
 
-  async function payAndUnlock(kind, item, onDone) {
+  async function payWithCoins(kind, item, onDone) {
     try {
-      const ord = await api('/pay/order', { method: 'POST', body: { kind, targetId: item ? item.id : '' } });
+      const res = await api('/pay/coins', { method: 'POST', body: { kind, targetId: item ? item.id : '' } });
+      S.user = res.user || S.user;
+      toast(`🪙 ${res.coinsUsed || 0} BBCC Coins से अनलॉक हो गया 🎉`, 'ok');
+      if (onDone) onDone();
+    } catch (e) { toast(e.message, 'err'); }
+  }
+  async function payAndUnlock(kind, item, onDone, opts = {}) {
+    try {
+      const ord = await api('/pay/order', { method: 'POST', body: { kind, targetId: item ? item.id : '', useCoins: Boolean(opts.useCoins) } });
       if (ord.alreadyUnlocked) {
         S.user = ord.user || S.user;
         toast('यह पहले से अनलॉक है ✅', 'ok');
@@ -534,6 +552,16 @@
   function loggedIn(r) {
     S.token = r.token; S.user = r.user;
     try { localStorage.setItem('bbcc_t', r.token); } catch (e) { }
+    const _pendingRef = getSavedRefCode();
+    if (_pendingRef && S.user && !S.user.referredBy) {
+      api('/referral/apply', { method: 'POST', body: { referralCode: _pendingRef } })
+        .then((res) => {
+          if (res && res.user) S.user = res.user;
+          clearSavedRefCode();
+          toast(`🎁 Referral Bonus: +${res.coinsEarned || 50} BBCC Coins (₹5) मिले!`, 'ok');
+        })
+        .catch(() => { clearSavedRefCode(); });
+    }
     document.querySelectorAll('.ov, .doc-viewer-ov').forEach((o) => o.remove());
     shell();
     const next = S.pendingAction;
@@ -597,6 +625,7 @@
     <div class="verified-pill"><span>✅ ${label}: <b>${esc(gUser.email)}</b></span><span>🔒 Locked</span></div>
     <p class="mut">आपका अकाउंट अभी डेटाबेस में रजिस्टर नहीं है। कृपया आगे बढ़ने के लिए सभी जानकारी भरें:</p>
     <form>${stuFields({ name: gUser.name || '', email: gUser.email || '' }, { lockEmail: true, reqAll: true, pw: 'otpOpt' })}
+    ${fld('referralCode', '🎁 Referral Code (वैकल्पिक — ₹5 = 50 BBCC Coins)', getSavedRefCode(), 'text', 'maxlength="24" placeholder="जैसे: BBCC12AB"')}
     <button type="submit" class="btn block">✅ रजिस्ट्रेशन पूरा करें</button></form>`);
     onForm(ov, async (d) => {
       const out = await api('/register/verified', { method: 'POST', body: Object.assign({ regToken: res.regToken }, d) });
@@ -642,6 +671,7 @@
         <label>Email / Mobile / Username</label><input name="id" id="pwIdInp" required autocomplete="username" placeholder="अपना Email, मोबाइल या Username">
         <div class="role-detect-pill" id="pwRolePill"></div>
         <label>पासवर्ड</label><input name="password" type="password" required autocomplete="current-password" placeholder="अपना पासवर्ड डालें">
+        ${fld('referralCode', '🎁 Referral Code (वैकल्पिक — ₹5 = 50 Coins)', getSavedRefCode(), 'text', 'maxlength="24" placeholder="अगर किसी ने शेयर किया हो"')}
         <button type="submit" class="btn block">Login करें</button>
       </form>
     </div>
@@ -673,6 +703,7 @@
       const b = $('button[type=submit]', pwF); if (b) b.disabled = true;
       try {
         const d = Object.fromEntries(new FormData(pwF));
+        if (d.referralCode) try { localStorage.setItem('bbcc_ref_code', String(d.referralCode).trim().toUpperCase()); } catch { }
         handleAuthResponse(await api('/login', { method: 'POST', body: { id: d.id, password: d.password } }), closeCurrent);
       } catch (er) { toast(er.message, 'err'); }
       finally { if (b) b.disabled = false; }
@@ -724,7 +755,7 @@
     wireLoginEvents(ov, ov);
   }
   function registerSheet() {
-    const ov = sheet(`<h3>🎓 Student Registration</h3><p class="mut">अपनी जानकारी भरें, आपका Roll No. अपने-आप बन जाएगा।</p><form>${stuFields({}, { pw: 'req', reqAll: true })}<button type="submit" class="btn block">Register करें</button></form>
+    const ov = sheet(`<h3>🎓 Student Registration</h3><p class="mut">अपनी जानकारी भरें, आपका Roll No. अपने-आप बन जाएगा।</p><form>${stuFields({}, { pw: 'req', reqAll: true })}${fld('referralCode', '🎁 Referral Code (वैकल्पिक — ₹5 = 50 BBCC Coins)', getSavedRefCode(), 'text', 'maxlength="24" placeholder="जैसे: BBCC12AB"')}<button type="submit" class="btn block">Register करें</button></form>
     <p class="mut" style="text-align:center;margin-bottom:0">पहले से रजिस्टर हैं? <a href="#" data-log>Login</a></p>`);
     onForm(ov, async (d) => loggedIn(await api('/register', { method: 'POST', body: d })));
     $('[data-log]', ov).onclick = (e) => { e.preventDefault(); ov.remove(); loginSheet(); };
@@ -827,6 +858,11 @@
 
     app.innerHTML = `
     <div class="site-notice">${esc(site.noticeText || '📢 Admissions Open 2026-27 • Help Desk: BHARTI Chat')}</div>
+    ${getSavedRefCode() ? `<div style="background:linear-gradient(90deg,rgba(245,197,66,.22),rgba(56,189,248,.18));border-bottom:1px solid rgba(245,197,66,.5);padding:10px 14px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;text-align:center">
+      <span>🎁 <b>Referral Invite (${esc(getSavedRefCode())}):</b> ऐप इंस्टॉल व लॉगिन करने पर तुरंत <b>50 BBCC Coins (₹5)</b> पाएँ!</span>
+      <button type="button" class="btn sm" id="wRefInstallBtn">📲 Direct App Install करें</button>
+      <button type="button" class="btn ghost sm" id="wRefRegBtn">🎓 Register करें</button>
+    </div>` : ''}
     <header class="site-nav">
       <a href="/" class="site-nav-brand">
         <img src="${esc(logoUrl)}" alt="BBCC Logo" onerror="this.src='/icons/icon-192.png'">
@@ -1007,6 +1043,8 @@
 
     // Header & Footer buttons
     $('#wBhartiTop').onclick = () => openBhartiChat();
+    if ($('#wRefInstallBtn')) $('#wRefInstallBtn').onclick = async () => { if (window.__bbccInstall && window.__bbccInstall.promptInstall) { const ok = await window.__bbccInstall.promptInstall(); if (!ok) toast('Browser menu से Install App चुनें या Register करें', 'info'); } else registerSheet(); };
+    if ($('#wRefRegBtn')) $('#wRefRegBtn').onclick = () => registerSheet();
     if ($('#wStatBharti')) $('#wStatBharti').onclick = () => openBhartiChat();
     $('#wInstallTop').onclick = handleInstallClick;
     if ($('#wGearTop')) $('#wGearTop').onclick = () => { location.hash = '#/menu'; shell(); go(); };
@@ -2733,6 +2771,49 @@ function openComplaintModal() {
       localStorage.setItem(k, JSON.stringify(cur.slice(0, 12)));
     } catch { }
   }
+  function openReferGiftPopup(onAfter = null) {
+    if (!S.user) return;
+    const coins = Math.max(0, Math.round(Number(S.user.bbccCoins) || 0));
+    const rs = (coins / 10).toFixed(coins % 10 === 0 ? 0 : 1);
+    const code = S.user.referralCode || '';
+    const refLink = location.origin + '/?ref=' + encodeURIComponent(code);
+    const ov = sheet(`<div style="text-align:center">
+      <div class="gift-bounce">🎁</div>
+      <h3 style="color:var(--gold);margin:6px 0 4px">Refer &amp; Earn — BBCC Coins कमाएं!</h3>
+      <div class="coin-pill" style="margin:6px auto">🪙 आपके Coins: ${coins} (₹${rs}) • 10 Coins = ₹1</div>
+      <p class="mut" style="margin:8px 0 10px;line-height:1.5;color:#e2e8f0">
+        अपने दोस्त को लिंक/कोड भेजें:<br>
+        • आपको मिलेंगे <b style="color:#6ee7b7">100 BBCC Coins (₹10)</b><br>
+        • दोस्त को मिलेंगे <b style="color:#fde68a">50 BBCC Coins (₹5)</b><br>
+        <small class="mut">इन Coins से आप कोई भी E-Book या Series खरीद सकते हैं!</small>
+      </p>
+      ${code ? `<div style="padding:10px;border-radius:12px;background:rgba(0,0,0,.28);border:1px dashed rgba(245,197,66,.55);margin-bottom:10px">
+        <div style="font-size:.76rem" class="mut">आपका Referral Code</div>
+        <b style="font-size:1.25rem;letter-spacing:.08em;color:var(--gold)">${esc(code)}</b>
+        <div class="mut" style="font-size:.7rem;margin-top:4px;word-break:break-all">${esc(refLink)}</div>
+      </div>` : ''}
+      <div class="two" style="margin-bottom:8px">
+        <a class="btn" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`🎓 BBCC Skill Hub ऐप इंस्टॉल करें और पाएं ₹5 (50 BBCC Coins)!
+मेरा Referral Code: ${code}
+लिंक: ${refLink}`)}">💬 WhatsApp Share</a>
+        <button type="button" class="btn ghost" id="gfCopyBtn">📋 Link Copy</button>
+      </div>
+      ${!S.user.referredBy ? `<div style="display:flex;gap:6px;margin-bottom:8px"><input id="gfApplyInp" placeholder="दोस्त का Referral Code डालें (₹5 पाएं)" style="flex:1;margin:0"><button type="button" class="btn sm" id="gfApplyBtn">🎁 Claim</button></div>` : ''}
+      <button type="button" class="btn ghost block" id="gfCloseBtn">👍 बाद में</button>
+    </div>`);
+    const box = ov.querySelector('.sheet');
+    if (box) box.classList.add('gift-pop-sheet');
+    if ($('#gfCopyBtn', ov)) $('#gfCopyBtn', ov).onclick = async () => { try { await navigator.clipboard.writeText(refLink); toast('Referral Link कॉपी हो गया 📋', 'ok'); } catch { toast('कॉपी नहीं हो सका', 'err'); } };
+    if ($('#gfApplyBtn', ov)) $('#gfApplyBtn', ov).onclick = async () => {
+      const c = ($('#gfApplyInp', ov)?.value || '').trim().toUpperCase();
+      if (!c) return toast('Referral Code लिखें', 'err');
+      try {
+        const res = await api('/referral/apply', { method: 'POST', body: { referralCode: c } });
+        S.user = res.user; toast(`🎁 +${res.coinsEarned || 50} BBCC Coins (₹5) जुड़ गए!`, 'ok'); ov.close(); go();
+      } catch (e) { toast(e.message, 'err'); }
+    };
+    if ($('#gfCloseBtn', ov)) $('#gfCloseBtn', ov).onclick = () => { ov.close(); if (onAfter) onAfter(); };
+  }
   function getDashGreeting(u) {
     if (!u) return 'नमस्ते';
     const first = esc((u.name || 'User').split(' ')[0]);
@@ -2919,8 +3000,23 @@ function openComplaintModal() {
             const box = ha.querySelector('.sheet');
             if (box) box.classList.add('high-alert-sheet');
             if ($('#haPayBtn', ha)) $('#haPayBtn', ha).onclick = () => { ha.close(); payAndUnlock('due_fee', null, () => go()); };
-            if ($('#haOkBtn', ha)) $('#haOkBtn', ha).onclick = () => ha.close();
+            if ($('#haOkBtn', ha)) $('#haOkBtn', ha).onclick = () => {
+              ha.close();
+              try {
+                if (!sessionStorage.getItem('bbcc_gift_pop_' + S.user.id)) {
+                  sessionStorage.setItem('bbcc_gift_pop_' + S.user.id, '1');
+                  openReferGiftPopup();
+                }
+              } catch { }
+            };
           }
+        } else {
+          try {
+            if (!sessionStorage.getItem('bbcc_gift_pop_' + S.user.id)) {
+              sessionStorage.setItem('bbcc_gift_pop_' + S.user.id, '1');
+              setTimeout(() => openReferGiftPopup(), 450);
+            }
+          } catch { }
         }
 
         if ($('#btnStuBharti')) $('#btnStuBharti').onclick = () => openBhartiChat();
@@ -3714,7 +3810,17 @@ function openComplaintModal() {
     <div class="${canDelete ? 'two' : ''}">
       ${it.unlocked
         ? `<button class="btn block" data-o>${it.kind === 'link' ? '🔗 लिंक खोलें' : (canDl ? '📖 खोलें / Save PDF' : '📖 ऐप में पढ़ें (View Only)')}</button>`
-        : `<button class="btn block" data-pay>💳 ₹${Number(it.price) || 0} पेमेंट कर अनलॉक करें</button>`}
+        : (() => {
+          const pRs = Math.max(0, Math.round(Number(it.price) || 0));
+          const uCoins = Math.max(0, Math.round(Number(S.user.bbccCoins) || 0));
+          const needCoins = pRs * 10;
+          const discRs = Math.min(pRs - 1, Math.floor(uCoins / 10));
+          return `<div style="display:flex;flex-direction:column;gap:7px;width:100%">
+            ${uCoins >= needCoins && pRs > 0 ? `<button class="btn block" style="background:linear-gradient(135deg,#f5c542,#eab308);color:#1a1200" data-pay-coin>🪙 ${needCoins} BBCC Coins से अनलॉक करें (₹${pRs})</button>` : ''}
+            ${uCoins < needCoins && discRs >= 1 ? `<button class="btn block" style="background:linear-gradient(135deg,#38bdf8,#0ea5e9);color:#061325" data-pay-disc>🪙 ${discRs * 10} Coins (₹${discRs} छूट) + ₹${pRs - discRs} Pay करें</button>` : ''}
+            <button class="btn ${uCoins >= needCoins ? 'ghost' : ''} block" data-pay>💳 ₹${pRs} पेमेंट कर अनलॉक करें</button>
+          </div>`;
+        })()}
       ${canDelete ? '<button class="btn ghost" data-edit-lib>✏️ Edit / Download</button>' : ''}
     </div>
     ${canDelete ? '<button class="btn red block" style="margin-top:8px" data-d>🗑️ हटाएं</button>' : ''}`);
@@ -3776,6 +3882,12 @@ function openComplaintModal() {
     if (!it.unlocked && $('[data-pay]', ov)) {
       $('[data-pay]', ov).onclick = () => payAndUnlock('library', it, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); });
     }
+    if (!it.unlocked && $('[data-pay-coin]', ov)) {
+      $('[data-pay-coin]', ov).onclick = () => payWithCoins('library', it, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); });
+    }
+    if (!it.unlocked && $('[data-pay-disc]', ov)) {
+      $('[data-pay-disc]', ov).onclick = () => payAndUnlock('library', it, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); }, { useCoins: true });
+    }
     if (canDelete && $('[data-d]', ov)) {
       $('[data-d]', ov).onclick = async () => {
         if (!confirm('इसे Library से हटाएं?')) return;
@@ -3794,7 +3906,17 @@ function openComplaintModal() {
     ${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" style="width:100%;max-height:170px;object-fit:contain;border-radius:14px;margin-bottom:10px;background:rgba(0,0,0,.3)" alt="">` : ''}
     ${sr.description ? `<p class="mut">${esc(sr.description)}</p>` : ''}
     ${kv([['विषय', sr.subject], ['कुल Days', String(days.length)], ['कीमत', (Number(sr.price) || 0) > 0 ? '₹' + sr.price : 'Free'], ['स्थिति', sr.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड']])}
-    ${!sr.unlocked ? `<button class="btn block" style="margin-bottom:12px" data-pay-sr>💳 ₹${Number(sr.price) || 0} देकर पूरी Series अनलॉक करें</button>` : ''}
+    ${!sr.unlocked ? (() => {
+      const pRs = Math.max(0, Math.round(Number(sr.price) || 0));
+      const uCoins = Math.max(0, Math.round(Number(S.user.bbccCoins) || 0));
+      const needCoins = pRs * 10;
+      const discRs = Math.min(pRs - 1, Math.floor(uCoins / 10));
+      return `<div style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px">
+        ${uCoins >= needCoins && pRs > 0 ? `<button class="btn block" style="background:linear-gradient(135deg,#f5c542,#eab308);color:#1a1200" data-pay-sr-coin>🪙 ${needCoins} BBCC Coins से पूरी Series अनलॉक करें</button>` : ''}
+        ${uCoins < needCoins && discRs >= 1 ? `<button class="btn block" style="background:linear-gradient(135deg,#38bdf8,#0ea5e9);color:#061325" data-pay-sr-disc>🪙 ${discRs * 10} Coins (₹${discRs} छूट) + ₹${pRs - discRs} Pay करें</button>` : ''}
+        <button class="btn ${uCoins >= needCoins ? 'ghost' : ''} block" data-pay-sr>💳 ₹${pRs} देकर पूरी Series अनलॉक करें</button>
+      </div>`;
+    })() : ''}
     ${canDelSeries ? '<button class="btn ghost block" style="margin-bottom:12px" data-edit-sr>✏️ Series Edit व Download Setting</button>' : ''}
     <h4>📂 Series File Explorer (${days.length} फ़ाइलें / Days)</h4>
     <div class="file-explorer-head"><span>📁 / ${esc(sr.title)}</span><span>${days.length} Items</span></div>
@@ -3837,6 +3959,12 @@ function openComplaintModal() {
 
     if (!sr.unlocked && $('[data-pay-sr]', ov)) {
       $('[data-pay-sr]', ov).onclick = () => payAndUnlock('series', sr, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); });
+    }
+    if (!sr.unlocked && $('[data-pay-sr-coin]', ov)) {
+      $('[data-pay-sr-coin]', ov).onclick = () => payWithCoins('series', sr, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); });
+    }
+    if (!sr.unlocked && $('[data-pay-sr-disc]', ov)) {
+      $('[data-pay-sr-disc]', ov).onclick = () => payAndUnlock('series', sr, () => { ov.close(); if (window.__reloadLib) window.__reloadLib(); else go(); }, { useCoins: true });
     }
     if (canDelSeries && $('[data-edit-sr]', ov)) {
       $('[data-edit-sr]', ov).onclick = () => {
@@ -4746,10 +4874,48 @@ function openComplaintModal() {
     v.innerHTML = `<div class="page"><div class="card" style="text-align:center;--i:0">${coinBadgeHtml(u.photoUrl || '', u.name, init(u.name), 'coin-lg')}
     <h3 style="margin:0">${esc(u.name)}</h3><span class="pill r-${u.role}">${ROLE[u.role] || u.role}</span></div>
     <div class="card" style="--i:1">${kv([['Roll No.', u.roll], ['Username', u.username], ['Mobile', u.phone], ['Email', u.email], ['Course', u.course], ['पिता', u.fatherName], ['पता', u.address]])}</div>
+    <div class="card" style="border-color:rgba(245,197,66,.55);background:linear-gradient(135deg,rgba(245,197,66,.14),rgba(56,189,248,.08),rgba(11,20,40,.95));--i:1">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <h3 style="margin:0;color:var(--gold)">🎁 Refer &amp; Earn • 🪙 BBCC Coins</h3>
+        <span class="coin-pill">🪙 ${Math.max(0, Number(u.bbccCoins) || 0)} Coins (₹${((Math.max(0, Number(u.bbccCoins) || 0)) / 10).toFixed(1).replace(/\.0$/, '')})</span>
+      </div>
+      <div class="mut" style="font-size:.78rem;margin-bottom:8px">10 BBCC Coins = ₹1 • रेफर करने पर 100 Coins (₹10) और जुड़ने वाले दोस्त को 50 Coins (₹5) मिलते हैं! इनका उपयोग E-Book व Series खरीदने में करें।</div>
+      <div id="profRefBox"><div class="mut">⏳ Referral लिस्ट लोड हो रही है...</div></div>
+    </div>
     ${hasAnyMenuPerm() ? '<a href="#/menu" class="btn block" style="margin-bottom:10px">☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</a>' : ''}
     <a href="#/payments" class="btn ghost block" style="margin-bottom:10px">💳 मेरी Transactions (Payment History)</a>
     <button class="btn ghost block" id="pe" style="margin-bottom:10px">✏️ जानकारी व फोटो बदलें</button><button class="btn ghost block" id="pp" style="margin-bottom:10px">🔑 पासवर्ड बदलें</button><button class="btn red block" id="po">🚪 Logout</button></div>`;
     $('#po').onclick = () => logout();
+    api('/referrals/me').then((rr) => {
+      const box = $('#profRefBox');
+      if (!box) return;
+      const code = rr.referralCode || u.referralCode || '';
+      const link = location.origin + '/?ref=' + encodeURIComponent(code);
+      const list = rr.referrals || [];
+      box.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.25);border:1px dashed rgba(245,197,66,.45);margin-bottom:8px">
+          <div><small class="mut">आपका Code:</small> <b style="color:var(--gold);letter-spacing:.06em">${esc(code)}</b></div>
+          <div style="display:flex;gap:5px">
+            <button type="button" class="btn sm" id="profCopyRef">📋 Link Copy</button>
+            <a class="btn sm" style="background:#16a34a;color:#fff" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`🎓 BBCC Skill Hub ऐप इंस्टॉल करें और पाएं ₹5 (50 BBCC Coins)!
+Code: ${code}
+लिंक: ${link}`)}">💬 Share</a>
+          </div>
+        </div>
+        ${!u.referredBy ? `<div style="display:flex;gap:6px;margin-bottom:8px"><input id="profApplyRefInp" placeholder="Referral Code डालें (₹5 = 50 Coins)" style="flex:1;margin:0"><button type="button" class="btn sm" id="profApplyRefBtn">🎁 Apply</button></div>` : ''}
+        <div style="font-size:.82rem;font-weight:700;margin:6px 0 4px">👥 Referral List (${list.length})</div>
+        ${list.length ? list.map((x) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid rgba(148,163,184,.16);font-size:.8rem"><div><b>${esc(x.refereeName || 'Student')}</b> <small class="mut">${x.refereeRoll ? '(' + esc(x.refereeRoll) + ')' : ''}</small></div><span class="tag open">+${x.referrerCoins || 100} Coins (₹10)</span></div>`).join('') : '<div class="mut" style="font-size:.78rem">अभी तक कोई दोस्त आपके रेफरल से नहीं जुड़ा है।</div>'}
+      `;
+      if ($('#profCopyRef')) $('#profCopyRef').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Referral Link कॉपी हो गया 📋', 'ok'); } catch { toast('कॉपी नहीं हो सका', 'err'); } };
+      if ($('#profApplyRefBtn')) $('#profApplyRefBtn').onclick = async () => {
+        const c = ($('#profApplyRefInp')?.value || '').trim().toUpperCase();
+        if (!c) return toast('Referral Code लिखें', 'err');
+        try {
+          const res = await api('/referral/apply', { method: 'POST', body: { referralCode: c } });
+          S.user = res.user; toast(`🎁 +${res.coinsEarned || 50} BBCC Coins (₹5) जुड़ गए!`, 'ok'); go();
+        } catch (e) { toast(e.message, 'err'); }
+      };
+    }).catch(() => { });
     $('#pe').onclick = () => {
       const ov = sheet(`<h3>✏️ जानकारी व फोटो बदलें</h3><form>${u.role === 'student' ? stuFields(u, { noEmail: true }) : (photoFieldHtml(u.photoUrl || '', '📸 फोटो (Auto Compress)') + fld('name', 'नाम', u.name, 'text', 'required'))}<button type="submit" class="btn block">Save करें</button></form>`);
       onForm(ov, async (d) => { S.user = (await api('/me', { method: 'PUT', body: d })).user; ov.close(); toast('Save हो गया ✅', 'ok'); go(); });

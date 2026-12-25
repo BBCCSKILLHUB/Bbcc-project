@@ -444,6 +444,9 @@ const pub = (u) => {
         offlineDueNote: u.offlineDueNote || '',
         unlockedLibrary: Array.isArray(u.unlockedLibrary) ? u.unlockedLibrary : [],
         unlockedSeries: Array.isArray(u.unlockedSeries) ? u.unlockedSeries : [],
+        bbccCoins: Math.max(0, Math.round(Number(u.bbccCoins) || 0)),
+        referralCode: u.referralCode || '',
+        referredBy: u.referredBy || '',
         ...(role === 'director' ? { permissions: normalizeDirectorPerms(u.permissions) } : {}),
         createdAt: u.createdAt
     };
@@ -1090,11 +1093,14 @@ app.post('/api/register', authLimit, wrap(async (req, res) => {
     const r = await buildStudent(req.body);
     if (r.error) return bad(res, r.error);
     const { seq, roll } = await nextRoll();
-    const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString() }, r.data);
+    const myRefCode = await makeUniqueReferralCode();
+    const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), status: 'active', unlockedLibrary: [], unlockedSeries: [], bbccCoins: 0, referralCode: myRefCode, referredBy: '', createdAt: new Date().toISOString() }, r.data);
     await db.insert('users', u);
+    if (req.body.referralCode) await applyReferralBonus(u, req.body.referralCode);
+    const freshU = await db.get('users', u.id);
     const site = await getSiteSettings();
-    sendLoginAlertEmail(u, req, 'Student Registration', site.helpline);
-    res.json({ token: sign(u), user: pub(u) });
+    sendLoginAlertEmail(freshU, req, 'Student Registration', site.helpline);
+    res.json({ token: sign(freshU), user: pub(freshU) });
 }));
 
 async function resolveUserOnVerifiedEmail(email, nameHint) {
@@ -1257,18 +1263,126 @@ app.post('/api/register/verified', authLimit, wrap(async (req, res) => {
     if (!r.data.address || r.data.address.length < 3) return bad(res, 'पूरा पता लिखें');
 
     const { seq, roll } = await nextRoll();
+    const myRefCode = await makeUniqueReferralCode();
     const u = Object.assign({
         id: uid(), role: 'student', seq, roll,
         passHash: pw ? await hash(pw) : '',
-        status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString()
+        status: 'active', unlockedLibrary: [], unlockedSeries: [],
+        bbccCoins: 0, referralCode: myRefCode, referredBy: '',
+        createdAt: new Date().toISOString()
     }, r.data);
     await db.insert('users', u);
+    if (req.body.referralCode) await applyReferralBonus(u, req.body.referralCode);
+    const freshU = await db.get('users', u.id);
     const site = await getSiteSettings();
-    sendLoginAlertEmail(u, req, (payload.authType === 'otp' ? 'Email OTP' : 'Google One-Tap') + ' (New Registration)', site.helpline);
-    res.json({ token: sign(u), user: pub(u) });
+    sendLoginAlertEmail(freshU, req, (payload.authType === 'otp' ? 'Email OTP' : 'Google One-Tap') + ' (New Registration)', site.helpline);
+    res.json({ token: sign(freshU), user: pub(freshU) });
 }));
 
-app.get('/api/me', auth(), (req, res) => res.json({ user: pub(req.user) }));
+async function makeUniqueReferralCode() {
+    const users = await db.all('users');
+    const used = new Set(users.map((u) => String(u.referralCode || '').toUpperCase()).filter(Boolean));
+    for (let i = 0; i < 20; i++) {
+        const code = 'BBCC' + crypto.randomBytes(3).toString('hex').toUpperCase();
+        if (!used.has(code)) return code;
+    }
+    return 'BBCC' + Date.now().toString(36).toUpperCase().slice(-6);
+}
+
+async function ensureUserReferralCode(u) {
+    if (!u) return '';
+    if (u.referralCode) return u.referralCode;
+    const code = await makeUniqueReferralCode();
+    await db.update('users', u.id, { referralCode: code });
+    u.referralCode = code;
+    return code;
+}
+
+async function applyReferralBonus(targetUser, rawCode) {
+    if (!targetUser || targetUser.referredBy) return { applied: false, reason: 'already_referred' };
+    const code = str(rawCode, 32).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!code) return { applied: false, reason: 'empty' };
+    const users = await db.all('users');
+    const referrer = users.find((x) => String(x.referralCode || '').toUpperCase() === code && x.id !== targetUser.id && x.status !== 'inactive');
+    if (!referrer) return { applied: false, reason: 'invalid_code' };
+    const refCoins = 100; // ₹10 (10 BBCC Coins = ₹1)
+    const joinCoins = 50; // ₹5
+    const nextRefBal = Math.max(0, Math.round(Number(referrer.bbccCoins) || 0)) + refCoins;
+    const nextUserBal = Math.max(0, Math.round(Number(targetUser.bbccCoins) || 0)) + joinCoins;
+    await db.update('users', referrer.id, { bbccCoins: nextRefBal });
+    await db.update('users', targetUser.id, { bbccCoins: nextUserBal, referredBy: referrer.id, referredByCode: referrer.referralCode });
+    await db.insert('referrals', {
+        id: 'ref_' + uid(),
+        referrerId: referrer.id,
+        referrerName: referrer.name,
+        refereeId: targetUser.id,
+        refereeName: targetUser.name,
+        refereeRoll: targetUser.roll || '',
+        referrerCoins: refCoins,
+        refereeCoins: joinCoins,
+        createdAt: new Date().toISOString()
+    });
+    emitDbChange('referrals', { referrerId: referrer.id, refereeId: targetUser.id });
+    return { applied: true, referrerCoins: refCoins, refereeCoins: joinCoins, referrerName: referrer.name };
+}
+
+app.get('/api/me', auth(), wrap(async (req, res) => {
+    await ensureUserReferralCode(req.user);
+    res.json({ user: pub(req.user) });
+}));
+
+app.get('/api/referrals/me', auth(), wrap(async (req, res) => {
+    const code = await ensureUserReferralCode(req.user);
+    const all = (await db.all('referrals').catch(() => []))
+        .filter((r) => r.referrerId === req.user.id)
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    const coins = Math.max(0, Math.round(Number(req.user.bbccCoins) || 0));
+    res.json({ ok: true, referralCode: code, bbccCoins: coins, rupeeValue: Number((coins / 10).toFixed(1)), referrals: all });
+}));
+
+app.post('/api/referral/apply', auth(), wrap(async (req, res) => {
+    if (req.user.referredBy) return bad(res, 'आपका Referral Bonus पहले ही मिल चुका है');
+    const code = str(req.body.referralCode || req.body.code, 32);
+    if (!code) return bad(res, 'सही Referral Code लिखें');
+    const out = await applyReferralBonus(req.user, code);
+    if (!out.applied) return bad(res, out.reason === 'invalid_code' ? 'यह Referral Code मान्य नहीं है' : 'Referral लागू नहीं हो सका');
+    const fresh = await db.get('users', req.user.id);
+    res.json({ ok: true, coinsEarned: out.refereeCoins, referrerName: out.referrerName, user: pub(fresh) });
+}));
+
+app.post('/api/pay/coins', auth(), wrap(async (req, res) => {
+    const kind = req.body.kind === 'series' ? 'series' : 'library';
+    const targetId = str(req.body.targetId, 80);
+    const doc = await db.get(kind, targetId);
+    if (!doc) return bad(res, 'बुक या सीरीज़ नहीं मिली', 404);
+    if (hasContentAccess(req.user, kind, doc)) return res.json({ ok: true, alreadyUnlocked: true, user: pub(req.user) });
+    const price = Math.max(0, Math.round(Number(doc.price) || 0));
+    const neededCoins = price * 10; // 10 BBCC Coins = ₹1
+    const userCoins = Math.max(0, Math.round(Number(req.user.bbccCoins) || 0));
+    if (userCoins < neededCoins) return bad(res, `इसके लिए ${neededCoins} BBCC Coins (₹${price}) चाहिए, आपके पास ${userCoins} Coins हैं`);
+    const nextCoins = userCoins - neededCoins;
+    const field = kind === 'series' ? 'unlockedSeries' : 'unlockedLibrary';
+    const list = Array.isArray(req.user[field]) ? req.user[field].slice() : [];
+    if (!list.includes(doc.id)) list.push(doc.id);
+    const payId = 'COIN_' + uid();
+    const prevNotices = Array.isArray(req.user.autoNotices) ? req.user.autoNotices : [];
+    const autoNotices = [{
+        id: 'pn_' + uid(),
+        title: `${doc.title} (${neededCoins} BBCC Coins)`,
+        amount: price,
+        paymentId: payId,
+        orderId: payId,
+        kind,
+        createdAt: new Date().toISOString()
+    }, ...prevNotices].slice(0, 25);
+    await db.update('users', req.user.id, { [field]: list, bbccCoins: nextCoins, autoNotices });
+    await db.insert('payments', {
+        id: payId, userId: req.user.id, userName: req.user.name,
+        kind, targetId: doc.id, title: doc.title, amount: price, coinsUsed: neededCoins,
+        paymentId: payId, status: 'paid', paidAt: new Date().toISOString(), createdAt: new Date().toISOString()
+    });
+    res.json({ ok: true, coinsUsed: neededCoins, user: pub(await db.get('users', req.user.id)) });
+}));
 
 app.put('/api/me', auth(), wrap(async (req, res) => {
     const u = req.user;
@@ -2362,12 +2476,23 @@ app.post('/api/pay/order', auth(), wrap(async (req, res) => {
         title = doc.title;
     }
 
+    let coinsToUse = 0;
+    let finalPrice = price;
+    if (kind !== 'due_fee' && req.body.useCoins && price > 1) {
+        const userCoins = Math.max(0, Math.round(Number(req.user.bbccCoins) || 0));
+        const maxDiscountRs = Math.min(price - 1, Math.floor(userCoins / 10));
+        if (maxDiscountRs >= 1) {
+            coinsToUse = maxDiscountRs * 10;
+            finalPrice = price - maxDiscountRs;
+        }
+    }
+
     const { keyId, keySecret } = await getRazorpayCreds();
     if (!keyId || !keySecret) {
         return bad(res, 'ऑनलाइन पेमेंट गेटवे अभी उपलब्ध नहीं है। कृपया ऑफिस/Admin से संपर्क करें।', 503);
     }
 
-    const amountPaise = price * 100;
+    const amountPaise = finalPrice * 100;
     const authHeader = 'Basic ' + Buffer.from(`${keyId}:${keySecret}`).toString('base64');
     const r = await fetch('https://api.razorpay.com/v1/orders', {
         method: 'POST',
@@ -2376,7 +2501,7 @@ app.post('/api/pay/order', auth(), wrap(async (req, res) => {
             amount: amountPaise,
             currency: 'INR',
             receipt: ('bbcc_' + Date.now()).slice(0, 40),
-            notes: { userId: req.user.id, kind, targetId, title: (title || '').slice(0, 60) }
+            notes: { userId: req.user.id, kind, targetId, title: (title || '').slice(0, 60), coinsToUse: String(coinsToUse) }
         })
     });
     const order = await r.json().catch(() => ({}));
@@ -2386,10 +2511,10 @@ app.post('/api/pay/order', auth(), wrap(async (req, res) => {
 
     await db.insert('payments', {
         id: order.id, userId: req.user.id, userName: req.user.name,
-        kind, targetId, title, amount: price, status: 'created',
+        kind, targetId, title, amount: finalPrice, originalPrice: price, coinsToUse, status: 'created',
         createdAt: new Date().toISOString()
     });
-    res.json({ orderId: order.id, amount: amountPaise, price, currency: 'INR', keyId, title });
+    res.json({ orderId: order.id, amount: amountPaise, price: finalPrice, originalPrice: price, coinsToUse, currency: 'INR', keyId, title });
 }));
 
 app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
@@ -2443,11 +2568,15 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
     } else if (pay.kind === 'series') {
         const list = Array.isArray(u.unlockedSeries) ? u.unlockedSeries.slice() : [];
         if (!list.includes(pay.targetId)) list.push(pay.targetId);
-        await db.update('users', u.id, { unlockedSeries: list, autoNotices });
+        const coinSpent = Math.max(0, Number(pay.coinsToUse) || 0);
+        const nextCoins = Math.max(0, (Number(u.bbccCoins) || 0) - coinSpent);
+        await db.update('users', u.id, { unlockedSeries: list, autoNotices, bbccCoins: nextCoins });
     } else {
         const list = Array.isArray(u.unlockedLibrary) ? u.unlockedLibrary.slice() : [];
         if (!list.includes(pay.targetId)) list.push(pay.targetId);
-        await db.update('users', u.id, { unlockedLibrary: list, autoNotices });
+        const coinSpent = Math.max(0, Number(pay.coinsToUse) || 0);
+        const nextCoins = Math.max(0, (Number(u.bbccCoins) || 0) - coinSpent);
+        await db.update('users', u.id, { unlockedLibrary: list, autoNotices, bbccCoins: nextCoins });
     }
     res.json({ ok: true, user: pub(await db.get('users', u.id)), message: msg });
 }));

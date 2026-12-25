@@ -574,3 +574,10 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
   .coin-logo.coin-hdr{width:34px;height:34px;padding:2.5px}
   .brand-face{font-size:.8rem}
 }
+
+
+/* Refer & Earn Gift Popup & Coin Wallet */
+@keyframes giftBounce{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-6px) scale(1.08)}}
+.gift-bounce{display:inline-block;font-size:2.7rem;line-height:1;animation:giftBounce 1.5s ease-in-out infinite;filter:drop-shadow(0 0 14px rgba(245,197,66,.75))}
+.gift-pop-sheet{border:2px solid rgba(245,197,66,.8)!important;background:linear-gradient(155deg,rgba(245,197,66,.18),rgba(56,189,248,.12),rgba(11,20,40,.98))!important;box-shadow:0 0 42px rgba(245,197,66,.35)!important}
+.coin-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:99px;background:rgba(245,197,66,.18);border:1px solid rgba(245,197,66,.55);color:#fde68a;font-weight:800;font-size:.78rem}
