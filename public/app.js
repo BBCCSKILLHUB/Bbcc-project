@@ -3272,14 +3272,14 @@ function openComplaintModal() {
         v.innerHTML = `<div class="page job-post-page">
           <header class="jp-brand"><a href="#/jobs" class="jp-brand-name">BBCC Skill Hub</a><div class="jp-brand-sub">Sarkari Naukri, Exam, Admit Card &amp; Result Updates</div></header>
           <nav class="jp-nav" aria-label="Job categories"><a href="#/jobs">Home</a><a href="#/jobs">Latest Job</a><a href="#/jobs">Admit Card</a><a href="#/jobs">Result</a><a href="#/jobs">Admission</a><a href="#/jobs">Syllabus</a><a href="#/jobs">Answer Key</a><a href="#/jobs">More</a><button type="button" id="jpSearch" aria-label="Search jobs">🔍</button></nav>
-          <article class="jp-article"><div class="jp-meta">${esc(j.org || 'BBCC Update')} · ${esc(published)} · ${j.source === 'auto_bharti' ? 'Auto update' : 'Staff update'}</div>
+          <article class="jp-article"><div class="jp-meta">${esc(j.org || 'BBCC Update')}${j.state ? ' · ' + esc(j.state) : ''} · ${esc(published)} · ${j.source === 'gemini_bharti' ? 'BHARTI Verified' : (j.source === 'auto_bharti' ? 'Auto update' : 'Staff update')}</div>
             <h1>${esc(j.title)}</h1><p class="jp-summary">${esc(summary)}</p>
             <div class="jp-actions"><button type="button" id="jpInstall">📲 App Download</button><a target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${shareTitle}%20${shareUrl}">WhatsApp</a><a target="_blank" rel="noopener noreferrer" href="https://t.me/share/url?url=${shareUrl}&text=${shareTitle}">Telegram</a></div>
             <div class="jp-summary-grid"><section><h2>Important Dates (Zaroori Tareekhein)</h2><p>Apply Start: <b>${safeText(j.startDate, 'Nahi di gayi')}</b></p><p>Last Date: <b>${safeText(j.lastDate, 'Nahi di gayi')}</b></p></section><section><h2>Application Fee (Form Fees)</h2><p>${safeText(j.fee)}</p></section><section><h2>Age Limit (Umar Seema)</h2><p>${safeText(j.ageLimit)}</p><small>As On: ${safeText(j.asOn, j.lastDate || 'Notice mein dekhein')}</small></section><section><h2>Total Posts / Beneficiaries (Kul Pad)</h2><p>${safeText(j.vacancy)}</p></section></div>
             <section class="jp-box"><h2>Eligibility Criteria (Yogyata)</h2><p>${safeText(j.eligibility)}</p></section>
             <section class="jp-box"><h2>Required Documents (Zaroori Documents)</h2>${listBlock(j.documents, 'Zaroori documents ki list official notice mein dekhein.')}</section>
             <section class="jp-box"><h2>How to Apply / Form Kaise Bharein</h2>${listBlock(j.howToApply, 'Official website kholein aur department ke instructions ke mutabik form bharein.')}</section>
-            <section class="jp-box"><h2>Some Useful Important Links (Zaroori Links)</h2><div class="jp-table-wrap"><table class="jp-table"><thead><tr><th>Particular</th><th>Action Link</th></tr></thead><tbody><tr><td>Official Website / Notification</td><td>${officialLink}</td></tr><tr><td>BBCC Jobs List</td><td><a href="#/jobs">All Latest Jobs</a></td></tr></tbody></table></div></section>
+            <section class="jp-box"><h2>Some Useful Important Links (Zaroori Links)</h2><div class="jp-table-wrap"><table class="jp-table"><thead><tr><th>Particular</th><th>Action Link</th></tr></thead><tbody><tr><td>Official Website / Apply Online</td><td>${officialLink}</td></tr>${j.notificationPdf ? `<tr><td>Official Notification PDF</td><td><a href="${esc(j.notificationPdf)}" target="_blank" rel="noopener noreferrer">Download / View Notification PDF ↗</a></td></tr>` : ''}<tr><td>BBCC Jobs List</td><td><a href="#/jobs">All Latest Jobs</a></td></tr></tbody></table></div></section>
             <section class="jp-box jp-faq"><h2>FAQ (Aksar Pooche Jane Wale Sawal)</h2>${faqItems.map(([q,a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>
           </article></div>`;
         const installBtn = $('#jpInstall');
@@ -3302,7 +3302,7 @@ function openComplaintModal() {
       ];
       const jobsHtml = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-          <div class="mut" style="font-size:.78rem">🤖 BHARTI ऑटोमेशन हर घंटे नई सरकारी भर्तियाँ अपडेट व Expired पोस्ट हटाता है</div>
+          <div class="mut" style="font-size:.78rem">✨ BHARTI हर घंटे Gemini Search से सभी States व Central की Verified Jobs और Results अपडेट करता है</div>
           <input id="jobSearch" type="search" placeholder="🔍 Job / Exam khojein..." style="max-width:230px;margin:0;padding:7px 10px;font-size:.82rem">
           ${isStaff ? `<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost sm" id="btnSyncJobs">🔄 Sync Now</button><button type="button" class="btn sm" id="btnAddJob">➕ Job जोड़ें</button></div>` : ''}
         </div>
@@ -3317,7 +3317,7 @@ function openComplaintModal() {
               <div style="min-width:0;flex:1">
                 <a href="${jobHref(j)}" style="font-size:.9rem;font-weight:700;display:block;color:inherit;text-decoration:none">${esc(j.title)} → विवरण देखें</a>
                 <div class="mut" style="font-size:.72rem;margin-top:2px">
-                  📅 Start: ${esc(j.startDate || '-')} • ⏳ Last: <b style="color:#fde68a">${esc(j.lastDate || '-')}</b> ${j.source === 'auto_bharti' ? '• 🤖 Auto' : ''}
+                  📅 Start: ${esc(j.startDate || '-')} • ⏳ Last: <b style="color:#fde68a">${esc(j.lastDate || '-')}</b> ${j.state ? `• 🏛️ ${esc(j.state)}` : ''}
                 </div>
               </div>
               <div style="display:flex;gap:5px;flex:none;align-items:center">
@@ -3413,9 +3413,10 @@ function openComplaintModal() {
               <option value="result">📊 Result</option>
               <option value="scholarship">🎓 Scholarship</option>
             </select>
-            ${fld('org', 'विभाग / बोर्ड', '', 'text', 'maxlength="80" placeholder="जैसे: CSBC / BPSC / SSC / BSEB"')}
+            <div class="two">${fld('org', 'विभाग / बोर्ड', '', 'text', 'maxlength="80" placeholder="जैसे: CSBC / BPSC / SSC"')}${fld('state', 'State / Level', 'Central / Bihar', 'text', 'maxlength="40" placeholder="Central / Bihar / UP"')}</div>
             <div class="two">${fld('startDate', 'Start Date', new Date().toISOString().slice(0, 10), 'date')}${fld('lastDate', 'Last Date (Expiry) *', '', 'date', 'required')}</div>
             ${fld('url', 'Official Website / Notice URL *', '', 'text', 'required placeholder="https://official-recruitment-site..."')}
+            ${fld('notificationPdf', 'Official Notification PDF Link (वैकल्पिक)', '', 'text', 'placeholder="https://.../notification.pdf"')}
             <label>Job की पूरी जानकारी / नोटिस विवरण</label><textarea name="description" maxlength="3000" placeholder="पद, आवेदन प्रक्रिया, चयन प्रक्रिया आदि"></textarea>
             <div class="two">${fld('fee', 'आवेदन शुल्क', '', 'text', 'maxlength="300"')}${fld('ageLimit', 'आयु सीमा', '', 'text', 'maxlength="300"')}</div>
             <div class="two">${fld('eligibility', 'योग्यता', '', 'text', 'maxlength="500"')}${fld('vacancy', 'कुल पद / रिक्तियाँ', '', 'text', 'maxlength="300"')}</div>

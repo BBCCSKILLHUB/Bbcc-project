@@ -665,10 +665,108 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
   };
 }
 
+async function fetchVerifiedJobsAndResultsWithGemini(todayYmd) {
+  const gKey = cleanKey(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  if (!gKey) return { ok: false, err: 'GEMINI_API_KEY not configured', items: [] };
+
+  const prompt = `Aaj ki date ${todayYmd} hai. Google Search ka use karke India ke sabhi States (Bihar, UP, MP, Rajasthan, Delhi, Haryana, Jharkhand, Maharashtra, West Bengal, Odisha, etc.) aur Central Government (SSC, UPSC, Railway RRB, IBPS, Defence, NTA, Police) ki aaj ki GENUINE aur VERIFIED:
+1) Latest Government Jobs / Online Forms ("latest_job")
+2) Latest Exam Results ("result")
+ke baare mein jankari do.
+
+Strict Rules:
+- Sirf REAL aur VERIFIED jobs aur results do jo abhi active hain. Fake ya guess kiye hue data ya dates bilkul mat likho.
+- "officialUrl" mein sirf us department/board ki REAL OFFICIAL WEBSITE (.gov.in, .nic.in, .org.in, .ac.in ya official recruitment portal) do — kisi news website, blog ya google news ka link bilkul mat do. Agar official URL confirm na ho to empty string "" do.
+- "notificationPdf" mein agar official notification PDF ka direct link mile to do, warna "".
+- "description", "eligibility", "fee", "ageLimit", "vacancy", aur "howToApply" Hinglish mein aise likho jaise kisi human editor ne achhe se research karke likha ho.
+- Output sirf ek valid JSON array mein do (kisi extra text ya markdown ke bina). Har object mein yeh fields hon:
+{
+  "title": "Exact Job or Result Name",
+  "category": "latest_job" | "result",
+  "org": "Department / Board Name",
+  "state": "Central" | "Bihar" | "UP" | "MP" | "Rajasthan" | etc.,
+  "startDate": "YYYY-MM-DD or ''",
+  "lastDate": "YYYY-MM-DD or ''",
+  "vacancy": "Total posts or N/A",
+  "fee": "Gen/OBC/SC/ST fee details in Hinglish",
+  "ageLimit": "Min-Max age details",
+  "eligibility": "Required qualification in Hinglish",
+  "documents": "Required documents (newline separated)",
+  "howToApply": "Step 1...\\nStep 2...\\nStep 3... (Hinglish mein apply / result check karne ka tarika)",
+  "description": "3-4 line Hinglish summary",
+  "officialUrl": "https://official-portal...",
+  "notificationPdf": "https://official-pdf... or ''"
+}
+Kam se kam 8-12 latest verified items (dono latest_job aur result mix) do.`;
+
+  const isValidHttpUrl = (u) => /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(String(u || '').trim());
+  const isBlockedNewsUrl = (u) => /news\.google\.com|youtube\.com|youtu\.be|facebook\.com|instagram\.com/i.test(String(u || ''));
+
+  for (const model of [(process.env.GEMINI_MODEL || '').trim(), 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(Boolean)) {
+    try {
+      const genCfg = { temperature: 0.25, maxOutputTokens: 3800 };
+      if (model.includes('2.5')) genCfg.thinkingConfig = { thinkingBudget: 0 };
+      const resp = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(gKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'User-Agent': 'BBCC-Skill-Hub/1.0' },
+          body: JSON.stringify({
+            tools: [{ google_search: {} }],
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: genCfg
+          })
+        },
+        30000
+      );
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const raw = parts.filter((p) => !p.thought && p.text).map((p) => p.text).join('\n').trim();
+      const sIdx = raw.indexOf('[');
+      const eIdx = raw.lastIndexOf(']');
+      if (sIdx < 0 || eIdx <= sIdx) continue;
+      const arr = JSON.parse(raw.slice(sIdx, eIdx + 1));
+      if (!Array.isArray(arr) || !arr.length) continue;
+
+      const items = arr.map((x) => {
+        const rawOff = String(x.officialUrl || '').trim();
+        const rawPdf = String(x.notificationPdf || '').trim();
+        const officialUrl = (isValidHttpUrl(rawOff) && !isBlockedNewsUrl(rawOff)) ? rawOff.slice(0, 500) : '';
+        const notificationPdf = (isValidHttpUrl(rawPdf) && !isBlockedNewsUrl(rawPdf)) ? rawPdf.slice(0, 500) : '';
+        const cat = String(x.category || '').trim() === 'result' ? 'result' : 'latest_job';
+        const sd = /^\d{4}-\d{2}-\d{2}$/.test(String(x.startDate || '').trim()) ? String(x.startDate).trim() : '';
+        const ld = /^\d{4}-\d{2}-\d{2}$/.test(String(x.lastDate || '').trim()) ? String(x.lastDate).trim() : '';
+        return {
+          title: String(x.title || '').trim().slice(0, 160),
+          category: cat,
+          org: String(x.org || 'Official Recruitment Board').trim().slice(0, 80),
+          state: String(x.state || 'Central / State').trim().slice(0, 40),
+          startDate: sd,
+          lastDate: ld,
+          vacancy: String(x.vacancy || '').trim().slice(0, 300),
+          fee: String(x.fee || '').trim().slice(0, 300),
+          ageLimit: String(x.ageLimit || '').trim().slice(0, 300),
+          eligibility: String(x.eligibility || '').trim().slice(0, 500),
+          documents: String(x.documents || '').trim().slice(0, 2000),
+          howToApply: String(x.howToApply || '').trim().slice(0, 3000),
+          description: String(x.description || '').trim().slice(0, 3000),
+          officialUrl,
+          notificationPdf
+        };
+      }).filter((x) => x.title.length >= 6 && x.officialUrl);
+
+      if (items.length) return { ok: true, model, items };
+    } catch (e) { }
+  }
+  return { ok: false, err: 'Gemini verified jobs fetch failed', items: [] };
+}
+
 module.exports = {
   extractTextFromFileBuffer,
   generateBhartiReply,
   generateMcqQuestionsWithAI,
+  fetchVerifiedJobsAndResultsWithGemini,
   recordLearnedMemory,
   detectLiveStaffRequest,
   getAiCapabilities

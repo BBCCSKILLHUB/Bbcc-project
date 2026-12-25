@@ -3566,51 +3566,53 @@ async function syncSarkariJobsAuto() {
     if (__jobsSyncRunning) return { ok: true, added: 0, removed: 0, skipped: true };
     __jobsSyncRunning = true;
     try {
-        const removed = await purgeExpiredJobs();
+        let removed = await purgeExpiredJobs();
+        const today = todayYmd();
+        const gem = await bharti.fetchVerifiedJobsAndResultsWithGemini(today);
+        if (!gem.ok || !gem.items.length) {
+            return { ok: false, added: 0, removed, err: gem.err || 'Gemini API se verified jobs fetch nahi ho sake' };
+        }
         const existing = await db.all('jobs');
-        const seen = new Set(existing.map((j) => String(j.title || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, '').slice(0, 40)));
-        const feeds = [
-            { cat: 'latest_job', q: 'sarkari+result+latest+online+form+2026+2027', ttlDays: 30, org: 'Govt Exam / Recruitment' },
-            { cat: 'admit_card', q: 'sarkari+exam+admit+card+bihar+ssc+railway', ttlDays: 21, org: 'Exam Admit Card' },
-            { cat: 'result', q: 'sarkari+result+bihar+board+bseb+ssc+result', ttlDays: 21, org: 'Exam Result' },
-            { cat: 'scholarship', q: 'bihar+scholarship+online+form+student', ttlDays: 30, org: 'Student Scholarship' }
-        ];
+        // Remove old unverified Google News RSS entries once Gemini verified items are ready
+        for (const j of existing) {
+            if (j.source === 'auto_bharti' && !j.officialUrl) {
+                await db.remove('jobs', j.id).catch(() => { });
+                removed++;
+            }
+        }
+        const freshExisting = await db.all('jobs');
+        const seen = new Set(freshExisting.map((j) => String(j.title || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, '').slice(0, 45)));
         let added = 0;
-        for (const f of feeds) {
-            const rssUrl = `https://news.google.com/rss/search?q=${f.q}&hl=en-IN&gl=IN&ceid=IN:en`;
-            try {
-                const ac = new AbortController();
-                const tm = setTimeout(() => ac.abort(), 9000);
-                const resp = await fetch(rssUrl, { headers: { 'User-Agent': 'Mozilla/5.0 BBCC-BhartiJobs/1.0' }, signal: ac.signal });
-                clearTimeout(tm);
-                if (!resp.ok) continue;
-                const xml = await resp.text();
-                const items = parseRssItems(xml).slice(0, 5);
-                for (const it of items) {
-                    const key = it.title.toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, '').slice(0, 40);
-                    if (!key || seen.has(key)) continue;
-                    seen.add(key);
-                    const lastDate = addDaysYmd(it.pubYmd, f.ttlDays);
-                    if (lastDate < todayYmd()) continue;
-                    await db.insert('jobs', {
-                        id: 'job_' + uid(),
-                        title: it.title,
-                        category: f.cat,
-                        org: f.org,
-                        startDate: it.pubYmd,
-                        lastDate,
-                        url: '',
-                        sourceUrl: it.url,
-                        officialUrl: '',
-                        source: 'auto_bharti',
-                        createdAt: new Date().toISOString()
-                    });
-                    added++;
-                }
-            } catch { }
+        for (const it of gem.items) {
+            const key = it.title.toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, '').slice(0, 45);
+            if (!key || seen.has(key)) continue;
+            if (it.lastDate && it.lastDate < today) continue;
+            seen.add(key);
+            await db.insert('jobs', {
+                id: 'job_' + uid(),
+                title: it.title,
+                category: it.category,
+                org: it.org,
+                state: it.state || 'Central / State',
+                startDate: it.startDate || today,
+                lastDate: it.lastDate || '',
+                vacancy: it.vacancy || '',
+                fee: it.fee || '',
+                ageLimit: it.ageLimit || '',
+                eligibility: it.eligibility || '',
+                documents: it.documents || '',
+                howToApply: it.howToApply || '',
+                description: it.description || '',
+                url: it.officialUrl,
+                officialUrl: it.officialUrl,
+                notificationPdf: it.notificationPdf || '',
+                source: 'gemini_bharti',
+                createdAt: new Date().toISOString()
+            });
+            added++;
         }
         if (added > 0 || removed > 0) emitDbChange('jobs', { added, removed });
-        return { ok: true, added, removed };
+        return { ok: true, added, removed, model: gem.model || 'gemini' };
     } finally {
         __jobsSyncRunning = false;
     }
@@ -3633,8 +3635,11 @@ app.post('/api/jobs', auth('admin', 'director', 'teacher'), wrap(async (req, res
     if (!title) return bad(res, 'Job / Form का नाम लिखें');
     if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
     if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url)) return bad(res, 'सही Official Link डालें');
+    let notificationPdf = str(req.body.notificationPdf, 500);
+    if (notificationPdf && !/^https?:\/\//i.test(notificationPdf)) notificationPdf = 'https://' + notificationPdf;
+    if (notificationPdf && !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(notificationPdf)) notificationPdf = '';
     const doc = {
-        id: 'job_' + uid(), title, category, org, startDate, lastDate, url, officialUrl: url,
+        id: 'job_' + uid(), title, category, org, state: str(req.body.state, 40) || 'Central / State', startDate, lastDate, url, officialUrl: url, notificationPdf,
         description: str(req.body.description, 3000), fee: str(req.body.fee, 300),
         ageLimit: str(req.body.ageLimit, 300), eligibility: str(req.body.eligibility, 500),
         vacancy: str(req.body.vacancy, 300), asOn: /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.asOn || '')) ? String(req.body.asOn) : '',
