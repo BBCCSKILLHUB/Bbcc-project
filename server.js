@@ -573,6 +573,9 @@ function sendLoginAlertEmail(u, req, methodLabel) {
         <p style="font-size:12.5px;color:#94a3b8;margin-top:14px">यदि यह लॉगिन आपने नहीं किया है, तो तुरंत पासवर्ड बदलें या पोर्टल पर BHARTI Help Chat द्वारा Admin/Director से संपर्क करें।</p>
     </div>`;
     sendBrevoEmail({ to: u.email, subject: '🔐 New Login Alert — BBCC SKILL HUB', html }).catch(() => { });
+    if (u.phone && /^\d{10}$/.test(digits(u.phone))) {
+        sendWaNotificationSafe(u.phone, `🔐 *BBCC Skill Hub — Login Alert*\nनमस्ते ${u.name || 'User'}, आपके अकाउंट में अभी *${methodLabel}* से नया लॉगिन हुआ है (${when} IST)।`).catch(() => { });
+    }
 }
 
 async function sendOtpEmail(email, otp) {
@@ -850,6 +853,17 @@ app.post('/api/push/send', authStaffPerm('push_send', true), wrap(async (req, re
         url,
         from: senderLabel
     });
+    if (target === 'student' && targetStudent && /^\d{10}$/.test(digits(targetStudent.phone))) {
+        sendWaNotificationSafe(targetStudent.phone, `🔔 *${title}*\n\n${body}\n\n— BBCC Skill Hub`).catch(() => { });
+    } else if (target === 'all') {
+        (async () => {
+            const cfg = await getDueScheduleConfig().catch(() => ({ notifyOnEvents: true }));
+            if (cfg.notifyOnEvents === false) return;
+            const users = await db.all('users');
+            const targets = users.filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive' && /^\d{10}$/.test(digits(u.phone)));
+            if (targets.length) await runWaBatchSend(targets, `🔔 *${title}*\n\n${body}\n\n— BBCC Skill Hub`, getIstNowParts().date).catch(() => { });
+        })();
+    }
 
     res.json({
         ok: true,
@@ -1612,6 +1626,8 @@ app.post('/api/enquiry', authLimit, wrap(async (req, res) => {
     await db.insert('enquiries', enq);
 
     const recipients = await getAdminAndDirectorEmails();
+    notifyStaffWa(`📩 *नई Admission Enquiry*\nनाम: *${name}*\nमोबाइल: ${phone}\nClass: ${enq.studentClass}\nसंदेश: ${enq.message}`).catch(() => { });
+    sendWaNotificationSafe(phone, `🙏 नमस्ते *${name}* जी! Bal Bharti Coaching Centre में आपकी Enquiry मिल गई है। हमारी टीम जल्द आपसे संपर्क करेगी।`).catch(() => { });
     for (const toMail of recipients) {
         sendBrevoEmail({
             to: toMail,
@@ -1660,8 +1676,11 @@ app.post('/api/complaints', auth(), wrap(async (req, res) => {
         createdAt: new Date().toISOString()
     };
     await db.insert('complaints', comp);
+    notifyStaffWa(`🆘 *नई छात्र शिकायत*\nछात्र: *${comp.studentName}* (${comp.roll || '-'})\nविषय: ${subject}\nसंदेश: ${message}`).catch(() => { });
 
     const recipients = await getAdminAndDirectorEmails();
+    notifyStaffWa(`📩 *नई Admission Enquiry*\nनाम: *${name}*\nमोबाइल: ${phone}\nClass: ${enq.studentClass}\nसंदेश: ${enq.message}`).catch(() => { });
+    sendWaNotificationSafe(phone, `🙏 नमस्ते *${name}* जी! Bal Bharti Coaching Centre में आपकी Enquiry मिल गई है। हमारी टीम जल्द आपसे संपर्क करेगी।`).catch(() => { });
     for (const toMail of recipients) {
         sendBrevoEmail({
             to: toMail,
@@ -2558,7 +2577,13 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
         const rem = Math.max(0, (Number(u.offlineDueFee) || 0) - (Number(pay.amount) || 0));
         await db.update('users', u.id, { offlineDueFee: rem, autoNotices, ...(rem === 0 ? { offlineDueNote: '' } : {}) });
         msg = `बकाया फीस ₹${pay.amount} सफलतापूर्वक जमा हो गई है ✅`;
+        if (u.phone && /^\d{10}$/.test(digits(u.phone))) {
+            sendWaNotificationSafe(u.phone, `✅ *फीस रसीद — BBCC Skill Hub*\nनमस्ते ${u.name}, आपकी ₹${pay.amount} फीस सफलतापूर्वक जमा हो गई है।\nPayment ID: ${paymentId}`).catch(() => { });
+        }
+        notifyStaffWa(`💰 *Due Fee Paid*: ${u.name} (${u.roll || '-'}) ने ₹${pay.amount} जमा किया (${paymentId})`).catch(() => { });
         const recipients = await getAdminAndDirectorEmails();
+    notifyStaffWa(`📩 *नई Admission Enquiry*\nनाम: *${name}*\nमोबाइल: ${phone}\nClass: ${enq.studentClass}\nसंदेश: ${enq.message}`).catch(() => { });
+    sendWaNotificationSafe(phone, `🙏 नमस्ते *${name}* जी! Bal Bharti Coaching Centre में आपकी Enquiry मिल गई है। हमारी टीम जल्द आपसे संपर्क करेगी।`).catch(() => { });
         for (const toMail of recipients) {
             sendBrevoEmail({
                 to: toMail,
@@ -3915,6 +3940,8 @@ async function getDueScheduleConfig() {
     return Object.assign({
         id: 'openwa_due_schedule',
         enabled: false,
+        bhartiAutoReplyEnabled: true,
+        notifyOnEvents: true,
         times: ['09:00', '18:00'],
         frequency: 'daily',
         template: DEFAULT_DUE_WA_TEMPLATE,
@@ -3925,15 +3952,63 @@ async function getDueScheduleConfig() {
     }, rec || {});
 }
 
+async function sendWaNotificationSafe(phoneOrJid, text) {
+    try {
+        const cfg = await getDueScheduleConfig();
+        if (cfg.notifyOnEvents === false) return false;
+        const fb = await getOpenWaDbFallback();
+        const st = await openwa.checkOpenWaHealth(fb);
+        if (!st.reachable) return false;
+        const out = await openwa.sendOpenWaText({ to: phoneOrJid, text }, fb);
+        return Boolean(out && out.ok);
+    } catch { return false; }
+}
+
+async function notifyStaffWa(text) {
+    try {
+        const users = await db.all('users');
+        const staffPhones = [...new Set(
+            users
+                .filter((u) => ['admin', 'director'].includes(normalizeRole(u.role)) && u.status !== 'inactive' && /^\d{10}$/.test(digits(u.phone)))
+                .map((u) => digits(u.phone))
+        )];
+        for (const ph of staffPhones) {
+            await sendWaNotificationSafe(ph, text);
+        }
+    } catch { }
+}
+
+openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => {
+    try {
+        const cfg = await getDueScheduleConfig();
+        if (!cfg.bhartiAutoReplyEnabled) return;
+        const [users, site] = await Promise.all([db.all('users'), getSiteSettings()]);
+        const matchedUser = users.find((u) => u.status !== 'inactive' && digits(u.phone) === phone) || null;
+        const out = await bharti.generateBhartiReply({
+            message: text,
+            user: matchedUser,
+            db,
+            hasContentAccess,
+            site,
+            history: history || [],
+            isIndex: !matchedUser
+        });
+        if (out && out.text) {
+            const cleanReply = String(out.text).replace(/\[([^\]]+)\]\(#\/[^)]+\)/g, '$1').trim();
+            await openwa.sendOpenWaText({ to: jid, text: cleanReply }, await getOpenWaDbFallback());
+        }
+    } catch { }
+});
+
 async function runWaBatchSend(recipients, template, istDate) {
     const fb = await getOpenWaDbFallback();
     let sent = 0, failed = 0, lastErr = '';
     for (let i = 0; i < recipients.length; i++) {
         const r = recipients[i];
-        const ph = digits(r.phone);
-        if (!/^\d{10}$/.test(ph)) { failed++; continue; }
+        const target = r.jid || digits(r.phone);
+        if (!target || (!String(target).includes('@') && !/^\d{10}$/.test(target))) { failed++; continue; }
         const text = renderWaTemplate(template, r, istDate);
-        const out = await openwa.sendOpenWaText({ to: ph, text }, fb);
+        const out = await openwa.sendOpenWaText({ to: target, text }, fb);
         if (out.ok) sent++;
         else { failed++; lastErr = out.err || 'Send failed'; }
         if (i < recipients.length - 1) await new Promise((res) => setTimeout(res, 2400));
@@ -4009,11 +4084,24 @@ async function runOpenWaAutomationTick() {
     finally { __waSchedulerBusy = false; }
 }
 
+app.get('/api/openwa/chats', auth('admin', 'director'), wrap(async (req, res) => {
+    const data = await openwa.getWaChatsAndGroups();
+    res.json({ ok: true, chats: data.chats, groups: data.groups });
+}));
+
+app.get('/api/openwa/chats/:jid', auth('admin', 'director'), wrap(async (req, res) => {
+    const jid = decodeURIComponent(req.params.jid || '');
+    const chat = openwa.getWaChatDetail(jid);
+    if (!chat) return bad(res, 'चैट नहीं मिली', 404);
+    res.json({ ok: true, chat });
+}));
+
 app.get('/api/openwa/automation', auth('admin', 'director'), wrap(async (req, res) => {
-    const [dueSchedule, users, campaigns] = await Promise.all([
+    const [dueSchedule, users, campaigns, waData] = await Promise.all([
         getDueScheduleConfig(),
         db.all('users'),
-        db.all('wa_campaigns').catch(() => [])
+        db.all('wa_campaigns').catch(() => []),
+        openwa.getWaChatsAndGroups().catch(() => ({ chats: [], groups: [] }))
     ]);
     const allStudents = users
         .filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive')
@@ -4028,7 +4116,7 @@ app.get('/api/openwa/automation', auth('admin', 'director'), wrap(async (req, re
         }));
     const dueStudents = allStudents.filter((s) => s.offlineDueFee > 0).sort((a, b) => b.offlineDueFee - a.offlineDueFee);
     const sortedCampaigns = campaigns.slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-    res.json({ ok: true, istNow: getIstNowParts(), dueSchedule, dueStudents, allStudents, campaigns: sortedCampaigns });
+    res.json({ ok: true, istNow: getIstNowParts(), dueSchedule, dueStudents, allStudents, campaigns: sortedCampaigns, groups: waData.groups || [] });
 }));
 
 app.post('/api/openwa/due-schedule', auth('admin', 'director'), wrap(async (req, res) => {
@@ -4036,10 +4124,12 @@ app.post('/api/openwa/due-schedule', auth('admin', 'director'), wrap(async (req,
     const rawTimes = Array.isArray(req.body.times) ? req.body.times : String(req.body.times || '').split(/[,\s]+/);
     const times = [...new Set(rawTimes.map((t) => String(t || '').trim()).filter((t) => /^\d{2}:\d{2}$/.test(t)))].slice(0, 6);
     const frequency = ['daily', 'every_2_days', 'weekly'].includes(req.body.frequency) ? req.body.frequency : 'daily';
-    const template = str(req.body.template, 2000) || DEFAULT_DUE_WA_TEMPLATE;
-    const enabled = Boolean(req.body.enabled);
+    const template = str(req.body.template, 2000) || cur.template || DEFAULT_DUE_WA_TEMPLATE;
+    const enabled = req.body.enabled !== undefined ? Boolean(req.body.enabled) : cur.enabled;
+    const bhartiAutoReplyEnabled = req.body.bhartiAutoReplyEnabled !== undefined ? Boolean(req.body.bhartiAutoReplyEnabled) : cur.bhartiAutoReplyEnabled;
+    const notifyOnEvents = req.body.notifyOnEvents !== undefined ? Boolean(req.body.notifyOnEvents) : cur.notifyOnEvents;
     if (enabled && !times.length) return bad(res, 'कम से कम 1 सही समय (जैसे 09:00) चुनें');
-    const next = Object.assign({}, cur, { enabled, times, frequency, template, updatedAt: new Date().toISOString() });
+    const next = Object.assign({}, cur, { enabled, bhartiAutoReplyEnabled, notifyOnEvents, times, frequency, template, updatedAt: new Date().toISOString() });
     await db.update('settings', 'openwa_due_schedule', next);
     res.json({ ok: true, dueSchedule: next });
 }));
@@ -4072,15 +4162,20 @@ app.post('/api/openwa/campaigns', auth('admin', 'director'), wrap(async (req, re
     const dailyTime = str(req.body.dailyTime, 10);
     const rawRecs = Array.isArray(req.body.recipients) ? req.body.recipients : [];
     const recipients = rawRecs
-        .map((r) => ({
-            name: str(r.name, 80) || 'Student',
-            phone: digits(r.phone),
-            roll: str(r.roll, 40),
-            course: str(r.course, 60),
-            due: Math.max(0, Math.round(Number(r.due) || 0)),
-            note: str(r.note, 100)
-        }))
-        .filter((r) => /^\d{10}$/.test(r.phone));
+        .map((r) => {
+            const jid = str(r.jid, 120);
+            const ph = digits(r.phone);
+            return {
+                jid: jid && jid.includes('@') ? jid : '',
+                name: str(r.name, 80) || 'Student',
+                phone: ph,
+                roll: str(r.roll, 40),
+                course: str(r.course, 60),
+                due: Math.max(0, Math.round(Number(r.due) || 0)),
+                note: str(r.note, 100)
+            };
+        })
+        .filter((r) => (r.jid && r.jid.includes('@')) || /^\d{10}$/.test(r.phone));
     if (!template) return bad(res, 'संदेश (Template) लिखें');
     if (!recipients.length) return bad(res, 'कम से कम 1 सही 10-अंकों वाला नंबर या Student चुनें');
     if (scheduleType === 'once' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(runAt)) return bad(res, 'सही Date व Time चुनें');

@@ -4,11 +4,12 @@ const path = require('path');
 const QRCode = require('qrcode');
 
 const WA_AUTH_DIR = path.join(__dirname, 'data', 'wa_auth');
+const WA_CHATS_FILE = path.join(__dirname, 'data', 'wa_chats.json');
 
 const pacingState = {
   enabled: String(process.env.SEND_PACING_ENABLED || 'true').toLowerCase() !== 'false',
-  dailyCap: Math.max(10, Number(process.env.SEND_PACING_COLD_DAILY_CAP) || 250),
-  minGapMs: Math.max(1000, Number(process.env.SEND_PACING_MIN_GAP_MS) || 2000),
+  dailyCap: Math.max(10, Number(process.env.SEND_PACING_COLD_DAILY_CAP) || 300),
+  minGapMs: Math.max(800, Number(process.env.SEND_PACING_MIN_GAP_MS) || 2000),
   dayKey: new Date().toISOString().slice(0, 10),
   sentToday: 0,
   lastSentAt: 0
@@ -40,6 +41,80 @@ const builtIn = {
   err: '',
   starting: false
 };
+
+let chatStore = {}; // jid -> { jid, name, phone, isGroup, isCommunity, isAnnounce, lastMsg, lastAt, unread, messages: [] }
+let groupsCache = []; // [{ id, name, participantsCount, isCommunity, isCommunityAnnounce }]
+let incomingMsgHandler = null;
+let saveChatsTimer = null;
+
+try {
+  if (fs.existsSync(WA_CHATS_FILE)) {
+    const parsed = JSON.parse(fs.readFileSync(WA_CHATS_FILE, 'utf8'));
+    if (parsed && typeof parsed === 'object') chatStore = parsed;
+  }
+} catch { }
+
+function persistChatStore() {
+  clearTimeout(saveChatsTimer);
+  saveChatsTimer = setTimeout(() => {
+    try {
+      fs.mkdirSync(path.dirname(WA_CHATS_FILE), { recursive: true });
+      const keys = Object.keys(chatStore).sort((a, b) => (chatStore[b].lastAt || 0) - (chatStore[a].lastAt || 0)).slice(0, 120);
+      const slim = {};
+      for (const k of keys) slim[k] = chatStore[k];
+      fs.writeFileSync(WA_CHATS_FILE, JSON.stringify(slim));
+    } catch { }
+  }, 600);
+}
+
+function setIncomingMessageHandler(fn) {
+  incomingMsgHandler = typeof fn === 'function' ? fn : null;
+}
+
+function extractWaText(msgObj) {
+  if (!msgObj) return '';
+  const m = msgObj.ephemeralMessage?.message || msgObj.viewOnceMessage?.message || msgObj.viewOnceMessageV2?.message || msgObj;
+  if (m.conversation) return m.conversation;
+  if (m.extendedTextMessage?.text) return m.extendedTextMessage.text;
+  if (m.imageMessage) return (m.imageMessage.caption ? '📷 ' + m.imageMessage.caption : '📷 Photo');
+  if (m.videoMessage) return (m.videoMessage.caption ? '🎬 ' + m.videoMessage.caption : '🎬 Video');
+  if (m.documentMessage) return '📄 ' + (m.documentMessage.fileName || m.documentMessage.caption || 'Document');
+  if (m.audioMessage) return '🎤 Voice / Audio';
+  if (m.stickerMessage) return '🩷 Sticker';
+  if (m.locationMessage) return '📍 Location';
+  return '';
+}
+
+function recordChatMessage({ jid, name = '', fromMe = false, text = '', ts = Date.now(), msgId = '', senderName = '' }) {
+  if (!jid || jid === 'status@broadcast' || !text) return;
+  const isGroup = jid.endsWith('@g.us');
+  const phone = !isGroup ? jid.split('@')[0].split(':')[0] : '';
+  const cur = chatStore[jid] || {
+    jid,
+    name: name || (isGroup ? 'WhatsApp Group' : phone),
+    phone,
+    isGroup,
+    isCommunity: false,
+    isAnnounce: false,
+    lastMsg: '',
+    lastAt: 0,
+    unread: 0,
+    messages: []
+  };
+  if (name && (!cur.name || cur.name === cur.phone || cur.name === 'WhatsApp Group')) cur.name = name;
+  const id = msgId || ('wa_' + ts + '_' + Math.random().toString(36).slice(2, 7));
+  if (!cur.messages.some((x) => x.id === id)) {
+    cur.messages.push({ id, fromMe: Boolean(fromMe), senderName: senderName || (fromMe ? 'You' : cur.name), text: String(text).slice(0, 2000), ts: Number(ts) || Date.now() });
+    if (cur.messages.length > 45) cur.messages = cur.messages.slice(-45);
+  }
+  if (Number(ts) >= (cur.lastAt || 0)) {
+    cur.lastMsg = String(text).slice(0, 140);
+    cur.lastAt = Number(ts) || Date.now();
+  }
+  if (!fromMe) cur.unread = (cur.unread || 0) + 1;
+  chatStore[jid] = cur;
+  persistChatStore();
+}
 
 function cleanEnvUrl(v) {
   let s = String(v || '').trim().replace(/\/+$/, '');
@@ -77,6 +152,75 @@ function getBuiltInStatus() {
   };
 }
 
+async function refreshGroupsCache() {
+  if (!builtIn.sock || builtIn.state !== 'connected') return groupsCache;
+  try {
+    const map = await builtIn.sock.groupFetchAllParticipating();
+    const list = Object.values(map || {}).map((g) => {
+      const id = g.id;
+      const item = {
+        id,
+        name: g.subject || 'WhatsApp Group',
+        participantsCount: Array.isArray(g.participants) ? g.participants.length : 0,
+        isCommunity: Boolean(g.isCommunity),
+        isCommunityAnnounce: Boolean(g.isCommunityAnnounce)
+      };
+      if (!chatStore[id]) {
+        chatStore[id] = {
+          jid: id,
+          name: item.name,
+          phone: '',
+          isGroup: true,
+          isCommunity: item.isCommunity,
+          isAnnounce: item.isCommunityAnnounce,
+          lastMsg: item.isCommunityAnnounce ? '📢 Community Announcement' : '👥 Group',
+          lastAt: Date.now() - 100000,
+          unread: 0,
+          messages: []
+        };
+      } else {
+        chatStore[id].name = item.name;
+        chatStore[id].isCommunity = item.isCommunity;
+        chatStore[id].isAnnounce = item.isCommunityAnnounce;
+      }
+      return item;
+    });
+    groupsCache = list.sort((a, b) => Number(b.isCommunityAnnounce) - Number(a.isCommunityAnnounce) || a.name.localeCompare(b.name));
+    persistChatStore();
+  } catch { }
+  return groupsCache;
+}
+
+async function getWaChatsAndGroups() {
+  if (builtIn.sock && builtIn.state === 'connected') {
+    await refreshGroupsCache();
+  }
+  const chats = Object.values(chatStore)
+    .sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0))
+    .slice(0, 100)
+    .map((c) => ({
+      jid: c.jid,
+      name: c.name,
+      phone: c.phone,
+      isGroup: c.isGroup,
+      isCommunity: c.isCommunity,
+      isAnnounce: c.isAnnounce,
+      lastMsg: c.lastMsg,
+      lastAt: c.lastAt,
+      unread: c.unread || 0,
+      msgCount: (c.messages || []).length
+    }));
+  return { chats, groups: groupsCache };
+}
+
+function getWaChatDetail(jid) {
+  const c = chatStore[jid];
+  if (!c) return null;
+  c.unread = 0;
+  persistChatStore();
+  return c;
+}
+
 async function startBuiltInWaSession() {
   if (builtIn.starting || builtIn.state === 'connected') return getBuiltInStatus();
   builtIn.starting = true;
@@ -96,11 +240,78 @@ async function startBuiltInWaSession() {
       ...(version ? { version } : {}),
       auth: state,
       printQRInTerminal: false,
+      syncFullHistory: false,
       logger: silentLogger,
       browser: ['BBCC Skill Hub', 'Chrome', '126.0']
     });
     builtIn.sock = sock;
     sock.ev.on('creds.update', saveCreds);
+
+    sock.ev.on('chats.upsert', (chats) => {
+      for (const ch of (chats || [])) {
+        if (!ch.id || ch.id === 'status@broadcast') continue;
+        if (!chatStore[ch.id]) {
+          const isGroup = ch.id.endsWith('@g.us');
+          chatStore[ch.id] = {
+            jid: ch.id,
+            name: ch.name || ch.subject || (isGroup ? 'Group' : ch.id.split('@')[0]),
+            phone: isGroup ? '' : ch.id.split('@')[0].split(':')[0],
+            isGroup,
+            isCommunity: false,
+            isAnnounce: false,
+            lastMsg: '',
+            lastAt: (Number(ch.conversationTimestamp) || 0) * 1000,
+            unread: Number(ch.unreadCount) || 0,
+            messages: []
+          };
+        } else if (ch.name || ch.subject) {
+          chatStore[ch.id].name = ch.name || ch.subject;
+        }
+      }
+      persistChatStore();
+    });
+
+    sock.ev.on('contacts.upsert', (contacts) => {
+      for (const ct of (contacts || [])) {
+        if (ct.id && chatStore[ct.id] && (ct.notify || ct.name)) {
+          chatStore[ct.id].name = ct.notify || ct.name;
+        }
+      }
+      persistChatStore();
+    });
+
+    sock.ev.on('messaging-history.set', ({ messages }) => {
+      for (const m of (messages || []).slice(-150)) {
+        const jid = m?.key?.remoteJid;
+        const txt = extractWaText(m?.message);
+        if (!jid || !txt) continue;
+        const ts = (Number(m.messageTimestamp) || Math.floor(Date.now() / 1000)) * 1000;
+        recordChatMessage({ jid, name: m.pushName || '', fromMe: Boolean(m.key?.fromMe), text: txt, ts, msgId: m.key?.id, senderName: m.pushName || '' });
+      }
+    });
+
+    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+      for (const m of (messages || [])) {
+        const jid = m?.key?.remoteJid;
+        const txt = extractWaText(m?.message);
+        if (!jid || jid === 'status@broadcast' || !txt) continue;
+        const tsSec = Number(m.messageTimestamp) || Math.floor(Date.now() / 1000);
+        const ts = tsSec * 1000;
+        const fromMe = Boolean(m.key?.fromMe);
+        recordChatMessage({ jid, name: m.pushName || '', fromMe, text: txt, ts, msgId: m.key?.id, senderName: m.pushName || '' });
+
+        // Trigger BHARTI auto-reply on fresh incoming 1-to-1 WhatsApp messages
+        const isFresh = (Date.now() - ts) < 120000;
+        if (type === 'notify' && !fromMe && isFresh && !jid.endsWith('@g.us') && !jid.endsWith('@newsletter') && incomingMsgHandler) {
+          const senderPhone = jid.split('@')[0].split(':')[0].replace(/\D/g, '').slice(-10);
+          const hist = (chatStore[jid]?.messages || []).slice(-12).map((x) => ({
+            sender: x.fromMe ? 'bharti' : 'user',
+            text: x.text
+          }));
+          incomingMsgHandler({ jid, phone: senderPhone, name: m.pushName || senderPhone, text: txt, history: hist }).catch(() => { });
+        }
+      }
+    });
 
     sock.ev.on('connection.update', async (upd) => {
       const { connection, lastDisconnect, qr } = upd;
@@ -118,6 +329,7 @@ async function startBuiltInWaSession() {
         const me = sock.user || {};
         builtIn.phone = String(me.id || '').split(':')[0].split('@')[0];
         builtIn.name = me.name || 'BBCC WhatsApp';
+        refreshGroupsCache().catch(() => { });
       } else if (connection === 'close') {
         const code = lastDisconnect?.error?.output?.statusCode;
         const loggedOut = code === DisconnectReason.loggedOut || code === 401;
@@ -209,13 +421,14 @@ async function sendOpenWaText({ to, text, sessionId = '' }, dbFallback = null) {
     return { ok: false, status: 503, err: 'WhatsApp कनेक्ट नहीं है — पहले OpenWA Tab में QR स्कैन करें' };
   }
   const jid = toWhatsAppJid(to);
-  if (!jid) return { ok: false, status: 400, err: 'सही 10-अंकों का मोबाइल नंबर लिखें' };
+  if (!jid) return { ok: false, status: 400, err: 'सही मोबाइल नंबर या Group/Community चुनें' };
   const msg = String(text || '').trim();
   if (!msg) return { ok: false, status: 400, err: 'संदेश लिखें' };
   try {
     const out = await builtIn.sock.sendMessage(jid, { text: msg });
     pacingState.sentToday++;
     pacingState.lastSentAt = Date.now();
+    recordChatMessage({ jid, fromMe: true, text: msg, ts: Date.now(), msgId: out?.key?.id, senderName: 'BBCC WhatsApp' });
     return { ok: true, status: 200, data: { id: out?.key?.id || 'sent', to: jid } };
   } catch (e) {
     return { ok: false, status: 500, err: e.message || 'Message send failed' };
@@ -228,5 +441,8 @@ module.exports = {
   startBuiltInWaSession,
   stopBuiltInWaSession,
   checkOpenWaHealth,
-  sendOpenWaText
+  sendOpenWaText,
+  getWaChatsAndGroups,
+  getWaChatDetail,
+  setIncomingMessageHandler
 };
