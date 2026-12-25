@@ -3095,12 +3095,22 @@ function openComplaintModal() {
           <div id="instUsersList" style="display:none;margin-top:8px;max-height:240px;overflow-y:auto"></div>
         </div>` : '';
 
+        const openWaCard = (u.role === 'admin' || u.role === 'director') ? `<div class="card" id="openWaDashCard" style="border-color:rgba(34,197,94,.5);background:linear-gradient(135deg,rgba(34,197,94,.12),rgba(11,20,40,.95));--i:0">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <b style="color:#4ade80">🟢 OpenWA Gateway (WhatsApp Automation)</b>
+              <div class="mut" style="font-size:.76rem" id="openWaDashStatus">⏳ Gateway status check हो रहा है...</div>
+            </div>
+            <div id="openWaDashAction" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+          </div>
+        </div>` : '';
+
         v.innerHTML = `<div class="page"><h2>Dashboard <span class="live-dot">● Live Sync</span></h2>
         ${('Notification' in window && Notification.permission !== 'granted') ? `<div class="card" style="border-color:rgba(56,189,248,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;--i:0">
           <div><b>🔔 Live Chat &amp; App Alerts चालू करें</b><div class="mut" style="font-size:.78rem">कोई Student चैट करे तो तुरंत Push Notification पाएं (क्लिक पर सीधी चैट खुलेगी)</div></div>
           <button type="button" class="btn sm" id="btnEnableStaffPush">🔔 चालू करें</button>
         </div>` : ''}
-        ${liveClassCard}${menuCard}${instCard}${dirDashCard}
+        ${liveClassCard}${openWaCard}${menuCard}${instCard}${dirDashCard}
         ${liveReqs.length ? `<div class="card" style="border-color:rgba(56,189,248,.65);background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(11,20,40,.94));--i:0">
           <h3 style="color:var(--blue);margin-bottom:8px">💬 Live Chat Requests — कोई आपसे बात करना चाहता है (${liveReqs.length})</h3>
           ${liveReqs.map((lr, idx) => {
@@ -3147,6 +3157,25 @@ function openComplaintModal() {
           };
         }
         if ($('#btnEnableStaffPush')) $('#btnEnableStaffPush').onclick = async () => { const ok = await subscribePushIfPossible(true); if (ok) loadDash(); };
+        if ($('#openWaDashCard') && (u.role === 'admin' || u.role === 'director')) {
+          api('/openwa/status').then((st) => {
+            const txt = $('#openWaDashStatus');
+            const act = $('#openWaDashAction');
+            if (!txt || !act) return;
+            if (!st.configured || !st.dashboardUrl) {
+              txt.textContent = '⚙️ OPENWA_BASE_URL / OPENWA_API_KEY सर्वर env में सेट करें';
+              act.innerHTML = '';
+              return;
+            }
+            txt.textContent = st.reachable
+              ? `🟢 Online • Session: ${st.sessionId || 'default'}`
+              : `⚠️ Gateway unreachable (${st.err || 'offline'})`;
+            act.innerHTML = `<a class="btn sm" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" href="${esc(st.dashboardUrl)}" target="_blank" rel="noopener noreferrer">OpenWA Gateway ↗</a>`;
+          }).catch(() => {
+            const txt = $('#openWaDashStatus');
+            if (txt) txt.textContent = '⚠️ OpenWA status लोड नहीं हो सका';
+          });
+        }
         if ($('#dashOpenDirMenu')) $('#dashOpenDirMenu').onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
         v.querySelectorAll('[data-dash-dir]').forEach((el) => {
           el.onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };

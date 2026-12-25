@@ -1,0 +1,36 @@
+services:
+  openwa:
+    image: ghcr.io/rmyndharis/openwa:latest
+    container_name: bbcc-openwa-gateway
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${OPENWA_PORT:-2785}:2785"
+    env_file:
+      - .env
+    environment:
+      - PORT=2785
+      - NODE_ENV=production
+      - DATA_DIR=/app/data
+      - DATABASE_URL=${DATABASE_URL:-file:/app/data/openwa.db}
+      - OPENWA_ADMIN_API_KEY=${OPENWA_ADMIN_API_KEY}
+      - OPENWA_OPERATOR_API_KEY=${OPENWA_OPERATOR_API_KEY:-}
+      - OPENWA_VIEWER_API_KEY=${OPENWA_VIEWER_API_KEY:-}
+      - SEND_PACING_ENABLED=${SEND_PACING_ENABLED:-true}
+      - SEND_PACING_WARMUP_SCHEDULE=${SEND_PACING_WARMUP_SCHEDULE:-10:1,30:3,80:7}
+      - SEND_PACING_COLD_DAILY_CAP=${SEND_PACING_COLD_DAILY_CAP:-50}
+      - SEND_PACING_BREAKER_THRESHOLD=${SEND_PACING_BREAKER_THRESHOLD:-5}
+      - SEND_PACING_BREAKER_COOLDOWN_MS=${SEND_PACING_BREAKER_COOLDOWN_MS:-60000}
+      - SEND_QUIET_HOURS=${SEND_QUIET_HOURS:-22:00-06:00}
+      - SEND_QUIET_HOURS_TZ=${SEND_QUIET_HOURS_TZ:-Asia/Kolkata}
+    volumes:
+      - openwa_data:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2785/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  openwa_data:
+    driver: local

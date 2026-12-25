@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const bharti = require('./bharti-engine');
+const openwa = require('./openwa-bridge');
 const webpush = require('./webpush-lite');
 const fcm = require('./fcm-lite');
 
@@ -3824,6 +3825,22 @@ app.post('/api/wa/call-signal', auth(), wrap(async (req, res) => {
         ).catch(() => { });
     }
     res.json({ ok: true, delivered });
+}));
+
+// ---- OpenWA Gateway Bridge (Role-Gated: Admin & Director only; API key stays on server)
+app.get('/api/openwa/status', auth('admin', 'director'), wrap(async (req, res) => {
+    const status = await openwa.checkOpenWaHealth();
+    res.json(status);
+}));
+
+app.post('/api/openwa/send', auth('admin', 'director'), wrap(async (req, res) => {
+    const out = await openwa.sendOpenWaText({
+        to: req.body.to,
+        text: req.body.text,
+        sessionId: req.body.sessionId
+    });
+    if (!out.ok) return bad(res, out.err || 'OpenWA send failed', out.status || 502);
+    res.json({ ok: true, result: out.data });
 }));
 
 app.use('/api', (req, res) => bad(res, 'Not found', 404));

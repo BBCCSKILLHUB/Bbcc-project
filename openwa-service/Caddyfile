@@ -1,0 +1,6 @@
+# Reverse proxy for OpenWA Gateway on dedicated subdomain (HTTPS)
+# Replace wa.yourdomain.com with your actual domain/subdomain
+
+wa.yourdomain.com {
+    reverse_proxy 127.0.0.1:2785
+}
