@@ -467,13 +467,53 @@
         }
       }
       try {
-        const [lib, resp] = await Promise.all([ensurePdfJs(), fetch(url)]);
-        if (!resp.ok) throw new Error('PDF fetch failed');
+        const fetchPdfResp = async () => {
+          try {
+            const net = await fetch(url);
+            if (net && net.ok) return net;
+          } catch { }
+          if ('caches' in window) {
+            const hit = await caches.match(url);
+            if (hit) return hit;
+          }
+          throw new Error('PDF fetch failed');
+        };
+        const [lib, resp] = await Promise.all([ensurePdfJs(), fetchPdfResp()]);
         const buf = await resp.arrayBuffer();
         pdfDoc = await lib.getDocument({ data: buf }).promise;
         await renderPdfPages();
-        $('#dvZoomIn', ov).onclick = () => { scale = Math.min(2.4, scale + 0.25); renderPdfPages(); };
+        $('#dvZoomIn', ov).onclick = () => { scale = Math.min(3.0, scale + 0.25); renderPdfPages(); };
         $('#dvZoomOut', ov).onclick = () => { scale = Math.max(0.65, scale - 0.25); renderPdfPages(); };
+        // On-screen Pinch-to-Zoom & Double-Tap Zoom
+        body.style.touchAction = 'pan-x pan-y';
+        let pinchDist0 = 0;
+        let pinchScale0 = scale;
+        body.addEventListener('touchstart', (ev) => {
+          if (ev.touches.length === 2) {
+            pinchDist0 = Math.hypot(ev.touches[0].clientX - ev.touches[1].clientX, ev.touches[0].clientY - ev.touches[1].clientY);
+            pinchScale0 = scale;
+          }
+        }, { passive: true });
+        body.addEventListener('touchmove', (ev) => {
+          if (ev.touches.length === 2 && pinchDist0 > 10) {
+            const d = Math.hypot(ev.touches[0].clientX - ev.touches[1].clientX, ev.touches[0].clientY - ev.touches[1].clientY);
+            const ratio = d / pinchDist0;
+            scale = Math.max(0.65, Math.min(3.0, pinchScale0 * ratio));
+            const preview = Math.max(0.7, Math.min(2.2, ratio));
+            body.querySelectorAll('canvas').forEach((c) => { c.style.transform = `scale(${preview})`; c.style.transformOrigin = 'top center'; });
+          }
+        }, { passive: true });
+        body.addEventListener('touchend', (ev) => {
+          if (pinchDist0 > 0 && ev.touches.length < 2) {
+            pinchDist0 = 0;
+            body.querySelectorAll('canvas').forEach((c) => { c.style.transform = ''; });
+            renderPdfPages();
+          }
+        });
+        body.addEventListener('dblclick', () => {
+          scale = scale >= 1.85 ? 1.2 : Math.min(3.0, scale + 0.55);
+          renderPdfPages();
+        });
       } catch (e) {
         body.innerHTML = isStudent
           ? '<div class="empty"><big>🔒</big>PDF ऐप में लोड नहीं हो सका। कृपया दोबारा खोलें।</div>'
@@ -1273,12 +1313,64 @@
     return `<div class="row" data-s="${esc(s.id)}" style="--i:${i}"><div class="av ${s.photoUrl ? 'ring-av' : ''}">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${sub}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : `<span class="tag">${esc(s.roll)}</span>`}</div>`;
   };
   const libIcon = (it) => it.kind === 'link' ? '🔗' : it.mime === 'application/pdf' ? '📕' : /^image/.test(it.mime || '') ? '🖼️' : '📄';
+  function getAppSavedMap() {
+    if (!S.user) return {};
+    try { return JSON.parse(localStorage.getItem('bbcc_app_saved_' + S.user.id) || '{}'); } catch { return {}; }
+  }
+  function isSavedInApp(kind, id) {
+    return Boolean(getAppSavedMap()[kind + ':' + id]);
+  }
+  async function saveItemInApp(kind, item, btnEl) {
+    if (!item || !('caches' in window)) return toast('इस ब्राउज़र में App Offline Save उपलब्ध नहीं है', 'err');
+    const key = kind + ':' + item.id;
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳ Save...'; }
+    try {
+      const cache = await caches.open('bbcc-pdfs-v1');
+      const cacheFileId = async (fileId) => {
+        if (!fileId) return false;
+        const r = await api('/files/' + fileId + '/link');
+        if (!r || !r.url) return false;
+        const resp = await fetch(r.url);
+        if (!resp.ok) throw new Error('फ़ाइल डाउनलोड नहीं हो सकी');
+        await cache.put(r.url, resp.clone());
+        await cache.put('/api/files/' + fileId, resp);
+        try { localStorage.setItem('bbcc_offline_link_' + fileId, JSON.stringify({ url: r.url, canDownload: r.canDownload })); } catch { }
+        return true;
+      };
+      let savedCount = 0;
+      if (kind === 'book') {
+        if (item.fileId && await cacheFileId(item.fileId)) savedCount = 1;
+        else if (item.kind === 'link') throw new Error('लिंक सामग्री सिर्फ ऑनलाइन खुलती है');
+      } else {
+        for (const d of (item.days || [])) {
+          if (d && d.fileId && !d.locked) {
+            try { if (await cacheFileId(d.fileId)) savedCount++; } catch { }
+          }
+        }
+      }
+      if (!savedCount) throw new Error('सेव करने के लिए कोई ऑफ़लाइन फ़ाइल नहीं मिली');
+      const m = getAppSavedMap();
+      m[key] = Date.now();
+      localStorage.setItem('bbcc_app_saved_' + S.user.id, JSON.stringify(m));
+      if (btnEl) { btnEl.textContent = '✅ App Saved'; btnEl.classList.add('ghost'); btnEl.disabled = false; }
+      toast('ऐप के अंदर Offline Save हो गया ✅ (बिना नेट के भी खुलेगा)', 'ok');
+    } catch (e) {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = '📥 Download'; }
+      toast(e.message || 'Save नहीं हो सका', 'err');
+    }
+  }
   const libRow = (it, i) => {
-    const statusTag = it.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(it.price) || 0}</span>`;
+    const saved = it.unlocked && isSavedInApp('book', it.id);
+    const statusTag = it.unlocked
+      ? `<div style="display:flex;gap:4px;align-items:center;flex:none"><span class="tag open">🔓 अनलॉक</span>${it.kind !== 'link' ? `<button type="button" class="btn sm ${saved ? 'ghost' : ''}" data-app-dl="book:${esc(it.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? '✅ App Saved' : '📥 Download'}</button>` : ''}</div>`
+      : `<span class="tag lock">🔒 ₹${Number(it.price) || 0}</span>`;
     return `<div class="row ${it.unlocked ? '' : 'ice-locked'}" data-l="${esc(it.id)}" style="--i:${i}"><div class="av" style="background:var(--card);color:inherit;font-size:1.4rem">${it.coverUrl ? `<img src="${esc(it.coverUrl)}" alt="">` : libIcon(it)}</div><div class="tx"><b>${esc(it.title)}</b><small>${esc(it.subject || 'General')} • ${esc(it.byName)} • ${fmt(it.createdAt)}</small></div>${statusTag}</div>`;
   };
   const seriesRow = (sr, i) => {
-    const statusTag = sr.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(sr.price) || 0}</span>`;
+    const saved = sr.unlocked && isSavedInApp('series', sr.id);
+    const statusTag = sr.unlocked
+      ? `<div style="display:flex;gap:4px;align-items:center;flex:none"><span class="tag open">🔓 अनलॉक</span><button type="button" class="btn sm ${saved ? 'ghost' : ''}" data-app-dl="series:${esc(sr.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? '✅ App Saved' : '📥 Download'}</button></div>`
+      : `<span class="tag lock">🔒 ₹${Number(sr.price) || 0}</span>`;
     return `<div class="row magic-series ${sr.unlocked ? '' : 'ice-locked'}" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(245,197,66,.18);color:var(--gold);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '📁'}</div><div class="tx"><b>✨ ${esc(sr.title)}</b><small>${esc(sr.subject || 'Series')} • 📂 ${(sr.days || []).length} फ़ाइलें / Days</small></div>${statusTag}</div>`;
   };
   const enqRow = (e, i) => `<div class="row" data-eq="${esc(e.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.18);color:var(--blue)">📩</div><div class="tx"><b>${esc(e.name)} • ${esc(e.phone)}</b><small>${esc(e.studentClass)} • ${esc(e.message)} • ${fmt(e.createdAt)}</small></div><span class="tag">SMS</span></div>`;
@@ -3319,6 +3411,14 @@ function openComplaintModal() {
     v.querySelectorAll('[data-sr]').forEach((r) => (r.onclick = () => seriesSheet(seriesList.find((s) => s.id === r.dataset.sr))));
     v.querySelectorAll('[data-eq]').forEach((r) => (r.onclick = () => enqSheet(enquiries.find((e) => e.id === r.dataset.eq))));
     v.querySelectorAll('[data-cmp]').forEach((r) => (r.onclick = () => complaintSheet(complaints.find((c) => c.id === r.dataset.cmp))));
+    v.querySelectorAll('[data-app-dl]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const [kind, id] = String(b.dataset.appDl || '').split(':');
+        const target = kind === 'series' ? seriesList.find((x) => x.id === id) : items.find((x) => x.id === id);
+        if (target) saveItemInApp(kind, target, b);
+      };
+    });
   }
   function enqSheet(e) {
     if (!e) return;
@@ -3622,7 +3722,16 @@ function openComplaintModal() {
     if (it.unlocked && $('[data-o]', ov)) {
       $('[data-o]', ov).onclick = async () => {
         try {
-          const r = it.kind === 'link' ? { url: it.url, canDownload: canDl } : (await api('/files/' + it.fileId + '/link'));
+          let r;
+          if (it.kind === 'link') r = { url: it.url, canDownload: canDl };
+          else {
+            try { r = await api('/files/' + it.fileId + '/link'); }
+            catch (err) {
+              const off = JSON.parse(localStorage.getItem('bbcc_offline_link_' + it.fileId) || 'null');
+              if (off && off.url) r = off;
+              else r = { url: '/api/files/' + it.fileId, canDownload: canDl };
+            }
+          }
           ov.close();
           openInAppDoc({ url: r.url, title: it.title, mime: it.mime || '', kind: it.kind, fileName: it.fileName || '', canDownload: r.canDownload });
         } catch (e) { toast(e.message, 'err'); }
@@ -3809,7 +3918,16 @@ function openComplaintModal() {
         const d = days.find((x) => x.id === b.dataset.openDay);
         if (!d) return;
         try {
-          const r = d.kind === 'link' ? { url: d.url, canDownload: d.canDownload } : (await api('/files/' + d.fileId + '/link'));
+          let r;
+          if (d.kind === 'link') r = { url: d.url, canDownload: d.canDownload };
+          else {
+            try { r = await api('/files/' + d.fileId + '/link'); }
+            catch (err) {
+              const off = JSON.parse(localStorage.getItem('bbcc_offline_link_' + d.fileId) || 'null');
+              if (off && off.url) r = off;
+              else r = { url: '/api/files/' + d.fileId, canDownload: d.canDownload };
+            }
+          }
           ov.close();
           openInAppDoc({ url: r.url, title: `Day ${d.dayNo || 1}: ${d.title}`, mime: d.mime || '', kind: d.kind, fileName: d.fileName || '', canDownload: r.canDownload });
         } catch (e) { toast(e.message, 'err'); }
