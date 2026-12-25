@@ -182,11 +182,29 @@ async function handleAdminWaMessage({
           return Math.abs((ah * 60 + am) - nowMin) - Math.abs((bh * 60 + bm) - nowMin);
         })[0];
       if (target) {
-        await db.update('wa_class_schedules', target.id, { todayStatus: nextStatus, todayStatusDate: ist.date });
+        const [th, tm] = String(target.classTime || '00:00').split(':').map(Number);
+        const minsToStart = (th * 60 + tm) - nowMin;
+        const fb = await getOpenWaDbFallback();
         if (nextStatus === 'on') {
-          await sendReply(`जी सर! मैंने आज (${ist.date}) के लिए *${target.batchName}* (${target.classTime}) की क्लास *ON* कर दी है। ✅\nअब क्लास शुरू होने से ठीक 30 मिनट पहले और 10 मिनट पहले *"${target.groupName}"* में रिमाइंडर अपने-आप चला जाएगा!`);
+          if (minsToStart <= 0) {
+            await db.update('wa_class_schedules', target.id, { todayStatus: 'on', todayStatusDate: ist.date, sent30Date: ist.date, sent10Date: ist.date });
+            const runningMsg = `📢 कक्षा सूचना – PTCC + BBCC\n\nप्रिय छात्र/छात्राओं,\nआज (${ist.date}) आपकी ${target.batchName} की कक्षा अभी *चल रही है (ON)*। जो छात्र अभी तक नहीं पहुँचे हैं, कृपया तुरंत पहुँचें।\n\nस्थान: चकदह चौक, डी.एन.वाई. कॉलेज रोड, मधुबनी\nहेल्पलाइन: 9971095964\nपोर्टल: https://balbharticoachingcenter.onrender.com/`;
+            await openwa.sendOpenWaText({ to: target.groupJid, text: runningMsg }, fb).catch(() => { });
+            await sendReply(`जी सर! क्लास समय (${target.classTime}) शुरू हो चुका था, इसलिए मैंने *"${target.groupName}"* में *"आज क्लास चल रही है (ON)"* का रिमाइंडर तुरंत भेज दिया है। ✅`);
+          } else {
+            await db.update('wa_class_schedules', target.id, { todayStatus: 'on', todayStatusDate: ist.date });
+            await sendReply(`जी सर! मैंने आज (${ist.date}) के लिए *${target.batchName}* (${target.classTime}) की क्लास *ON* कर दी है। ✅\nअब क्लास शुरू होने से ठीक 30 मिनट पहले और 10 मिनट पहले *"${target.groupName}"* में रिमाइंडर अपने-आप चला जाएगा!`);
+          }
         } else {
-          await sendReply(`जी सर! मैंने आज (${ist.date}) के लिए *${target.batchName}* की क्लास *OFF (अवकाश)* कर दी है। ✅\n*"${target.groupName}"* में अवकाश सूचना अपने-आप भेज दी जाएगी।`);
+          if (minsToStart <= 0) {
+            await db.update('wa_class_schedules', target.id, { todayStatus: 'off', todayStatusDate: ist.date, offSentDate: ist.date });
+            const lateOffMsg = `📢 अवकाश सूचना – PTCC + BBCC\n\nप्रिय छात्र/छात्राओं,\nकुछ कारणवश समय पर जवाब नहीं मिल पाया था — आज (${ist.date}) आपकी ${target.batchName} की कक्षा *बंद (OFF)* रहेगी। अगली कक्षा की सूचना शीघ्र ही दे दी जाएगी।\n\nस्थान: चकदह चौक, डी.एन.वाई. कॉलेज रोड, मधुबनी\nहेल्पलाइन: 9971095964\nपोर्टल: https://balbharticoachingcenter.onrender.com/`;
+            await openwa.sendOpenWaText({ to: target.groupJid, text: lateOffMsg }, fb).catch(() => { });
+            await sendReply(`जी सर! मैंने *"${target.groupName}"* में *"कुछ कारणवश जवाब नहीं मिला था, आज क्लास OFF है"* वाला नोटिस तुरंत भेज दिया है। ✅`);
+          } else {
+            await db.update('wa_class_schedules', target.id, { todayStatus: 'off', todayStatusDate: ist.date });
+            await sendReply(`जी सर! मैंने आज (${ist.date}) के लिए *${target.batchName}* की क्लास *OFF (अवकाश)* कर दी है। ✅\n*"${target.groupName}"* में अवकाश सूचना अपने-आप भेज दी जाएगी।`);
+          }
         }
         return { handled: true };
       }

@@ -4181,7 +4181,7 @@ async function runOpenWaAutomationTick() {
             }
 
             // 2. If Admin/Director replied OFF -> send OFF template once (within 35m before start)
-            if (curStatus === 'off' && minsToStart <= 35 && minsToStart >= 0 && cs.offSentDate !== ist.date) {
+            if (curStatus === 'off' && minsToStart <= 35 && minsToStart >= -120 && cs.offSentDate !== ist.date) {
                 await db.update('wa_class_schedules', cs.id, { offSentDate: ist.date });
                 const offText = renderClassTemplate(cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE, cs, ist.date);
                 await openwa.sendOpenWaText({ to: cs.groupJid, text: offText }, fb).catch(() => { });
@@ -4199,6 +4199,13 @@ async function runOpenWaAutomationTick() {
                     const onText = renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
                     await openwa.sendOpenWaText({ to: cs.groupJid, text: onText }, fb).catch(() => { });
                 }
+            }
+
+            // 4. If NO reply came from Admin/Director up to class start time -> send confirm-by-call notice
+            if (curStatus === 'pending' && minsToStart <= 0 && minsToStart >= -15 && cs.noReplySentDate !== ist.date) {
+                await db.update('wa_class_schedules', cs.id, { noReplySentDate: ist.date });
+                const noRepText = `📢 कक्षा अपडेट – PTCC + BBCC\n\nप्रिय छात्र/छात्राओं,\nआज (${ist.date}) आपकी ${cs.batchName} (${format12hTime(cs.classTime)} बजे) की कक्षा का अपडेट अभी तक नहीं मिला है। सभी छात्र *जगन्नाथ सर (9971095944)* या *संतोष सर (7543952488)* पर कॉल करके कन्फ़र्म कर लें।`;
+                await openwa.sendOpenWaText({ to: cs.groupJid, text: noRepText }, fb).catch(() => { });
             }
         }
     } catch (e) { }
@@ -4436,6 +4443,7 @@ app.post('/api/openwa/class-schedules', auth('admin', 'director'), wrap(async (r
         sent30Date: '',
         sent10Date: '',
         offSentDate: '',
+        noReplySentDate: '',
         byName: req.user.name,
         createdAt: new Date().toISOString()
     };
