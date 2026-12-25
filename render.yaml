@@ -1,0 +1,58 @@
+services:
+  - type: web
+    name: bbcc-skill-hub
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: OPENWA_BASE_URL
+        fromService:
+          type: web
+          name: bbcc-openwa-gateway
+          property: url
+      - key: OPENWA_DASHBOARD_URL
+        fromService:
+          type: web
+          name: bbcc-openwa-gateway
+          property: url
+      - key: OPENWA_SESSION_ID
+        value: default
+      - key: OPENWA_API_KEY
+        sync: false
+
+  - type: web
+    name: bbcc-openwa-gateway
+    runtime: docker
+    dockerfilePath: ./openwa-service/Dockerfile
+    dockerContext: ./openwa-service
+    plan: starter
+    disk:
+      name: openwa-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: DATA_DIR
+        value: /app/data
+      - key: DATABASE_URL
+        value: file:/app/data/openwa.db
+      - key: OPENWA_ADMIN_API_KEY
+        generateValue: true
+      - key: OPENWA_OPERATOR_API_KEY
+        generateValue: true
+      - key: OPENWA_VIEWER_API_KEY
+        generateValue: true
+      - key: SEND_PACING_ENABLED
+        value: "true"
+      - key: SEND_PACING_WARMUP_SCHEDULE
+        value: "10:1,30:3,80:7"
+      - key: SEND_PACING_COLD_DAILY_CAP
+        value: "50"
+      - key: SEND_PACING_BREAKER_THRESHOLD
+        value: "5"
+      - key: SEND_PACING_BREAKER_COOLDOWN_MS
+        value: "60000"
+      - key: SEND_QUIET_HOURS
+        value: "22:00-06:00"
+      - key: SEND_QUIET_HOURS_TZ
+        value: "Asia/Kolkata"

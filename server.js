@@ -3828,17 +3828,45 @@ app.post('/api/wa/call-signal', auth(), wrap(async (req, res) => {
 }));
 
 // ---- OpenWA Gateway Bridge (Role-Gated: Admin & Director only; API key stays on server)
+async function getOpenWaDbFallback() {
+    const rec = await db.get('settings', 'openwa').catch(() => null);
+    return rec || {};
+}
+
 app.get('/api/openwa/status', auth('admin', 'director'), wrap(async (req, res) => {
-    const status = await openwa.checkOpenWaHealth();
+    const fb = await getOpenWaDbFallback();
+    const status = await openwa.checkOpenWaHealth(fb);
     res.json(status);
 }));
 
+app.post('/api/openwa/config', auth('admin'), wrap(async (req, res) => {
+    const cur = await getOpenWaDbFallback();
+    let baseUrl = str(req.body.baseUrl, 400).replace(/\/+$/, '');
+    let dashboardUrl = str(req.body.dashboardUrl, 400).replace(/\/+$/, '') || baseUrl;
+    if (baseUrl && !/^https?:\/\//i.test(baseUrl)) baseUrl = 'https://' + baseUrl;
+    if (dashboardUrl && !/^https?:\/\//i.test(dashboardUrl)) dashboardUrl = 'https://' + dashboardUrl;
+    if (baseUrl && !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(baseUrl)) return bad(res, 'सही OpenWA Render URL डालें');
+    const sessionId = str(req.body.sessionId, 60) || 'default';
+    const nextKey = str(req.body.apiKey, 300);
+    const patch = {
+        id: 'openwa',
+        baseUrl,
+        dashboardUrl,
+        sessionId,
+        apiKey: nextKey || cur.apiKey || '',
+        updatedAt: new Date().toISOString()
+    };
+    await db.update('settings', 'openwa', patch);
+    res.json(await openwa.checkOpenWaHealth(patch));
+}));
+
 app.post('/api/openwa/send', auth('admin', 'director'), wrap(async (req, res) => {
+    const fb = await getOpenWaDbFallback();
     const out = await openwa.sendOpenWaText({
         to: req.body.to,
         text: req.body.text,
         sessionId: req.body.sessionId
-    });
+    }, fb);
     if (!out.ok) return bad(res, out.err || 'OpenWA send failed', out.status || 502);
     res.json({ ok: true, result: out.data });
 }));

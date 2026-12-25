@@ -1,19 +1,24 @@
 // Server-side OpenWA Bridge Helper (keeps OPENWA_API_KEY strictly on backend)
 function cleanEnvUrl(v) {
-  return String(v || '').trim().replace(/\/+$/, '');
+  let s = String(v || '').trim().replace(/\/+$/, '');
+  if (s && !/^https?:\/\//i.test(s) && /^[a-z0-9.-]+(:\d+)?$/i.test(s)) {
+    s = 'https://' + s;
+  }
+  return s;
 }
 
-function getOpenWaConfig() {
-  const baseUrl = cleanEnvUrl(process.env.OPENWA_BASE_URL);
-  const dashboardUrl = cleanEnvUrl(process.env.OPENWA_DASHBOARD_URL || baseUrl);
-  const apiKey = String(process.env.OPENWA_API_KEY || '').trim();
-  const sessionId = String(process.env.OPENWA_SESSION_ID || 'default').trim() || 'default';
+function getOpenWaConfig(dbFallback = null) {
+  const fb = dbFallback || {};
+  const baseUrl = cleanEnvUrl(process.env.OPENWA_BASE_URL || fb.baseUrl);
+  const dashboardUrl = cleanEnvUrl(process.env.OPENWA_DASHBOARD_URL || fb.dashboardUrl || baseUrl);
+  const apiKey = String(process.env.OPENWA_API_KEY || fb.apiKey || '').trim();
+  const sessionId = String(process.env.OPENWA_SESSION_ID || fb.sessionId || 'default').trim() || 'default';
   const configured = Boolean(baseUrl && /^https?:\/\//i.test(baseUrl));
   return { baseUrl, dashboardUrl, apiKey, sessionId, configured };
 }
 
-function getOpenWaAdminMeta() {
-  const cfg = getOpenWaConfig();
+function getOpenWaAdminMeta(dbFallback = null) {
+  const cfg = getOpenWaConfig(dbFallback);
   return {
     configured: cfg.configured,
     hasApiKey: Boolean(cfg.apiKey),
@@ -31,8 +36,8 @@ function toWhatsAppChatId(to) {
   return d ? `${d}@c.us` : '';
 }
 
-async function openWaFetch(endpoint, opts = {}, timeoutMs = 10000) {
-  const cfg = getOpenWaConfig();
+async function openWaFetch(endpoint, opts = {}, timeoutMs = 10000, dbFallback = null) {
+  const cfg = getOpenWaConfig(dbFallback);
   if (!cfg.configured) {
     return { ok: false, status: 503, data: null, err: 'OPENWA_BASE_URL is not configured' };
   }
@@ -59,15 +64,15 @@ async function openWaFetch(endpoint, opts = {}, timeoutMs = 10000) {
   }
 }
 
-async function checkOpenWaHealth() {
-  const meta = getOpenWaAdminMeta();
+async function checkOpenWaHealth(dbFallback = null) {
+  const meta = getOpenWaAdminMeta(dbFallback);
   if (!meta.configured) return Object.assign({ ok: false, reachable: false, err: 'OPENWA_BASE_URL not configured' }, meta);
-  const res = await openWaFetch('/api/health', { method: 'GET' }, 7000);
+  const res = await openWaFetch('/api/health', { method: 'GET' }, 7000, dbFallback);
   return Object.assign({ ok: res.ok, reachable: res.ok, status: res.status, health: res.data, err: res.err }, meta);
 }
 
-async function sendOpenWaText({ to, text, sessionId = '' }) {
-  const cfg = getOpenWaConfig();
+async function sendOpenWaText({ to, text, sessionId = '' }, dbFallback = null) {
+  const cfg = getOpenWaConfig(dbFallback);
   if (!cfg.configured || !cfg.apiKey) {
     return { ok: false, status: 503, err: 'OPENWA_BASE_URL or OPENWA_API_KEY is not configured' };
   }
@@ -79,7 +84,7 @@ async function sendOpenWaText({ to, text, sessionId = '' }) {
   return await openWaFetch(`/api/sessions/${sid}/messages/send-text`, {
     method: 'POST',
     body: { chatId, text: msg }
-  }, 12000);
+  }, 12000, dbFallback);
 }
 
 module.exports = {

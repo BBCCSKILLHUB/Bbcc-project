@@ -1333,14 +1333,15 @@
     const jobId = queryJobId || routeJobId;
     if (routeJobMatch) k = 'jobs';
     const navKeys = getNavKeys(S.user);
-    const allowedExtra = ['payments', 'links', 'jobs'];
+    const allowedExtra = ['payments', 'links', 'jobs', 'openwa'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
+    if (k === 'openwa' && (!S.user || !['admin', 'director'].includes(S.user.role))) k = 'dash';
     if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
     if (!$('#view')) shell();
     document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
     const v = $('#view'); v.scrollTop = 0;
     window.__reloadActiveView = null;
-    ({ dash: vDash, students: vStudents, library: vLibrary, links: vLinks, jobs: (el) => vLinks(el, jobId ? 'job-detail' : 'jobs', jobId), payments: vPayments, menu: vMenu, profile: vProfile })[k](v);
+    ({ dash: vDash, students: vStudents, library: vLibrary, links: vLinks, jobs: (el) => vLinks(el, jobId ? 'job-detail' : 'jobs', jobId), payments: vPayments, openwa: vOpenWa, menu: vMenu, profile: vProfile })[k](v);
   }
   window.addEventListener('hashchange', () => {
     if (S.user) go();
@@ -3101,7 +3102,7 @@ function openComplaintModal() {
               <b style="color:#4ade80">🟢 OpenWA Gateway (WhatsApp Automation)</b>
               <div class="mut" style="font-size:.76rem" id="openWaDashStatus">⏳ Gateway status check हो रहा है...</div>
             </div>
-            <div id="openWaDashAction" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+            <div id="openWaDashAction" style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn ghost sm" href="#/openwa">💬 OpenWA Tab</a></div>
           </div>
         </div>` : '';
 
@@ -3163,14 +3164,14 @@ function openComplaintModal() {
             const act = $('#openWaDashAction');
             if (!txt || !act) return;
             if (!st.configured || !st.dashboardUrl) {
-              txt.textContent = '⚙️ OPENWA_BASE_URL / OPENWA_API_KEY सर्वर env में सेट करें';
-              act.innerHTML = '';
+              txt.textContent = '⚙️ OpenWA Render URL अभी सेट नहीं है — OpenWA Tab से सेट करें';
+              act.innerHTML = `<a class="btn sm" href="#/openwa">⚙️ OpenWA Tab खोलें</a>`;
               return;
             }
             txt.textContent = st.reachable
               ? `🟢 Online • Session: ${st.sessionId || 'default'}`
               : `⚠️ Gateway unreachable (${st.err || 'offline'})`;
-            act.innerHTML = `<a class="btn sm" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" href="${esc(st.dashboardUrl)}" target="_blank" rel="noopener noreferrer">OpenWA Gateway ↗</a>`;
+            act.innerHTML = `<a class="btn ghost sm" href="#/openwa">💬 OpenWA Tab</a><a class="btn sm" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" href="${esc(st.dashboardUrl)}" target="_blank" rel="noopener noreferrer">OpenWA Gateway ↗</a>`;
           }).catch(() => {
             const txt = $('#openWaDashStatus');
             if (txt) txt.textContent = '⚠️ OpenWA status लोड नहीं हो सका';
@@ -4900,6 +4901,73 @@ function openComplaintModal() {
     }
 
     renderMenuTab();
+  }
+
+  async function vOpenWa(v) {
+    v = v || $('#view');
+    if (!S.user || !['admin', 'director'].includes(S.user.role)) {
+      v.innerHTML = '<div class="page"><div class="card"><h3>🔒 अनुमति नहीं</h3></div></div>';
+      return;
+    }
+    const isAdm = S.user.role === 'admin';
+    v.innerHTML = `<div class="page"><h2>🟢 OpenWA Gateway <span class="live-dot">● Render</span></h2>${skel}</div>`;
+    const loadOpenWa = async () => {
+      const st = await api('/openwa/status').catch((e) => ({ ok: false, configured: false, err: e.message }));
+      v.innerHTML = `<div class="page">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          <h2 style="margin:0">🟢 OpenWA Gateway <span class="live-dot">● Render</span></h2>
+          <a class="btn ghost sm" href="#/dash">← Dashboard</a>
+        </div>
+        <div class="card" style="border-color:rgba(34,197,94,.5);background:linear-gradient(135deg,rgba(34,197,94,.14),rgba(11,20,40,.95));--i:0">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <b style="color:#4ade80">${st.reachable ? '🟢 OpenWA Online' : (st.configured ? '⚠️ OpenWA Offline / Starting' : '⚙️ OpenWA URL सेट करें')}</b>
+              <div class="mut" style="font-size:.8rem">Session: <b>${esc(st.sessionId || 'default')}</b> • API Key: <b>${st.hasApiKey ? '✅ Saved' : '❌ Missing'}</b>${st.err && !st.reachable ? ' • ' + esc(st.err) : ''}</div>
+            </div>
+            ${st.dashboardUrl ? `<a class="btn sm" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" href="${esc(st.dashboardUrl)}" target="_blank" rel="noopener noreferrer">OpenWA Dashboard (New Tab) ↗</a>` : ''}
+          </div>
+        </div>
+        ${isAdm ? `<div class="card" style="--i:1">
+          <h3 style="margin:0 0 8px;color:var(--gold)">⚙️ Render OpenWA Service कनेक्ट करें</h3>
+          <p class="mut" style="font-size:.78rem;margin:0 0 10px">Render Blueprint (<code>render.yaml</code>) से <b>bbcc-openwa-gateway</b> डिप्लॉय करने के बाद उसका Render URL और API Key यहाँ सेव करें (या Render Env में डालें):</p>
+          <form id="owaCfgForm">
+            ${fld('baseUrl', 'OpenWA Render Service URL *', st.dashboardUrl || '', 'url', 'required placeholder="https://bbcc-openwa-gateway.onrender.com"')}
+            <div class="two">
+              ${fld('sessionId', 'Session Name', st.sessionId || 'default', 'text', 'maxlength="60"')}
+              ${fld('apiKey', st.hasApiKey ? 'नया API Key (बदलना हो तो)' : 'OpenWA Operator/Admin API Key *', '', 'password', 'placeholder="owa_k1_..."')}
+            </div>
+            <button type="submit" class="btn block">💾 OpenWA Config Save करें</button>
+          </form>
+        </div>` : ''}
+        <div class="card" style="--i:2">
+          <h3 style="margin:0 0 8px">📤 WhatsApp संदेश भेजें (OpenWA Bridge)</h3>
+          <form id="owaSendForm">
+            ${fld('to', 'मोबाइल नंबर (10 अंक) या Chat ID *', '', 'text', 'required placeholder="9876543210"')}
+            <label>संदेश *</label><textarea name="text" rows="3" required maxlength="2000" placeholder="नमस्ते, BBCC Skill Hub से आवश्यक सूचना..."></textarea>
+            <button type="submit" class="btn block" id="btnOwaSend">📨 OpenWA से भेजें</button>
+          </form>
+        </div>
+      </div>`;
+      if (isAdm && $('#owaCfgForm')) {
+        $('#owaCfgForm').onsubmit = async (e) => {
+          e.preventDefault();
+          const d = Object.fromEntries(new FormData(e.target));
+          try { await api('/openwa/config', { method: 'POST', body: d }); toast('OpenWA Config सेव हो गया ✅', 'ok'); loadOpenWa(); }
+          catch (err) { toast(err.message, 'err'); }
+        };
+      }
+      if ($('#owaSendForm')) {
+        $('#owaSendForm').onsubmit = async (e) => {
+          e.preventDefault();
+          const btn = $('#btnOwaSend'); if (btn) { btn.disabled = true; btn.textContent = '⏳ भेजा जा रहा है...'; }
+          const d = Object.fromEntries(new FormData(e.target));
+          try { await api('/openwa/send', { method: 'POST', body: d }); toast('WhatsApp संदेश भेजा गया ✅', 'ok'); e.target.reset(); }
+          catch (err) { toast(err.message, 'err'); }
+          finally { if (btn) { btn.disabled = false; btn.textContent = '📨 OpenWA से भेजें'; } }
+        };
+      }
+    };
+    loadOpenWa();
   }
 
   function vProfile(v) {
