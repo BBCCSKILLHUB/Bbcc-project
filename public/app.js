@@ -4910,95 +4910,364 @@ function openComplaintModal() {
       return;
     }
     const isAdm = S.user.role === 'admin';
-    v.innerHTML = `<div class="page"><h2>🟢 OpenWA Gateway <span class="live-dot">● In-App</span></h2>${skel}</div>`;
+    let owaTab = 'chat'; // 'chat' | 'due' | 'bulk'
+    v.innerHTML = `<div class="page"><h2>💬 OpenWA WhatsApp Business <span class="live-dot">● 24×7 Auto</span></h2>${skel}</div>`;
     let pollTimer = null;
     const stopPoll = () => { if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } };
+
+    const previewTpl = (tpl, sample) => {
+      const r = sample || { name: 'Rahul Kumar', roll: 'BBCC-101', course: '10th Crash', offlineDueFee: 500, offlineDueNote: 'Monthly Fee' };
+      return String(tpl || '')
+        .replace(/\{name\}/gi, r.name || 'Student')
+        .replace(/\{roll\}/gi, r.roll || '-')
+        .replace(/\{course\}/gi, r.course || 'BBCC')
+        .replace(/\{due\}/gi, String(r.offlineDueFee ?? r.due ?? 500))
+        .replace(/\{note\}/gi, r.offlineDueNote || r.note || 'Coaching Fee')
+        .replace(/\{date\}/gi, new Date().toISOString().slice(0, 10));
+    };
+
     const loadOpenWa = async () => {
       stopPoll();
-      const st = await api('/openwa/status').catch((e) => ({ ok: false, mode: 'builtin', state: 'disconnected', err: e.message }));
+      const [st, auto] = await Promise.all([
+        api('/openwa/status').catch((e) => ({ ok: false, mode: 'builtin', state: 'disconnected', err: e.message })),
+        api('/openwa/automation').catch(() => ({ dueSchedule: { enabled: false, times: ['09:00', '18:00'], frequency: 'daily', template: '' }, dueStudents: [], allStudents: [], campaigns: [] }))
+      ]);
       if (!document.body.contains(v)) return;
       const isExt = st.mode === 'external' && st.dashboardUrl && st.dashboardUrl !== '#/openwa';
+      const dueCfg = auto.dueSchedule || {};
+      const dueStudents = auto.dueStudents || [];
+      const allStudents = auto.allStudents || [];
+      const campaigns = auto.campaigns || [];
       const stLbl = st.reachable
-        ? `🟢 Connected${st.phone ? ' (+' + esc(st.phone) + ')' : ''}${st.name ? ' • ' + esc(st.name) : ''}`
-        : (st.state === 'qr' ? '📷 QR तैयार है — WhatsApp से स्कैन करें' : (st.state === 'connecting' ? '⏳ कनेक्ट हो रहा है / QR बन रहा है...' : '⚪ Disconnected'));
+        ? `🟢 Online • ${st.phone ? '+' + esc(st.phone) : esc(st.name || 'WhatsApp Ready')}`
+        : (st.state === 'qr' ? '📷 QR तैयार है — स्कैन करें' : (st.state === 'connecting' ? '⏳ कनेक्ट हो रहा है...' : '⚪ Disconnected — QR स्कैन करें'));
 
       v.innerHTML = `<div class="page">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-          <h2 style="margin:0">🟢 OpenWA WhatsApp Gateway <span class="live-dot">● Same App</span></h2>
-          <a class="btn ghost sm" href="#/dash">← Dashboard</a>
-        </div>
-        <div class="card" style="border-color:rgba(34,197,94,.55);background:linear-gradient(135deg,rgba(34,197,94,.14),rgba(11,20,40,.95));--i:0">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-            <div>
-              <b style="color:#4ade80">${stLbl}</b>
-              <div class="mut" style="font-size:.78rem">
-                ${st.pacing ? `🛡️ Safe Pacing: ${st.pacing.enabled ? 'ON' : 'OFF'} • आज भेजे: ${st.pacing.sentToday}/${st.pacing.dailyCap}` : `Session: ${esc(st.sessionId || 'default')}`}
-                ${st.err && !st.reachable ? ` • <span style="color:#fca5a5">${esc(st.err)}</span>` : ''}
+        <div class="owa-shell">
+          <div class="owa-topbar">
+            <div class="owa-brand">
+              <div class="owa-av">💬</div>
+              <div style="min-width:0">
+                <b style="display:block;color:#e9edef;font-size:.98rem">BBCC WhatsApp Gateway</b>
+                <small style="color:${st.reachable ? '#25d366' : '#8696a0'};font-size:.74rem">${stLbl}${auto.istNow ? ' • IST ' + esc(auto.istNow.time) : ''}</small>
               </div>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              ${!isExt && !st.reachable ? '<button type="button" class="btn sm" id="btnOwaConnect">📲 QR Generate / Connect</button>' : ''}
-              ${!isExt && st.state !== 'disconnected' ? '<button type="button" class="btn red sm" id="btnOwaDisconnect">🔌 Disconnect</button>' : ''}
-              ${isExt ? `<a class="btn sm" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" href="${esc(st.dashboardUrl)}" target="_blank" rel="noopener noreferrer">External OpenWA ↗</a>` : ''}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              ${!isExt && !st.reachable ? '<button type="button" class="btn sm owa-btn" id="btnOwaConnect">📲 QR Connect</button>' : ''}
+              ${!isExt && st.state !== 'disconnected' ? '<button type="button" class="btn red sm" id="btnOwaDisconnect">🔌 Logout</button>' : ''}
+              ${isExt ? `<a class="btn sm owa-btn" href="${esc(st.dashboardUrl)}" target="_blank" rel="noopener noreferrer">OpenWA ↗</a>` : ''}
+              <a class="btn ghost sm" href="#/dash">← Back</a>
             </div>
           </div>
-          ${st.qrDataUrl ? `<div style="text-align:center;margin-top:14px;padding:14px;border-radius:14px;background:#fff;color:#0f172a;max-width:290px;margin-left:auto;margin-right:auto">
-            <img src="${esc(st.qrDataUrl)}" alt="WhatsApp QR" style="width:230px;height:230px;display:block;margin:0 auto">
-            <div style="font-size:.78rem;font-weight:700;margin-top:6px">WhatsApp → Linked Devices → Link a Device से स्कैन करें</div>
-          </div>` : ''}
-        </div>
-        <div class="card" style="--i:1">
-          <h3 style="margin:0 0 8px">📤 WhatsApp संदेश भेजें (यहीं से)</h3>
-          <form id="owaSendForm">
-            ${fld('to', 'मोबाइल नंबर (10 अंक) *', '', 'text', 'required placeholder="9876543210"')}
-            <label>संदेश *</label><textarea name="text" rows="3" required maxlength="2000" placeholder="नमस्ते, BBCC Skill Hub से आवश्यक सूचना..."></textarea>
-            <button type="submit" class="btn block" id="btnOwaSend">📨 WhatsApp पर भेजें</button>
-          </form>
-        </div>
-        ${isAdm ? `<details class="card" style="--i:2">
-          <summary style="cursor:pointer;font-weight:700;color:var(--gold)">⚙️ वैकल्पिक: बाहरी OpenWA Server URL जोड़ें (अगर अलग होस्ट करें)</summary>
-          <form id="owaCfgForm" style="margin-top:10px">
-            ${fld('baseUrl', 'External OpenWA URL (खाली छोड़ें तो यहीं चलेगा)', isExt ? st.dashboardUrl : '', 'url', 'placeholder="https://..."')}
-            <div class="two">
-              ${fld('sessionId', 'Session Name', st.sessionId || 'default', 'text', 'maxlength="60"')}
-              ${fld('apiKey', 'API Key (वैकल्पिक)', '', 'password', 'placeholder="owa_k1_..."')}
+
+          <div class="owa-tabs">
+            <button type="button" class="${owaTab === 'chat' ? 'on' : ''}" data-owa-tab="chat">💬 Chat &amp; QR</button>
+            <button type="button" class="${owaTab === 'due' ? 'on' : ''}" data-owa-tab="due">💰 Due Fee Auto (${dueStudents.length})</button>
+            <button type="button" class="${owaTab === 'bulk' ? 'on' : ''}" data-owa-tab="bulk">📅 Bulk &amp; Data Schedule (${campaigns.length})</button>
+          </div>
+
+          <div class="owa-pane">
+            <!-- TAB 1: Chat & QR -->
+            <div id="owaPaneChat" style="display:${owaTab === 'chat' ? 'block' : 'none'}">
+              ${st.qrDataUrl ? `<div class="owa-card" style="text-align:center;background:#fff;color:#0f172a;max-width:300px;margin:0 auto 12px">
+                <img src="${esc(st.qrDataUrl)}" alt="WhatsApp QR" style="width:230px;height:230px;display:block;margin:0 auto">
+                <div style="font-size:.78rem;font-weight:700;margin-top:6px">WhatsApp → Linked Devices → Link a Device से स्कैन करें</div>
+              </div>` : ''}
+              <div class="owa-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                  <b>📤 तुरंत WhatsApp संदेश भेजें</b>
+                  <span class="mut" style="font-size:.74rem">${st.pacing ? `🛡️ Pacing: ${st.pacing.sentToday}/${st.pacing.dailyCap} आज` : ''}</span>
+                </div>
+                <div id="owaQuickPreview" style="display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:#0b141a;border:1px solid #222e35;margin-bottom:10px">
+                  <div class="owa-bubble-out" id="owaQuickBubble">नमस्ते! BBCC Skill Hub की तरफ़ से सूचना...<div class="owa-bubble-meta"><span>अभी</span><span style="color:#53bdeb">✓✓</span></div></div>
+                </div>
+                <form id="owaSendForm">
+                  ${fld('to', 'मोबाइल नंबर (10 अंक) *', '', 'text', 'required placeholder="9876543210"')}
+                  <label>संदेश *</label><textarea id="owaQuickTxt" name="text" rows="3" required maxlength="2000" placeholder="WhatsApp संदेश लिखें..."></textarea>
+                  <button type="submit" class="btn block owa-btn" id="btnOwaSend">📨 WhatsApp पर भेजें</button>
+                </form>
+              </div>
+              ${isAdm ? `<details class="owa-card">
+                <summary style="cursor:pointer;font-weight:700;color:#25d366">⚙️ बाहरी OpenWA Server URL (वैकल्पिक)</summary>
+                <form id="owaCfgForm" style="margin-top:10px">
+                  ${fld('baseUrl', 'External OpenWA URL (खाली छोड़ें तो इसी ऐप में चलेगा)', isExt ? st.dashboardUrl : '', 'url', 'placeholder="https://..."')}
+                  <div class="two">${fld('sessionId', 'Session Name', st.sessionId || 'default', 'text', 'maxlength="60"')}${fld('apiKey', 'API Key', '', 'password', 'placeholder="owa_k1_..."')}</div>
+                  <button type="submit" class="btn ghost block">💾 Save</button>
+                </form>
+              </details>` : ''}
             </div>
-            <button type="submit" class="btn ghost block">💾 Save</button>
-          </form>
-        </details>` : ''}
+
+            <!-- TAB 2: Due Fee Daily Auto-Schedule & Template -->
+            <div id="owaPaneDue" style="display:${owaTab === 'due' ? 'block' : 'none'}">
+              <div class="owa-card">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                  <div>
+                    <b style="color:#25d366">⏰ Due Fee Auto-WhatsApp Schedule (24×7 Background)</b>
+                    <div class="mut" style="font-size:.74rem">वेबसाइट खुली हो या बंद — तय समय (IST) पर सभी बकाया छात्रों को अपने-आप WhatsApp जाएगा</div>
+                  </div>
+                  ${dueCfg.lastSummary ? `<span class="tag open">${esc(dueCfg.lastSummary)}</span>` : ''}
+                </div>
+                <form id="owaDueForm">
+                  <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:#111b21;border:1px solid #2a3942;margin-bottom:10px;cursor:pointer">
+                    <input type="checkbox" name="enabled" value="1" ${dueCfg.enabled ? 'checked' : ''} style="width:18px;height:18px;margin:0;accent-color:#25d366">
+                    <span><b>Auto Due-Fee WhatsApp चालू करें</b></span>
+                  </label>
+                  <div class="two">
+                    ${fld('times', 'Daily भेजने का समय (IST, comma से कई समय लिखें) *', (dueCfg.times || ['09:00', '18:00']).join(', '), 'text', 'required placeholder="09:00, 18:00"')}
+                    <div>
+                      <label>कितने दिन में भेजें</label>
+                      <select name="frequency">
+                        <option value="daily" ${dueCfg.frequency === 'daily' ? 'selected' : ''}>📅 रोज़ (Daily)</option>
+                        <option value="every_2_days" ${dueCfg.frequency === 'every_2_days' ? 'selected' : ''}>📆 हर 2 दिन में</option>
+                        <option value="weekly" ${dueCfg.frequency === 'weekly' ? 'selected' : ''}>🗓️ हर सोमवार (Weekly)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <label>📝 Message Template बनाएँ (क्लिक करके variable जोड़ें):</label>
+                  <div class="owa-chips" data-chip-target="#owaDueTpl">
+                    <button type="button" class="owa-chip" data-ins="{name}">+ {name}</button>
+                    <button type="button" class="owa-chip" data-ins="{roll}">+ {roll}</button>
+                    <button type="button" class="owa-chip" data-ins="{course}">+ {course}</button>
+                    <button type="button" class="owa-chip" data-ins="{due}">+ {due}</button>
+                    <button type="button" class="owa-chip" data-ins="{note}">+ {note}</button>
+                    <button type="button" class="owa-chip" data-ins="{date}">+ {date}</button>
+                  </div>
+                  <textarea id="owaDueTpl" name="template" rows="5" required maxlength="2000">${esc(dueCfg.template || '')}</textarea>
+                  <div style="display:flex;flex-direction:column;padding:10px;border-radius:10px;background:#0b141a;border:1px solid #222e35;margin-bottom:10px">
+                    <small class="mut" style="margin-bottom:4px">👁️ WhatsApp Preview:</small>
+                    <div class="owa-bubble-out" id="owaDuePreview">${esc(previewTpl(dueCfg.template, dueStudents[0]))}<div class="owa-bubble-meta"><span>09:00</span><span style="color:#53bdeb">✓✓</span></div></div>
+                  </div>
+                  <div class="two">
+                    <button type="submit" class="btn owa-btn">💾 Schedule &amp; Template Save</button>
+                    <button type="button" class="btn ghost" id="btnDueSendNow">🚀 अभी सभी Due (${dueStudents.length}) को भेजें</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="owa-card">
+                <h3 style="margin:0 0 8px">🎓 बकाया फीस वाले Students (${dueStudents.length})</h3>
+                <div class="owa-stu-list">
+                  ${dueStudents.length ? dueStudents.map((stItem) => `<div class="owa-stu-item">
+                    <div style="min-width:0">
+                      <b>${esc(stItem.name)}</b> <small class="mut">(${esc(stItem.roll || '-')})</small>
+                      <div class="mut" style="font-size:.72rem">📱 ${esc(stItem.phone || 'No Phone')} • बकाया: <b style="color:#fca5a5">₹${stItem.offlineDueFee}</b></div>
+                    </div>
+                    <button type="button" class="btn sm owa-btn" data-due-one="${esc(stItem.id)}">📤 Send</button>
+                  </div>`).join('') : '<div class="mut" style="padding:12px;text-align:center">✅ अभी किसी भी Student पर बकाया फीस नहीं है।</div>'}
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 3: Bulk Student Data + Timing Scheduler -->
+            <div id="owaPaneBulk" style="display:${owaTab === 'bulk' ? 'block' : 'none'}">
+              <div class="owa-card">
+                <h3 style="margin:0 0 6px;color:#25d366">📅 Bulk Student Data + Timing Scheduler</h3>
+                <p class="mut" style="font-size:.76rem;margin:0 0 10px">एक साथ कई Students चुनें या नीचे बॉक्स में डेटा पेस्ट करें और समय लगा दें — वेबसाइट बंद होने पर भी अपने-आप WhatsApp चला जाएगा।</p>
+                <form id="owaCampForm">
+                  ${fld('title', 'Campaign / Batch का नाम *', '', 'text', 'required maxlength="120" placeholder="जैसे: Test Timing Alert / Fee Reminder"')}
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
+                    <label style="margin:0">👥 Students चुनें (${allStudents.length})</label>
+                    <div style="display:flex;gap:5px">
+                      <button type="button" class="btn ghost sm" id="btnBulkSelAll">☑️ सभी चुनें</button>
+                      <button type="button" class="btn ghost sm" id="btnBulkSelDue">💰 सिर्फ Due</button>
+                      <button type="button" class="btn ghost sm" id="btnBulkSelClear">✖️ Clear</button>
+                    </div>
+                  </div>
+                  <div class="owa-stu-list" style="margin-bottom:10px" id="owaBulkStuList">
+                    ${allStudents.map((stItem) => `<label class="owa-stu-item" style="cursor:pointer;margin:0">
+                      <span style="display:flex;align-items:center;gap:8px;min-width:0">
+                        <input type="checkbox" class="owa-bulk-chk" value="${esc(stItem.id)}" data-due="${stItem.offlineDueFee}" style="width:16px;height:16px;margin:0;accent-color:#25d366">
+                        <span><b>${esc(stItem.name)}</b> <small class="mut">(${esc(stItem.roll || stItem.course || '-')}) • ${esc(stItem.phone || 'No Phone')}</small></span>
+                      </span>
+                      ${stItem.offlineDueFee > 0 ? `<span class="tag lock">₹${stItem.offlineDueFee}</span>` : ''}
+                    </label>`).join('')}
+                  </div>
+                  <label>📋 या एक साथ Student Data पेस्ट करें (हर लाइन: <code>मोबाइल, नाम, कोर्स, बकाया</code>):</label>
+                  <textarea id="owaBulkPaste" rows="3" placeholder="9876543210, Rahul Kumar, 10th, 500&#10;9123456789, Priya Kumari, 12th Arts, 0"></textarea>
+
+                  <label>💬 संदेश लिखें (Template):</label>
+                  <div class="owa-chips" data-chip-target="#owaBulkTpl">
+                    <button type="button" class="owa-chip" data-ins="{name}">+ {name}</button>
+                    <button type="button" class="owa-chip" data-ins="{roll}">+ {roll}</button>
+                    <button type="button" class="owa-chip" data-ins="{course}">+ {course}</button>
+                    <button type="button" class="owa-chip" data-ins="{due}">+ {due}</button>
+                    <button type="button" class="owa-chip" data-ins="{date}">+ {date}</button>
+                  </div>
+                  <textarea id="owaBulkTpl" name="template" rows="4" required maxlength="2000" placeholder="नमस्ते {name} जी, ..."></textarea>
+
+                  <div class="two">
+                    <div>
+                      <label>Schedule Type (कब भेजना है)</label>
+                      <select name="scheduleType" id="owaCampType">
+                        <option value="once">🗓️ तय तारीख व समय (One-Time)</option>
+                        <option value="daily">🔁 रोज़ उसी समय (Daily Auto)</option>
+                      </select>
+                    </div>
+                    <div id="owaOnceBox">${fld('runAt', 'Date & Time (IST) *', (auto.istNow ? auto.istNow.dateTime : new Date().toISOString().slice(0, 16)), 'datetime-local')}</div>
+                    <div id="owaDailyBox" style="display:none">${fld('dailyTime', 'Daily Time (IST) *', '09:00', 'time')}</div>
+                  </div>
+                  <button type="submit" class="btn block owa-btn">⏰ Auto-Schedule Save करें</button>
+                </form>
+              </div>
+
+              <div class="owa-card">
+                <h3 style="margin:0 0 8px">📋 Scheduled &amp; Sent Campaigns (${campaigns.length})</h3>
+                ${campaigns.length ? campaigns.map((cp) => `<div style="padding:9px 0;border-top:1px solid #2a3942;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <div style="min-width:0;flex:1">
+                    <b>${esc(cp.title)}</b> <span class="tag ${cp.status === 'completed' ? 'open' : ''}">${esc(cp.status)}</span>
+                    <div class="mut" style="font-size:.74rem">👥 ${(cp.recipients || []).length} Students • ⏰ ${esc(cp.scheduleType === 'daily' ? ('Daily ' + cp.dailyTime) : cp.runAt)} • ✅ Sent: ${cp.sentCount || 0} / ❌ ${cp.failedCount || 0}</div>
+                  </div>
+                  <div style="display:flex;gap:5px">
+                    <button type="button" class="btn sm owa-btn" data-run-cp="${esc(cp.id)}">▶ Run Now</button>
+                    <button type="button" class="btn red sm" data-del-cp="${esc(cp.id)}">🗑️</button>
+                  </div>
+                </div>`).join('') : '<div class="mut" style="font-size:.8rem">अभी कोई Scheduled Broadcast नहीं है।</div>'}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>`;
 
-      if ($('#btnOwaConnect')) {
-        $('#btnOwaConnect').onclick = async () => {
-          const b = $('#btnOwaConnect'); b.disabled = true; b.textContent = '⏳ QR बन रहा है...';
-          try { await api('/openwa/connect', { method: 'POST', body: {} }); loadOpenWa(); }
-          catch (err) { toast(err.message, 'err'); b.disabled = false; b.textContent = '📲 QR Generate / Connect'; }
+      const showOwaTab = (t) => {
+        owaTab = t;
+        v.querySelectorAll('[data-owa-tab]').forEach((b) => b.classList.toggle('on', b.dataset.owaTab === t));
+        $('#owaPaneChat', v).style.display = t === 'chat' ? 'block' : 'none';
+        $('#owaPaneDue', v).style.display = t === 'due' ? 'block' : 'none';
+        $('#owaPaneBulk', v).style.display = t === 'bulk' ? 'block' : 'none';
+      };
+      v.querySelectorAll('[data-owa-tab]').forEach((b) => { b.onclick = () => showOwaTab(b.dataset.owaTab); });
+
+      v.querySelectorAll('.owa-chips').forEach((bar) => {
+        const targetSel = bar.dataset.chipTarget;
+        bar.querySelectorAll('[data-ins]').forEach((ch) => {
+          ch.onclick = () => {
+            const ta = $(targetSel, v);
+            if (!ta) return;
+            const pos = ta.selectionStart || ta.value.length;
+            ta.value = ta.value.slice(0, pos) + ch.dataset.ins + ta.value.slice(pos);
+            ta.dispatchEvent(new Event('input'));
+          };
+        });
+      });
+
+      if ($('#owaQuickTxt', v)) {
+        $('#owaQuickTxt', v).oninput = () => {
+          const val = $('#owaQuickTxt', v).value.trim() || 'नमस्ते! BBCC Skill Hub की तरफ़ से सूचना...';
+          $('#owaQuickBubble', v).innerHTML = `${esc(val)}<div class="owa-bubble-meta"><span>अभी</span><span style="color:#53bdeb">✓✓</span></div>`;
         };
       }
-      if ($('#btnOwaDisconnect')) {
-        $('#btnOwaDisconnect').onclick = async () => {
-          try { await api('/openwa/disconnect', { method: 'POST', body: { logout: true } }); toast('WhatsApp डिस्कनेक्ट हो गया', 'ok'); loadOpenWa(); }
+      if ($('#owaDueTpl', v)) {
+        $('#owaDueTpl', v).oninput = () => {
+          $('#owaDuePreview', v).innerHTML = `${esc(previewTpl($('#owaDueTpl', v).value, dueStudents[0]))}<div class="owa-bubble-meta"><span>09:00</span><span style="color:#53bdeb">✓✓</span></div>`;
+        };
+      }
+
+      if ($('#btnOwaConnect', v)) $('#btnOwaConnect', v).onclick = async () => {
+        const b = $('#btnOwaConnect', v); b.disabled = true; b.textContent = '⏳ QR...';
+        try { await api('/openwa/connect', { method: 'POST', body: {} }); loadOpenWa(); }
+        catch (err) { toast(err.message, 'err'); b.disabled = false; b.textContent = '📲 QR Connect'; }
+      };
+      if ($('#btnOwaDisconnect', v)) $('#btnOwaDisconnect', v).onclick = async () => {
+        try { await api('/openwa/disconnect', { method: 'POST', body: { logout: true } }); toast('WhatsApp Logout हो गया', 'ok'); loadOpenWa(); }
+        catch (err) { toast(err.message, 'err'); }
+      };
+      if (isAdm && $('#owaCfgForm', v)) $('#owaCfgForm', v).onsubmit = async (e) => {
+        e.preventDefault();
+        try { await api('/openwa/config', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); toast('Config सेव ✅', 'ok'); loadOpenWa(); }
+        catch (err) { toast(err.message, 'err'); }
+      };
+      if ($('#owaSendForm', v)) $('#owaSendForm', v).onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = $('#btnOwaSend', v); if (btn) { btn.disabled = true; btn.textContent = '⏳ भेजा जा रहा है...'; }
+        try { await api('/openwa/send', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); toast('WhatsApp संदेश भेजा गया ✅', 'ok'); e.target.reset(); loadOpenWa(); }
+        catch (err) { toast(err.message, 'err'); }
+        finally { if (btn) { btn.disabled = false; btn.textContent = '📨 WhatsApp पर भेजें'; } }
+      };
+
+      if ($('#owaDueForm', v)) $('#owaDueForm', v).onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const body = { enabled: !!fd.get('enabled'), times: String(fd.get('times') || ''), frequency: String(fd.get('frequency') || 'daily'), template: String(fd.get('template') || '') };
+        try { await api('/openwa/due-schedule', { method: 'POST', body }); toast('Due Fee Auto-Schedule सेव हो गया ✅', 'ok'); loadOpenWa(); }
+        catch (err) { toast(err.message, 'err'); }
+      };
+      if ($('#btnDueSendNow', v)) $('#btnDueSendNow', v).onclick = async () => {
+        if (!confirm(`सभी ${dueStudents.length} बकाया छात्रों को अभी WhatsApp भेजें?`)) return;
+        const b = $('#btnDueSendNow', v); b.disabled = true; b.textContent = '⏳ भेजा जा रहा है...';
+        try { const r = await api('/openwa/due-send-now', { method: 'POST', body: { template: $('#owaDueTpl', v)?.value || '' } }); toast(`भेजा गया: ${r.sent}, Failed: ${r.failed} ✅`, 'ok'); loadOpenWa(); }
+        catch (err) { toast(err.message, 'err'); b.disabled = false; b.textContent = `🚀 अभी सभी Due (${dueStudents.length}) को भेजें`; }
+      };
+      v.querySelectorAll('[data-due-one]').forEach((b) => {
+        b.onclick = async () => {
+          b.disabled = true;
+          try { const r = await api('/openwa/due-send-now', { method: 'POST', body: { studentId: b.dataset.dueOne, template: $('#owaDueTpl', v)?.value || '' } }); toast(`Sent: ${r.sent} ✅`, 'ok'); }
+          catch (err) { toast(err.message, 'err'); }
+          finally { b.disabled = false; }
+        };
+      });
+
+      if ($('#btnBulkSelAll', v)) $('#btnBulkSelAll', v).onclick = () => v.querySelectorAll('.owa-bulk-chk').forEach((c) => { c.checked = true; });
+      if ($('#btnBulkSelDue', v)) $('#btnBulkSelDue', v).onclick = () => v.querySelectorAll('.owa-bulk-chk').forEach((c) => { c.checked = Number(c.dataset.due) > 0; });
+      if ($('#btnBulkSelClear', v)) $('#btnBulkSelClear', v).onclick = () => v.querySelectorAll('.owa-bulk-chk').forEach((c) => { c.checked = false; });
+      if ($('#owaCampType', v)) $('#owaCampType', v).onchange = () => {
+        const isDaily = $('#owaCampType', v).value === 'daily';
+        $('#owaOnceBox', v).style.display = isDaily ? 'none' : 'block';
+        $('#owaDailyBox', v).style.display = isDaily ? 'block' : 'none';
+      };
+      if ($('#owaCampForm', v)) $('#owaCampForm', v).onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const recipients = [];
+        const seenPh = new Set();
+        v.querySelectorAll('.owa-bulk-chk:checked').forEach((c) => {
+          const stItem = allStudents.find((x) => x.id === c.value);
+          if (stItem && /^\d{10}$/.test(stItem.phone) && !seenPh.has(stItem.phone)) {
+            seenPh.add(stItem.phone);
+            recipients.push({ name: stItem.name, phone: stItem.phone, roll: stItem.roll, course: stItem.course, due: stItem.offlineDueFee, note: stItem.offlineDueNote });
+          }
+        });
+        const pasted = ($('#owaBulkPaste', v)?.value || '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
+        for (const ln of pasted) {
+          const cols = ln.split(/[,\t|]+/).map((x) => x.trim());
+          const ph = (cols[0] || '').replace(/\D/g, '').slice(-10);
+          if (/^\d{10}$/.test(ph) && !seenPh.has(ph)) {
+            seenPh.add(ph);
+            recipients.push({ phone: ph, name: cols[1] || 'Student', course: cols[2] || 'BBCC', due: Number(cols[3]) || 0 });
+          }
+        }
+        if (!recipients.length) return toast('कम से कम 1 Student चुनें या सही नंबर पेस्ट करें', 'err');
+        try {
+          await api('/openwa/campaigns', {
+            method: 'POST',
+            body: {
+              title: String(fd.get('title') || ''),
+              template: String(fd.get('template') || ''),
+              scheduleType: String(fd.get('scheduleType') || 'once'),
+              runAt: String(fd.get('runAt') || ''),
+              dailyTime: String(fd.get('dailyTime') || ''),
+              recipients
+            }
+          });
+          toast(`⏰ ${recipients.length} छात्रों के लिए Schedule सेव हो गया ✅`, 'ok');
+          owaTab = 'bulk';
+          loadOpenWa();
+        } catch (err) { toast(err.message, 'err'); }
+      };
+      v.querySelectorAll('[data-run-cp]').forEach((b) => {
+        b.onclick = async () => {
+          b.disabled = true; b.textContent = '⏳...';
+          try { const r = await api('/openwa/campaigns/' + encodeURIComponent(b.dataset.runCp) + '/run', { method: 'POST', body: {} }); toast(`Sent: ${r.sent}, Failed: ${r.failed} ✅`, 'ok'); loadOpenWa(); }
+          catch (err) { toast(err.message, 'err'); b.disabled = false; b.textContent = '▶ Run Now'; }
+        };
+      });
+      v.querySelectorAll('[data-del-cp]').forEach((b) => {
+        b.onclick = async () => {
+          if (!confirm('यह Scheduled Campaign हटाएँ?')) return;
+          try { await api('/openwa/campaigns/' + encodeURIComponent(b.dataset.delCp), { method: 'DELETE' }); toast('हटा दिया गया', 'ok'); owaTab = 'bulk'; loadOpenWa(); }
           catch (err) { toast(err.message, 'err'); }
         };
-      }
-      if (isAdm && $('#owaCfgForm')) {
-        $('#owaCfgForm').onsubmit = async (e) => {
-          e.preventDefault();
-          const d = Object.fromEntries(new FormData(e.target));
-          try { await api('/openwa/config', { method: 'POST', body: d }); toast('OpenWA Config सेव हो गया ✅', 'ok'); loadOpenWa(); }
-          catch (err) { toast(err.message, 'err'); }
-        };
-      }
-      if ($('#owaSendForm')) {
-        $('#owaSendForm').onsubmit = async (e) => {
-          e.preventDefault();
-          const btn = $('#btnOwaSend'); if (btn) { btn.disabled = true; btn.textContent = '⏳ भेजा जा रहा है...'; }
-          const d = Object.fromEntries(new FormData(e.target));
-          try { await api('/openwa/send', { method: 'POST', body: d }); toast('WhatsApp संदेश भेजा गया ✅', 'ok'); e.target.reset(); loadOpenWa(); }
-          catch (err) { toast(err.message, 'err'); }
-          finally { if (btn) { btn.disabled = false; btn.textContent = '📨 WhatsApp पर भेजें'; } }
-        };
-      }
+      });
+
       if (!isExt && (st.state === 'connecting' || st.state === 'qr')) {
         pollTimer = setTimeout(() => { if (location.hash.startsWith('#/openwa')) loadOpenWa(); }, 2500);
       }
@@ -5006,7 +5275,6 @@ function openComplaintModal() {
     window.__reloadActiveView = loadOpenWa;
     loadOpenWa();
   }
-
   function vProfile(v) {
     const u = S.user;
     v.innerHTML = `<div class="page"><div class="card" style="text-align:center;--i:0">${coinBadgeHtml(u.photoUrl || '', u.name, init(u.name), 'coin-lg')}

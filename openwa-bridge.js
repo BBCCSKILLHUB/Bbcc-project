@@ -7,8 +7,8 @@ const WA_AUTH_DIR = path.join(__dirname, 'data', 'wa_auth');
 
 const pacingState = {
   enabled: String(process.env.SEND_PACING_ENABLED || 'true').toLowerCase() !== 'false',
-  dailyCap: Math.max(10, Number(process.env.SEND_PACING_COLD_DAILY_CAP) || 50),
-  minGapMs: Math.max(1000, Number(process.env.SEND_PACING_MIN_GAP_MS) || 2500),
+  dailyCap: Math.max(10, Number(process.env.SEND_PACING_COLD_DAILY_CAP) || 250),
+  minGapMs: Math.max(1000, Number(process.env.SEND_PACING_MIN_GAP_MS) || 2000),
   dayKey: new Date().toISOString().slice(0, 10),
   sentToday: 0,
   lastSentAt: 0

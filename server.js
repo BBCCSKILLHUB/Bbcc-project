@@ -147,8 +147,8 @@ const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
 const APP_VERSION = 'v42';
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'useful_links', 'jobs', 'wa_messages'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], useful_links: [], jobs: [], wa_messages: [] };
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'useful_links', 'jobs', 'wa_messages', 'wa_campaigns', 'referrals'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], useful_links: [], jobs: [], wa_messages: [], wa_campaigns: [], referrals: [] };
 let __cfgCache = { data: null, exp: 0 };
 let mongo = null;
 let saveTimer = null;
@@ -3881,6 +3881,253 @@ app.post('/api/openwa/send', auth('admin', 'director'), wrap(async (req, res) =>
     res.json({ ok: true, result: out.data });
 }));
 
+// ---- OpenWA Due-Fee Auto-Scheduler, Template Builder & Bulk Scheduled Campaigns (24/7 Server-side IST)
+const DEFAULT_DUE_WA_TEMPLATE = 'नमस्ते *{name}* जी (Roll: {roll}) 🙏\n\nBal Bharti Coaching Centre की तरफ़ से सूचना:\nआपकी कोचिंग बकाया फीस *₹{due}* लंबित है। ({note})\nकृपया समय पर जमा करें या BBCC App से ऑनलाइन पेमेंट करें।\n\nधन्यवाद — BBCC Skill Hub';
+
+function getIstNowParts() {
+    const now = new Date();
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: false
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(now).map((p) => [p.type, p.value]));
+    const hh = parts.hour === '24' ? '00' : parts.hour;
+    const date = `${parts.year}-${parts.month}-${parts.day}`;
+    const time = `${hh}:${parts.minute}`;
+    return { date, time, dateTime: `${date}T${time}`, dayOfWeek: new Date(`${date}T12:00:00Z`).getUTCDay() };
+}
+
+function renderWaTemplate(tpl, rec = {}, istDate = '') {
+    const dStr = istDate || getIstNowParts().date;
+    return String(tpl || DEFAULT_DUE_WA_TEMPLATE)
+        .replace(/\{name\}/gi, String(rec.name || 'Student'))
+        .replace(/\{roll\}/gi, String(rec.roll || '-'))
+        .replace(/\{course\}/gi, String(rec.course || 'BBCC'))
+        .replace(/\{due\}/gi, String(Math.max(0, Math.round(Number(rec.due ?? rec.offlineDueFee) || 0))))
+        .replace(/\{note\}/gi, String(rec.note || rec.offlineDueNote || 'Coaching Fee'))
+        .replace(/\{phone\}/gi, String(rec.phone || ''))
+        .replace(/\{date\}/gi, dStr);
+}
+
+async function getDueScheduleConfig() {
+    const rec = await db.get('settings', 'openwa_due_schedule').catch(() => null);
+    return Object.assign({
+        id: 'openwa_due_schedule',
+        enabled: false,
+        times: ['09:00', '18:00'],
+        frequency: 'daily',
+        template: DEFAULT_DUE_WA_TEMPLATE,
+        lastSentSlot: '',
+        lastSentDate: '',
+        lastRunAt: '',
+        lastSummary: ''
+    }, rec || {});
+}
+
+async function runWaBatchSend(recipients, template, istDate) {
+    const fb = await getOpenWaDbFallback();
+    let sent = 0, failed = 0, lastErr = '';
+    for (let i = 0; i < recipients.length; i++) {
+        const r = recipients[i];
+        const ph = digits(r.phone);
+        if (!/^\d{10}$/.test(ph)) { failed++; continue; }
+        const text = renderWaTemplate(template, r, istDate);
+        const out = await openwa.sendOpenWaText({ to: ph, text }, fb);
+        if (out.ok) sent++;
+        else { failed++; lastErr = out.err || 'Send failed'; }
+        if (i < recipients.length - 1) await new Promise((res) => setTimeout(res, 2400));
+    }
+    return { sent, failed, lastErr };
+}
+
+let __waSchedulerBusy = false;
+async function runOpenWaAutomationTick() {
+    if (__waSchedulerBusy) return;
+    __waSchedulerBusy = true;
+    try {
+        const ist = getIstNowParts();
+        const dueCfg = await getDueScheduleConfig();
+        if (dueCfg.enabled && Array.isArray(dueCfg.times) && dueCfg.times.length) {
+            const matchedSlot = dueCfg.times.find((tm) => {
+                if (!/^\d{2}:\d{2}$/.test(tm)) return false;
+                const [th, tmin] = tm.split(':').map(Number);
+                const [nh, nmin] = ist.time.split(':').map(Number);
+                const diff = (nh * 60 + nmin) - (th * 60 + tmin);
+                return diff >= 0 && diff <= 4;
+            });
+            const slotKey = matchedSlot ? `${ist.date} ${matchedSlot}` : '';
+            let freqOk = true;
+            if (dueCfg.frequency === 'weekly') freqOk = ist.dayOfWeek === 1 || !dueCfg.lastSentDate;
+            else if (dueCfg.frequency === 'every_2_days' && dueCfg.lastSentDate) {
+                const daysDiff = Math.round((new Date(ist.date) - new Date(dueCfg.lastSentDate)) / 86400000);
+                freqOk = daysDiff === 0 || daysDiff >= 2;
+            }
+            if (matchedSlot && dueCfg.lastSentSlot !== slotKey && freqOk) {
+                await db.update('settings', 'openwa_due_schedule', Object.assign({}, dueCfg, { lastSentSlot: slotKey, lastSentDate: ist.date }));
+                const users = await db.all('users');
+                const targets = users.filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive' && (Number(u.offlineDueFee) || 0) > 0 && /^\d{10}$/.test(digits(u.phone)));
+                if (targets.length) {
+                    const res = await runWaBatchSend(targets, dueCfg.template, ist.date);
+                    await db.update('settings', 'openwa_due_schedule', Object.assign({}, dueCfg, {
+                        lastSentSlot: slotKey,
+                        lastSentDate: ist.date,
+                        lastRunAt: new Date().toISOString(),
+                        lastSummary: `Sent: ${res.sent}, Failed: ${res.failed}${res.lastErr ? ' (' + res.lastErr + ')' : ''}`
+                    }));
+                }
+            }
+        }
+
+        const campaigns = await db.all('wa_campaigns').catch(() => []);
+        for (const cp of campaigns) {
+            if (cp.status === 'paused') continue;
+            let shouldRun = false;
+            if (cp.scheduleType === 'once' && cp.status === 'scheduled' && cp.runAt && ist.dateTime >= cp.runAt) {
+                shouldRun = true;
+            } else if (cp.scheduleType === 'daily' && cp.dailyTime && ist.time >= cp.dailyTime && cp.lastRunDate !== ist.date) {
+                const [th, tmin] = String(cp.dailyTime).split(':').map(Number);
+                const [nh, nmin] = ist.time.split(':').map(Number);
+                if ((nh * 60 + nmin) - (th * 60 + tmin) <= 15) shouldRun = true;
+            }
+            if (!shouldRun) continue;
+            await db.update('wa_campaigns', cp.id, {
+                status: cp.scheduleType === 'once' ? 'running' : 'daily_active',
+                lastRunDate: ist.date
+            });
+            const res = await runWaBatchSend(cp.recipients || [], cp.template, ist.date);
+            await db.update('wa_campaigns', cp.id, {
+                status: cp.scheduleType === 'once' ? 'completed' : 'daily_active',
+                lastRunDate: ist.date,
+                lastRunAt: new Date().toISOString(),
+                sentCount: res.sent,
+                failedCount: res.failed,
+                lastErr: res.lastErr || ''
+            });
+        }
+    } catch (e) { }
+    finally { __waSchedulerBusy = false; }
+}
+
+app.get('/api/openwa/automation', auth('admin', 'director'), wrap(async (req, res) => {
+    const [dueSchedule, users, campaigns] = await Promise.all([
+        getDueScheduleConfig(),
+        db.all('users'),
+        db.all('wa_campaigns').catch(() => [])
+    ]);
+    const allStudents = users
+        .filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive')
+        .map((u) => ({
+            id: u.id,
+            name: u.name,
+            roll: u.roll || '',
+            course: u.course || '',
+            phone: digits(u.phone),
+            offlineDueFee: Math.max(0, Math.round(Number(u.offlineDueFee) || 0)),
+            offlineDueNote: u.offlineDueNote || ''
+        }));
+    const dueStudents = allStudents.filter((s) => s.offlineDueFee > 0).sort((a, b) => b.offlineDueFee - a.offlineDueFee);
+    const sortedCampaigns = campaigns.slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    res.json({ ok: true, istNow: getIstNowParts(), dueSchedule, dueStudents, allStudents, campaigns: sortedCampaigns });
+}));
+
+app.post('/api/openwa/due-schedule', auth('admin', 'director'), wrap(async (req, res) => {
+    const cur = await getDueScheduleConfig();
+    const rawTimes = Array.isArray(req.body.times) ? req.body.times : String(req.body.times || '').split(/[,\s]+/);
+    const times = [...new Set(rawTimes.map((t) => String(t || '').trim()).filter((t) => /^\d{2}:\d{2}$/.test(t)))].slice(0, 6);
+    const frequency = ['daily', 'every_2_days', 'weekly'].includes(req.body.frequency) ? req.body.frequency : 'daily';
+    const template = str(req.body.template, 2000) || DEFAULT_DUE_WA_TEMPLATE;
+    const enabled = Boolean(req.body.enabled);
+    if (enabled && !times.length) return bad(res, 'कम से कम 1 सही समय (जैसे 09:00) चुनें');
+    const next = Object.assign({}, cur, { enabled, times, frequency, template, updatedAt: new Date().toISOString() });
+    await db.update('settings', 'openwa_due_schedule', next);
+    res.json({ ok: true, dueSchedule: next });
+}));
+
+app.post('/api/openwa/due-send-now', auth('admin', 'director'), wrap(async (req, res) => {
+    const dueCfg = await getDueScheduleConfig();
+    const template = str(req.body.template, 2000) || dueCfg.template;
+    const studentId = str(req.body.studentId, 80);
+    const users = await db.all('users');
+    const targets = users.filter((u) => {
+        if (normalizeRole(u.role) !== 'student' || u.status === 'inactive') return false;
+        if (studentId && u.id !== studentId) return false;
+        return (Number(u.offlineDueFee) || 0) > 0 && /^\d{10}$/.test(digits(u.phone));
+    });
+    if (!targets.length) return bad(res, 'कोई बकाया फीस वाला Student (वैध मोबाइल के साथ) नहीं मिला');
+    const ist = getIstNowParts();
+    const out = await runWaBatchSend(targets, template, ist.date);
+    await db.update('settings', 'openwa_due_schedule', Object.assign({}, dueCfg, {
+        lastRunAt: new Date().toISOString(),
+        lastSummary: `Manual Sent: ${out.sent}, Failed: ${out.failed}${out.lastErr ? ' (' + out.lastErr + ')' : ''}`
+    }));
+    res.json({ ok: true, ...out });
+}));
+
+app.post('/api/openwa/campaigns', auth('admin', 'director'), wrap(async (req, res) => {
+    const title = str(req.body.title, 120) || 'Scheduled Broadcast';
+    const template = str(req.body.template, 2000);
+    const scheduleType = req.body.scheduleType === 'daily' ? 'daily' : 'once';
+    const runAt = str(req.body.runAt, 25);
+    const dailyTime = str(req.body.dailyTime, 10);
+    const rawRecs = Array.isArray(req.body.recipients) ? req.body.recipients : [];
+    const recipients = rawRecs
+        .map((r) => ({
+            name: str(r.name, 80) || 'Student',
+            phone: digits(r.phone),
+            roll: str(r.roll, 40),
+            course: str(r.course, 60),
+            due: Math.max(0, Math.round(Number(r.due) || 0)),
+            note: str(r.note, 100)
+        }))
+        .filter((r) => /^\d{10}$/.test(r.phone));
+    if (!template) return bad(res, 'संदेश (Template) लिखें');
+    if (!recipients.length) return bad(res, 'कम से कम 1 सही 10-अंकों वाला नंबर या Student चुनें');
+    if (scheduleType === 'once' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(runAt)) return bad(res, 'सही Date व Time चुनें');
+    if (scheduleType === 'daily' && !/^\d{2}:\d{2}$/.test(dailyTime)) return bad(res, 'सही Daily Time चुनें');
+    const doc = {
+        id: 'wac_' + uid(),
+        title,
+        template,
+        scheduleType,
+        runAt: scheduleType === 'once' ? runAt : '',
+        dailyTime: scheduleType === 'daily' ? dailyTime : '',
+        recipients,
+        status: scheduleType === 'daily' ? 'daily_active' : 'scheduled',
+        sentCount: 0,
+        failedCount: 0,
+        lastRunDate: '',
+        lastRunAt: '',
+        byName: req.user.name,
+        createdAt: new Date().toISOString()
+    };
+    await db.insert('wa_campaigns', doc);
+    res.json({ ok: true, campaign: doc });
+}));
+
+app.post('/api/openwa/campaigns/:id/run', auth('admin', 'director'), wrap(async (req, res) => {
+    const cp = await db.get('wa_campaigns', req.params.id);
+    if (!cp) return bad(res, 'Campaign नहीं मिला', 404);
+    const ist = getIstNowParts();
+    const out = await runWaBatchSend(cp.recipients || [], cp.template, ist.date);
+    await db.update('wa_campaigns', cp.id, {
+        status: cp.scheduleType === 'daily' ? 'daily_active' : 'completed',
+        lastRunDate: ist.date,
+        lastRunAt: new Date().toISOString(),
+        sentCount: out.sent,
+        failedCount: out.failed,
+        lastErr: out.lastErr || ''
+    });
+    res.json({ ok: true, ...out });
+}));
+
+app.delete('/api/openwa/campaigns/:id', auth('admin', 'director'), wrap(async (req, res) => {
+    const cp = await db.get('wa_campaigns', req.params.id);
+    if (!cp) return bad(res, 'Campaign नहीं मिला', 404);
+    await db.remove('wa_campaigns', cp.id);
+    res.json({ ok: true });
+}));
+
 app.use('/api', (req, res) => bad(res, 'Not found', 404));
 
 // Internal JSON data files ko public folder se direct download block karo
@@ -4033,6 +4280,7 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
     setInterval(purgeExpiredChats, 10 * 60 * 1000);
     setInterval(syncSarkariJobsAuto, 60 * 60 * 1000); // Hourly BHARTI Sarkari Jobs auto-sync & expiry cleanup
     setTimeout(() => { syncSarkariJobsAuto().catch(() => { }); }, 15000);
+    setInterval(runOpenWaAutomationTick, 45 * 1000); // 24/7 Background Due-Fee & Bulk WhatsApp Scheduler (IST)
     if (fs.existsSync(path.join(__dirname, 'data', 'wa_auth', 'creds.json'))) {
         setTimeout(() => { openwa.startBuiltInWaSession().catch(() => { }); }, 5000);
     }
