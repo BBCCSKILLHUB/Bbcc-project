@@ -3915,6 +3915,12 @@ const DEFAULT_CLASS_ON_TEMPLATE = '📢 कक्षा सूचना – PTCC
 
 const DEFAULT_CLASS_OFF_TEMPLATE = '📢 अवकाश सूचना – PTCC + BBCC\n\nप्रिय छात्र/छात्राओं,\nआज ({date}) आपकी {batch} की कक्षा अपरिहार्य कारणों (जिसे टाला न जा सके) से बंद (OFF) रहेगी। अगली कक्षा की सूचना शीघ्र ही दे दी जाएगी।\n\nस्थान: चकदह चौक, डी.एन.वाई. कॉलेज रोड, मधुबनी\nहेल्पलाइन: 9971095964\nपोर्टल: https://balbharticoachingcenter.onrender.com/';
 
+const DEFAULT_CLASS_PENDING_TEMPLATE = '📢 कक्षा अपडेट – PTCC + BBCC\n\nप्रिय छात्र/छात्राओं,\nआज ({date}) आपकी {batch} ({time} बजे) की कक्षा का अभी तक कोई अपडेट नहीं मिला है। सभी छात्र/छात्राएँ कृपया *Jagannath Sir* या *Santosh Sir* को *9971095944* या *7543952488* पर कॉल करके कन्फ़र्म कर लें।\n\nस्थान: चकदह चौक, डी.एन.वाई. कॉलेज रोड, मधुबनी\nपोर्टल: https://balbharticoachingcenter.onrender.com/';
+
+const DEFAULT_CLASS_RUNNING_TEMPLATE = '📢 कक्षा सूचना – PTCC + BBCC\n\nप्रिय छात्र/छात्राओं,\nआज ({date}) आपकी {batch} ({time} बजे) की कक्षा अभी *चल रही है (ON)*! जो छात्र अभी तक नहीं पहुँचे हैं, वे तुरंत क्लास में पहुँचें।\n\nस्थान: चकदह चौक, डी.एन.वाई. कॉलेज रोड, मधुबनी\nहेल्पलाइन: 9971095964\nपोर्टल: https://balbharticoachingcenter.onrender.com/';
+
+const DEFAULT_CLASS_LATE_OFF_TEMPLATE = '📢 अवकाश सूचना – PTCC + BBCC\n\nप्रिय छात्र/छात्राओं,\nकुछ कारणवश समय पर जवाब नहीं मिल पाया था — आज ({date}) आपकी {batch} की कक्षा *OFF (बंद)* रहेगी। अगली कक्षा की सूचना शीघ्र ही दे दी जाएगी।\n\nस्थान: चकदह चौक, डी.एन.वाई. कॉलेज रोड, मधुबनी\nहेल्पलाइन: 9971095964\nपोर्टल: https://balbharticoachingcenter.onrender.com/';
+
 function format12hTime(hhmm) {
     if (!/^\d{2}:\d{2}$/.test(String(hhmm || ''))) return String(hhmm || '');
     const [h, m] = hhmm.split(':').map(Number);
@@ -4005,7 +4011,8 @@ openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => 
         const admHandled = await waAdminBot.handleAdminWaMessage({
             jid, phone, text, history, db, bharti, openwa, billGen,
             nextRoll, hash, uid, makeUniqueReferralCode, getSiteSettings,
-            getDueScheduleConfig, getIstNowParts, getOpenWaDbFallback, hasContentAccess
+            getDueScheduleConfig, getIstNowParts, getOpenWaDbFallback, hasContentAccess,
+            runOpenWaAutomationTick
         });
         if (admHandled && admHandled.handled) return;
 
@@ -4172,7 +4179,7 @@ async function runOpenWaAutomationTick() {
             const curStatus = cs.todayStatusDate === ist.date ? (cs.todayStatus || 'pending') : 'pending';
 
             // 1. Ask Admin & Director ~35-45 min before class if today's status is not decided yet
-            if (minsToStart <= 45 && minsToStart > 30 && cs.lastPromptDate !== ist.date) {
+            if (minsToStart <= 45 && minsToStart > 0 && cs.lastPromptDate !== ist.date) {
                 await db.update('wa_class_schedules', cs.id, { lastPromptDate: ist.date, todayStatusDate: ist.date, todayStatus: curStatus });
                 const askMsg = `⏰ *Class Confirmation (${ist.date})*\n\n📚 *Class/Batch:* ${cs.batchName}\n👥 *Group:* ${cs.groupName || cs.groupJid}\n🕒 *Time:* ${format12hTime(cs.classTime)}\n\nकृपया बताएं आज की क्लास *ON* है या *OFF*?\nरिप्लाई में सिर्फ *ON* या *OFF* लिखें।`;
                 for (const ap of approverPhones) {
@@ -4180,14 +4187,22 @@ async function runOpenWaAutomationTick() {
                 }
             }
 
-            // 2. If Admin/Director replied OFF -> send OFF template once (within 35m before start)
-            if (curStatus === 'off' && minsToStart <= 35 && minsToStart >= -120 && cs.offSentDate !== ist.date) {
+            // 1b. If Admin/Director did NOT reply until class start time (pending at minsToStart <= 0) -> send call-confirm SMS
+            if (curStatus === 'pending' && minsToStart <= 0 && minsToStart >= -15 && cs.pendingSentDate !== ist.date) {
+                await db.update('wa_class_schedules', cs.id, { pendingSentDate: ist.date });
+                const pendText = renderClassTemplate(DEFAULT_CLASS_PENDING_TEMPLATE, cs, ist.date);
+                await openwa.sendOpenWaText({ to: cs.groupJid, text: pendText }, fb).catch(() => { });
+            }
+
+            // 2. If Admin/Director replied OFF (even after class start time) -> send OFF notice
+            if (curStatus === 'off' && minsToStart <= 45 && minsToStart >= -120 && cs.offSentDate !== ist.date) {
                 await db.update('wa_class_schedules', cs.id, { offSentDate: ist.date });
-                const offText = renderClassTemplate(cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE, cs, ist.date);
+                const isLateOff = cs.pendingSentDate === ist.date || minsToStart <= 0;
+                const offText = renderClassTemplate(isLateOff ? DEFAULT_CLASS_LATE_OFF_TEMPLATE : (cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE), cs, ist.date);
                 await openwa.sendOpenWaText({ to: cs.groupJid, text: offText }, fb).catch(() => { });
             }
 
-            // 3. If Admin/Director replied ON -> send 30 min before & 10 min before reminders
+            // 3. If Admin/Director replied ON -> send 30m & 10m before reminders, OR if replied at/after start -> send "Class Running" notice
             if (curStatus === 'on') {
                 if (minsToStart <= 30 && minsToStart >= 24 && cs.sent30Date !== ist.date) {
                     await db.update('wa_class_schedules', cs.id, { sent30Date: ist.date });
@@ -4199,13 +4214,11 @@ async function runOpenWaAutomationTick() {
                     const onText = renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
                     await openwa.sendOpenWaText({ to: cs.groupJid, text: onText }, fb).catch(() => { });
                 }
-            }
-
-            // 4. If NO reply came from Admin/Director up to class start time -> send confirm-by-call notice
-            if (curStatus === 'pending' && minsToStart <= 0 && minsToStart >= -15 && cs.noReplySentDate !== ist.date) {
-                await db.update('wa_class_schedules', cs.id, { noReplySentDate: ist.date });
-                const noRepText = `📢 कक्षा अपडेट – PTCC + BBCC\n\nप्रिय छात्र/छात्राओं,\nआज (${ist.date}) आपकी ${cs.batchName} (${format12hTime(cs.classTime)} बजे) की कक्षा का अपडेट अभी तक नहीं मिला है। सभी छात्र *जगन्नाथ सर (9971095944)* या *संतोष सर (7543952488)* पर कॉल करके कन्फ़र्म कर लें।`;
-                await openwa.sendOpenWaText({ to: cs.groupJid, text: noRepText }, fb).catch(() => { });
+                if (minsToStart <= 0 && minsToStart >= -120 && cs.sent10Date !== ist.date && cs.runningSentDate !== ist.date) {
+                    await db.update('wa_class_schedules', cs.id, { runningSentDate: ist.date });
+                    const runText = renderClassTemplate(DEFAULT_CLASS_RUNNING_TEMPLATE, cs, ist.date);
+                    await openwa.sendOpenWaText({ to: cs.groupJid, text: runText }, fb).catch(() => { });
+                }
             }
         }
     } catch (e) { }
@@ -4443,7 +4456,6 @@ app.post('/api/openwa/class-schedules', auth('admin', 'director'), wrap(async (r
         sent30Date: '',
         sent10Date: '',
         offSentDate: '',
-        noReplySentDate: '',
         byName: req.user.name,
         createdAt: new Date().toISOString()
     };
