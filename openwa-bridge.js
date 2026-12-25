@@ -15,6 +15,8 @@ const pacingState = {
   lastSentAt: 0
 };
 
+let __paceQueue = Promise.resolve();
+
 function checkAndBumpPacing() {
   const today = new Date().toISOString().slice(0, 10);
   if (pacingState.dayKey !== today) {
@@ -27,9 +29,26 @@ function checkAndBumpPacing() {
   }
   const waitMs = pacingState.minGapMs - (Date.now() - pacingState.lastSentAt);
   if (waitMs > 0) {
-    return { ok: false, status: 429, err: `Safe Pacing: कृपया ${Math.ceil(waitMs / 1000)} सेकंड रुककर भेजें` };
+    return { ok: false, status: 429, err: `Safe Pacing: कृपया ${Math.ceil(waitMs / 1000)} सेकंड रुककर भेजें`, waitMs };
   }
   return { ok: true };
+}
+
+/** Waits for the next safe-pacing slot sequentially so multi-recipient sends (Admin + Director) never drop. */
+function runWithPacingSlot(fn) {
+  const task = __paceQueue.then(async () => {
+    const pace = checkAndBumpPacing();
+    if (!pace.ok && pace.waitMs > 0) {
+      await new Promise((r) => setTimeout(r, pace.waitMs + 100));
+      const retryPace = checkAndBumpPacing();
+      if (!retryPace.ok && !retryPace.waitMs) return retryPace;
+    } else if (!pace.ok) {
+      return pace;
+    }
+    return await fn();
+  });
+  __paceQueue = task.catch(() => { });
+  return task;
 }
 
 const builtIn = {
@@ -422,8 +441,6 @@ async function sendOpenWaText({ to, text, sessionId = '' }, dbFallback = null) {
     const sid = encodeURIComponent(String(sessionId || cfg.sessionId).trim() || 'default');
     return await openWaFetch(`/api/sessions/${sid}/messages/send-text`, { method: 'POST', body: { chatId, text: String(text || '').trim() } }, 12000, dbFallback);
   }
-  const pace = checkAndBumpPacing();
-  if (!pace.ok) return pace;
   if (!builtIn.sock || builtIn.state !== 'connected') {
     return { ok: false, status: 503, err: 'WhatsApp कनेक्ट नहीं है — पहले OpenWA Tab में QR स्कैन करें' };
   }
@@ -431,35 +448,37 @@ async function sendOpenWaText({ to, text, sessionId = '' }, dbFallback = null) {
   if (!jid) return { ok: false, status: 400, err: 'सही मोबाइल नंबर या Group/Community चुनें' };
   const msg = String(text || '').trim();
   if (!msg) return { ok: false, status: 400, err: 'संदेश लिखें' };
-  try {
-    const out = await builtIn.sock.sendMessage(jid, { text: msg });
-    pacingState.sentToday++;
-    pacingState.lastSentAt = Date.now();
-    recordChatMessage({ jid, fromMe: true, text: msg, ts: Date.now(), msgId: out?.key?.id, senderName: 'BBCC WhatsApp' });
-    return { ok: true, status: 200, data: { id: out?.key?.id || 'sent', to: jid } };
-  } catch (e) {
-    return { ok: false, status: 500, err: e.message || 'Message send failed' };
-  }
+  return await runWithPacingSlot(async () => {
+    try {
+      const out = await builtIn.sock.sendMessage(jid, { text: msg });
+      pacingState.sentToday++;
+      pacingState.lastSentAt = Date.now();
+      recordChatMessage({ jid, fromMe: true, text: msg, ts: Date.now(), msgId: out?.key?.id, senderName: 'BBCC WhatsApp' });
+      return { ok: true, status: 200, data: { id: out?.key?.id || 'sent', to: jid } };
+    } catch (e) {
+      return { ok: false, status: 500, err: e.message || 'Message send failed' };
+    }
+  });
 }
 
 async function sendOpenWaImage({ to, imageBuffer, caption = '' }) {
-  const pace = checkAndBumpPacing();
-  if (!pace.ok) return pace;
   if (!builtIn.sock || builtIn.state !== 'connected') {
     return { ok: false, status: 503, err: 'WhatsApp कनेक्ट नहीं है — पहले OpenWA Tab में QR स्कैन करें' };
   }
   const jid = toWhatsAppJid(to);
   if (!jid) return { ok: false, status: 400, err: 'सही मोबाइल नंबर या Group चुनें' };
   if (!imageBuffer || !Buffer.isBuffer(imageBuffer)) return { ok: false, status: 400, err: 'Bill image invalid' };
-  try {
-    const out = await builtIn.sock.sendMessage(jid, { image: imageBuffer, caption: String(caption || '').slice(0, 1500) });
-    pacingState.sentToday++;
-    pacingState.lastSentAt = Date.now();
-    recordChatMessage({ jid, fromMe: true, text: '🧾 [Bill Photo] ' + String(caption || '').slice(0, 160), ts: Date.now(), msgId: out?.key?.id, senderName: 'BBCC WhatsApp' });
-    return { ok: true, status: 200, data: { id: out?.key?.id || 'sent', to: jid } };
-  } catch (e) {
-    return { ok: false, status: 500, err: e.message || 'Image send failed' };
-  }
+  return await runWithPacingSlot(async () => {
+    try {
+      const out = await builtIn.sock.sendMessage(jid, { image: imageBuffer, caption: String(caption || '').slice(0, 1500) });
+      pacingState.sentToday++;
+      pacingState.lastSentAt = Date.now();
+      recordChatMessage({ jid, fromMe: true, text: '🧾 [Bill Photo] ' + String(caption || '').slice(0, 160), ts: Date.now(), msgId: out?.key?.id, senderName: 'BBCC WhatsApp' });
+      return { ok: true, status: 200, data: { id: out?.key?.id || 'sent', to: jid } };
+    } catch (e) {
+      return { ok: false, status: 500, err: e.message || 'Image send failed' };
+    }
+  });
 }
 
 module.exports = {

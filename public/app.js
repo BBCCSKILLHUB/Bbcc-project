@@ -5206,7 +5206,7 @@ function openComplaintModal() {
                     ${fld('adminNumber', '👑 Admin WhatsApp Number (10 अंक)', staffCfg.adminNumber || '', 'tel', 'maxlength="10" placeholder="9876543210"')}
                     ${fld('directorNumber', '👔 Director WhatsApp Number (10 अंक)', staffCfg.directorNumber || '', 'tel', 'maxlength="10" placeholder="9123456789"')}
                   </div>
-                  ${(isAdm || user.role === 'director') ? '<button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button>' : '<div class="mut" style="font-size:.76rem">🔒 नंबर व अधिकार बदलने की अनुमति सिर्फ Admin/Director को है।</div>'}
+                  ${(isAdm || user.role === 'director') ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button><button type="button" class="btn ghost sm" data-test-adm-dir>📲 दोनों को Test SMS भेजें</button></div>' : '<div class="mut" style="font-size:.76rem">🔒 नंबर व अधिकार बदलने की अनुमति सिर्फ Admin/Director को है।</div>'}
                 </form>
               </div>
 
@@ -5261,7 +5261,7 @@ function openComplaintModal() {
                     ${fld('adminNumber', '👑 Admin WhatsApp Number (10 अंक)', staffCfg.adminNumber || '', 'tel', 'maxlength="10" placeholder="9876543210"')}
                     ${fld('directorNumber', '👔 Director WhatsApp Number (10 अंक)', staffCfg.directorNumber || '', 'tel', 'maxlength="10" placeholder="9123456789"')}
                   </div>
-                  ${(isAdm || user.role === 'director') ? '<button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button>' : ''}
+                  ${(isAdm || user.role === 'director') ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button><button type="button" class="btn ghost sm" data-test-adm-dir>📲 दोनों को Test SMS भेजें</button></div>' : ''}
                 </form>
               </div>
               <div class="owa-card">
@@ -5578,6 +5578,19 @@ function openComplaintModal() {
       if (isAdm || user.role === 'director') {
         bindMainNums($('#owaMainNumsForm', v), 'adminwa');
         bindMainNums($('#owaClsNumsForm', v), 'classalert');
+        v.querySelectorAll('[data-test-adm-dir]').forEach((tb) => {
+          tb.onclick = async () => {
+            tb.disabled = true;
+            const prevTxt = tb.textContent;
+            tb.textContent = '⏳ दोनों को Test SMS जा रहा है...';
+            try {
+              const out = await api('/openwa/test-admin-director', { method: 'POST', body: {} });
+              const summary = (out.results || []).map((r) => `${r.phone}: ${r.ok ? '✅' : '❌'}`).join(' | ');
+              toast(`Test SMS (${out.sent}/${out.total}): ${summary}`, out.sent === out.total ? 'ok' : 'err');
+            } catch (err) { toast(err.message, 'err'); }
+            finally { tb.disabled = false; tb.textContent = prevTxt; }
+          };
+        });
       }
       if (isAdm && $('#owaAddStaffNumForm', v)) {
         $('#owaAddStaffNumForm', v).onsubmit = (e) => {

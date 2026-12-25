@@ -4256,6 +4256,23 @@ app.post('/api/openwa/staff-access', auth('admin', 'director'), wrap(async (req,
     res.json({ ok: true, config: norm });
 }));
 
+app.post('/api/openwa/test-admin-director', auth('admin', 'director'), wrap(async (req, res) => {
+    const staffAccessRaw = await db.get('settings', 'openwa_staff_access').catch(() => null);
+    const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
+    const targets = waAdminBot.getAdminDirectorPhones(staffAccess);
+    if (!targets.length) return bad(res, 'कृपया पहले Admin और Director का 10 अंकों का WhatsApp नंबर सेव करें');
+    const fb = await getOpenWaDbFallback();
+    const ist = getIstNowParts();
+    const txt = `✅ *BBCC Test SMS (${ist.date} ${ist.time} IST)*\n\nनमस्ते सर! यह Admin व Director WhatsApp Test SMS है।\nअब रोज़ क्लास की *ON / OFF* सूचना और रिप्लाई कन्फ़र्मेशन आपको इसी नंबर पर मिलेगा।`;
+    const results = [];
+    for (const tp of targets) {
+        const r = await openwa.sendOpenWaText({ to: tp, text: txt }, fb).catch((e) => ({ ok: false, err: e.message }));
+        results.push({ phone: tp, ok: Boolean(r && r.ok), err: r?.err || '' });
+    }
+    const sent = results.filter((x) => x.ok).length;
+    res.json({ ok: sent > 0, sent, total: targets.length, results });
+}));
+
 app.get('/api/openwa/automation', auth('admin', 'director'), wrap(async (req, res) => {
     const [dueSchedule, users, campaigns, waData] = await Promise.all([
         getDueScheduleConfig(),
