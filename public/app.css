@@ -55,7 +55,7 @@ html.app-mode #splash{display:flex}
 #app{position:fixed;inset:0;z-index:1;display:flex;flex-direction:column;width:100%;max-width:100%;margin:0 auto}
 body.site-mode #app{position:relative;inset:auto;min-height:100dvh;max-width:1180px;display:block}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:rgba(5,11,24,.84);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:8px;font-size:clamp(.88rem,3.6vw,1.08rem);min-width:0}
+.brand{display:flex;align-items:center;gap:8px;font-size:clamp(.88rem,3.6vw,1.08rem);min-width:0;flex:1}
 .brand img{width:clamp(30px,8vw,36px);height:clamp(30px,8vw,36px);border-radius:10px;object-fit:cover;flex:none}
 .brand b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-r{display:flex;align-items:center;gap:6px;flex:none}
@@ -402,7 +402,7 @@ body:not(.site-mode) .bharti-fab{bottom:calc(var(--nav) + 12px + env(safe-area-i
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 /* ---- Auto Pre-Festival & Weather/Season Themes ---- */
-.theme-fx-canvas{position:fixed;inset:0;width:100vw;height:100dvh;z-index:0;pointer-events:none;opacity:.22;mix-blend-mode:screen}
+.theme-fx-canvas{position:fixed;inset:0;width:100vw;height:100dvh;z-index:0;pointer-events:none;opacity:.65;mix-blend-mode:screen}
 .theme-auto-pill{position:fixed;left:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:40;padding:4px 10px;border-radius:999px;font-size:.66rem;font-weight:700;background:rgba(5,11,24,.72);border:1px solid var(--gold);color:var(--gold);backdrop-filter:blur(8px);pointer-events:none;opacity:.88}
 body.site-mode .theme-auto-pill{bottom:12px}
 html[data-theme="xmas"]{--bg:#061410;--gold:#fbbf24;--gold2:#ef4444;--blue:#34d399}
@@ -563,3 +563,14 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .brand-front{background:linear-gradient(90deg,#fde047,#38bdf8,#f5c542);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 8px rgba(245,197,66,.35))}
 .brand-back{transform:rotateX(180deg);background:linear-gradient(90deg,#34d399,#fde047,#f472b6,#38bdf8);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px rgba(244,114,182,.45))}
 .brand-sparkles{position:absolute;right:0;top:50%;margin-top:-9px;font-size:.78rem;line-height:1;pointer-events:none;animation:celebrateSparkle 1.8s ease-in-out infinite}
+
+
+/* Mobile header fit for 3D brand flip + left/right coin logos + Refresh */
+@media(max-width:480px){
+  .top{padding:calc(7px + env(safe-area-inset-top)) 8px 7px;gap:5px}
+  .brand{gap:6px}
+  .top-r{gap:4px}
+  .pill-btn,.pill{padding:4px 7px;font-size:.66rem}
+  .coin-logo.coin-hdr{width:34px;height:34px;padding:2.5px}
+  .brand-face{font-size:.8rem}
+}

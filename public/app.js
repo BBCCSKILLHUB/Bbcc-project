@@ -1225,7 +1225,8 @@
   const LIVE_PEER_ID = 'lp_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
   function go() {
     if (!S.user) return;
-    if (!isAppMode() && (!location.hash || location.hash === '#')) {
+    if (location.hash && location.hash !== '#') window.__bbccShowSite = false;
+    if ((!isAppMode() || window.__bbccShowSite) && (!location.hash || location.hash === '#')) {
       websiteHome(false);
       return;
     }
@@ -3189,7 +3190,7 @@ function openComplaintModal() {
       </div>`;
 
       $('#tabUlinks').onclick = () => { activeTab = 'links'; $('#tabUlinks').classList.add('on'); $('#tabSjobs').classList.remove('on'); $('#paneUlinks').style.display = 'block'; $('#paneSjobs').style.display = 'none'; };
-      if ($('#btnGoToWebsite')) $('#btnGoToWebsite').onclick = () => { location.hash = ''; websiteHome(false); };
+      if ($('#btnGoToWebsite')) $('#btnGoToWebsite').onclick = () => { window.__bbccShowSite = true; location.hash = ''; websiteHome(false); };
       $('#tabSjobs').onclick = () => { activeTab = 'jobs'; $('#tabSjobs').classList.add('on'); $('#tabUlinks').classList.remove('on'); $('#paneSjobs').style.display = 'block'; $('#paneUlinks').style.display = 'none'; };
       if ($('#jobSearch')) {
         $('#jobSearch').oninput = () => {
