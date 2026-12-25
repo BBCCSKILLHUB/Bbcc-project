@@ -3834,6 +3834,132 @@ app.use(express.static(path.join(__dirname, 'public'), {
     extensions: ['html'],
     setHeaders: (res, p) => { if (/\.(html|js|css|json)$/.test(p)) res.setHeader('Cache-Control', 'no-cache'); else res.setHeader('Cache-Control', 'public, max-age=86400'); }
 }));
+function renderPublicDocPage({ title, subtitle, canonicalPath, bodyHtml }) {
+    return `<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escHtml(title)} — BBCC SKILL HUB (Bal Bharti Coaching Centre)</title>
+<meta name="description" content="${escHtml(subtitle)}">
+<link rel="canonical" href="https://balbharticoachingcenter.onrender.com${canonicalPath}">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#050b18;color:#e2e8f0;line-height:1.65}
+.wrap{max-width:860px;margin:0 auto;padding:24px 16px 48px}
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px;border-radius:16px;background:rgba(15,23,42,.85);border:1px solid rgba(245,197,66,.35);margin-bottom:20px}
+.hdr h1{margin:0;font-size:clamp(1.25rem,4vw,1.65rem);color:#fde047}
+.nav{display:flex;gap:8px;flex-wrap:wrap}
+.nav a{color:#cbd5e1;text-decoration:none;font-size:.84rem;font-weight:700;padding:6px 11px;border-radius:99px;border:1px solid rgba(148,163,184,.28)}
+.nav a:hover,.nav a.on{border-color:#fde047;color:#fde047;background:rgba(245,197,66,.12)}
+.card{background:rgba(15,23,42,.75);border:1px solid rgba(148,163,184,.22);border-radius:18px;padding:20px}
+h2{color:#38bdf8;font-size:1.1rem;margin:18px 0 8px}
+h2:first-child{margin-top:0}
+ul{padding-left:20px;margin:8px 0}
+li{margin:5px 0}
+.foot{margin-top:24px;text-align:center;color:#94a3b8;font-size:.82rem}
+a{color:#fde047}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hdr">
+    <div>
+      <h1>${escHtml(title)}</h1>
+      <div style="font-size:.82rem;color:#94a3b8">${escHtml(subtitle)}</div>
+    </div>
+    <nav class="nav">
+      <a href="/">🏠 Home</a>
+      <a href="/about" class="${canonicalPath === '/about' ? 'on' : ''}">ℹ️ About Us</a>
+      <a href="/terms" class="${canonicalPath === '/terms' ? 'on' : ''}">📜 Terms</a>
+      <a href="/privacy-policy" class="${canonicalPath === '/privacy-policy' ? 'on' : ''}">🔒 Privacy Policy</a>
+    </nav>
+  </header>
+  <main class="card">${bodyHtml}</main>
+  <footer class="foot">© ${new Date().getFullYear()} Bal Bharti Coaching Centre (BBCC SKILL HUB) • Chakdah Chowk, Madhubani - 847211 • 📞 9971095964</footer>
+</div>
+</body>
+</html>`;
+}
+
+app.get(['/about', '/about-us'], (req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(renderPublicDocPage({
+        title: 'About Us — BBCC SKILL HUB',
+        subtitle: 'Bal Bharti Coaching Centre (PTCC + BBCC), Madhubani',
+        canonicalPath: '/about',
+        bodyHtml: `
+<h2>हमारे बारे में (About BBCC SKILL HUB)</h2>
+<p><b>Bal Bharti Coaching Centre (BBCC SKILL HUB)</b> बिहार के मधुबनी जिले का एक प्रमुख शैक्षणिक संस्थान व डिजिटल लर्निंग प्लेटफॉर्म है, जहाँ कक्षा 1st से 12th (Arts), B.A., BSEB/CBSE बोर्ड तथा कंप्यूटर व प्रतियोगी परीक्षाओं की तैयारी कराई जाती है।</p>
+<h2>संस्थान नेतृत्व व टीम</h2>
+<ul>
+  <li><b>Founder &amp; Operator:</b> Santosh Kumar Yadav (Santosh Sir)</li>
+  <li><b>Director:</b> Jagannath Sir</li>
+  <li><b>Udyam Registration:</b> BR-20-0073701</li>
+  <li><b>पता:</b> Chakdah Chowk, DNY College Road, Near Railway Station Overbridge, Madhubani - 847211</li>
+</ul>
+<h2>मुख्य डिजिटल सुविधाएँ</h2>
+<ul>
+  <li><b>Digital E-Library &amp; Series:</b> सुरक्षित इन-ऐप PDF रीडर, ऑफ़लाइन ऐप सेव और सीरीज़ वाइज डेली नोट्स।</li>
+  <li><b>Live Classes &amp; CBT MCQ:</b> लाइव वीडियो क्लास, स्क्रीन शेयर और ऑनलाइन MCQ टेस्ट।</li>
+  <li><b>BBCC Chat &amp; BHARTI Help Desk:</b> छात्रों और शिक्षकों के बीच सुरक्षित संवाद व तुरंत सहायता।</li>
+  <li><b>Sarkari Jobs &amp; Refer &amp; Earn:</b> सरकारी परीक्षाओं के अपडेट और BBCC Coins रिवॉर्ड।</li>
+</ul>
+<h2>संपर्क करें</h2>
+<p>📞 हेल्पलाइन: <b>9971095964</b> • 📧 ईमेल: <a href="mailto:balbharticoaching.center@gmail.com">balbharticoaching.center@gmail.com</a></p>`
+    }));
+});
+
+app.get(['/terms', '/terms-and-conditions'], (req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(renderPublicDocPage({
+        title: 'Terms & Conditions',
+        subtitle: 'BBCC SKILL HUB उपयोग की शर्तें व नियम',
+        canonicalPath: '/terms',
+        bodyHtml: `
+<h2>1. प्लेटफॉर्म का उपयोग</h2>
+<p>BBCC SKILL HUB वेबसाइट और ऐप का उपयोग केवल शैक्षणिक उद्देश्यों (पढ़ाई, नोट्स, टेस्ट, लाइव क्लास और कोचिंग प्रबंधन) के लिए किया जाएगा। किसी भी प्रकार की अनधिकृत कॉपी, स्क्रैपिंग या दुरुपयोग वर्जित है।</p>
+<h2>2. अकाउंट और सुरक्षा</h2>
+<ul>
+  <li>छात्रों और स्टाफ़ को अपनी सही जानकारी (नाम, मोबाइल नंबर, ईमेल आदि) दर्ज करनी होगी।</li>
+  <li>अपना पासवर्ड व OTP किसी के साथ साझा न करें।</li>
+  <li>नियमों का उल्लंघन करने पर Admin/Director द्वारा अकाउंट निलंबित या बंद किया जा सकता है।</li>
+</ul>
+<h2>3. डिजिटल सामग्री, PDF व कॉपीराइट</h2>
+<p>E-Library और Series में उपलब्ध सभी नोट्स, PDF, MCQ प्रश्न और वीडियो केवल पंजीकृत छात्रों के व्यक्तिगत अध्ययन के लिए हैं। इन्हें बिना अनुमति बाहर वितरित करना, बेचना या स्क्रीनशॉट/री-अपलोड करना मना है।</p>
+<h2>4. भुगतान, BBCC Coins और रिफ़ंड</h2>
+<ul>
+  <li>E-Book, Series और ऑफ़लाइन बकाया फीस का ऑनलाइन भुगतान Razorpay गेटवे के माध्यम से सुरक्षित रूप से किया जाता है।</li>
+  <li>डिजिटल सामग्री एक बार अनलॉक हो जाने पर सामान्यतः रिफ़ंड नहीं होती; तकनीकी त्रुटि होने पर 9971095964 पर संपर्क करें।</li>
+  <li>BBCC Coins (10 Coins = ₹1) केवल BBCC ऐप के अंदर E-Book/Series अनलॉक करने के लिए मान्य हैं, इन्हें नकद में नहीं बदला जा सकता।</li>
+</ul>
+<h2>5. नौकरी व परीक्षा सूचनाएँ</h2>
+<p>Sarkari Jobs टैब पर दिखने वाली जानकारी छात्रों की सुविधा के लिए होती है; आवेदन से पहले संबंधित विभाग की आधिकारिक वेबसाइट से सभी तिथियाँ व नियम अवश्य सत्यापित करें।</p>`
+    }));
+});
+
+app.get(['/privacy-policy', '/privacy'], (req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(renderPublicDocPage({
+        title: 'Privacy Policy',
+        subtitle: 'BBCC SKILL HUB गोपनीयता नीति',
+        canonicalPath: '/privacy-policy',
+        bodyHtml: `
+<h2>1. हम कौन-सी जानकारी एकत्र करते हैं</h2>
+<ul>
+  <li><b>प्रोफ़ाइल जानकारी:</b> नाम, पिता का नाम, Roll No., कोर्स, मोबाइल नंबर, ईमेल, पता और प्रोफ़ाइल फोटो।</li>
+  <li><b>शैक्षणिक व भुगतान डेटा:</b> अनलॉक की गई E-Books/Series, CBT MCQ स्कोर, BBCC Coins बैलेंस और भुगतान रसीद ID।</li>
+  <li><b>डिवाइस व नोटिफिकेशन डेटा:</b> Push Notification टोकन और ऐप के अंदर ऑफ़लाइन सेव की गई सामग्री की स्थिति।</li>
+</ul>
+<h2>2. जानकारी का उपयोग</h2>
+<p>आपका डेटा केवल आपकी पढ़ाई, उपस्थिति/फीस प्रबंधन, लाइव क्लास, E-Library एक्सेस, परीक्षा अलर्ट और सहायता प्रदान करने के लिए उपयोग किया जाता है। हम छात्रों का व्यक्तिगत डेटा या मोबाइल नंबर किसी तीसरे पक्ष को नहीं बेचते।</p>
+<h2>3. चैट और कॉल गोपनीयता</h2>
+<p>BBCC चैट में छात्रों के मोबाइल नंबर बिना अनुमति साझा नहीं किए जाते; केवल नाम, भूमिका और प्रोफ़ाइल फोटो के माध्यम से सुरक्षित संवाद होता है। BHARTI चैट इतिहास स्वचालित रूप से 24 घंटे बाद हट जाता है।</p>
+<h2>4. डेटा सुरक्षा व अधिकार</h2>
+<p>पासवर्ड सुरक्षित हैशिंग में और सत्र JWT टोकन से सुरक्षित रहते हैं। यदि आप अपनी जानकारी अपडेट या हटाना चाहते हैं, तो अपने प्रोफ़ाइल सेक्शन या <a href="mailto:balbharticoaching.center@gmail.com">balbharticoaching.center@gmail.com</a> / <b>9971095964</b> पर संपर्क कर सकते हैं।</p>`
+    }));
+});
+
 app.get('/app', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 

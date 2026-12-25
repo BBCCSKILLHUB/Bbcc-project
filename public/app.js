@@ -1013,6 +1013,9 @@
           <a class="foot-ic-link" href="#elibrary">📚 E-Library</a>
           <a class="foot-ic-link" href="#" id="wFootLogin">🔐 Login</a>
           <a class="foot-ic-link" href="#" id="wFootEnq">📩 Enquiry</a>
+          <a class="foot-ic-link" href="/about">ℹ️ About Us</a>
+          <a class="foot-ic-link" href="/terms">📜 Terms</a>
+          <a class="foot-ic-link" href="/privacy-policy">🔒 Privacy Policy</a>
         </div>
       </footer>
     </main>
@@ -4884,7 +4887,16 @@ function openComplaintModal() {
     </div>
     ${hasAnyMenuPerm() ? '<a href="#/menu" class="btn block" style="margin-bottom:10px">☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</a>' : ''}
     <a href="#/payments" class="btn ghost block" style="margin-bottom:10px">💳 मेरी Transactions (Payment History)</a>
-    <button class="btn ghost block" id="pe" style="margin-bottom:10px">✏️ जानकारी व फोटो बदलें</button><button class="btn ghost block" id="pp" style="margin-bottom:10px">🔑 पासवर्ड बदलें</button><button class="btn red block" id="po">🚪 Logout</button></div>`;
+    <button class="btn ghost block" id="pe" style="margin-bottom:10px">✏️ जानकारी व फोटो बदलें</button><button class="btn ghost block" id="pp" style="margin-bottom:10px">🔑 पासवर्ड बदलें</button>
+    <div class="card" style="--i:2">
+      <h3 style="margin:0 0 8px">🌐 Legal &amp; Institute Pages (Google Browser में खोलें)</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn ghost sm" href="${esc(location.origin + '/about')}" target="_blank" rel="noopener noreferrer" data-ext-browser="1">ℹ️ About Us ↗</a>
+        <a class="btn ghost sm" href="${esc(location.origin + '/terms')}" target="_blank" rel="noopener noreferrer" data-ext-browser="1">📜 Terms &amp; Conditions ↗</a>
+        <a class="btn ghost sm" href="${esc(location.origin + '/privacy-policy')}" target="_blank" rel="noopener noreferrer" data-ext-browser="1">🔒 Privacy Policy ↗</a>
+      </div>
+    </div>
+    <button class="btn red block" id="po">🚪 Logout</button></div>`;
     $('#po').onclick = () => logout();
     api('/referrals/me').then((rr) => {
       const box = $('#profRefBox');
