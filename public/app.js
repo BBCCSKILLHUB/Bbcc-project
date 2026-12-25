@@ -32,16 +32,16 @@
   ];
   function getNavKeys(u) {
     if (!u) return [];
-    if (u.role === 'admin') return ['dash', 'students', 'library', 'menu', 'profile'];
+    if (u.role === 'admin') return ['dash', 'students', 'library', 'links', 'menu', 'profile'];
     if (u.role === 'director') {
       const keys = ['dash'];
       if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant')) keys.push('students');
-      keys.push('library');
+      keys.push('library', 'links');
       if (hasAnyMenuPerm()) keys.push('menu');
       keys.push('profile');
       return keys;
     }
-    if (u.role === 'teacher') return ['dash', 'students', 'library', 'menu', 'profile'];
+    if (u.role === 'teacher') return ['dash', 'students', 'library', 'links', 'menu', 'profile'];
     return ['dash', 'library', 'links', 'payments', 'profile'];
   }
   const app = $('#app');
@@ -2928,7 +2928,7 @@ function openComplaintModal() {
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
         if ($('#btnOpenLiveStudio')) $('#btnOpenLiveStudio').onclick = openLiveStudioSheet;
         if ($('#btnOpenMcqBuilder')) $('#btnOpenMcqBuilder').onclick = openMcqBuilderModal;
-        if ($('#btnOpenUsefulLinks')) $('#btnOpenUsefulLinks').onclick = openUsefulLinksWindow;
+        if ($('#btnOpenUsefulLinks')) $('#btnOpenUsefulLinks').onclick = () => { location.hash = '#/links'; go(); };
         if ($('#instUsersCard')) {
           api('/app/installs').then((ir) => {
             const sum = $('#instUsersSum');
