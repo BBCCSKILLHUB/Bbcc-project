@@ -545,3 +545,10 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .file-card.day-fire-lock{position:relative;overflow:hidden;border:1.5px solid rgba(249,115,22,.85)!important;background:linear-gradient(165deg,rgba(239,68,68,.22),rgba(249,115,22,.18),rgba(234,179,8,.12),rgba(11,20,40,.95))!important;background-size:200% 200%!important;animation:fireFlicker 1.35s ease-in-out infinite,fireSweep 3s ease infinite}
 .file-card.day-fire-lock::before{content:"🔥";position:absolute;right:10px;bottom:-4px;font-size:1.45rem;opacity:.32;pointer-events:none;filter:drop-shadow(0 0 8px #f97316)}
 .file-card.day-fire-lock .file-card-ic{background:radial-gradient(circle,rgba(250,204,21,.35),rgba(239,68,68,.35));box-shadow:0 0 12px rgba(249,115,22,.65)}
+
+
+/* Frozen Ice Look for Locked PDFs, E-Books & Series */
+@keyframes iceShimmer{0%,100%{box-shadow:0 0 12px rgba(186,230,253,.35),inset 0 0 18px rgba(224,242,254,.24)}50%{box-shadow:0 0 20px rgba(125,211,252,.55),inset 0 0 26px rgba(255,255,255,.34)}}
+.row.ice-locked{position:relative;overflow:hidden;border:1.5px solid rgba(186,230,253,.72)!important;background:linear-gradient(135deg,rgba(224,242,254,.22),rgba(125,211,252,.14),rgba(14,165,233,.12),rgba(11,24,46,.92))!important;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:iceShimmer 2.8s ease-in-out infinite}
+.row.ice-locked::after{content:"❄️";position:absolute;right:8px;top:4px;font-size:.95rem;opacity:.55;pointer-events:none;filter:drop-shadow(0 0 6px #e0f2fe)}
+.row.ice-locked .av{border:1.5px solid rgba(224,242,254,.75);box-shadow:0 0 10px rgba(186,230,253,.55)}

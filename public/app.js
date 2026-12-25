@@ -1158,18 +1158,25 @@
     const site = S.cfg.site || {};
     const navKeys = getNavKeys(S.user);
     const menuBtn = hasAnyMenuPerm() ? '<button class="pill-btn gear" id="adminMenuBtn" title="System Menu">☰ Menu</button>' : '';
-    const webBack = '<button class="pill-btn" id="backSiteBtn" title="Website Index">🌐 Site</button>';
+    const refreshBtn = '<button class="pill-btn" id="hdrRefreshBtn" title="App / Website Refresh करें">🔄 Refresh</button>';
     const leftLogo = coinBadgeHtml(S.user.photoUrl || '', S.user.name || 'Student', init(S.user.name || 'BB'), 'coin-hdr');
     const teamSlides = [
       { photoUrl: site.logoUrl || '/icons/icon-192.png', name: site.boardTitle || 'BBCC Logo' },
       ...(Array.isArray(S.cfg.teamPhotos) ? S.cfg.teamPhotos : [])
     ].filter((x) => x && x.photoUrl);
     const rightBbccLogo = coinBadgeHtml(teamSlides[0]?.photoUrl || '/icons/icon-192.png', teamSlides[0]?.name || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc');
-    app.innerHTML = `<header class="top"><div class="brand">${leftLogo}<b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${menuBtn}${webBack}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>
+    app.innerHTML = `<header class="top"><div class="brand">${leftLogo}<b>${esc(site.boardTitle || 'BBCC Hub')}</b></div><div class="top-r">${menuBtn}${refreshBtn}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>
     <main id="view"></main>
     <nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>`;
-    if ($('#backSiteBtn')) {
-      $('#backSiteBtn').onclick = () => { location.hash = ''; websiteHome(false); };
+    if ($('#hdrRefreshBtn')) {
+      $('#hdrRefreshBtn').onclick = () => {
+        const b = $('#hdrRefreshBtn');
+        if (b) { b.disabled = true; b.textContent = '⏳ Refresh...'; }
+        try {
+          Object.keys(localStorage).forEach((k) => { if (k.startsWith('bbcc_api_c_')) localStorage.removeItem(k); });
+        } catch { }
+        location.reload();
+      };
     }
     if (window.__bbccTeamCoinTimer) clearInterval(window.__bbccTeamCoinTimer);
     if (teamSlides.length > 1) {
@@ -1244,11 +1251,11 @@
   const libIcon = (it) => it.kind === 'link' ? '🔗' : it.mime === 'application/pdf' ? '📕' : /^image/.test(it.mime || '') ? '🖼️' : '📄';
   const libRow = (it, i) => {
     const statusTag = it.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(it.price) || 0}</span>`;
-    return `<div class="row" data-l="${esc(it.id)}" style="--i:${i}"><div class="av" style="background:var(--card);color:inherit;font-size:1.4rem">${it.coverUrl ? `<img src="${esc(it.coverUrl)}" alt="">` : libIcon(it)}</div><div class="tx"><b>${esc(it.title)}</b><small>${esc(it.subject || 'General')} • ${esc(it.byName)} • ${fmt(it.createdAt)}</small></div>${statusTag}</div>`;
+    return `<div class="row ${it.unlocked ? '' : 'ice-locked'}" data-l="${esc(it.id)}" style="--i:${i}"><div class="av" style="background:var(--card);color:inherit;font-size:1.4rem">${it.coverUrl ? `<img src="${esc(it.coverUrl)}" alt="">` : libIcon(it)}</div><div class="tx"><b>${esc(it.title)}</b><small>${esc(it.subject || 'General')} • ${esc(it.byName)} • ${fmt(it.createdAt)}</small></div>${statusTag}</div>`;
   };
   const seriesRow = (sr, i) => {
     const statusTag = sr.unlocked ? '<span class="tag open">🔓 अनलॉक</span>' : `<span class="tag lock">🔒 ₹${Number(sr.price) || 0}</span>`;
-    return `<div class="row magic-series" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(245,197,66,.18);color:var(--gold);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '📁'}</div><div class="tx"><b>✨ ${esc(sr.title)}</b><small>${esc(sr.subject || 'Series')} • 📂 ${(sr.days || []).length} फ़ाइलें / Days</small></div>${statusTag}</div>`;
+    return `<div class="row magic-series ${sr.unlocked ? '' : 'ice-locked'}" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(245,197,66,.18);color:var(--gold);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '📁'}</div><div class="tx"><b>✨ ${esc(sr.title)}</b><small>${esc(sr.subject || 'Series')} • 📂 ${(sr.days || []).length} फ़ाइलें / Days</small></div>${statusTag}</div>`;
   };
   const enqRow = (e, i) => `<div class="row" data-eq="${esc(e.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.18);color:var(--blue)">📩</div><div class="tx"><b>${esc(e.name)} • ${esc(e.phone)}</b><small>${esc(e.studentClass)} • ${esc(e.message)} • ${fmt(e.createdAt)}</small></div><span class="tag">SMS</span></div>`;
   const cmpRow = (c, i) => `<div class="row" data-cmp="${esc(c.id)}" style="--i:${i}"><div class="av" style="background:rgba(248,113,113,.16);color:#fca5a5">🆘</div><div class="tx"><b>${esc(c.subject)}</b><small>${esc(c.studentName)} ${c.roll ? '(' + esc(c.roll) + ')' : ''} • ${esc(c.message)}</small></div>${c.status === 'resolved' ? '<span class="tag open">✅ हल</span>' : '<span class="tag lock">Open</span>'}</div>`;
@@ -3099,6 +3106,13 @@ function openComplaintModal() {
           <button type="button" class="${activeTab === 'jobs' ? 'on' : ''}" id="tabSjobs">💼 Sarkari Jobs (${jobs.length})</button>
         </div>
         <div id="paneUlinks" style="display:${activeTab === 'links' ? 'block' : 'none'}">
+          <div class="card" style="border-color:rgba(56,189,248,.5);background:linear-gradient(135deg,rgba(56,189,248,.14),rgba(11,20,40,.95));display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;--i:0">
+            <div>
+              <b style="color:#7dd3fc">🌐 BBCC Official Website</b>
+              <div class="mut" style="font-size:.76rem">संस्थान के मुख्य वेबसाइट होम पेज पर जाएं</div>
+            </div>
+            <button type="button" class="btn sm" id="btnGoToWebsite">🌐 Go to Website ➔</button>
+          </div>
           <p class="mut" style="margin:0 0 12px;font-size:.82rem">सरकारी बोर्ड, एडमिट कार्ड, रिज़ल्ट, स्कॉलरशिप और पढ़ाई से जुड़े महत्वपूर्ण लिंक्स</p>
           ${isStaff ? `<div class="card" style="border-color:rgba(245,197,66,.5);background:linear-gradient(135deg,rgba(245,197,66,.1),rgba(56,189,248,.08),rgba(11,20,40,.95));margin-bottom:14px;--i:0">
             <h3 style="margin:0 0 10px;color:var(--gold)">➕ नया Useful Link जोड़ें</h3>
@@ -3135,6 +3149,7 @@ function openComplaintModal() {
       </div>`;
 
       $('#tabUlinks').onclick = () => { activeTab = 'links'; $('#tabUlinks').classList.add('on'); $('#tabSjobs').classList.remove('on'); $('#paneUlinks').style.display = 'block'; $('#paneSjobs').style.display = 'none'; };
+      if ($('#btnGoToWebsite')) $('#btnGoToWebsite').onclick = () => { location.hash = ''; websiteHome(false); };
       $('#tabSjobs').onclick = () => { activeTab = 'jobs'; $('#tabSjobs').classList.add('on'); $('#tabUlinks').classList.remove('on'); $('#paneSjobs').style.display = 'block'; $('#paneUlinks').style.display = 'none'; };
       if ($('#jobSearch')) {
         $('#jobSearch').oninput = () => {
