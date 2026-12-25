@@ -4481,13 +4481,26 @@ app.post('/api/openwa/class-schedules/:id/status', auth('admin', 'director'), wr
     if (!cs) return bad(res, 'Class Schedule नहीं मिला', 404);
     const st = ['on', 'off', 'pending'].includes(req.body.status) ? req.body.status : 'on';
     const ist = getIstNowParts();
-    await db.update('wa_class_schedules', cs.id, { todayStatus: st, todayStatusDate: ist.date });
+    await db.update('wa_class_schedules', cs.id, { todayStatus: st, todayStatusDate: ist.date, confirmedBy: `${req.user.name} (${req.user.role})` });
+    const fb = await getOpenWaDbFallback();
     if (req.body.sendNow === true) {
-        const fb = await getOpenWaDbFallback();
         const txt = st === 'off'
             ? renderClassTemplate(cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE, cs, ist.date)
             : renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
         await openwa.sendOpenWaText({ to: cs.groupJid, text: txt }, fb).catch(() => { });
+    }
+    const staffAccessRaw = await db.get('settings', 'openwa_staff_access').catch(() => null);
+    const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
+    const bothPhones = [...new Set([
+        staffAccess.adminNumber,
+        staffAccess.directorNumber,
+        ...(staffAccess.staffList || []).filter((x) => x.active !== false && (x.role === 'admin' || x.role === 'director')).map((x) => x.phone)
+    ].filter((p) => /^\d{10}$/.test(p)))];
+    const notifyTxt = st === 'on'
+        ? `✅ *Class ON Confirmed (${ist.date})*\n\n*${req.user.name} Sir* ने आज की *${cs.batchName}* (${format12hTime(cs.classTime)}) की क्लास *ON* कन्फ़र्म कर दी है।`
+        : `🚫 *Class OFF Confirmed (${ist.date})*\n\n*${req.user.name} Sir* ने आज की *${cs.batchName}* (${format12hTime(cs.classTime)}) की क्लास *OFF (अवकाश)* कन्फ़र्म कर दी है।`;
+    for (const tp of bothPhones) {
+        await openwa.sendOpenWaText({ to: tp, text: notifyTxt }, fb).catch(() => { });
     }
     res.json({ ok: true, status: st });
 }));

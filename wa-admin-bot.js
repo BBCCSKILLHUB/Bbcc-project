@@ -183,14 +183,29 @@ async function handleAdminWaMessage({
           return Math.abs((ah * 60 + am) - nowMin) - Math.abs((bh * 60 + bm) - nowMin);
         })[0];
       if (target) {
-        await db.update('wa_class_schedules', target.id, { todayStatus: nextStatus, todayStatusDate: ist.date });
+        await db.update('wa_class_schedules', target.id, {
+          todayStatus: nextStatus,
+          todayStatusDate: ist.date,
+          confirmedBy: `${member.name || member.role.toUpperCase()} (${member.role})`
+        });
         if (typeof runOpenWaAutomationTick === 'function') {
           runOpenWaAutomationTick().catch(() => { });
         }
-        if (nextStatus === 'on') {
-          await sendReply(`जी सर! मैंने आज (${ist.date}) के लिए *${target.batchName}* (${target.classTime}) की क्लास *ON* कर दी है। ✅\nअगर क्लास का समय हो गया है तो अभी "क्लास चल रही है" का रिमाइंडर भेजा जा रहा है, वरना 30 मिनट व 10 मिनट पहले सूचना जाएगी!`);
-        } else {
-          await sendReply(`जी सर! मैंने आज (${ist.date}) के लिए *${target.batchName}* की क्लास *OFF (अवकाश)* कर दी है। ✅\n*"${target.groupName}"* में अवकाश सूचना अभी भेज दी जा रही है।`);
+        const whoLabel = `${member.name || (member.role === 'director' ? 'Director' : 'Admin')} Sir`;
+        const bothPhones = [...new Set([
+          cfg.adminNumber,
+          cfg.directorNumber,
+          ...(cfg.staffList || []).filter((x) => x.active !== false && (x.role === 'admin' || x.role === 'director')).map((x) => x.phone)
+        ].filter((p) => /^\d{10}$/.test(p)))];
+        const fb = await getOpenWaDbFallback();
+        const notifyBothTxt = nextStatus === 'on'
+          ? `✅ *Class ON Confirmed (${ist.date})*\n\n*${whoLabel}* ने आज की *${target.batchName}* (${target.classTime}) की क्लास *ON* कन्फ़र्म कर दी है।\nअब *"${target.groupName}"* में रिमाइंडर अपने-आप चला जाएगा।`
+          : `🚫 *Class OFF Confirmed (${ist.date})*\n\n*${whoLabel}* ने आज की *${target.batchName}* (${target.classTime}) की क्लास *OFF (अवकाश)* कन्फ़र्म कर दी है।\n*"${target.groupName}"* में अवकाश सूचना भेजी जा रही है।`;
+        for (const tp of bothPhones) {
+          await openwa.sendOpenWaText({ to: tp, text: notifyBothTxt }, fb).catch(() => { });
+        }
+        if (!bothPhones.includes(ph)) {
+          await sendReply(notifyBothTxt);
         }
         return { handled: true };
       }
