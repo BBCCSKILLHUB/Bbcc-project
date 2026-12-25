@@ -17,6 +17,17 @@ function cleanPhone10(v) {
   return d.length >= 10 ? d.slice(-10) : d;
 }
 
+/** Returns unique 10-digit WhatsApp numbers for Admin and Director (primary + active staffList). */
+function getAdminDirectorPhones(cfg = {}) {
+  return [...new Set([
+    cfg.adminNumber,
+    cfg.directorNumber,
+    ...(Array.isArray(cfg.staffList) ? cfg.staffList : [])
+      .filter((x) => x && x.active !== false && (x.role === 'admin' || x.role === 'director'))
+      .map((x) => x.phone)
+  ].map(cleanPhone10).filter((p) => /^\d{10}$/.test(p)))];
+}
+
 function defaultPermsForRole(role) {
   const r = String(role || 'staff').toLowerCase();
   const out = {};
@@ -192,11 +203,7 @@ async function handleAdminWaMessage({
           runOpenWaAutomationTick().catch(() => { });
         }
         const whoLabel = `${member.name || (member.role === 'director' ? 'Director' : 'Admin')} Sir`;
-        const bothPhones = [...new Set([
-          cfg.adminNumber,
-          cfg.directorNumber,
-          ...(cfg.staffList || []).filter((x) => x.active !== false && (x.role === 'admin' || x.role === 'director')).map((x) => x.phone)
-        ].filter((p) => /^\d{10}$/.test(p)))];
+        const bothPhones = getAdminDirectorPhones(cfg);
         const fb = await getOpenWaDbFallback();
         const notifyBothTxt = nextStatus === 'on'
           ? `✅ *Class ON Confirmed (${ist.date})*\n\n*${whoLabel}* ने आज की *${target.batchName}* (${target.classTime}) की क्लास *ON* कन्फ़र्म कर दी है।\nअब *"${target.groupName}"* में रिमाइंडर अपने-आप चला जाएगा।`
@@ -515,5 +522,6 @@ async function handleAdminWaMessage({
 module.exports = {
   WA_STAFF_PERMS,
   normalizeWaStaffConfig,
+  getAdminDirectorPhones,
   handleAdminWaMessage
 };

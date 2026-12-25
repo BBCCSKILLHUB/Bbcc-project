@@ -5206,7 +5206,7 @@ function openComplaintModal() {
                     ${fld('adminNumber', '👑 Admin WhatsApp Number (10 अंक)', staffCfg.adminNumber || '', 'tel', 'maxlength="10" placeholder="9876543210"')}
                     ${fld('directorNumber', '👔 Director WhatsApp Number (10 अंक)', staffCfg.directorNumber || '', 'tel', 'maxlength="10" placeholder="9123456789"')}
                   </div>
-                  ${isAdm ? '<button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button>' : '<div class="mut" style="font-size:.76rem">🔒 नंबर व अधिकार बदलने की अनुमति सिर्फ Admin को है।</div>'}
+                  ${(isAdm || user.role === 'director') ? '<button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button>' : '<div class="mut" style="font-size:.76rem">🔒 नंबर व अधिकार बदलने की अनुमति सिर्फ Admin/Director को है।</div>'}
                 </form>
               </div>
 
@@ -5253,6 +5253,17 @@ function openComplaintModal() {
 
             <!-- TAB 6: Daily Class Group/Community Schedule (30m & 10m ON / OFF Confirmation) -->
             <div id="owaPaneClassalert" style="display:${owaTab === 'classalert' ? 'block' : 'none'}">
+              <div class="owa-card">
+                <h3 style="margin:0 0 6px;color:#25d366">👑 Admin व 👔 Director WhatsApp Number</h3>
+                <p class="mut" style="font-size:.76rem;margin:0 0 8px">इन दोनों नंबरों पर रोज़ क्लास से पहले <b>ON / OFF</b> पूछने वाला SMS और Test SMS जाएगा। ${!staffCfg.directorNumber ? '<span style="color:#ff8a80;font-weight:700">⚠️ अभी Director Number सेव नहीं है!</span>' : ''}</p>
+                <form id="owaClsNumsForm">
+                  <div class="two">
+                    ${fld('adminNumber', '👑 Admin WhatsApp Number (10 अंक)', staffCfg.adminNumber || '', 'tel', 'maxlength="10" placeholder="9876543210"')}
+                    ${fld('directorNumber', '👔 Director WhatsApp Number (10 अंक)', staffCfg.directorNumber || '', 'tel', 'maxlength="10" placeholder="9123456789"')}
+                  </div>
+                  ${(isAdm || user.role === 'director') ? '<button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button>' : ''}
+                </form>
+              </div>
               <div class="owa-card">
                 <h3 style="margin:0 0 6px;color:#25d366">🏫 Daily Class Group / Community Alert Setting</h3>
                 <p class="mut" style="font-size:.76rem;margin:0 0 10px">यहाँ रोज़ की क्लास का समय सेट करें। सेव करते ही Admin/Director को <b>Test SMS</b> जाएगा। रोज़ क्लास से पहले Admin व Director से <b>ON / OFF</b> पूछा जाएगा: <b>ON</b> बोलने पर ठीक <b>30 मिनट पहले</b> और <b>10 मिनट पहले</b> कक्षा सूचना जाएगी, और <b>OFF</b> बोलने पर अवकाश सूचना जाएगी।</p>
@@ -5545,23 +5556,28 @@ function openComplaintModal() {
           finally { b.disabled = false; b.textContent = '✨ BHARTI से Format & Bill बनाएँ'; }
         };
       }
-      const saveStaffCfg = async (nextCfg) => {
+      const saveStaffCfg = async (nextCfg, nextTab = 'adminwa') => {
         try {
           await api('/openwa/staff-access', { method: 'POST', body: nextCfg });
-          toast('WhatsApp Admin/Staff सेटिंग सेव हो गई ✅', 'ok');
-          owaTab = 'adminwa';
+          toast('WhatsApp Admin/Director सेटिंग सेव हो गई ✅', 'ok');
+          owaTab = nextTab;
           loadOpenWa();
         } catch (err) { toast(err.message, 'err'); }
       };
-      if (isAdm && $('#owaMainNumsForm', v)) {
-        $('#owaMainNumsForm', v).onsubmit = (e) => {
+      const bindMainNums = (formEl, nextTab) => {
+        if (!formEl) return;
+        formEl.onsubmit = (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           saveStaffCfg(Object.assign({}, staffCfg, {
             adminNumber: String(fd.get('adminNumber') || '').replace(/\D/g, '').slice(-10),
             directorNumber: String(fd.get('directorNumber') || '').replace(/\D/g, '').slice(-10)
-          }));
+          }), nextTab);
         };
+      };
+      if (isAdm || user.role === 'director') {
+        bindMainNums($('#owaMainNumsForm', v), 'adminwa');
+        bindMainNums($('#owaClsNumsForm', v), 'classalert');
       }
       if (isAdm && $('#owaAddStaffNumForm', v)) {
         $('#owaAddStaffNumForm', v).onsubmit = (e) => {

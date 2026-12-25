@@ -4168,7 +4168,7 @@ async function runOpenWaAutomationTick() {
         const nowTotalMin = nh * 60 + nmin;
         const staffAccessRaw = await db.get('settings', 'openwa_staff_access').catch(() => null);
         const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
-        const approverPhones = [...new Set([staffAccess.adminNumber, staffAccess.directorNumber].filter((p) => /^\d{10}$/.test(p)))];
+        const approverPhones = waAdminBot.getAdminDirectorPhones(staffAccess);
         const fb = await getOpenWaDbFallback();
 
         for (const cs of classSchedules) {
@@ -4246,8 +4246,12 @@ app.get('/api/openwa/staff-access', auth('admin', 'director'), wrap(async (req, 
     });
 }));
 
-app.post('/api/openwa/staff-access', auth('admin'), wrap(async (req, res) => {
-    const norm = waAdminBot.normalizeWaStaffConfig(req.body || {});
+app.post('/api/openwa/staff-access', auth('admin', 'director'), wrap(async (req, res) => {
+    const prev = await db.get('settings', 'openwa_staff_access').catch(() => null);
+    const body = req.user.role === 'admin'
+        ? (req.body || {})
+        : { ...(prev || {}), adminNumber: req.body?.adminNumber ?? prev?.adminNumber, directorNumber: req.body?.directorNumber ?? prev?.directorNumber };
+    const norm = waAdminBot.normalizeWaStaffConfig(body);
     await db.update('settings', 'openwa_staff_access', norm);
     res.json({ ok: true, config: norm });
 }));
@@ -4465,7 +4469,7 @@ app.post('/api/openwa/class-schedules', auth('admin', 'director'), wrap(async (r
     const ist = getIstNowParts();
     const staffAccessRaw = await db.get('settings', 'openwa_staff_access').catch(() => null);
     const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
-    const testTargets = [...new Set([staffAccess.adminNumber, staffAccess.directorNumber].filter((p) => /^\d{10}$/.test(p)))];
+    const testTargets = waAdminBot.getAdminDirectorPhones(staffAccess);
     const fb = await getOpenWaDbFallback();
     let testSent = 0;
     const testMsg = `✅ *Test SMS — Class Schedule Set!*\n\n📚 *Class:* ${doc.batchName}\n👥 *Group:* ${doc.groupName}\n🕒 *Daily Time:* ${format12hTime(doc.classTime)} IST\n\n🔔 अब रोज़ क्लास से पहले आपसे *ON / OFF* पूछा जाएगा:\n• *ON* रिप्लाई करने पर ठीक 30 min और 10 min पहले Group में सूचना जाएगी।\n• *OFF* रिप्लाई करने पर अवकाश सूचना (OFF) जाएगी।\n\n*ON Preview:*\n${renderClassTemplate(doc.onTemplate, doc, ist.date)}`;
@@ -4491,11 +4495,7 @@ app.post('/api/openwa/class-schedules/:id/status', auth('admin', 'director'), wr
     }
     const staffAccessRaw = await db.get('settings', 'openwa_staff_access').catch(() => null);
     const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
-    const bothPhones = [...new Set([
-        staffAccess.adminNumber,
-        staffAccess.directorNumber,
-        ...(staffAccess.staffList || []).filter((x) => x.active !== false && (x.role === 'admin' || x.role === 'director')).map((x) => x.phone)
-    ].filter((p) => /^\d{10}$/.test(p)))];
+    const bothPhones = waAdminBot.getAdminDirectorPhones(staffAccess);
     const notifyTxt = st === 'on'
         ? `✅ *Class ON Confirmed (${ist.date})*\n\n*${req.user.name} Sir* ने आज की *${cs.batchName}* (${format12hTime(cs.classTime)}) की क्लास *ON* कन्फ़र्म कर दी है।`
         : `🚫 *Class OFF Confirmed (${ist.date})*\n\n*${req.user.name} Sir* ने आज की *${cs.batchName}* (${format12hTime(cs.classTime)}) की क्लास *OFF (अवकाश)* कन्फ़र्म कर दी है।`;
