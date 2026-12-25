@@ -3860,6 +3860,16 @@ app.post('/api/openwa/config', auth('admin'), wrap(async (req, res) => {
     res.json(await openwa.checkOpenWaHealth(patch));
 }));
 
+app.post('/api/openwa/connect', auth('admin', 'director'), wrap(async (req, res) => {
+    const st = await openwa.startBuiltInWaSession();
+    res.json(st);
+}));
+
+app.post('/api/openwa/disconnect', auth('admin', 'director'), wrap(async (req, res) => {
+    const st = await openwa.stopBuiltInWaSession(req.body.logout !== false);
+    res.json(st);
+}));
+
 app.post('/api/openwa/send', auth('admin', 'director'), wrap(async (req, res) => {
     const fb = await getOpenWaDbFallback();
     const out = await openwa.sendOpenWaText({
@@ -4023,6 +4033,9 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
     setInterval(purgeExpiredChats, 10 * 60 * 1000);
     setInterval(syncSarkariJobsAuto, 60 * 60 * 1000); // Hourly BHARTI Sarkari Jobs auto-sync & expiry cleanup
     setTimeout(() => { syncSarkariJobsAuto().catch(() => { }); }, 15000);
+    if (fs.existsSync(path.join(__dirname, 'data', 'wa_auth', 'creds.json'))) {
+        setTimeout(() => { openwa.startBuiltInWaSession().catch(() => { }); }, 5000);
+    }
     // One-time BBCC welcome gift: grant +20 BBCC Coins to all existing students
     try {
         const allUsers = await db.all('users');

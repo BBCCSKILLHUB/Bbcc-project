@@ -3163,15 +3163,15 @@ function openComplaintModal() {
             const txt = $('#openWaDashStatus');
             const act = $('#openWaDashAction');
             if (!txt || !act) return;
-            if (!st.configured || !st.dashboardUrl) {
-              txt.textContent = '⚙️ OpenWA Render URL अभी सेट नहीं है — OpenWA Tab से सेट करें';
-              act.innerHTML = `<a class="btn sm" href="#/openwa">⚙️ OpenWA Tab खोलें</a>`;
+            if (st.mode === 'external' && st.dashboardUrl) {
+              txt.textContent = st.reachable ? `🟢 Online • Session: ${st.sessionId || 'default'}` : `⚠️ Gateway offline (${st.err || 'offline'})`;
+              act.innerHTML = `<a class="btn ghost sm" href="#/openwa">💬 OpenWA Tab</a><a class="btn sm" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" href="${esc(st.dashboardUrl)}" target="_blank" rel="noopener noreferrer">OpenWA Gateway ↗</a>`;
               return;
             }
             txt.textContent = st.reachable
-              ? `🟢 Online • Session: ${st.sessionId || 'default'}`
-              : `⚠️ Gateway unreachable (${st.err || 'offline'})`;
-            act.innerHTML = `<a class="btn ghost sm" href="#/openwa">💬 OpenWA Tab</a><a class="btn sm" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" href="${esc(st.dashboardUrl)}" target="_blank" rel="noopener noreferrer">OpenWA Gateway ↗</a>`;
+              ? `🟢 WhatsApp Connected (${st.phone ? '+' + st.phone : st.name || 'Active'})`
+              : (st.state === 'qr' ? '📷 QR तैयार है — स्कैन करने के लिए OpenWA Tab खोलें' : '⚪ Disconnected — OpenWA Tab से QR स्कैन करें');
+            act.innerHTML = `<a class="btn sm" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" href="#/openwa">💬 OpenWA Tab खोलें</a>`;
           }).catch(() => {
             const txt = $('#openWaDashStatus');
             if (txt) txt.textContent = '⚠️ OpenWA status लोड नहीं हो सका';
@@ -4910,44 +4910,77 @@ function openComplaintModal() {
       return;
     }
     const isAdm = S.user.role === 'admin';
-    v.innerHTML = `<div class="page"><h2>🟢 OpenWA Gateway <span class="live-dot">● Render</span></h2>${skel}</div>`;
+    v.innerHTML = `<div class="page"><h2>🟢 OpenWA Gateway <span class="live-dot">● In-App</span></h2>${skel}</div>`;
+    let pollTimer = null;
+    const stopPoll = () => { if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } };
     const loadOpenWa = async () => {
-      const st = await api('/openwa/status').catch((e) => ({ ok: false, configured: false, err: e.message }));
+      stopPoll();
+      const st = await api('/openwa/status').catch((e) => ({ ok: false, mode: 'builtin', state: 'disconnected', err: e.message }));
+      if (!document.body.contains(v)) return;
+      const isExt = st.mode === 'external' && st.dashboardUrl && st.dashboardUrl !== '#/openwa';
+      const stLbl = st.reachable
+        ? `🟢 Connected${st.phone ? ' (+' + esc(st.phone) + ')' : ''}${st.name ? ' • ' + esc(st.name) : ''}`
+        : (st.state === 'qr' ? '📷 QR तैयार है — WhatsApp से स्कैन करें' : (st.state === 'connecting' ? '⏳ कनेक्ट हो रहा है / QR बन रहा है...' : '⚪ Disconnected'));
+
       v.innerHTML = `<div class="page">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-          <h2 style="margin:0">🟢 OpenWA Gateway <span class="live-dot">● Render</span></h2>
+          <h2 style="margin:0">🟢 OpenWA WhatsApp Gateway <span class="live-dot">● Same App</span></h2>
           <a class="btn ghost sm" href="#/dash">← Dashboard</a>
         </div>
-        <div class="card" style="border-color:rgba(34,197,94,.5);background:linear-gradient(135deg,rgba(34,197,94,.14),rgba(11,20,40,.95));--i:0">
+        <div class="card" style="border-color:rgba(34,197,94,.55);background:linear-gradient(135deg,rgba(34,197,94,.14),rgba(11,20,40,.95));--i:0">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div>
-              <b style="color:#4ade80">${st.reachable ? '🟢 OpenWA Online' : (st.configured ? '⚠️ OpenWA Offline / Starting' : '⚙️ OpenWA URL सेट करें')}</b>
-              <div class="mut" style="font-size:.8rem">Session: <b>${esc(st.sessionId || 'default')}</b> • API Key: <b>${st.hasApiKey ? '✅ Saved' : '❌ Missing'}</b>${st.err && !st.reachable ? ' • ' + esc(st.err) : ''}</div>
+              <b style="color:#4ade80">${stLbl}</b>
+              <div class="mut" style="font-size:.78rem">
+                ${st.pacing ? `🛡️ Safe Pacing: ${st.pacing.enabled ? 'ON' : 'OFF'} • आज भेजे: ${st.pacing.sentToday}/${st.pacing.dailyCap}` : `Session: ${esc(st.sessionId || 'default')}`}
+                ${st.err && !st.reachable ? ` • <span style="color:#fca5a5">${esc(st.err)}</span>` : ''}
+              </div>
             </div>
-            ${st.dashboardUrl ? `<a class="btn sm" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" href="${esc(st.dashboardUrl)}" target="_blank" rel="noopener noreferrer">OpenWA Dashboard (New Tab) ↗</a>` : ''}
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${!isExt && !st.reachable ? '<button type="button" class="btn sm" id="btnOwaConnect">📲 QR Generate / Connect</button>' : ''}
+              ${!isExt && st.state !== 'disconnected' ? '<button type="button" class="btn red sm" id="btnOwaDisconnect">🔌 Disconnect</button>' : ''}
+              ${isExt ? `<a class="btn sm" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" href="${esc(st.dashboardUrl)}" target="_blank" rel="noopener noreferrer">External OpenWA ↗</a>` : ''}
+            </div>
           </div>
+          ${st.qrDataUrl ? `<div style="text-align:center;margin-top:14px;padding:14px;border-radius:14px;background:#fff;color:#0f172a;max-width:290px;margin-left:auto;margin-right:auto">
+            <img src="${esc(st.qrDataUrl)}" alt="WhatsApp QR" style="width:230px;height:230px;display:block;margin:0 auto">
+            <div style="font-size:.78rem;font-weight:700;margin-top:6px">WhatsApp → Linked Devices → Link a Device से स्कैन करें</div>
+          </div>` : ''}
         </div>
-        ${isAdm ? `<div class="card" style="--i:1">
-          <h3 style="margin:0 0 8px;color:var(--gold)">⚙️ Render OpenWA Service कनेक्ट करें</h3>
-          <p class="mut" style="font-size:.78rem;margin:0 0 10px">Render Blueprint (<code>render.yaml</code>) से <b>bbcc-openwa-gateway</b> डिप्लॉय करने के बाद उसका Render URL और API Key यहाँ सेव करें (या Render Env में डालें):</p>
-          <form id="owaCfgForm">
-            ${fld('baseUrl', 'OpenWA Render Service URL *', st.dashboardUrl || '', 'url', 'required placeholder="https://bbcc-openwa-gateway.onrender.com"')}
+        <div class="card" style="--i:1">
+          <h3 style="margin:0 0 8px">📤 WhatsApp संदेश भेजें (यहीं से)</h3>
+          <form id="owaSendForm">
+            ${fld('to', 'मोबाइल नंबर (10 अंक) *', '', 'text', 'required placeholder="9876543210"')}
+            <label>संदेश *</label><textarea name="text" rows="3" required maxlength="2000" placeholder="नमस्ते, BBCC Skill Hub से आवश्यक सूचना..."></textarea>
+            <button type="submit" class="btn block" id="btnOwaSend">📨 WhatsApp पर भेजें</button>
+          </form>
+        </div>
+        ${isAdm ? `<details class="card" style="--i:2">
+          <summary style="cursor:pointer;font-weight:700;color:var(--gold)">⚙️ वैकल्पिक: बाहरी OpenWA Server URL जोड़ें (अगर अलग होस्ट करें)</summary>
+          <form id="owaCfgForm" style="margin-top:10px">
+            ${fld('baseUrl', 'External OpenWA URL (खाली छोड़ें तो यहीं चलेगा)', isExt ? st.dashboardUrl : '', 'url', 'placeholder="https://..."')}
             <div class="two">
               ${fld('sessionId', 'Session Name', st.sessionId || 'default', 'text', 'maxlength="60"')}
-              ${fld('apiKey', st.hasApiKey ? 'नया API Key (बदलना हो तो)' : 'OpenWA Operator/Admin API Key *', '', 'password', 'placeholder="owa_k1_..."')}
+              ${fld('apiKey', 'API Key (वैकल्पिक)', '', 'password', 'placeholder="owa_k1_..."')}
             </div>
-            <button type="submit" class="btn block">💾 OpenWA Config Save करें</button>
+            <button type="submit" class="btn ghost block">💾 Save</button>
           </form>
-        </div>` : ''}
-        <div class="card" style="--i:2">
-          <h3 style="margin:0 0 8px">📤 WhatsApp संदेश भेजें (OpenWA Bridge)</h3>
-          <form id="owaSendForm">
-            ${fld('to', 'मोबाइल नंबर (10 अंक) या Chat ID *', '', 'text', 'required placeholder="9876543210"')}
-            <label>संदेश *</label><textarea name="text" rows="3" required maxlength="2000" placeholder="नमस्ते, BBCC Skill Hub से आवश्यक सूचना..."></textarea>
-            <button type="submit" class="btn block" id="btnOwaSend">📨 OpenWA से भेजें</button>
-          </form>
-        </div>
+        </details>` : ''}
       </div>`;
+
+      if ($('#btnOwaConnect')) {
+        $('#btnOwaConnect').onclick = async () => {
+          const b = $('#btnOwaConnect'); b.disabled = true; b.textContent = '⏳ QR बन रहा है...';
+          try { await api('/openwa/connect', { method: 'POST', body: {} }); loadOpenWa(); }
+          catch (err) { toast(err.message, 'err'); b.disabled = false; b.textContent = '📲 QR Generate / Connect'; }
+        };
+      }
+      if ($('#btnOwaDisconnect')) {
+        $('#btnOwaDisconnect').onclick = async () => {
+          try { await api('/openwa/disconnect', { method: 'POST', body: { logout: true } }); toast('WhatsApp डिस्कनेक्ट हो गया', 'ok'); loadOpenWa(); }
+          catch (err) { toast(err.message, 'err'); }
+        };
+      }
       if (isAdm && $('#owaCfgForm')) {
         $('#owaCfgForm').onsubmit = async (e) => {
           e.preventDefault();
@@ -4961,12 +4994,16 @@ function openComplaintModal() {
           e.preventDefault();
           const btn = $('#btnOwaSend'); if (btn) { btn.disabled = true; btn.textContent = '⏳ भेजा जा रहा है...'; }
           const d = Object.fromEntries(new FormData(e.target));
-          try { await api('/openwa/send', { method: 'POST', body: d }); toast('WhatsApp संदेश भेजा गया ✅', 'ok'); e.target.reset(); }
+          try { await api('/openwa/send', { method: 'POST', body: d }); toast('WhatsApp संदेश भेजा गया ✅', 'ok'); e.target.reset(); loadOpenWa(); }
           catch (err) { toast(err.message, 'err'); }
-          finally { if (btn) { btn.disabled = false; btn.textContent = '📨 OpenWA से भेजें'; } }
+          finally { if (btn) { btn.disabled = false; btn.textContent = '📨 WhatsApp पर भेजें'; } }
         };
       }
+      if (!isExt && (st.state === 'connecting' || st.state === 'qr')) {
+        pollTimer = setTimeout(() => { if (location.hash.startsWith('#/openwa')) loadOpenWa(); }, 2500);
+      }
     };
+    window.__reloadActiveView = loadOpenWa;
     loadOpenWa();
   }
 
