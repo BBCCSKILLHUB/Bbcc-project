@@ -1094,7 +1094,7 @@ app.post('/api/register', authLimit, wrap(async (req, res) => {
     if (r.error) return bad(res, r.error);
     const { seq, roll } = await nextRoll();
     const myRefCode = await makeUniqueReferralCode();
-    const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), status: 'active', unlockedLibrary: [], unlockedSeries: [], bbccCoins: 0, referralCode: myRefCode, referredBy: '', createdAt: new Date().toISOString() }, r.data);
+    const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), status: 'active', unlockedLibrary: [], unlockedSeries: [], bbccCoins: 20, bbccGift20Given: true, referralCode: myRefCode, referredBy: '', createdAt: new Date().toISOString() }, r.data);
     await db.insert('users', u);
     if (req.body.referralCode) await applyReferralBonus(u, req.body.referralCode);
     const freshU = await db.get('users', u.id);
@@ -1268,7 +1268,7 @@ app.post('/api/register/verified', authLimit, wrap(async (req, res) => {
         id: uid(), role: 'student', seq, roll,
         passHash: pw ? await hash(pw) : '',
         status: 'active', unlockedLibrary: [], unlockedSeries: [],
-        bbccCoins: 0, referralCode: myRefCode, referredBy: '',
+        bbccCoins: 20, bbccGift20Given: true, referralCode: myRefCode, referredBy: '',
         createdAt: new Date().toISOString()
     }, r.data);
     await db.insert('users', u);
@@ -3847,6 +3847,16 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
     setInterval(purgeExpiredChats, 10 * 60 * 1000);
     setInterval(syncSarkariJobsAuto, 60 * 60 * 1000); // Hourly BHARTI Sarkari Jobs auto-sync & expiry cleanup
     setTimeout(() => { syncSarkariJobsAuto().catch(() => { }); }, 15000);
+    // One-time BBCC welcome gift: grant +20 BBCC Coins to all existing students
+    try {
+        const allUsers = await db.all('users');
+        for (const stu of allUsers) {
+            if (normalizeRole(stu.role) === 'student' && !stu.bbccGift20Given) {
+                const nextCoins = Math.max(0, Math.round(Number(stu.bbccCoins) || 0)) + 20;
+                await db.update('users', stu.id, { bbccCoins: nextCoins, bbccGift20Given: true });
+            }
+        }
+    } catch (e) { }
     app.listen(PORT, () => {
         console.log('BBCC Hub running on port ' + PORT);
         const selfUrl = (process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || '').trim().replace(/\/$/, '');
