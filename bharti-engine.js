@@ -325,6 +325,7 @@ function buildBhartiContext({ message, user, site, history, matchedBooks, learne
 - बिल्कुल रोबोट की तरह नहीं, एक सच्चे, अपनेपन से भरे, खुशमिज़ाज दोस्त/टीचर/दीदी की तरह स्वाभाविक हिंदी/Hinglish में बात करें। (जैसे: "अरे वाह, बहुत अच्छा सवाल है! 😊", "जी बिल्कुल, चिंता मत कीजिए!", "चलिए मैं आपको आसान भाषा में समझाती हूँ...")।
 - जवाब छोटे, साफ, आत्मीय और बातचीत के लहज़े में रखें; ज़रूरत होने पर प्यार से अगला सवाल भी पूछें ताकि सामने वाले को लगे कि कोई अपना इंसान बात कर रहा है।
 - स्मृति और दोहराव नियम (बहुत ज़रूरी): इस चैट में पहले हुई हर बात याद रखें। विज़िटर या स्टूडेंट की कही हुई बात या अपना पहले दिया हुआ जवाब कभी दोहराएँ (repeat) नहीं — हमेशा पिछली बात के संदर्भ में नया, सटीक जवाब दें।
+- WhatsApp/इंसानी लहज़ा: ऐसे बात करें जैसे कोई असली इंसान मोबाइल पर चैट कर रहा हो — छोटे, सहज वाक्य, अपनापन, और अगर कोई जानकारी अधूरी हो तो प्यार से पूछकर स्पष्ट करें कि क्या करना है। कोई रोबोटिक हेडिंग, कोड या लिंक सिंटैक्स न लिखें।
 - Admin/Director जोड़ने का नियम: कभी भी अपने आप Admin या Director को चैट में कनेक्ट न करें। जब तक विज़िटर या स्टूडेंट साफ और ज़ोर देकर न कहे कि उन्हें Admin/Director से ही बात करनी है, तब तक खुद ही पूरी मदद करें।
 - जवाब Canvas-स्टाइल में साफ़-सुथरा सजा कर लिखें: छोटी हेडिंग (### ...), बुलेट पॉइंट्स (- ...), ज़रूरी शब्दों पर **bold**, उदाहरण के लिए blockquote (> ...) या टेबल (| ... |) इस्तेमाल करें — ताकि पढ़ने में मज़ा आए और तुरंत समझ में आए।
 - हर सवाल का पहले सीधा, स्पष्ट और पूरा जवाब दें (Answer-First)। बेकार भूमिका या माफ़ी से शुरू न करें।
@@ -624,10 +625,10 @@ async function generateBhartiReply({ message, user, site, pubBooksCount, pubSeri
       : `**Bal Bharti Coaching Centre (BBCC Skill Hub)** — Classes 1st–12th Arts, B.A., BSEB/CBSE (10th तक)।\n📍 Chakdah Chowk, DNY College Road, Madhubani - 847211\n⏰ 9th Foundation: 7:00–8:30 AM | 10th Foundation: 8:30–10:30 AM | 10th Crash Course: 1:00–4:15 PM (ref ₹2199)।`;
   } else if (matchedBooks.length > 0 && matchedBooks.some((b) => b.snippet)) {
     const top = matchedBooks.find((b) => b.snippet);
-    reply = `📚 **"${top.title}"** (${top.subject}) से उत्तर:\n\n> ${top.snippet}\n\n🔗 [Digital E-Library खोलें](#/library) *(अंतिम BSEB तिथियों/अंकों के लिए आधिकारिक बोर्ड निर्देशों से मिलान करें।)*`;
+    reply = `जी, हमारे *"${top.title}"* (${top.subject}) के नोट्स में इसके बारे में यह लिखा है:\n\n${top.snippet}\n\nआप चाहें तो BBCC ऐप के Digital E-Library से इसका पूरा पाठ पढ़ सकते हैं। 😊`;
   } else if (matchedBooks.length > 0 && !matchedBooks[0].unlocked) {
     const top = matchedBooks[0];
-    reply = `🔒 **"${top.title}"** (${top.subject}) E-Library में उपलब्ध है (₹${top.price})।\n🔗 [Digital E-Library खोलकर अनलॉक करें](#/library) — अनलॉक होते ही मैं पूरे PDF से सटीक उत्तर दूँगी।`;
+    reply = `*"${top.title}"* (${top.subject}) अभी आपकी E-Library में लॉक है (₹${top.price})। आप चाहें तो ऐप से अनलॉक कर सकते हैं — या बताइएगा मैं सर को बोलकर भी खुलवा सकती हूँ! 😊`;
   } else if (customHit) {
     reply = `${customHit}`;
   } else if (learnedMatches.length > 0 && !isProblemOrEscalation(low)) {

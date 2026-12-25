@@ -1,4 +1,4 @@
-// WhatsApp Admin / Director / Staff Command Center & Granular Permission Engine
+// Human-like WhatsApp Admin / Director / Staff Assistant (BHARTI) with Granular Permissions
 const WA_STAFF_PERMS = [
   { key: 'student_list', num: '1', label: '🎓 Student & Due List देखें' },
   { key: 'new_admission', num: '2', label: '➕ New Admission करें' },
@@ -10,7 +10,7 @@ const WA_STAFF_PERMS = [
   { key: 'send_bill', num: '8', label: '🖼️ किसी Student को Bill Photo भेजें' }
 ];
 
-const pendingSessions = new Map(); // phone -> { action, step, data, ts }
+const pendingSessions = new Map(); // phone -> { action, data, ts }
 
 function cleanPhone10(v) {
   const d = String(v || '').replace(/\D/g, '');
@@ -72,11 +72,15 @@ function hasWaPerm(member, permKey) {
   return Boolean(member.permissions && member.permissions[permKey] === true);
 }
 
-function buildMenuMessage(member) {
+function buildHumanGreeting(member, showExplicitList = false) {
   const allowed = WA_STAFF_PERMS.filter((p) => hasWaPerm(member, p.key));
-  const roleTag = String(member.role || 'STAFF').toUpperCase();
-  const btns = allowed.map((p) => `*[ ${p.num} ]* ${p.label}`).join('\n');
-  return `🙏 नमस्ते *${member.name || roleTag}* (${roleTag})!\nमैं *भारती (BHARTI)* हूँ — आपका BBCC WhatsApp असिस्टेंट।\n\n👇 नीचे से कोई भी काम चुनने के लिए उसका *नंबर (1-${allowed.length})* या सीधे काम लिखकर भेजें:\n\n${btns}\n\n💡 _उदाहरण:_\n• "1" या "student list do"\n• "2" या "new admission Rahul, पिता Mohan, 9876543210, 10th, Madhubani"\n• "unlock pdf Rahul ke liye Science"\n• "block 9876543210"\n• "sabko 09:00, 18:00 baje daily reminder laga do"\n• "Rahul ko bill bhejo"`;
+  const title = member.role === 'admin' || member.role === 'director' ? 'सर' : 'जी';
+  if (!showExplicitList) {
+    const shortCaps = allowed.map((p) => p.label.replace(/^[^\s]+\s*/, '')).slice(0, 5).join(', ');
+    return `नमस्ते ${member.name || ''} ${title}! 😊 मैं भारती बोल रही हूँ।\n\nबताइए, अभी क्या काम करना है? आप मुझसे बिल्कुल आराम से अपनी भाषा में बात कर सकते हैं — जैसे ${shortCaps} या कुछ भी और। अगर आपको सारे काम की पूरी लिस्ट देखनी हो तो बस *"लिस्ट दिखाओ"* लिख दीजिएगा!`;
+  }
+  const listLines = allowed.map((p) => `${p.num}. ${p.label}`).join('\n');
+  return `जी ${member.name || ''} ${title}, ये रहे वो सारे काम जो मैं आपके लिए अभी यहीं WhatsApp से कर सकती हूँ:\n\n${listLines}\n\nआप बस नंबर बोल दें या सीधे लिख दें कि किस छात्र/ग्रुप के लिए क्या करना है — मैं आगे का स्टेप खुद समझा दूँगी। 😊`;
 }
 
 async function findStudentByQuery(db, q) {
@@ -92,6 +96,45 @@ async function findStudentByQuery(db, q) {
   const byRoll = students.find((s) => String(s.roll || '').toLowerCase() === query);
   if (byRoll) return byRoll;
   return students.find((s) => String(s.name || '').toLowerCase().includes(query) || String(s.roll || '').toLowerCase().includes(query)) || null;
+}
+
+async function inferStaffIntentWithGemini({ message, history, member }) {
+  const key = String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim().replace(/[\r\n\t'"`]/g, '');
+  if (!key) return null;
+  const histTxt = (history || []).slice(-8).map((m) => `${m.sender === 'user' ? member.name : 'Bharti'}: ${m.text}`).join('\n');
+  const prompt = `Tum "Bharti" ho — Bal Bharti Coaching Centre (BBCC) ki ek samajhdar, natural, human WhatsApp assistant.
+Samne wale ${member.role} (${member.name}) ne yeh message bheja hai:
+"${message}"
+
+Pichli baatcheet:
+${histTxt || 'Koi pichli baat nahi'}
+
+Identify karo ki unhe kya kaam karwana hai. Sirf valid JSON object do (bina markdown ke):
+{
+  "action": "chat" | "menu" | "student_list" | "due_list" | "new_admission" | "unlock_pdf" | "block_student" | "unblock_student" | "raw_data" | "due_reminder" | "group_schedule" | "send_bill",
+  "studentQuery": "student name/roll/phone if mentioned else ''",
+  "bookQuery": "book/series/pdf name if mentioned else ''",
+  "times": ["09:00"] or [],
+  "humanReply": "Agar action 'chat' hai ya koi detail missing hai (jaise admission ke liye naam/mobile nahi diya), to ek natural, warm, human Hindi/Hinglish mein jawab ya sawaal likho. Bilkul bot/template jaisa mat likhna!"
+}`;
+  for (const model of [(process.env.GEMINI_MODEL || '').trim(), 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(Boolean)) {
+    try {
+      const ac = new AbortController();
+      const tm = setTimeout(() => ac.abort(), 9000);
+      const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: 420 } };
+      if (model.includes('2.5')) body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal
+      });
+      clearTimeout(tm);
+      if (!resp.ok) continue;
+      const d = await resp.json();
+      const raw = (d?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought && p.text).map((p) => p.text).join('\n');
+      const s = raw.indexOf('{'), e = raw.lastIndexOf('}');
+      if (s >= 0 && e > s) return JSON.parse(raw.slice(s, e + 1));
+    } catch { }
+  }
+  return null;
 }
 
 async function handleAdminWaMessage({
@@ -112,74 +155,55 @@ async function handleAdminWaMessage({
     await openwa.sendOpenWaText({ to: jid, text: replyText }, fb);
   };
 
-  // 1. Menu / Hi trigger
-  if (/^(hi|hii|hlo|hello|hey|namaste|menu|help|start|list|0|भारती|bharti)$/i.test(low)) {
+  if (/^(hi|hii|hlo|hello|hey|namaste|pranam|नमस्ते|प्रणाम)$/i.test(low)) {
     pendingSessions.delete(ph);
-    await sendReply(buildMenuMessage(member));
+    await sendReply(buildHumanGreeting(member, false));
+    return { handled: true };
+  }
+  if (/^(menu|list|help|start|0|लिस्ट|मेनू|list dikhao|लिस्ट दिखाओ)$/i.test(low)) {
+    pendingSessions.delete(ph);
+    await sendReply(buildHumanGreeting(member, true));
     return { handled: true };
   }
 
-  // 2. Check active multi-step prompt session (e.g., user typed "2" or "3" first)
   const sess = pendingSessions.get(ph);
   if (sess && (Date.now() - sess.ts) < 5 * 60 * 1000) {
-    if (/^(cancel|band|ruko|exit)$/i.test(low)) {
+    if (/^(cancel|band|ruko|exit|छोड़ो|रहने दो)$/i.test(low)) {
       pendingSessions.delete(ph);
-      await sendReply('ठीक है, यह काम रद्द कर दिया गया है। मेनू देखने के लिए *Hi* लिखें।');
+      await sendReply('ठीक है सर, मैंने इसे रोक दिया है। जब भी ज़रूरत हो बताइएगा। 😊');
       return { handled: true };
     }
-    if (sess.action === 'new_admission') {
-      pendingSessions.delete(ph);
-      return await executeNewAdmission(msg);
-    }
-    if (sess.action === 'unlock_pdf') {
-      pendingSessions.delete(ph);
-      return await executeUnlockPdf(msg);
-    }
-    if (sess.action === 'block_student') {
-      pendingSessions.delete(ph);
-      return await executeBlockStudent(msg, !/unblock|active|खोल/i.test(low));
-    }
-    if (sess.action === 'raw_data') {
-      pendingSessions.delete(ph);
-      return await executeRawData(msg);
-    }
-    if (sess.action === 'due_reminder') {
-      pendingSessions.delete(ph);
-      return await executeDueReminder(msg);
-    }
-    if (sess.action === 'group_schedule') {
-      pendingSessions.delete(ph);
-      return await executeGroupSchedule(msg);
-    }
-    if (sess.action === 'send_bill') {
-      pendingSessions.delete(ph);
-      return await executeSendBill(msg);
-    }
+    pendingSessions.delete(ph);
+    if (sess.action === 'new_admission') return await executeNewAdmission(msg);
+    if (sess.action === 'unlock_pdf') return await executeUnlockPdf(msg);
+    if (sess.action === 'block_student') return await executeBlockStudent(msg, !/unblock|active|खोल/i.test(low));
+    if (sess.action === 'raw_data') return await executeRawData(msg);
+    if (sess.action === 'due_reminder') return await executeDueReminder(msg);
+    if (sess.action === 'group_schedule') return await executeGroupSchedule(msg);
+    if (sess.action === 'send_bill') return await executeSendBill(msg);
   }
 
-  // Helper Executors
-  async function executeStudentList(filterText = '') {
+  async function executeStudentList(onlyDue = false) {
     if (!hasWaPerm(member, 'student_list')) {
-      await sendReply('🔒 माफ़ कीजिए, आपके नंबर को *Student List* देखने की अनुमति नहीं है। Admin से अनुमति लें।');
+      await sendReply('माफ़ कीजिएगा, अभी आपके नंबर पर Student List देखने की अनुमति चालू नहीं है। कृपया Admin से इसे ऑन करवा लें।');
       return { handled: true };
     }
     const users = await db.all('users');
     let students = users.filter((u) => String(u.role || '').toLowerCase() === 'student');
-    const onlyDue = /due|बकाया|fee|pending/i.test(filterText);
     if (onlyDue) students = students.filter((s) => (Number(s.offlineDueFee) || 0) > 0);
     if (!students.length) {
-      await sendReply(onlyDue ? '✅ अभी किसी भी छात्र पर कोई बकाया फीस नहीं है।' : '📭 अभी पोर्टल पर कोई Student दर्ज नहीं है।');
+      await sendReply(onlyDue ? 'बढ़िया बात है! अभी किसी भी छात्र पर कोई बकाया फीस नहीं है। 😊' : 'अभी हमारे पोर्टल पर कोई Student रजिस्टर नहीं मिला।');
       return { handled: true };
     }
     const top = students.slice(0, 25);
-    const lines = top.map((s, i) => `${i + 1}. *${s.name}* (${s.roll || '-'})\n   📱 ${s.phone || '-'} | 📚 ${s.course || '-'}${Number(s.offlineDueFee) > 0 ? ` | 💰 Due: *₹${s.offlineDueFee}*` : ''}${s.status === 'inactive' ? ' | 🚫 Blocked' : ''}`);
-    await sendReply(`🎓 *${onlyDue ? 'बकाया फीस वाले Students' : 'BBCC Student List'} (${students.length})*\n\n${lines.join('\n')}${students.length > 25 ? `\n\n_...और ${students.length - 25} छात्र हैं_` : ''}`);
+    const lines = top.map((s, i) => `${i + 1}. ${s.name} (${s.roll || '-'}) — 📱 ${s.phone || '-'}${s.course ? ', ' + s.course : ''}${Number(s.offlineDueFee) > 0 ? `, बकाया ₹${s.offlineDueFee}` : ''}${s.status === 'inactive' ? ' [Blocked]' : ''}`);
+    await sendReply(`जी बिल्कुल! अभी कुल ${students.length} ${onlyDue ? 'बकाया फीस वाले ' : ''}छात्र हैं:\n\n${lines.join('\n')}${students.length > 25 ? `\n\n(...और ${students.length - 25} छात्र पोर्टल पर हैं)` : ''}\n\nअगर इनमें से किसी का बिल भेजना हो, PDF खोलनी हो या ब्लॉक करना हो तो बस नाम बता दीजिए।`);
     return { handled: true };
   }
 
   async function executeNewAdmission(inputText) {
     if (!hasWaPerm(member, 'new_admission')) {
-      await sendReply('🔒 आपके नंबर को *New Admission* करने की अनुमति नहीं है।');
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर New Admission करने की अनुमति अभी बंद है।');
       return { handled: true };
     }
     const clean = inputText.replace(/^(new\s*admission|admission|admit|नया\s*एडमिशन)\s*[:\-]?\s*/i, '').trim();
@@ -194,57 +218,41 @@ async function handleAdminWaMessage({
 
     if (!name || !/^\d{10}$/.test(phoneNum)) {
       pendingSessions.set(ph, { action: 'new_admission', ts: Date.now() });
-      await sendReply('➕ *New Admission के लिए यह जानकारी एक मैसेज में भेजें:*\n`नाम, पिता का नाम, 10-अंक मोबाइल, कोर्स, पता`\n\n_उदाहरण:_ `Amit Kumar, Suresh Yadav, 9876543210, 10th Crash, Madhubani`');
+      await sendReply('जी बिल्कुल, मैं अभी नया एडमिशन कर देती हूँ! 😊\nबस मुझे उस छात्र का *नाम, पिता का नाम, 10-अंक का मोबाइल नंबर, कोर्स और पता* एक साथ लिखकर भेज दीजिए।\n\nजैसे: _Amit Kumar, Suresh Yadav, 9876543210, 10th Crash, Madhubani_');
       return { handled: true };
     }
     const users = await db.all('users');
     if (users.some((u) => cleanPhone10(u.phone) === phoneNum)) {
-      await sendReply(`⚠️ यह मोबाइल नंबर (*${phoneNum}*) पहले से रजिस्टर है।`);
+      await sendReply(`अरे, यह मोबाइल नंबर (${phoneNum}) तो पहले से ही किसी छात्र के नाम पर दर्ज है! कृपया दूसरा नंबर बताइएगा।`);
       return { handled: true };
     }
     const { seq, roll } = await nextRoll();
     const refCode = await makeUniqueReferralCode();
     const defaultPw = phoneNum.slice(-6);
     const stuDoc = {
-      id: uid(),
-      role: 'student',
-      seq,
-      roll,
-      name: name.slice(0, 80),
-      fatherName: fatherName.slice(0, 80),
-      phone: phoneNum,
-      email: '',
-      course: course.slice(0, 80),
-      address: address.slice(0, 200),
-      passHash: await hash(defaultPw),
-      status: 'active',
-      unlockedLibrary: [],
-      unlockedSeries: [],
-      bbccCoins: 20,
-      bbccGift20Given: true,
-      referralCode: refCode,
-      referredBy: '',
+      id: uid(), role: 'student', seq, roll,
+      name: name.slice(0, 80), fatherName: fatherName.slice(0, 80), phone: phoneNum, email: '',
+      course: course.slice(0, 80), address: address.slice(0, 200), passHash: await hash(defaultPw),
+      status: 'active', unlockedLibrary: [], unlockedSeries: [],
+      bbccCoins: 20, bbccGift20Given: true, referralCode: refCode, referredBy: '',
       createdAt: new Date().toISOString()
     };
     await db.insert('users', stuDoc);
-    await sendReply(`✅ *New Admission पूरा हो गया!*\n\n• *नाम:* ${stuDoc.name}\n• *Roll No.:* ${stuDoc.roll}\n• *मोबाइल:* ${stuDoc.phone}\n• *Course:* ${stuDoc.course}\n• *Default Password:* \`${defaultPw}\`\n• *Bonus:* 🪙 20 BBCC Coins`);
+    await sendReply(`बधाई हो! *${stuDoc.name}* का एडमिशन पूरा हो गया है। 🎉\n\nउनका नया Roll No. *${stuDoc.roll}* है (कोर्स: ${stuDoc.course}, मोबाइल: ${stuDoc.phone})। मैंने लॉगिन के लिए उनका डिफ़ॉल्ट पासवर्ड \`${defaultPw}\` सेट कर दिया है और स्वागत के तौर पर 20 BBCC Coins भी दे दिए हैं।`);
     return { handled: true };
   }
 
   async function executeUnlockPdf(inputText) {
     if (!hasWaPerm(member, 'unlock_pdf')) {
-      await sendReply('🔒 आपके नंबर को *PDF / Series Unlock* करने की अनुमति नहीं है।');
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर PDF या Series अनलॉक करने की अनुमति नहीं है।');
       return { handled: true };
     }
-    const [books, seriesList] = await Promise.all([db.all('library'), db.all('series')]);
+    const [books, seriesList, users] = await Promise.all([db.all('library'), db.all('series'), db.all('users')]);
     const clean = inputText.replace(/^(unlock|open|खोलो|अनलॉक)\s*(pdf|ebook|e-book|book|series)?\s*[:\-]?\s*/i, '').trim();
-    const users = await db.all('users');
     const students = users.filter((u) => String(u.role || '').toLowerCase() === 'student');
     const phMatch = clean.match(/([6-9]\d{9})/);
     let stu = phMatch ? students.find((s) => cleanPhone10(s.phone) === phMatch[1]) : null;
-    if (!stu) {
-      stu = students.find((s) => clean.toLowerCase().includes(String(s.name || '').toLowerCase()) || (s.roll && clean.toLowerCase().includes(String(s.roll).toLowerCase())));
-    }
+    if (!stu) stu = students.find((s) => clean.toLowerCase().includes(String(s.name || '').toLowerCase()) || (s.roll && clean.toLowerCase().includes(String(s.roll).toLowerCase())));
     let matchedBook = books.find((b) => clean.toLowerCase().includes(String(b.title || '').toLowerCase()));
     let matchedSeries = seriesList.find((sr) => clean.toLowerCase().includes(String(sr.title || '').toLowerCase()));
     if (!matchedBook && !matchedSeries) {
@@ -254,54 +262,54 @@ async function handleAdminWaMessage({
     }
     if (!stu || (!matchedBook && !matchedSeries)) {
       pendingSessions.set(ph, { action: 'unlock_pdf', ts: Date.now() });
-      const sampleItems = [...seriesList.slice(0, 4).map((x) => `📁 ${x.title}`), ...books.slice(0, 5).map((x) => `📕 ${x.title}`)].join('\n');
-      await sendReply(`🔓 *PDF / Series Unlock करने के लिए छात्र का नाम/मोबाइल और किताब का नाम लिखें:*\n_उदाहरण:_ \`Rahul 9876543210 ke liye Science unlock karo\`\n\n*उपलब्ध सामग्री:*\n${sampleItems || 'कोई सामग्री नहीं'}`);
+      const sampleItems = [...seriesList.slice(0, 4).map((x) => x.title), ...books.slice(0, 4).map((x) => x.title)].join(', ');
+      await sendReply(`ज़रूर! बस मुझे साफ-साफ बता दीजिए कि *किस छात्र* (नाम या मोबाइल) के लिए *कौन-सी किताब/सीरीज़* खोलनी है?\n\nजैसे अभी लाइब्रेरी में ये उपलब्ध हैं: ${sampleItems || 'E-Library आइटम्स'}।`);
       return { handled: true };
     }
     if (matchedBook) {
       const arr = Array.isArray(stu.unlockedLibrary) ? stu.unlockedLibrary.slice() : [];
       if (!arr.includes(matchedBook.id)) arr.push(matchedBook.id);
       await db.update('users', stu.id, { unlockedLibrary: arr });
-      await sendReply(`🔓 *अनलॉक सफल!*\n• Student: *${stu.name}* (${stu.roll || '-'})\n• E-Book/PDF: *${matchedBook.title}*`);
+      await sendReply(`हो गया! मैंने *${stu.name}* (${stu.roll || '-'}) के लिए *"${matchedBook.title}"* अनलॉक कर दिया है। अब वे ऐप में इसे आराम से पढ़ सकते हैं। 😊`);
     } else if (matchedSeries) {
       const arr = Array.isArray(stu.unlockedSeries) ? stu.unlockedSeries.slice() : [];
       if (!arr.includes(matchedSeries.id)) arr.push(matchedSeries.id);
       await db.update('users', stu.id, { unlockedSeries: arr });
-      await sendReply(`🔓 *Series अनलॉक सफल!*\n• Student: *${stu.name}* (${stu.roll || '-'})\n• Series: *${matchedSeries.title}*`);
+      await sendReply(`हो गया! मैंने *${stu.name}* (${stu.roll || '-'}) के लिए पूरी *"${matchedSeries.title}"* सीरीज़ खोल दी है। 😊`);
     }
     return { handled: true };
   }
 
   async function executeBlockStudent(inputText, shouldBlock = true) {
     if (!hasWaPerm(member, 'block_student')) {
-      await sendReply('🔒 आपके नंबर को *Student Block / Unblock* करने की अनुमति नहीं है।');
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर किसी छात्र को Block/Unblock करने की अनुमति नहीं है।');
       return { handled: true };
     }
     const clean = inputText.replace(/^(block|unblock|ब्लॉक|अनलॉक|खोलो)\s*(student|छात्र)?\s*[:\-]?\s*/i, '').trim();
     const stu = await findStudentByQuery(db, clean);
     if (!stu) {
       pendingSessions.set(ph, { action: 'block_student', ts: Date.now() });
-      await sendReply('🚫 *किस छात्र को Block या Unblock करना है?*\nकृपया उसका *मोबाइल नंबर, Roll No. या नाम* लिखें (जैसे: `block 9876543210` या `unblock Rahul`)।');
+      await sendReply('बताइए किस छात्र को Block या Unblock करना है? बस उनका नाम, Roll No. या मोबाइल नंबर लिख दीजिए।');
       return { handled: true };
     }
-    const nextStatus = shouldBlock ? 'inactive' : 'active';
-    await db.update('users', stu.id, { status: nextStatus });
-    await sendReply(`${shouldBlock ? '🚫 *Student Block हो गया*' : '✅ *Student Unblock (Active) हो गया*'}\n• नाम: *${stu.name}* (${stu.roll || '-'})\n• मोबाइल: ${stu.phone}`);
+    await db.update('users', stu.id, { status: shouldBlock ? 'inactive' : 'active' });
+    await sendReply(shouldBlock
+      ? `ठीक है, मैंने *${stu.name}* (${stu.roll || stu.phone}) का अकाउंट अभी ब्लॉक कर दिया है। अब वे पोर्टल में लॉगिन नहीं कर पाएंगे।`
+      : `बढ़िया! मैंने *${stu.name}* (${stu.roll || stu.phone}) का अकाउंट फिर से चालू (Active) कर दिया है।`);
     return { handled: true };
   }
 
   async function executeRawData(inputText) {
     if (!hasWaPerm(member, 'raw_data')) {
-      await sendReply('🔒 आपके नंबर को *Raw Data Format* करने की अनुमति नहीं है।');
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Raw Data प्रोसेस करने की अनुमति नहीं है।');
       return { handled: true };
     }
     const parsed = await bharti.parseAndFormatRawStudentsWithBharti(inputText);
     if (!parsed.length) {
       pendingSessions.set(ph, { action: 'raw_data', ts: Date.now() });
-      await sendReply('🧾 *Students का Raw Data पेस्ट करें:*\n_उदाहरण:_\n`Rahul Kumar, 9876543210, 10th, Adm 10-01-2026, Paid 500 on 15-01-2026, Due 500`');
+      await sendReply('ठीक है, आप सभी छात्रों का रफ़ (Raw) डेटा यहाँ पेस्ट कर दीजिए — जिसमें उनका नाम, मोबाइल, एडमिशन डेट, कितना जमा किया और कितना बकाया है लिखा हो। मैं सबको साफ फॉर्मेट में सेट करके बिल बना दूँगी!');
       return { handled: true };
     }
-    const fb = await getOpenWaDbFallback();
     const previews = [];
     for (const r of parsed) {
       const id = 'wa_rec_' + r.phone;
@@ -309,19 +317,19 @@ async function handleAdminWaMessage({
       const ex = await db.get('wa_student_records', id).catch(() => null);
       if (ex) await db.update('wa_student_records', id, doc);
       else await db.insert('wa_student_records', doc);
-      previews.push(`✅ *${r.name}* (${r.phone})\n${r.formattedSms}`);
+      previews.push(`${r.name} (${r.phone}):\n${r.formattedSms}`);
       if (/send|bhej|भेज/i.test(inputText)) {
         const bill = billGen.generateBillPngBuffer(doc);
         await openwa.sendOpenWaImage({ to: r.phone, imageBuffer: bill.buffer, caption: r.formattedSms });
       }
     }
-    await sendReply(`🧾 *${parsed.length} Students का डेटा सेट व मेमोरी में सेव हो गया:*\n\n${previews.slice(0, 5).join('\n\n---\n\n')}${!/send|bhej|भेज/i.test(inputText) ? '\n\n💡 _इन्हें WhatsApp पर भेजने के लिए डेटा के साथ "send" लिखें या #/openwa के Raw Data टैब से एक क्लिक में भेजें।_' : ''}`);
+    await sendReply(`मैंने ${parsed.length} छात्रों का पूरा डेटा अच्छे से फॉर्मेट करके याद कर लिया है:\n\n${previews.slice(0, 4).join('\n\n')}${!/send|bhej|भेज/i.test(inputText) ? '\n\nअगर इन सभी को WhatsApp पर बिल फोटो भेजना हो तो बस डेटा के साथ "send" लिख दीजिए या पोर्टल से भेज दीजिएगा! 😊' : '\n\n✅ सभी को उनके WhatsApp पर Bill Photo और मैसेज भेज दिया गया है!'}`);
     return { handled: true };
   }
 
   async function executeDueReminder(inputText) {
     if (!hasWaPerm(member, 'due_reminder')) {
-      await sendReply('🔒 आपके नंबर को *Reminder Schedule* बदलने की अनुमति नहीं है।');
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Reminder Schedule बदलने की अनुमति नहीं है।');
       return { handled: true };
     }
     const times = [...new Set([...inputText.matchAll(/\b(\d{1,2}:\d{2})\b/g)].map((m) => {
@@ -330,20 +338,19 @@ async function handleAdminWaMessage({
     }))].slice(0, 6);
     if (!times.length) {
       pendingSessions.set(ph, { action: 'due_reminder', ts: Date.now() });
-      await sendReply('⏰ *Daily Due Fee Reminder का समय लिखें (24-घंटे के फॉर्मेट में):*\n_उदाहरण:_ `09:00, 18:00 daily`');
+      await sendReply('बताइए रोज़ किस-किस समय पर बकाया फीस वालों को रिमाइंडर भेजना है? जैसे आप लिख सकते हैं: _09:00, 18:00 daily_');
       return { handled: true };
     }
     const cur = await getDueScheduleConfig();
     const freq = /week/i.test(inputText) ? 'weekly' : (/2\s*day/i.test(inputText) ? 'every_2_days' : 'daily');
-    const next = Object.assign({}, cur, { enabled: true, times, frequency: freq, updatedAt: new Date().toISOString() });
-    await db.update('settings', 'openwa_due_schedule', next);
-    await sendReply(`⏰ *Daily Reminder सेट हो गया!*\n• Status: ✅ Active\n• समय (IST): *${times.join(', ')}*\n• Frequency: *${freq}*\nअब वेबसाइट खुली हो या बंद, तय समय पर सभी Due छात्रों को अपने-आप WhatsApp जाएगा।`);
+    await db.update('settings', 'openwa_due_schedule', Object.assign({}, cur, { enabled: true, times, frequency: freq, updatedAt: new Date().toISOString() }));
+    await sendReply(`बिल्कुल सर! मैंने रोज़ *${times.join(', ')}* (${freq}) पर बकाया फीस का ऑटो-रिमाइंडर चालू कर दिया है। अब वेबसाइट खुली हो या बंद, तय समय पर सबको अपने-आप WhatsApp चला जाएगा। 👍`);
     return { handled: true };
   }
 
   async function executeGroupSchedule(inputText) {
     if (!hasWaPerm(member, 'group_schedule')) {
-      await sendReply('🔒 आपके नंबर को *Group / Community Schedule* करने की अनुमति नहीं है।');
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Group/Community में Schedule लगाने की अनुमति नहीं है।');
       return { handled: true };
     }
     const waData = await openwa.getWaChatsAndGroups();
@@ -352,37 +359,27 @@ async function handleAdminWaMessage({
     const matchedGroup = groups.find((g) => inputText.toLowerCase().includes(String(g.name || '').toLowerCase()));
     if (!matchedGroup || !timeMatch) {
       pendingSessions.set(ph, { action: 'group_schedule', ts: Date.now() });
-      const grpNames = groups.slice(0, 8).map((g) => `• ${g.isCommunityAnnounce ? '📢 ' : '👥 '}${g.name}`).join('\n');
-      await sendReply(`📢 *Group/Community Schedule के लिए Group का नाम, समय (HH:MM) और संदेश लिखें:*\n_उदाहरण:_ \`${groups[0]?.name || 'BBCC Group'} mein 08:30 baje likho: Aaj class 9 baje chalegi\`\n\n*आपके Groups / Communities:*\n${grpNames || 'कोई Group नहीं मिला'}`);
+      const grpNames = groups.slice(0, 8).map((g) => g.name).join(', ');
+      await sendReply(`किस ग्रुप या कम्युनिटी में किस समय (HH:MM) क्या संदेश भेजना है? मुझे एक लाइन में बता दीजिए (जैसे: _${groups[0]?.name || 'BBCC Group'} mein 08:30 baje likho: Aaj test hoga_)।\n\nआपके कनेक्टेड ग्रुप्स: ${grpNames || 'अभी कोई ग्रुप लोड नहीं हुआ'}`);
       return { handled: true };
     }
     const [hh, mm] = timeMatch[1].split(':');
     const dailyTime = `${hh.padStart(2, '0')}:${mm}`;
     const msgPart = inputText.split(/likho|message|msg|send|[:\-]/i).slice(1).join(' ').trim() || inputText;
     const doc = {
-      id: 'wac_' + uid(),
-      title: `WA Cmd: ${matchedGroup.name}`,
-      template: msgPart.slice(0, 1800),
-      scheduleType: 'daily',
-      runAt: '',
-      dailyTime,
-      recipients: [{ jid: matchedGroup.id, name: matchedGroup.name }],
-      status: 'daily_active',
-      sentCount: 0,
-      failedCount: 0,
-      lastRunDate: '',
-      lastRunAt: '',
-      byName: member.name || 'Admin',
-      createdAt: new Date().toISOString()
+      id: 'wac_' + uid(), title: `WA: ${matchedGroup.name}`, template: msgPart.slice(0, 1800),
+      scheduleType: 'daily', runAt: '', dailyTime, recipients: [{ jid: matchedGroup.id, name: matchedGroup.name }],
+      status: 'daily_active', sentCount: 0, failedCount: 0, lastRunDate: '', lastRunAt: '',
+      byName: member.name || 'Admin', createdAt: new Date().toISOString()
     };
     await db.insert('wa_campaigns', doc);
-    await sendReply(`📢 *Group/Community Schedule सेव हो गया!*\n• Group: *${matchedGroup.name}*\n• समय (IST Daily): *${dailyTime}*\n• संदेश: ${doc.template}`);
+    await sendReply(`हो गया! अब हर रोज़ *${dailyTime}* बजे *"${matchedGroup.name}"* में यह संदेश अपने-आप चला जाएगा:\n"${doc.template}"`);
     return { handled: true };
   }
 
   async function executeSendBill(inputText) {
     if (!hasWaPerm(member, 'send_bill')) {
-      await sendReply('🔒 आपके नंबर को *Bill Photo* भेजने की अनुमति नहीं है।');
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Bill Photo भेजने की अनुमति नहीं है।');
       return { handled: true };
     }
     const clean = inputText.replace(/(bill|receipt|rasid|बिल|रसीद|bhejo|send|ko|ka|for)/gi, ' ').trim();
@@ -392,7 +389,7 @@ async function handleAdminWaMessage({
     const targetPhone = (waRec && waRec.phone) || (stu && cleanPhone10(stu.phone)) || '';
     if (!targetPhone || !/^\d{10}$/.test(targetPhone)) {
       pendingSessions.set(ph, { action: 'send_bill', ts: Date.now() });
-      await sendReply('🖼️ *किस छात्र को Bill Photo भेजना है?*\nकृपया उसका *नाम, Roll No. या 10-अंक मोबाइल नंबर* लिखें (जैसे: `Rahul ko bill bhejo`)।');
+      await sendReply('बताइए किस छात्र को उनका Bill Photo भेजना है? बस उनका नाम, Roll No. या मोबाइल नंबर बता दीजिए।');
       return { handled: true };
     }
     const allPays = await db.all('payments').catch(() => []);
@@ -408,16 +405,16 @@ async function handleAdminWaMessage({
       due: (waRec && waRec.due) ?? (stu ? Number(stu.offlineDueFee) || 0 : 0)
     };
     const png = billGen.generateBillPngBuffer(billData);
-    await openwa.sendOpenWaImage({ to: targetPhone, imageBuffer: png.buffer, caption: `🧾 *${billData.name}* — Official Fee Bill (BBCC Skill Hub)` });
-    await sendReply(`✅ *${billData.name}* (${targetPhone}) के WhatsApp पर Official Bill Photo भेज दिया गया है!`);
+    await openwa.sendOpenWaImage({ to: targetPhone, imageBuffer: png.buffer, caption: `नमस्ते ${billData.name} जी 🙏, आपका BBCC Official Fee Bill यहाँ संलग्न है।` });
+    await sendReply(`जी, मैंने *${billData.name}* (${targetPhone}) के WhatsApp पर BBCC Logo वाला Official Bill Photo भेज दिया है! ✅`);
     return { handled: true };
   }
 
-  // 3. Numbered List Button Selection (1..8)
+  // Numbered shortcut (1..8)
   if (/^[1-8]$/.test(msg)) {
     const map = { '1': 'student_list', '2': 'new_admission', '3': 'unlock_pdf', '4': 'block_student', '5': 'raw_data', '6': 'due_reminder', '7': 'group_schedule', '8': 'send_bill' };
     const chosen = map[msg];
-    if (chosen === 'student_list') return await executeStudentList('');
+    if (chosen === 'student_list') return await executeStudentList(false);
     if (chosen === 'new_admission') return await executeNewAdmission('');
     if (chosen === 'unlock_pdf') return await executeUnlockPdf('');
     if (chosen === 'block_student') return await executeBlockStudent('', true);
@@ -427,8 +424,8 @@ async function handleAdminWaMessage({
     if (chosen === 'send_bill') return await executeSendBill('');
   }
 
-  // 4. Direct Natural-Language Command Detection
-  if (/(student|due|छात्र|बकाया).{0,20}(list|सूची|dikhao|do|bhejo|बताओ)/i.test(low)) return await executeStudentList(msg);
+  // Fast deterministic checks
+  if (/(student|due|छात्र|बकाया).{0,20}(list|सूची|dikhao|do|bhejo|बताओ)/i.test(low)) return await executeStudentList(/due|बकाया|fee/i.test(low));
   if (/(new\s*admission|admission\s*kar|नया\s*एडमिशन|admit\s*student)/i.test(low)) return await executeNewAdmission(msg);
   if (/(unlock|अनलॉक).{0,30}(pdf|ebook|e-book|book|series|नोट्स)/i.test(low) || /(pdf|ebook|series).{0,25}(unlock|अनलॉक)/i.test(low)) return await executeUnlockPdf(msg);
   if (/\b(unblock|block|ब्लॉक)\b/i.test(low)) return await executeBlockStudent(msg, !/unblock|active|खोल/i.test(low));
@@ -437,17 +434,33 @@ async function handleAdminWaMessage({
   if (/(bill|receipt|रसीद|बिल).{0,20}(bhej|send|भेज)/i.test(low)) return await executeSendBill(msg);
   if (/paid\s*\d+|due\s*\d+/i.test(low) && /[6-9]\d{9}/.test(msg)) return await executeRawData(msg);
 
-  // 5. Fallback: Normal Human-like BHARTI conversation with Admin/Director
+  // AI Human Intent + Natural Reply (no robotic fallback!)
+  const aiIntent = await inferStaffIntentWithGemini({ message: msg, history, member });
+  if (aiIntent && aiIntent.action && aiIntent.action !== 'chat') {
+    if (aiIntent.action === 'menu') { await sendReply(buildHumanGreeting(member, true)); return { handled: true }; }
+    if (aiIntent.action === 'student_list') return await executeStudentList(false);
+    if (aiIntent.action === 'due_list') return await executeStudentList(true);
+    if (aiIntent.action === 'new_admission') return await executeNewAdmission(msg);
+    if (aiIntent.action === 'unlock_pdf') return await executeUnlockPdf(msg);
+    if (aiIntent.action === 'block_student') return await executeBlockStudent(aiIntent.studentQuery || msg, true);
+    if (aiIntent.action === 'unblock_student') return await executeBlockStudent(aiIntent.studentQuery || msg, false);
+    if (aiIntent.action === 'raw_data') return await executeRawData(msg);
+    if (aiIntent.action === 'due_reminder') return await executeDueReminder(msg);
+    if (aiIntent.action === 'group_schedule') return await executeGroupSchedule(msg);
+    if (aiIntent.action === 'send_bill') return await executeSendBill(aiIntent.studentQuery || msg);
+  }
+  if (aiIntent && aiIntent.humanReply) {
+    await sendReply(String(aiIntent.humanReply).trim());
+    return { handled: true };
+  }
+
+  // Final human BHARTI conversation
   const site = await getSiteSettings();
   const out = await bharti.generateBhartiReply({
     message: msg,
     user: { id: 'wa_' + ph, name: member.name, role: member.role },
-    db,
-    hasContentAccess,
-    site,
-    history: history || [],
-    isIndex: false,
-    studentExtraContext: `यह यूज़र हमारे संस्थान के ${member.role.toUpperCase()} (${member.name}, Mobile: ${ph}) हैं। इनसे सम्मान और अपनेपन से बात करें। अगर कोई Admin काम (list, admission, pdf unlock, block, reminder, bill) करना हो तो बताएं कि "Hi" लिखकर मेनू खोल सकते हैं या सीधे बोल सकते हैं।`
+    db, hasContentAccess, site, history: history || [], isIndex: false,
+    studentExtraContext: `यह हमारे संस्थान के ${member.role} (${member.name}) हैं। इनसे बिल्कुल असली इंसान की तरह विनम्र और अपनेपन से बात करें। अगर ये कोई काम (जैसे लिस्ट, एडमिशन, PDF खोलना, ब्लॉक, रिमाइंडर या बिल) कराना चाहें तो प्यार से स्पष्ट करें कि कैसे बोलना है।`
   });
   if (out && out.text) await sendReply(String(out.text).replace(/\[([^\]]+)\]\(#\/[^)]+\)/g, '$1').trim());
   return { handled: true };
