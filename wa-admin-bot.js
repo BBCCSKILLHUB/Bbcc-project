@@ -166,6 +166,33 @@ async function handleAdminWaMessage({
     return { handled: true };
   }
 
+  // Admin / Director quick ON / OFF reply for Daily Class Group Schedule
+  if ((member.role === 'admin' || member.role === 'director') && /^(on|off|class\s*on|class\s*off|क्लास\s*ऑन|क्लास\s*ऑफ|aaj\s*class\s*(on|off)(\s*hai)?)$/i.test(low)) {
+    const isOff = /off|ऑफ|बंद/i.test(low);
+    const nextStatus = isOff ? 'off' : 'on';
+    const ist = getIstNowParts();
+    const list = (await db.all('wa_class_schedules').catch(() => [])).filter((x) => x.enabled !== false);
+    if (list.length) {
+      const [nh, nmin] = ist.time.split(':').map(Number);
+      const nowMin = nh * 60 + nmin;
+      const target = list.find((x) => x.lastPromptDate === ist.date && (x.todayStatusDate !== ist.date || x.todayStatus === 'pending'))
+        || list.slice().sort((a, b) => {
+          const [ah, am] = String(a.classTime || '00:00').split(':').map(Number);
+          const [bh, bm] = String(b.classTime || '00:00').split(':').map(Number);
+          return Math.abs((ah * 60 + am) - nowMin) - Math.abs((bh * 60 + bm) - nowMin);
+        })[0];
+      if (target) {
+        await db.update('wa_class_schedules', target.id, { todayStatus: nextStatus, todayStatusDate: ist.date });
+        if (nextStatus === 'on') {
+          await sendReply(`जी सर! मैंने आज (${ist.date}) के लिए *${target.batchName}* (${target.classTime}) की क्लास *ON* कर दी है। ✅\nअब क्लास शुरू होने से ठीक 30 मिनट पहले और 10 मिनट पहले *"${target.groupName}"* में रिमाइंडर अपने-आप चला जाएगा!`);
+        } else {
+          await sendReply(`जी सर! मैंने आज (${ist.date}) के लिए *${target.batchName}* की क्लास *OFF (अवकाश)* कर दी है। ✅\n*"${target.groupName}"* में अवकाश सूचना अपने-आप भेज दी जाएगी।`);
+        }
+        return { handled: true };
+      }
+    }
+  }
+
   const sess = pendingSessions.get(ph);
   if (sess && (Date.now() - sess.ts) < 5 * 60 * 1000) {
     if (/^(cancel|band|ruko|exit|छोड़ो|रहने दो)$/i.test(low)) {

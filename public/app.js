@@ -4929,12 +4929,15 @@ function openComplaintModal() {
 
     const loadOpenWa = async () => {
       stopPoll();
-      const [st, auto, chatData, staffAcc] = await Promise.all([
+      const [st, auto, chatData, staffAcc, clsRes] = await Promise.all([
         api('/openwa/status').catch((e) => ({ ok: false, mode: 'builtin', state: 'disconnected', err: e.message })),
         api('/openwa/automation').catch(() => ({ dueSchedule: { enabled: false, bhartiAutoReplyEnabled: true, notifyOnEvents: true, times: ['09:00', '18:00'], frequency: 'daily', template: '' }, dueStudents: [], allStudents: [], campaigns: [], groups: [] })),
         api('/openwa/chats').catch(() => ({ chats: [], groups: [] })),
-        api('/openwa/staff-access').catch(() => ({ permsMeta: [], config: { adminNumber: '', directorNumber: '', staffList: [] } }))
+        api('/openwa/staff-access').catch(() => ({ permsMeta: [], config: { adminNumber: '', directorNumber: '', staffList: [] } })),
+        api('/openwa/class-schedules').catch(() => ({ schedules: [], defaults: { onTemplate: '', offTemplate: '' } }))
       ]);
+      const classSchedules = clsRes.schedules || [];
+      const clsDefs = clsRes.defaults || { onTemplate: '', offTemplate: '' };
       const staffCfg = staffAcc.config || { adminNumber: '', directorNumber: '', staffList: [] };
       const permsMeta = staffAcc.permsMeta || [];
       if (!document.body.contains(v)) return;
@@ -4984,6 +4987,7 @@ function openComplaintModal() {
             <button type="button" class="${owaTab === 'due' ? 'on' : ''}" data-owa-tab="due">💰 Due Fee Auto (${dueStudents.length})</button>
             <button type="button" class="${owaTab === 'bulk' ? 'on' : ''}" data-owa-tab="bulk">📢 Group/Community &amp; Bulk (${campaigns.length})</button>
             <button type="button" class="${owaTab === 'rawbill' ? 'on' : ''}" data-owa-tab="rawbill">🧾 Raw Data &amp; Bill Photo</button>
+            <button type="button" class="${owaTab === 'classalert' ? 'on' : ''}" data-owa-tab="classalert">🏫 Class Alert Tab (${classSchedules.length})</button>
             <button type="button" class="${owaTab === 'adminwa' ? 'on' : ''}" data-owa-tab="adminwa">🛡️ Admin &amp; Staff Numbers</button>
           </div>
 
@@ -5246,6 +5250,48 @@ function openComplaintModal() {
                 </div>`).join('') : '<div class="mut" style="font-size:.8rem">अभी कोई अतिरिक्त Staff WhatsApp Number नहीं जोड़ा गया है।</div>'}
               </div>
             </div>
+
+            <!-- TAB 6: Daily Class Group/Community Schedule (30m & 10m ON / OFF Confirmation) -->
+            <div id="owaPaneClassalert" style="display:${owaTab === 'classalert' ? 'block' : 'none'}">
+              <div class="owa-card">
+                <h3 style="margin:0 0 6px;color:#25d366">🏫 Daily Class Group / Community Alert Setting</h3>
+                <p class="mut" style="font-size:.76rem;margin:0 0 10px">यहाँ रोज़ की क्लास का समय सेट करें। सेव करते ही Admin/Director को <b>Test SMS</b> जाएगा। रोज़ क्लास से पहले Admin व Director से <b>ON / OFF</b> पूछा जाएगा: <b>ON</b> बोलने पर ठीक <b>30 मिनट पहले</b> और <b>10 मिनट पहले</b> कक्षा सूचना जाएगी, और <b>OFF</b> बोलने पर अवकाश सूचना जाएगी।</p>
+                <form id="owaClsForm">
+                  <label>1. Community या Group चुनें *</label>
+                  <select name="groupJid" id="owaClsGroup" required>
+                    <option value="">-- Group / Community चुनें --</option>
+                    ${waGroups.map((g) => `<option value="${esc(g.id)}" data-gname="${esc(g.name)}">${g.isCommunityAnnounce ? '📢 [Community] ' : '👥 '}${esc(g.name)}</option>`).join('')}
+                  </select>
+                  <div class="two">
+                    ${fld('batchName', '2. Class / Batch का नाम *', '', 'text', 'required maxlength="100" placeholder="जैसे: 10th Crash Course / 9th Foundation"')}
+                    ${fld('classTime', '3. Daily Class Time (IST) *', '08:00', 'time', 'required')}
+                  </div>
+                  <label>📢 कक्षा सूचना (ON Template)</label>
+                  <textarea name="onTemplate" rows="5" required maxlength="2500">${esc(clsDefs.onTemplate || '')}</textarea>
+                  <label>🚫 अवकाश सूचना (OFF Template)</label>
+                  <textarea name="offTemplate" rows="4" required maxlength="2500">${esc(clsDefs.offTemplate || '')}</textarea>
+                  <button type="submit" class="btn block owa-btn" id="btnSaveClsSched">💾 Daily Class Schedule Set &amp; Test SMS भेजें</button>
+                </form>
+              </div>
+
+              <div class="owa-card">
+                <h3 style="margin:0 0 8px">📋 Active Class Schedules (${classSchedules.length})</h3>
+                ${classSchedules.length ? classSchedules.map((cs) => {
+                  const stToday = cs.todayStatusDate === (auto.istNow && auto.istNow.date) ? (cs.todayStatus || 'pending') : 'pending';
+                  return `<div style="border-top:1px solid #2a3942;padding:10px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                    <div style="min-width:0;flex:1">
+                      <b>${esc(cs.batchName)}</b> <span class="tag ${stToday === 'on' ? 'open' : (stToday === 'off' ? 'off' : '')}">${stToday.toUpperCase()}</span>
+                      <div class="mut" style="font-size:.74rem">👥 ${esc(cs.groupName)} • 🕒 रोज़ ${esc(cs.classTime)} IST (30m व 10m पहले)</div>
+                    </div>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap">
+                      <button type="button" class="btn sm owa-btn" data-cls-act="${esc(cs.id)}:on">✅ ON भेजें</button>
+                      <button type="button" class="btn ghost sm" data-cls-act="${esc(cs.id)}:off">🚫 OFF भेजें</button>
+                      <button type="button" class="btn red sm" data-cls-del="${esc(cs.id)}">🗑️</button>
+                    </div>
+                  </div>`;
+                }).join('') : '<div class="mut" style="font-size:.8rem">अभी कोई Daily Class Schedule सेट नहीं है।</div>'}
+              </div>
+            </div>
           </div>
         </div>
       </div>`;
@@ -5301,6 +5347,7 @@ function openComplaintModal() {
         $('#owaPaneBulk', v).style.display = t === 'bulk' ? 'block' : 'none';
         if ($('#owaPaneRawbill', v)) $('#owaPaneRawbill', v).style.display = t === 'rawbill' ? 'block' : 'none';
         if ($('#owaPaneAdminwa', v)) $('#owaPaneAdminwa', v).style.display = t === 'adminwa' ? 'block' : 'none';
+        if ($('#owaPaneClassalert', v)) $('#owaPaneClassalert', v).style.display = t === 'classalert' ? 'block' : 'none';
       };
       v.querySelectorAll('[data-owa-tab]').forEach((b) => { b.onclick = () => showOwaTab(b.dataset.owaTab); });
 
@@ -5558,6 +5605,53 @@ function openComplaintModal() {
           };
         });
       }
+      if ($('#owaClsForm', v)) {
+        $('#owaClsForm', v).onsubmit = async (e) => {
+          e.preventDefault();
+          const sel = $('#owaClsGroup', v);
+          const groupName = sel && sel.selectedOptions && sel.selectedOptions[0] ? (sel.selectedOptions[0].dataset.gname || sel.selectedOptions[0].textContent) : '';
+          const fd = new FormData(e.target);
+          const b = $('#btnSaveClsSched', v); if (b) { b.disabled = true; b.textContent = '⏳ Save व Test SMS भेजा जा रहा है...'; }
+          try {
+            const out = await api('/openwa/class-schedules', {
+              method: 'POST',
+              body: {
+                groupJid: String(fd.get('groupJid') || ''),
+                groupName: String(groupName || '').trim(),
+                batchName: String(fd.get('batchName') || ''),
+                classTime: String(fd.get('classTime') || ''),
+                onTemplate: String(fd.get('onTemplate') || ''),
+                offTemplate: String(fd.get('offTemplate') || '')
+              }
+            });
+            toast(`Class Schedule सेट हो गया ✅ (Test SMS Sent: ${out.testSent || 0})`, 'ok');
+            owaTab = 'classalert';
+            loadOpenWa();
+          } catch (err) {
+            toast(err.message, 'err');
+            if (b) { b.disabled = false; b.textContent = '💾 Daily Class Schedule Set & Test SMS भेजें'; }
+          }
+        };
+      }
+      v.querySelectorAll('[data-cls-act]').forEach((b) => {
+        b.onclick = async () => {
+          const [id, status] = String(b.dataset.clsAct || '').split(':');
+          b.disabled = true;
+          try {
+            await api('/openwa/class-schedules/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { status, sendNow: true } });
+            toast(`Group में ${status.toUpperCase()} सूचना भेज दी गई ✅`, 'ok');
+            owaTab = 'classalert';
+            loadOpenWa();
+          } catch (err) { toast(err.message, 'err'); b.disabled = false; }
+        };
+      });
+      v.querySelectorAll('[data-cls-del]').forEach((b) => {
+        b.onclick = async () => {
+          if (!confirm('यह Class Schedule हटाएँ?')) return;
+          try { await api('/openwa/class-schedules/' + encodeURIComponent(b.dataset.clsDel), { method: 'DELETE' }); toast('हटाया गया', 'ok'); owaTab = 'classalert'; loadOpenWa(); }
+          catch (err) { toast(err.message, 'err'); }
+        };
+      });
       if (!isExt && (st.state === 'connecting' || st.state === 'qr')) {
         pollTimer = setTimeout(() => {
           if (!location.hash.startsWith('#/openwa')) return;

@@ -149,8 +149,8 @@ const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
 const APP_VERSION = 'v42';
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'useful_links', 'jobs', 'wa_messages', 'wa_campaigns', 'wa_student_records', 'referrals'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], useful_links: [], jobs: [], wa_messages: [], wa_campaigns: [], wa_student_records: [], referrals: [] };
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'useful_links', 'jobs', 'wa_messages', 'wa_campaigns', 'wa_student_records', 'wa_class_schedules', 'referrals'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], useful_links: [], jobs: [], wa_messages: [], wa_campaigns: [], wa_student_records: [], wa_class_schedules: [], referrals: [] };
 let __cfgCache = { data: null, exp: 0 };
 let mongo = null;
 let saveTimer = null;
@@ -3911,6 +3911,25 @@ app.post('/api/openwa/send', auth('admin', 'director'), wrap(async (req, res) =>
 // ---- OpenWA Due-Fee Auto-Scheduler, Template Builder & Bulk Scheduled Campaigns (24/7 Server-side IST)
 const DEFAULT_DUE_WA_TEMPLATE = 'नमस्ते *{name}* जी (Roll: {roll}) 🙏\n\nBal Bharti Coaching Centre की तरफ़ से सूचना:\nआपकी कोचिंग बकाया फीस *₹{due}* लंबित है। ({note})\nकृपया समय पर जमा करें या BBCC App से ऑनलाइन पेमेंट करें।\n\nधन्यवाद — BBCC Skill Hub';
 
+const DEFAULT_CLASS_ON_TEMPLATE = '📢 कक्षा सूचना – PTCC + BBCC\n\nप्रिय छात्र/छात्राओं,\nआज ({date}) आपकी {batch} की कक्षा बिना किसी बदलाव के ठीक {time} बजे शुरू होगी। देर होने पर प्रवेश में परेशानी हो सकती है, इसलिए 5 मिनट पहले पहुँचें।\n\nस्थान: चकदह चौक, डी.एन.वाई. कॉलेज रोड, मधुबनी\nहेल्पलाइन: 9971095964\nपोर्टल: https://balbharticoachingcenter.onrender.com/';
+
+const DEFAULT_CLASS_OFF_TEMPLATE = '📢 अवकाश सूचना – PTCC + BBCC\n\nप्रिय छात्र/छात्राओं,\nआज ({date}) आपकी {batch} की कक्षा अपरिहार्य कारणों (जिसे टाला न जा सके) से बंद (OFF) रहेगी। अगली कक्षा की सूचना शीघ्र ही दे दी जाएगी।\n\nस्थान: चकदह चौक, डी.एन.वाई. कॉलेज रोड, मधुबनी\nहेल्पलाइन: 9971095964\nपोर्टल: https://balbharticoachingcenter.onrender.com/';
+
+function format12hTime(hhmm) {
+    if (!/^\d{2}:\d{2}$/.test(String(hhmm || ''))) return String(hhmm || '');
+    const [h, m] = hhmm.split(':').map(Number);
+    const h12 = h % 12 || 12;
+    return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function renderClassTemplate(tpl, cs = {}, istDate = '') {
+    const dStr = istDate || getIstNowParts().date;
+    return String(tpl || DEFAULT_CLASS_ON_TEMPLATE)
+        .replace(/\{date\}/gi, dStr)
+        .replace(/\{batch\}/gi, String(cs.batchName || 'Class'))
+        .replace(/\{time\}/gi, format12hTime(cs.classTime || '08:00'));
+}
+
 function getIstNowParts() {
     const now = new Date();
     const fmt = new Intl.DateTimeFormat('en-CA', {
@@ -4135,6 +4154,53 @@ async function runOpenWaAutomationTick() {
                 lastErr: res.lastErr || ''
             });
         }
+
+        // Daily Class Group/Community Schedule: Ask Admin & Director before class; on ON -> 30m & 10m reminders; on OFF -> holiday notice
+        const classSchedules = await db.all('wa_class_schedules').catch(() => []);
+        const [nh, nmin] = ist.time.split(':').map(Number);
+        const nowTotalMin = nh * 60 + nmin;
+        const staffAccessRaw = await db.get('settings', 'openwa_staff_access').catch(() => null);
+        const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
+        const approverPhones = [...new Set([staffAccess.adminNumber, staffAccess.directorNumber].filter((p) => /^\d{10}$/.test(p)))];
+        const fb = await getOpenWaDbFallback();
+
+        for (const cs of classSchedules) {
+            if (!cs || cs.enabled === false || !/^\d{2}:\d{2}$/.test(cs.classTime || '') || !cs.groupJid) continue;
+            const [ch, cm] = cs.classTime.split(':').map(Number);
+            const classTotalMin = ch * 60 + cm;
+            const minsToStart = classTotalMin - nowTotalMin;
+            const curStatus = cs.todayStatusDate === ist.date ? (cs.todayStatus || 'pending') : 'pending';
+
+            // 1. Ask Admin & Director ~35-45 min before class if today's status is not decided yet
+            if (minsToStart <= 45 && minsToStart > 30 && cs.lastPromptDate !== ist.date) {
+                await db.update('wa_class_schedules', cs.id, { lastPromptDate: ist.date, todayStatusDate: ist.date, todayStatus: curStatus });
+                const askMsg = `⏰ *Class Confirmation (${ist.date})*\n\n📚 *Class/Batch:* ${cs.batchName}\n👥 *Group:* ${cs.groupName || cs.groupJid}\n🕒 *Time:* ${format12hTime(cs.classTime)}\n\nकृपया बताएं आज की क्लास *ON* है या *OFF*?\nरिप्लाई में सिर्फ *ON* या *OFF* लिखें।`;
+                for (const ap of approverPhones) {
+                    await openwa.sendOpenWaText({ to: ap, text: askMsg }, fb).catch(() => { });
+                }
+            }
+
+            // 2. If Admin/Director replied OFF -> send OFF template once (within 35m before start)
+            if (curStatus === 'off' && minsToStart <= 35 && minsToStart >= 0 && cs.offSentDate !== ist.date) {
+                await db.update('wa_class_schedules', cs.id, { offSentDate: ist.date });
+                const offText = renderClassTemplate(cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE, cs, ist.date);
+                await openwa.sendOpenWaText({ to: cs.groupJid, text: offText }, fb).catch(() => { });
+            }
+
+            // 3. If Admin/Director replied ON -> send 30 min before & 10 min before reminders
+            if (curStatus === 'on') {
+                if (minsToStart <= 30 && minsToStart >= 24 && cs.sent30Date !== ist.date) {
+                    await db.update('wa_class_schedules', cs.id, { sent30Date: ist.date });
+                    const onText = renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
+                    await openwa.sendOpenWaText({ to: cs.groupJid, text: onText }, fb).catch(() => { });
+                }
+                if (minsToStart <= 10 && minsToStart >= 4 && cs.sent10Date !== ist.date) {
+                    await db.update('wa_class_schedules', cs.id, { sent10Date: ist.date });
+                    const onText = renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
+                    await openwa.sendOpenWaText({ to: cs.groupJid, text: onText }, fb).catch(() => { });
+                }
+            }
+        }
     } catch (e) { }
     finally { __waSchedulerBusy = false; }
 }
@@ -4331,6 +4397,86 @@ app.post('/api/openwa/raw-send', auth('admin', 'director'), wrap(async (req, res
         if (i < items.length - 1) await new Promise((res2) => setTimeout(res2, 2400));
     }
     res.json({ ok: true, sent, failed, lastErr });
+}));
+
+app.get('/api/openwa/class-schedules', auth('admin', 'director'), wrap(async (req, res) => {
+    const list = (await db.all('wa_class_schedules').catch(() => []))
+        .sort((a, b) => String(a.classTime || '').localeCompare(String(b.classTime || '')));
+    res.json({
+        ok: true,
+        istNow: getIstNowParts(),
+        defaults: { onTemplate: DEFAULT_CLASS_ON_TEMPLATE, offTemplate: DEFAULT_CLASS_OFF_TEMPLATE },
+        schedules: list
+    });
+}));
+
+app.post('/api/openwa/class-schedules', auth('admin', 'director'), wrap(async (req, res) => {
+    const groupJid = str(req.body.groupJid, 120);
+    const groupName = str(req.body.groupName, 120) || groupJid;
+    const batchName = str(req.body.batchName, 100);
+    const classTime = str(req.body.classTime, 10);
+    const onTemplate = str(req.body.onTemplate, 2500) || DEFAULT_CLASS_ON_TEMPLATE;
+    const offTemplate = str(req.body.offTemplate, 2500) || DEFAULT_CLASS_OFF_TEMPLATE;
+    if (!groupJid) return bad(res, 'कृपया Community या Group चुनें');
+    if (!batchName) return bad(res, 'कृपया Class / Batch का नाम लिखें');
+    if (!/^\d{2}:\d{2}$/.test(classTime)) return bad(res, 'सही Class Time (HH:MM) चुनें');
+
+    const doc = {
+        id: 'wcs_' + uid(),
+        groupJid,
+        groupName,
+        batchName,
+        classTime,
+        onTemplate,
+        offTemplate,
+        enabled: true,
+        todayStatus: 'pending',
+        todayStatusDate: '',
+        lastPromptDate: '',
+        sent30Date: '',
+        sent10Date: '',
+        offSentDate: '',
+        byName: req.user.name,
+        createdAt: new Date().toISOString()
+    };
+    await db.insert('wa_class_schedules', doc);
+
+    // Send immediate Test SMS to Admin & Director WhatsApp numbers
+    const ist = getIstNowParts();
+    const staffAccessRaw = await db.get('settings', 'openwa_staff_access').catch(() => null);
+    const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
+    const testTargets = [...new Set([staffAccess.adminNumber, staffAccess.directorNumber].filter((p) => /^\d{10}$/.test(p)))];
+    const fb = await getOpenWaDbFallback();
+    let testSent = 0;
+    const testMsg = `✅ *Test SMS — Class Schedule Set!*\n\n📚 *Class:* ${doc.batchName}\n👥 *Group:* ${doc.groupName}\n🕒 *Daily Time:* ${format12hTime(doc.classTime)} IST\n\n🔔 अब रोज़ क्लास से पहले आपसे *ON / OFF* पूछा जाएगा:\n• *ON* रिप्लाई करने पर ठीक 30 min और 10 min पहले Group में सूचना जाएगी।\n• *OFF* रिप्लाई करने पर अवकाश सूचना (OFF) जाएगी।\n\n*ON Preview:*\n${renderClassTemplate(doc.onTemplate, doc, ist.date)}`;
+    for (const tp of testTargets) {
+        const r = await openwa.sendOpenWaText({ to: tp, text: testMsg }, fb).catch(() => ({ ok: false }));
+        if (r && r.ok) testSent++;
+    }
+    res.json({ ok: true, schedule: doc, testSent });
+}));
+
+app.post('/api/openwa/class-schedules/:id/status', auth('admin', 'director'), wrap(async (req, res) => {
+    const cs = await db.get('wa_class_schedules', req.params.id);
+    if (!cs) return bad(res, 'Class Schedule नहीं मिला', 404);
+    const st = ['on', 'off', 'pending'].includes(req.body.status) ? req.body.status : 'on';
+    const ist = getIstNowParts();
+    await db.update('wa_class_schedules', cs.id, { todayStatus: st, todayStatusDate: ist.date });
+    if (req.body.sendNow === true) {
+        const fb = await getOpenWaDbFallback();
+        const txt = st === 'off'
+            ? renderClassTemplate(cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE, cs, ist.date)
+            : renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
+        await openwa.sendOpenWaText({ to: cs.groupJid, text: txt }, fb).catch(() => { });
+    }
+    res.json({ ok: true, status: st });
+}));
+
+app.delete('/api/openwa/class-schedules/:id', auth('admin', 'director'), wrap(async (req, res) => {
+    const cs = await db.get('wa_class_schedules', req.params.id);
+    if (!cs) return bad(res, 'Class Schedule नहीं मिला', 404);
+    await db.remove('wa_class_schedules', cs.id);
+    res.json({ ok: true });
 }));
 
 app.delete('/api/openwa/campaigns/:id', auth('admin', 'director'), wrap(async (req, res) => {
