@@ -5559,7 +5559,13 @@ function openComplaintModal() {
         });
       }
       if (!isExt && (st.state === 'connecting' || st.state === 'qr')) {
-        pollTimer = setTimeout(() => { if (location.hash.startsWith('#/openwa')) loadOpenWa(); }, 2500);
+        pollTimer = setTimeout(() => {
+          if (!location.hash.startsWith('#/openwa')) return;
+          const ae = document.activeElement;
+          const typing = ae && v.contains(ae) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName);
+          if (owaTab === 'chat' && !typing) loadOpenWa();
+          else pollTimer = setTimeout(() => { if (location.hash.startsWith('#/openwa') && owaTab === 'chat') loadOpenWa(); }, 2500);
+        }, 2500);
       }
     };
     window.__reloadActiveView = loadOpenWa;

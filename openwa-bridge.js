@@ -222,7 +222,9 @@ function getWaChatDetail(jid) {
 }
 
 async function startBuiltInWaSession() {
-  if (builtIn.starting || builtIn.state === 'connected') return getBuiltInStatus();
+  if (builtIn.starting || builtIn.state === 'connected' || (builtIn.sock && (builtIn.state === 'qr' || builtIn.state === 'connecting'))) {
+    return getBuiltInStatus();
+  }
   builtIn.starting = true;
   builtIn.err = '';
   builtIn.state = 'connecting';
@@ -303,7 +305,12 @@ async function startBuiltInWaSession() {
         // Trigger BHARTI auto-reply on fresh incoming 1-to-1 WhatsApp messages
         const isFresh = (Date.now() - ts) < 120000;
         if (type === 'notify' && !fromMe && isFresh && !jid.endsWith('@g.us') && !jid.endsWith('@newsletter') && incomingMsgHandler) {
-          const senderPhone = jid.split('@')[0].split(':')[0].replace(/\D/g, '').slice(-10);
+          let rawSender = m?.key?.senderPn || m?.key?.remoteJidAlt || '';
+          if (!rawSender && jid.endsWith('@lid') && sock.signalRepository?.lidMapping?.getPNForLID) {
+            try { rawSender = await sock.signalRepository.lidMapping.getPNForLID(jid); } catch { }
+          }
+          if (!rawSender) rawSender = jid;
+          const senderPhone = String(rawSender).split('@')[0].split(':')[0].replace(/\D/g, '').slice(-10);
           const hist = (chatStore[jid]?.messages || []).slice(-12).map((x) => ({
             sender: x.fromMe ? 'bharti' : 'user',
             text: x.text
