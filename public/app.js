@@ -3314,6 +3314,8 @@ function openComplaintModal() {
           canChat ? api('/bharti/live-requests').catch(() => ({ requests: [] })) : Promise.resolve({ requests: [] }),
           u.role === 'admin' ? api('/staff').catch(() => ({ staff: [] })) : Promise.resolve({ staff: [] })
         ]);
+        const cmps = (cmp && cmp.complaints) || [];
+        const liveReqs = (liveRes && liveRes.requests) || [];
         const dirUsers = (staffRes.staff || []).filter((x) => x.role === 'director');
         const isDesktopAdmin = u.role === 'admin' || u.role === 'director';
         if (isDesktopAdmin) {
