@@ -1627,8 +1627,11 @@ app.post('/api/enquiry', authLimit, wrap(async (req, res) => {
     };
     await db.insert('enquiries', enq);
 
+    const ist = getIstNowParts();
     const recipients = await getAdminAndDirectorEmails();
-    notifyStaffWa(`📩 *नई Admission Enquiry*\nनाम: *${name}*\nमोबाइल: ${phone}\nClass: ${enq.studentClass}\nसंदेश: ${enq.message}`).catch(() => { });
+    notifyStaffWa(`📩 *नई Admission Enquiry (${ist.date} ${ist.time} IST)*\n\n👤 *नाम:* ${name}\n📱 *मोबाइल:* ${phone}\n📚 *Class/Course:* ${enq.studentClass}\n💬 *संदेश:* ${enq.message}`).then((sentCount) => {
+        if (sentCount > 0) db.update('enquiries', enq.id, { waNotifiedAt: new Date().toISOString() }).catch(() => { });
+    }).catch(() => { });
     sendWaNotificationSafe(phone, `🙏 नमस्ते *${name}* जी! Bal Bharti Coaching Centre में आपकी Enquiry मिल गई है। हमारी टीम जल्द आपसे संपर्क करेगी।`).catch(() => { });
     for (const toMail of recipients) {
         sendBrevoEmail({
@@ -1680,8 +1683,11 @@ app.post('/api/complaints', auth(), wrap(async (req, res) => {
     await db.insert('complaints', comp);
     notifyStaffWa(`🆘 *नई छात्र शिकायत*\nछात्र: *${comp.studentName}* (${comp.roll || '-'})\nविषय: ${subject}\nसंदेश: ${message}`).catch(() => { });
 
+    const ist = getIstNowParts();
     const recipients = await getAdminAndDirectorEmails();
-    notifyStaffWa(`📩 *नई Admission Enquiry*\nनाम: *${name}*\nमोबाइल: ${phone}\nClass: ${enq.studentClass}\nसंदेश: ${enq.message}`).catch(() => { });
+    notifyStaffWa(`📩 *नई Admission Enquiry (${ist.date} ${ist.time} IST)*\n\n👤 *नाम:* ${name}\n📱 *मोबाइल:* ${phone}\n📚 *Class/Course:* ${enq.studentClass}\n💬 *संदेश:* ${enq.message}`).then((sentCount) => {
+        if (sentCount > 0) db.update('enquiries', enq.id, { waNotifiedAt: new Date().toISOString() }).catch(() => { });
+    }).catch(() => { });
     sendWaNotificationSafe(phone, `🙏 नमस्ते *${name}* जी! Bal Bharti Coaching Centre में आपकी Enquiry मिल गई है। हमारी टीम जल्द आपसे संपर्क करेगी।`).catch(() => { });
     for (const toMail of recipients) {
         sendBrevoEmail({
@@ -2583,8 +2589,11 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
             sendWaNotificationSafe(u.phone, `✅ *फीस रसीद — BBCC Skill Hub*\nनमस्ते ${u.name}, आपकी ₹${pay.amount} फीस सफलतापूर्वक जमा हो गई है।\nPayment ID: ${paymentId}`).catch(() => { });
         }
         notifyStaffWa(`💰 *Due Fee Paid*: ${u.name} (${u.roll || '-'}) ने ₹${pay.amount} जमा किया (${paymentId})`).catch(() => { });
-        const recipients = await getAdminAndDirectorEmails();
-    notifyStaffWa(`📩 *नई Admission Enquiry*\nनाम: *${name}*\nमोबाइल: ${phone}\nClass: ${enq.studentClass}\nसंदेश: ${enq.message}`).catch(() => { });
+        const ist = getIstNowParts();
+    const recipients = await getAdminAndDirectorEmails();
+    notifyStaffWa(`📩 *नई Admission Enquiry (${ist.date} ${ist.time} IST)*\n\n👤 *नाम:* ${name}\n📱 *मोबाइल:* ${phone}\n📚 *Class/Course:* ${enq.studentClass}\n💬 *संदेश:* ${enq.message}`).then((sentCount) => {
+        if (sentCount > 0) db.update('enquiries', enq.id, { waNotifiedAt: new Date().toISOString() }).catch(() => { });
+    }).catch(() => { });
     sendWaNotificationSafe(phone, `🙏 नमस्ते *${name}* जी! Bal Bharti Coaching Centre में आपकी Enquiry मिल गई है। हमारी टीम जल्द आपसे संपर्क करेगी।`).catch(() => { });
         for (const toMail of recipients) {
             sendBrevoEmail({
@@ -3993,16 +4002,24 @@ async function sendWaNotificationSafe(phoneOrJid, text) {
 
 async function notifyStaffWa(text) {
     try {
-        const users = await db.all('users');
-        const staffPhones = [...new Set(
-            users
+        const [users, staffAccessRaw] = await Promise.all([
+            db.all('users').catch(() => []),
+            db.get('settings', 'openwa_staff_access').catch(() => null)
+        ]);
+        const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
+        const staffPhones = [...new Set([
+            ...waAdminBot.getAdminDirectorPhones(staffAccess),
+            ...users
                 .filter((u) => ['admin', 'director'].includes(normalizeRole(u.role)) && u.status !== 'inactive' && /^\d{10}$/.test(digits(u.phone)))
                 .map((u) => digits(u.phone))
-        )];
+        ].filter((p) => /^\d{10}$/.test(p)))];
+        let sentCount = 0;
         for (const ph of staffPhones) {
-            await sendWaNotificationSafe(ph, text);
+            const ok = await sendWaNotificationSafe(ph, text);
+            if (ok) sentCount++;
         }
-    } catch { }
+        return sentCount;
+    } catch { return 0; }
 }
 
 openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => {
@@ -4012,7 +4029,8 @@ openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => 
             jid, phone, text, history, db, bharti, openwa, billGen,
             nextRoll, hash, uid, makeUniqueReferralCode, getSiteSettings,
             getDueScheduleConfig, getIstNowParts, getOpenWaDbFallback, hasContentAccess,
-            runOpenWaAutomationTick
+            runOpenWaAutomationTick, dispatchPushToSubs, emitDbChange,
+            DEFAULT_CLASS_ON_TEMPLATE, DEFAULT_CLASS_OFF_TEMPLATE, renderClassTemplate, format12hTime
         });
         if (admHandled && admHandled.handled) return;
 
@@ -4214,12 +4232,23 @@ async function runOpenWaAutomationTick() {
                     const onText = renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
                     await openwa.sendOpenWaText({ to: cs.groupJid, text: onText }, fb).catch(() => { });
                 }
-                if (minsToStart <= 0 && minsToStart >= -120 && cs.sent10Date !== ist.date && cs.runningSentDate !== ist.date) {
+                    if (minsToStart <= 0 && minsToStart >= -120 && cs.sent10Date !== ist.date && cs.runningSentDate !== ist.date) {
                     await db.update('wa_class_schedules', cs.id, { runningSentDate: ist.date });
                     const runText = renderClassTemplate(DEFAULT_CLASS_RUNNING_TEMPLATE, cs, ist.date);
                     await openwa.sendOpenWaText({ to: cs.groupJid, text: runText }, fb).catch(() => { });
                 }
             }
+        }
+
+        // Auto-forward any un-notified Enquiries to Admin & Director WhatsApp (up to 5 per tick)
+        const enqs = (await db.all('enquiries').catch(() => []))
+            .filter((e) => e && !e.waNotifiedAt)
+            .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+            .slice(0, 5);
+        for (const eq of enqs) {
+            const msgTxt = `📩 *BBCC Enquiry Alert*\n\n👤 *नाम:* ${eq.name || '-'}\n📱 *मोबाइल:* ${eq.phone || '-'}\n📚 *Class/Course:* ${eq.studentClass || 'General'}\n💬 *संदेश:* ${eq.message || '-'}\n🕒 *समय:* ${String(eq.createdAt || '').slice(0, 16).replace('T', ' ')}`;
+            const sentCount = await notifyStaffWa(msgTxt);
+            if (sentCount > 0) await db.update('enquiries', eq.id, { waNotifiedAt: new Date().toISOString() }).catch(() => { });
         }
     } catch (e) { }
     finally { __waSchedulerBusy = false; }
@@ -4271,6 +4300,24 @@ app.post('/api/openwa/test-admin-director', auth('admin', 'director'), wrap(asyn
     }
     const sent = results.filter((x) => x.ok).length;
     res.json({ ok: sent > 0, sent, total: targets.length, results });
+}));
+
+app.post('/api/openwa/send-pending-enquiries', auth('admin', 'director'), wrap(async (req, res) => {
+    const allEnqs = (await db.all('enquiries').catch(() => []))
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    if (!allEnqs.length) return bad(res, 'अभी पोर्टल पर कोई Enquiry नहीं है');
+    const unnotified = allEnqs.filter((e) => !e.waNotifiedAt);
+    const listToSend = (unnotified.length ? unnotified : allEnqs).slice(0, 10);
+    let sentEnquiries = 0;
+    for (const eq of listToSend) {
+        const msgTxt = `📩 *BBCC Enquiry (${unnotified.length ? 'New' : 'Test'})*\n\n👤 *नाम:* ${eq.name || '-'}\n📱 *मोबाइल:* ${eq.phone || '-'}\n📚 *Class/Course:* ${eq.studentClass || 'General'}\n💬 *संदेश:* ${eq.message || '-'}\n🕒 *समय:* ${String(eq.createdAt || '').slice(0, 16).replace('T', ' ')}`;
+        const cnt = await notifyStaffWa(msgTxt);
+        if (cnt > 0) {
+            sentEnquiries++;
+            await db.update('enquiries', eq.id, { waNotifiedAt: new Date().toISOString() }).catch(() => { });
+        }
+    }
+    res.json({ ok: sentEnquiries > 0, sent: sentEnquiries, total: listToSend.length });
 }));
 
 app.get('/api/openwa/automation', auth('admin', 'director'), wrap(async (req, res) => {

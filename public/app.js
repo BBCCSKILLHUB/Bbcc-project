@@ -3126,12 +3126,22 @@ function openComplaintModal() {
         <div class="grid g4"><div class="stat" style="--i:1"><b data-n="${st.students}">0</b><small>🎓 Students</small></div><div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
         <div class="stat" style="--i:3"><b data-n="${st.directors || 0}">0</b><small>👔 Directors</small></div><div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library</small></div></div>
         ${canCmp ? `<h3 style="margin-top:18px">🆘 छात्र शिकायतें (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.slice(0, 6).map(cmpRow).join('') || '<div class="empty"><big>✅</big>कोई नई शिकायत नहीं है</div>'}` : ''}
-        ${canEnq ? `<h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}` : ''}
+        ${canEnq ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:18px"><h3 style="margin:0">📩 नई Enquiries (${eq.enquiries.length})</h3>${(u.role === 'admin' || u.role === 'director') && eq.enquiries.length ? '<button type="button" class="btn sm ghost" id="btnSendEnqWaDash">📲 सभी को Admin/Director WA पर भेजें</button>' : ''}</div>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}` : ''}
         ${canStu ? `<h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}` : ''}
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
         if ($('#btnOpenLiveStudio')) $('#btnOpenLiveStudio').onclick = openLiveStudioSheet;
         if ($('#btnOpenMcqBuilder')) $('#btnOpenMcqBuilder').onclick = openMcqBuilderModal;
         if ($('#btnOpenUsefulLinks')) $('#btnOpenUsefulLinks').onclick = () => { location.hash = '#/links'; go(); };
+        if ($('#btnSendEnqWaDash')) {
+          $('#btnSendEnqWaDash').onclick = async () => {
+            const b = $('#btnSendEnqWaDash'); b.disabled = true; b.textContent = '⏳ WhatsApp पर भेजा जा रहा है...';
+            try {
+              const out = await api('/openwa/send-pending-enquiries', { method: 'POST', body: {} });
+              toast(`${out.sent}/${out.total} Enquiries Admin & Director WhatsApp पर भेज दी गईं ✅`, 'ok');
+            } catch (err) { toast(err.message, 'err'); }
+            finally { b.disabled = false; b.textContent = '📲 सभी को Admin/Director WA पर भेजें'; }
+          };
+        }
         if ($('#instUsersCard')) {
           api('/app/installs').then((ir) => {
             const sum = $('#instUsersSum');
@@ -5206,7 +5216,7 @@ function openComplaintModal() {
                     ${fld('adminNumber', '👑 Admin WhatsApp Number (10 अंक)', staffCfg.adminNumber || '', 'tel', 'maxlength="10" placeholder="9876543210"')}
                     ${fld('directorNumber', '👔 Director WhatsApp Number (10 अंक)', staffCfg.directorNumber || '', 'tel', 'maxlength="10" placeholder="9123456789"')}
                   </div>
-                  ${(isAdm || user.role === 'director') ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button><button type="button" class="btn ghost sm" data-test-adm-dir>📲 दोनों को Test SMS भेजें</button></div>' : '<div class="mut" style="font-size:.76rem">🔒 नंबर व अधिकार बदलने की अनुमति सिर्फ Admin/Director को है।</div>'}
+                  ${(isAdm || user.role === 'director') ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button><button type="button" class="btn ghost sm" data-test-adm-dir>📲 दोनों को Test SMS भेजें</button><button type="button" class="btn ghost sm" data-send-pending-enq>📩 Enquiries WA पर भेजें</button></div>' : '<div class="mut" style="font-size:.76rem">🔒 नंबर व अधिकार बदलने की अनुमति सिर्फ Admin/Director को है।</div>'}
                 </form>
               </div>
 
@@ -5261,7 +5271,7 @@ function openComplaintModal() {
                     ${fld('adminNumber', '👑 Admin WhatsApp Number (10 अंक)', staffCfg.adminNumber || '', 'tel', 'maxlength="10" placeholder="9876543210"')}
                     ${fld('directorNumber', '👔 Director WhatsApp Number (10 अंक)', staffCfg.directorNumber || '', 'tel', 'maxlength="10" placeholder="9123456789"')}
                   </div>
-                  ${(isAdm || user.role === 'director') ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button><button type="button" class="btn ghost sm" data-test-adm-dir>📲 दोनों को Test SMS भेजें</button></div>' : ''}
+                  ${(isAdm || user.role === 'director') ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button><button type="button" class="btn ghost sm" data-test-adm-dir>📲 दोनों को Test SMS भेजें</button><button type="button" class="btn ghost sm" data-send-pending-enq>📩 Enquiries WA पर भेजें</button></div>' : ''}
                 </form>
               </div>
               <div class="owa-card">
@@ -5589,6 +5599,18 @@ function openComplaintModal() {
               toast(`Test SMS (${out.sent}/${out.total}): ${summary}`, out.sent === out.total ? 'ok' : 'err');
             } catch (err) { toast(err.message, 'err'); }
             finally { tb.disabled = false; tb.textContent = prevTxt; }
+          };
+        });
+        v.querySelectorAll('[data-send-pending-enq]').forEach((eb) => {
+          eb.onclick = async () => {
+            eb.disabled = true;
+            const prevTxt = eb.textContent;
+            eb.textContent = '⏳ Enquiries भेजी जा रही हैं...';
+            try {
+              const out = await api('/openwa/send-pending-enquiries', { method: 'POST', body: {} });
+              toast(`${out.sent}/${out.total} Enquiries Admin & Director WhatsApp पर भेजी गईं ✅`, 'ok');
+            } catch (err) { toast(err.message, 'err'); }
+            finally { eb.disabled = false; eb.textContent = prevTxt; }
           };
         });
       }

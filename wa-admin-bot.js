@@ -1,13 +1,19 @@
-// Human-like WhatsApp Admin / Director / Staff Assistant (BHARTI) with Granular Permissions
+// Human-like WhatsApp Admin / Director / Staff Assistant (BHARTI) with Granular Permissions & Gemini Brain
 const WA_STAFF_PERMS = [
   { key: 'student_list', num: '1', label: '🎓 Student & Due List देखें' },
-  { key: 'new_admission', num: '2', label: '➕ New Admission करें' },
-  { key: 'unlock_pdf', num: '3', label: '🔓 PDF / E-Book / Series Unlock करें' },
-  { key: 'block_student', num: '4', label: '🚫 Student Block / Unblock करें' },
-  { key: 'raw_data', num: '5', label: '🧾 Raw Data Format + Bill बनाएँ' },
-  { key: 'due_reminder', num: '6', label: '⏰ Daily Due Fee Reminder सेट करें' },
-  { key: 'group_schedule', num: '7', label: '📢 Group / Community में Schedule करें' },
-  { key: 'send_bill', num: '8', label: '🖼️ किसी Student को Bill Photo भेजें' }
+  { key: 'enquiries_list', num: '2', label: '📩 Enquiries देखें / WhatsApp करें' },
+  { key: 'class_off_on', num: '3', label: '🏫 Class ON / OFF करें (आज / कल)' },
+  { key: 'new_admission', num: '4', label: '➕ New Admission करें' },
+  { key: 'unlock_pdf', num: '5', label: '🔓 PDF / E-Book / Series Unlock करें' },
+  { key: 'block_student', num: '6', label: '🚫 Student Block / Unblock करें' },
+  { key: 'fee_update', num: '7', label: '💰 Student Fee / Due Update करें' },
+  { key: 'raw_data', num: '8', label: '🧾 Raw Data Format + Bill बनाएँ' },
+  { key: 'send_bill', num: '9', label: '🖼️ Student को Bill Photo भेजें' },
+  { key: 'post_notice', num: '10', label: '📢 Portal पर Notice / High Alert डालें' },
+  { key: 'due_reminder', num: '11', label: '⏰ Daily Due Fee Reminder सेट करें' },
+  { key: 'group_schedule', num: '12', label: '📅 Group / Community Schedule करें' },
+  { key: 'add_link', num: '13', label: '🔗 Student Useful Link जोड़ें' },
+  { key: 'test_sms', num: '14', label: '📲 Admin + Director को Test SMS भेजें' }
 ];
 
 const pendingSessions = new Map(); // phone -> { action, data, ts }
@@ -83,15 +89,14 @@ function hasWaPerm(member, permKey) {
   return Boolean(member.permissions && member.permissions[permKey] === true);
 }
 
-function buildHumanGreeting(member, showExplicitList = false) {
+function buildHumanGreeting(member, showExplicitList = true) {
   const allowed = WA_STAFF_PERMS.filter((p) => hasWaPerm(member, p.key));
   const title = member.role === 'admin' || member.role === 'director' ? 'सर' : 'जी';
+  const listLines = allowed.map((p) => `*${p.num}.* ${p.label}`).join('\n');
   if (!showExplicitList) {
-    const shortCaps = allowed.map((p) => p.label.replace(/^[^\s]+\s*/, '')).slice(0, 5).join(', ');
-    return `नमस्ते ${member.name || ''} ${title}! 😊 मैं भारती बोल रही हूँ।\n\nबताइए, अभी क्या काम करना है? आप मुझसे बिल्कुल आराम से अपनी भाषा में बात कर सकते हैं — जैसे ${shortCaps} या कुछ भी और। अगर आपको सारे काम की पूरी लिस्ट देखनी हो तो बस *"लिस्ट दिखाओ"* लिख दीजिएगा!`;
+    return `नमस्ते ${member.name || ''} ${title}! 😊 मैं *भारती* बोल रही हूँ।\n\nआप मुझसे सीधे अपनी भाषा में बात कर सकते हैं या नीचे दिए गए नंबर (*1–14*) लिखकर कोई भी काम करवा सकते हैं:\n\n${listLines}\n\nबताइए सर, अभी क्या काम करना है?`;
   }
-  const listLines = allowed.map((p) => `${p.num}. ${p.label}`).join('\n');
-  return `जी ${member.name || ''} ${title}, ये रहे वो सारे काम जो मैं आपके लिए अभी यहीं WhatsApp से कर सकती हूँ:\n\n${listLines}\n\nआप बस नंबर बोल दें या सीधे लिख दें कि किस छात्र/ग्रुप के लिए क्या करना है — मैं आगे का स्टेप खुद समझा दूँगी। 😊`;
+  return `जी ${member.name || ''} ${title}, ये रहे वो सारे काम जो मैं आपके लिए अभी यहीं WhatsApp से कर सकती हूँ:\n\n${listLines}\n\nआप बस *नंबर (1–14)* लिखें या सीधे बोल दें (जैसे: _"कल क्लास बंद रहेगी"_, _"Enquiry दिखाओ"_, _"Rahul का PDF खोल दो"_) — मैं खुद समझकर कन्फ़र्म करूँगी। 😊`;
 }
 
 async function findStudentByQuery(db, q) {
@@ -112,21 +117,30 @@ async function findStudentByQuery(db, q) {
 async function inferStaffIntentWithGemini({ message, history, member }) {
   const key = String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim().replace(/[\r\n\t'"`]/g, '');
   if (!key) return null;
-  const histTxt = (history || []).slice(-8).map((m) => `${m.sender === 'user' ? member.name : 'Bharti'}: ${m.text}`).join('\n');
+  const histTxt = (history || []).slice(-10).map((m) => `${m.sender === 'user' ? member.name : 'Bharti'}: ${m.text}`).join('\n');
   const prompt = `Tum "Bharti" ho — Bal Bharti Coaching Centre (BBCC) ki ek samajhdar, natural, human WhatsApp assistant.
 Samne wale ${member.role} (${member.name}) ne yeh message bheja hai:
 "${message}"
 
-Pichli baatcheet:
+Pichli baatcheet (is chat ka context yaad rakho aur isi ke hisaab se samjho):
 ${histTxt || 'Koi pichli baat nahi'}
 
 Identify karo ki unhe kya kaam karwana hai. Sirf valid JSON object do (bina markdown ke):
 {
-  "action": "chat" | "menu" | "student_list" | "due_list" | "new_admission" | "unlock_pdf" | "block_student" | "unblock_student" | "raw_data" | "due_reminder" | "group_schedule" | "send_bill",
+  "action": "chat" | "menu" | "student_list" | "due_list" | "enquiries_list" | "class_off_on" | "new_admission" | "unlock_pdf" | "block_student" | "unblock_student" | "fee_update" | "raw_data" | "send_bill" | "post_notice" | "due_reminder" | "group_schedule" | "add_link" | "test_sms",
+  "day": "today" | "tomorrow" (sirf class_off_on ke liye, default "today", agar kal/tomorrow bola ho to "tomorrow"),
+  "status": "off" | "on" (sirf class_off_on ke liye, agar band/chutti/off bola ho to "off"),
+  "scope": "all" | "specific" | "" (sirf class_off_on ke liye — agar clear nahi hai ki all batch ya ek batch to "" rakho),
+  "batchQuery": "batch name if mentioned else ''",
   "studentQuery": "student name/roll/phone if mentioned else ''",
   "bookQuery": "book/series/pdf name if mentioned else ''",
+  "amount": "number if fee_update mentioned else ''",
+  "noticeTitle": "short title if post_notice else ''",
+  "noticeBody": "notice message if post_notice else ''",
+  "linkTitle": "link title if add_link else ''",
+  "linkUrl": "url if add_link else ''",
   "times": ["09:00"] or [],
-  "humanReply": "Agar action 'chat' hai ya koi detail missing hai (jaise admission ke liye naam/mobile nahi diya), to ek natural, warm, human Hindi/Hinglish mein jawab ya sawaal likho. Bilkul bot/template jaisa mat likhna!"
+  "humanReply": "Agar action 'chat' hai to pichli baatcheet ke hisaab se natural, warm, human Hindi/Hinglish mein jawab likho. Bilkul bot/template jaisa mat likhna!"
 }`;
   for (const model of [(process.env.GEMINI_MODEL || '').trim(), 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(Boolean)) {
     try {
@@ -152,7 +166,8 @@ async function handleAdminWaMessage({
   jid, phone, text, history, db, bharti, openwa, billGen,
   nextRoll, hash, uid, makeUniqueReferralCode, getSiteSettings,
   getDueScheduleConfig, getIstNowParts, getOpenWaDbFallback, hasContentAccess,
-  runOpenWaAutomationTick
+  runOpenWaAutomationTick, dispatchPushToSubs, emitDbChange,
+  DEFAULT_CLASS_ON_TEMPLATE, DEFAULT_CLASS_OFF_TEMPLATE, renderClassTemplate, format12hTime
 }) {
   const ph = cleanPhone10(phone);
   const rawCfg = await db.get('settings', 'openwa_staff_access').catch(() => null);
@@ -167,12 +182,12 @@ async function handleAdminWaMessage({
     await openwa.sendOpenWaText({ to: jid, text: replyText }, fb);
   };
 
-  if (/^(hi|hii|hlo|hello|hey|namaste|pranam|नमस्ते|प्रणाम)$/i.test(low)) {
+  if (/^(hi|hii|hlo|hello|hey|namaste|pranam|bharti|bharti\s*ji|hi\s*bharti|hello\s*bharti|नमस्ते|प्रणाम|भारती)$/i.test(low)) {
     pendingSessions.delete(ph);
     await sendReply(buildHumanGreeting(member, false));
     return { handled: true };
   }
-  if (/^(menu|list|help|start|0|लिस्ट|मेनू|list dikhao|लिस्ट दिखाओ)$/i.test(low)) {
+  if (/^(menu|list|help|start|0|लिस्ट|मेनू|list dikhao|लिस्ट दिखाओ|all list|kam ki list)$/i.test(low)) {
     pendingSessions.delete(ph);
     await sendReply(buildHumanGreeting(member, true));
     return { handled: true };
@@ -227,13 +242,28 @@ async function handleAdminWaMessage({
       return { handled: true };
     }
     pendingSessions.delete(ph);
+    if (sess.action === 'class_off_on_scope') {
+      if (/^(a|1|all|sab|sabhi|सभी|सब)$/i.test(low)) {
+        return await executeClassOffOn({ day: sess.day, status: sess.status, scope: 'all', batchQuery: '' });
+      }
+      if (/^(b|2|one|single|specific|ek|एक|alag|अलग)$/i.test(low)) {
+        return await executeClassOffOn({ day: sess.day, status: sess.status, scope: 'specific', batchQuery: '' });
+      }
+      return await executeClassOffOn({ day: sess.day, status: sess.status, scope: 'specific', batchQuery: msg });
+    }
+    if (sess.action === 'class_off_on_pick') {
+      return await executeClassOffOn({ day: sess.day, status: sess.status, scope: 'pick', batchQuery: msg, schedules: sess.schedules });
+    }
     if (sess.action === 'new_admission') return await executeNewAdmission(msg);
     if (sess.action === 'unlock_pdf') return await executeUnlockPdf(msg);
     if (sess.action === 'block_student') return await executeBlockStudent(msg, !/unblock|active|खोल/i.test(low));
+    if (sess.action === 'fee_update') return await executeFeeUpdate(msg);
     if (sess.action === 'raw_data') return await executeRawData(msg);
     if (sess.action === 'due_reminder') return await executeDueReminder(msg);
     if (sess.action === 'group_schedule') return await executeGroupSchedule(msg);
     if (sess.action === 'send_bill') return await executeSendBill(msg);
+    if (sess.action === 'post_notice') return await executePostNotice(msg);
+    if (sess.action === 'add_link') return await executeAddLink(msg);
   }
 
   async function executeStudentList(onlyDue = false) {
@@ -463,44 +493,248 @@ async function handleAdminWaMessage({
     return { handled: true };
   }
 
-  // Numbered shortcut (1..8)
-  if (/^[1-8]$/.test(msg)) {
-    const map = { '1': 'student_list', '2': 'new_admission', '3': 'unlock_pdf', '4': 'block_student', '5': 'raw_data', '6': 'due_reminder', '7': 'group_schedule', '8': 'send_bill' };
+  async function executeEnquiriesList() {
+    if (!hasWaPerm(member, 'enquiries_list')) {
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Enquiries देखने की अनुमति नहीं है।');
+      return { handled: true };
+    }
+    const list = (await db.all('enquiries').catch(() => [])).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    if (!list.length) {
+      await sendReply('अभी पोर्टल पर कोई Enquiry दर्ज नहीं है। 📩');
+      return { handled: true };
+    }
+    const top = list.slice(0, 10);
+    const lines = top.map((e, i) => `*${i + 1}. ${e.name}* — 📱 ${e.phone || '-'}\n   📚 ${e.studentClass || 'BBCC'} | 💬 ${e.message || '-'}`);
+    await sendReply(`📩 *ताज़ा Enquiries (कुल ${list.length}):*\n\n${lines.join('\n\n')}\n\nअगर इनमें से किसी का एडमिशन करना हो तो नंबर *4* लिखें या नाम/डिटेल भेजें!`);
+    return { handled: true };
+  }
+
+  async function executeClassOffOn({ day = 'today', status = 'off', scope = '', batchQuery = '', schedules = null }) {
+    if (!hasWaPerm(member, 'class_off_on')) {
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Class ON/OFF बदलने की अनुमति नहीं है।');
+      return { handled: true };
+    }
+    const list = schedules || (await db.all('wa_class_schedules').catch(() => [])).filter((x) => x.enabled !== false);
+    if (!list.length) {
+      await sendReply('अभी कोई Daily Class Schedule सेट नहीं है। कृपया पोर्टल के OpenWA → Class Alert टैब में जाकर कम से कम एक बैच सेट करें।');
+      return { handled: true };
+    }
+    const ist = getIstNowParts();
+    const targetDate = day === 'tomorrow'
+      ? new Date(Date.now() + 24 * 60 * 60 * 1000 + 5.5 * 3600 * 1000).toISOString().slice(0, 10)
+      : ist.date;
+    const dayLabel = day === 'tomorrow' ? `कल (${targetDate})` : `आज (${targetDate})`;
+    const stLabel = status === 'on' ? 'ON (कक्षा चलेगी)' : 'OFF (अवकाश / बंद)';
+
+    // Step 1: If scope not chosen yet and no batchQuery -> ask A (All) vs B (Specific)
+    if (!scope && !batchQuery) {
+      pendingSessions.set(ph, { action: 'class_off_on_scope', day, status, ts: Date.now() });
+      await sendReply(`जी सर, आपने *${dayLabel}* की क्लास *${stLabel}* के लिए कहा है।\n\nकृपया कोड लिखकर कन्फ़र्म करें:\n*A* (या *1*) — सभी Batches (All Batches)\n*B* (या *2*) — सिर्फ कोई एक Batch चुनें\n\n_(या रद्द करने के लिए Cancel लिखें)_`);
+      return { handled: true };
+    }
+
+    let targets = [];
+    if (scope === 'all') {
+      targets = list;
+    } else {
+      const q = String(batchQuery || '').trim();
+      if (/^\d+$/.test(q) && Number(q) >= 1 && Number(q) <= list.length) {
+        targets = [list[Number(q) - 1]];
+      } else if (q) {
+        const ql = q.toLowerCase();
+        targets = list.filter((x) => String(x.batchName || '').toLowerCase().includes(ql) || String(x.groupName || '').toLowerCase().includes(ql));
+      }
+      if (!targets.length) {
+        pendingSessions.set(ph, { action: 'class_off_on_pick', day, status, schedules: list, ts: Date.now() });
+        const opts = list.map((x, i) => `*${i + 1}.* ${x.batchName} (${typeof format12hTime === 'function' ? format12hTime(x.classTime) : x.classTime}) — ${x.groupName}`).join('\n');
+        await sendReply(`किस Batch के लिए *${dayLabel}* को *${stLabel}* करना है? नंबर लिखकर रिप्लाई करें:\n\n${opts}`);
+        return { handled: true };
+      }
+    }
+
+    const fb = await getOpenWaDbFallback();
+    const whoLabel = `${member.name || (member.role === 'director' ? 'Director' : 'Admin')} Sir`;
+    for (const cs of targets) {
+      if (day === 'today') {
+        await db.update('wa_class_schedules', cs.id, {
+          todayStatus: status,
+          todayStatusDate: targetDate,
+          ...(status === 'off' ? { offSentDate: targetDate } : {}),
+          confirmedBy: `${member.name || member.role.toUpperCase()} (${member.role})`
+        });
+      }
+      const msgTpl = status === 'off'
+        ? (cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE)
+        : (cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE);
+      const grpTxt = typeof renderClassTemplate === 'function'
+        ? renderClassTemplate(msgTpl, cs, targetDate)
+        : `📢 सूचना: ${dayLabel} की ${cs.batchName} क्लास ${stLabel} रहेगी।`;
+      await openwa.sendOpenWaText({ to: cs.groupJid, text: grpTxt }, fb).catch(() => { });
+    }
+    if (day === 'today' && typeof runOpenWaAutomationTick === 'function') {
+      runOpenWaAutomationTick().catch(() => { });
+    }
+
+    const batchNames = targets.map((x) => `${x.batchName} (${x.groupName})`).join(', ');
+    const bothPhones = getAdminDirectorPhones(cfg);
+    const confirmBoth = status === 'off'
+      ? `🚫 *Class OFF Confirmed (${dayLabel})*\n\n*${whoLabel}* ने *${batchNames}* के लिए ${dayLabel} की क्लास *OFF (अवकाश)* कन्फ़र्म कर दी है और ग्रुप में सूचना भेज दी गई है।`
+      : `✅ *Class ON Confirmed (${dayLabel})*\n\n*${whoLabel}* ने *${batchNames}* के लिए ${dayLabel} की क्लास *ON* कन्फ़र्म कर दी है और ग्रुप में सूचना भेज दी गई है।`;
+    for (const tp of bothPhones) {
+      await openwa.sendOpenWaText({ to: tp, text: confirmBoth }, fb).catch(() => { });
+    }
+    if (!bothPhones.includes(ph)) await sendReply(confirmBoth);
+    return { handled: true };
+  }
+
+  async function executeFeeUpdate(inputText) {
+    if (!hasWaPerm(member, 'fee_update')) {
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Fee/Due Update करने की अनुमति नहीं है।');
+      return { handled: true };
+    }
+    const clean = inputText.replace(/^(fee|due|fees|फीस|बकाया|update)\s*[:\-]?\s*/i, '').trim();
+    const amtMatch = clean.match(/\b(\d{1,6})\b/);
+    const stu = await findStudentByQuery(db, clean.replace(/\b\d{1,6}\b/g, ' ').replace(/(due|fee|fees|karo|set|clear|zero|rs|₹)/gi, ' ').trim());
+    const zeroAsked = /\b(0|zero|clear|nil|paid|जमा|खत्म)\b/i.test(clean);
+    const newDue = zeroAsked && !amtMatch ? 0 : (amtMatch ? Number(amtMatch[1]) : null);
+    if (!stu || newDue === null || Number.isNaN(newDue)) {
+      pendingSessions.set(ph, { action: 'fee_update', ts: Date.now() });
+      await sendReply('बताइए किस छात्र की बकाया फीस (Due) अपडेट करनी है और कितनी रखनी है?\n\nजैसे: _Rahul Kumar 500_ या _9876543210 0 (फीस जमा हो गई)_');
+      return { handled: true };
+    }
+    await db.update('users', stu.id, { offlineDueFee: newDue });
+    await sendReply(`हो गया सर! *${stu.name}* (${stu.roll || stu.phone}) की बकाया फीस (Due) अब *₹${newDue}* अपडेट कर दी गई है। ✅`);
+    return { handled: true };
+  }
+
+  async function executePostNotice(inputText) {
+    if (!hasWaPerm(member, 'post_notice')) {
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Notice/Alert भेजने की अनुमति नहीं है।');
+      return { handled: true };
+    }
+    const clean = inputText.replace(/^(notice|alert|announcement|नोटिस|सूचना)\s*[:\-]?\s*/i, '').trim();
+    if (clean.length < 4) {
+      pendingSessions.set(ph, { action: 'post_notice', ts: Date.now() });
+      await sendReply('बताइए छात्रों के लिए क्या Notice / High Alert डालना है? बस संदेश लिखकर भेज दीजिए — मैं सभी छात्रों के ऐप पर भेज दूँगी। 📢');
+      return { handled: true };
+    }
+    const title = '📢 BBCC आवश्यक सूचना';
+    if (typeof dispatchPushToSubs === 'function') {
+      await dispatchPushToSubs(
+        (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
+        { title, body: clean.slice(0, 300), icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }
+      ).catch(() => { });
+    }
+    if (typeof emitDbChange === 'function') {
+      emitDbChange('push_alert', { target: 'all', title, body: clean.slice(0, 300), url: '/#/dash', byName: member.name || 'Admin' });
+    }
+    await sendReply(`बिल्कुल सर! यह Notice सभी छात्रों के पोर्टल और ऐप पर High Alert के रूप में भेज दिया गया है ✅:\n\n*"${clean.slice(0, 300)}"*`);
+    return { handled: true };
+  }
+
+  async function executeAddLink(inputText) {
+    if (!hasWaPerm(member, 'add_link')) {
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Useful Link जोड़ने की अनुमति नहीं है।');
+      return { handled: true };
+    }
+    const urlMatch = inputText.match(/https?:\/\/[^\s]+/i);
+    if (!urlMatch) {
+      pendingSessions.set(ph, { action: 'add_link', ts: Date.now() });
+      await sendReply('बताइए Student Useful Links में कौन-सा लिंक जोड़ना है? बस नाम और URL एक साथ लिख दें:\n\nजैसे: _Bihar Board Official https://biharboardonline.bihar.gov.in_');
+      return { handled: true };
+    }
+    const url = urlMatch[0];
+    const title = inputText.replace(url, '').replace(/^(link|add\s*link|लिंक)\s*[:\-]?\s*/i, '').trim() || 'Important Link';
+    const doc = {
+      id: 'lnk_' + uid(), title: title.slice(0, 120), url, category: 'Important', description: 'Added via WhatsApp',
+      byName: member.name || 'Admin', byRole: member.role || 'admin', byId: 'wa_' + ph, createdAt: new Date().toISOString()
+    };
+    await db.insert('useful_links', doc);
+    if (typeof emitDbChange === 'function') emitDbChange('useful_links', { id: doc.id, title: doc.title });
+    await sendReply(`हो गया सर! *"${doc.title}"* (${doc.url}) Student Portal के Useful Links टैब में जुड़ गया है! 🔗✅`);
+    return { handled: true };
+  }
+
+  async function executeTestSms() {
+    if (!hasWaPerm(member, 'test_sms')) {
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Test SMS भेजने की अनुमति नहीं है।');
+      return { handled: true };
+    }
+    const ist = getIstNowParts();
+    const fb = await getOpenWaDbFallback();
+    const bothPhones = getAdminDirectorPhones(cfg);
+    const txt = `✅ *BBCC Test SMS (${ist.date} ${ist.time} IST)*\n\nनमस्ते सर! *${member.name || member.role}* के कहने पर BHARTI द्वारा यह Test SMS भेजा गया है। कनेक्शन 100% चालू है! 🚀`;
+    let sent = 0;
+    for (const tp of bothPhones) {
+      const r = await openwa.sendOpenWaText({ to: tp, text: txt }, fb).catch(() => ({ ok: false }));
+      if (r && r.ok) sent++;
+    }
+    if (!bothPhones.includes(ph)) await sendReply(`Test SMS ${sent}/${bothPhones.length} नंबरों (Admin व Director) पर भेज दिया गया है ✅`);
+    return { handled: true };
+  }
+
+  // Numbered shortcut (1..14)
+  if (/^(1[0-4]|[1-9])$/.test(msg)) {
+    const map = {
+      '1': 'student_list', '2': 'enquiries_list', '3': 'class_off_on', '4': 'new_admission',
+      '5': 'unlock_pdf', '6': 'block_student', '7': 'fee_update', '8': 'raw_data',
+      '9': 'send_bill', '10': 'post_notice', '11': 'due_reminder', '12': 'group_schedule',
+      '13': 'add_link', '14': 'test_sms'
+    };
     const chosen = map[msg];
     if (chosen === 'student_list') return await executeStudentList(false);
+    if (chosen === 'enquiries_list') return await executeEnquiriesList();
+    if (chosen === 'class_off_on') return await executeClassOffOn({ day: 'today', status: 'off', scope: '', batchQuery: '' });
     if (chosen === 'new_admission') return await executeNewAdmission('');
     if (chosen === 'unlock_pdf') return await executeUnlockPdf('');
     if (chosen === 'block_student') return await executeBlockStudent('', true);
+    if (chosen === 'fee_update') return await executeFeeUpdate('');
     if (chosen === 'raw_data') return await executeRawData('');
+    if (chosen === 'send_bill') return await executeSendBill('');
+    if (chosen === 'post_notice') return await executePostNotice('');
     if (chosen === 'due_reminder') return await executeDueReminder('');
     if (chosen === 'group_schedule') return await executeGroupSchedule('');
-    if (chosen === 'send_bill') return await executeSendBill('');
+    if (chosen === 'add_link') return await executeAddLink('');
+    if (chosen === 'test_sms') return await executeTestSms();
   }
 
   // Fast deterministic checks
   if (/(student|due|छात्र|बकाया).{0,20}(list|सूची|dikhao|do|bhejo|बताओ)/i.test(low)) return await executeStudentList(/due|बकाया|fee/i.test(low));
+  if (/(enquir|पूछताछ|इनक्वायरी).{0,25}(list|dikhao|batao|bhejo|देख|बता)/i.test(low)) return await executeEnquiriesList();
+  if (/(kal|tomorrow|aaj|today|आज|कल).{0,25}(class|batch|क्लास|बैच).{0,20}(off|band|chutti|close|on|शुरू|बंद|छुट्टी)/i.test(low) || /(class|batch|क्लास).{0,20}(kal|tomorrow|aaj|today).{0,20}(off|band|on|बंद)/i.test(low)) {
+    const day = /(kal|tomorrow|कल)/i.test(low) ? 'tomorrow' : 'today';
+    const status = /\b(on|chalu|open|start|शुरू)\b/i.test(low) && !/(off|band|chutti|बंद|छुट्टी)/i.test(low) ? 'on' : 'off';
+    return await executeClassOffOn({ day, status, scope: '', batchQuery: '' });
+  }
   if (/(new\s*admission|admission\s*kar|नया\s*एडमिशन|admit\s*student)/i.test(low)) return await executeNewAdmission(msg);
   if (/(unlock|अनलॉक).{0,30}(pdf|ebook|e-book|book|series|नोट्स)/i.test(low) || /(pdf|ebook|series).{0,25}(unlock|अनलॉक)/i.test(low)) return await executeUnlockPdf(msg);
   if (/\b(unblock|block|ब्लॉक)\b/i.test(low)) return await executeBlockStudent(msg, !/unblock|active|खोल/i.test(low));
   if (/(reminder|रिमाइंडर).{0,25}(laga|set|लगा|baje|बजे|daily|send)/i.test(low)) return await executeDueReminder(msg);
   if (/(group|community|ग्रुप|कम्युनिटी).{0,30}(schedule|शेड्यूल|baje|बजे)/i.test(low)) return await executeGroupSchedule(msg);
   if (/(bill|receipt|रसीद|बिल).{0,20}(bhej|send|भेज)/i.test(low)) return await executeSendBill(msg);
+  if (/(test\s*sms|टेस्ट\s*एसएमएस)/i.test(low)) return await executeTestSms();
   if (/paid\s*\d+|due\s*\d+/i.test(low) && /[6-9]\d{9}/.test(msg)) return await executeRawData(msg);
 
-  // AI Human Intent + Natural Reply (no robotic fallback!)
+  // AI Human Intent + Natural Reply via Gemini Brain (with full chat history!)
   const aiIntent = await inferStaffIntentWithGemini({ message: msg, history, member });
   if (aiIntent && aiIntent.action && aiIntent.action !== 'chat') {
     if (aiIntent.action === 'menu') { await sendReply(buildHumanGreeting(member, true)); return { handled: true }; }
     if (aiIntent.action === 'student_list') return await executeStudentList(false);
     if (aiIntent.action === 'due_list') return await executeStudentList(true);
+    if (aiIntent.action === 'enquiries_list') return await executeEnquiriesList();
+    if (aiIntent.action === 'class_off_on') return await executeClassOffOn({ day: aiIntent.day || 'today', status: aiIntent.status || 'off', scope: aiIntent.scope || '', batchQuery: aiIntent.batchQuery || '' });
     if (aiIntent.action === 'new_admission') return await executeNewAdmission(msg);
     if (aiIntent.action === 'unlock_pdf') return await executeUnlockPdf(msg);
     if (aiIntent.action === 'block_student') return await executeBlockStudent(aiIntent.studentQuery || msg, true);
     if (aiIntent.action === 'unblock_student') return await executeBlockStudent(aiIntent.studentQuery || msg, false);
+    if (aiIntent.action === 'fee_update') return await executeFeeUpdate(`${aiIntent.studentQuery || ''} ${aiIntent.amount || ''}`.trim() || msg);
     if (aiIntent.action === 'raw_data') return await executeRawData(msg);
+    if (aiIntent.action === 'send_bill') return await executeSendBill(aiIntent.studentQuery || msg);
+    if (aiIntent.action === 'post_notice') return await executePostNotice(aiIntent.noticeBody || aiIntent.noticeTitle || msg);
     if (aiIntent.action === 'due_reminder') return await executeDueReminder(msg);
     if (aiIntent.action === 'group_schedule') return await executeGroupSchedule(msg);
-    if (aiIntent.action === 'send_bill') return await executeSendBill(aiIntent.studentQuery || msg);
+    if (aiIntent.action === 'add_link') return await executeAddLink(`${aiIntent.linkTitle || ''} ${aiIntent.linkUrl || ''}`.trim() || msg);
+    if (aiIntent.action === 'test_sms') return await executeTestSms();
   }
   if (aiIntent && aiIntent.humanReply) {
     await sendReply(String(aiIntent.humanReply).trim());
