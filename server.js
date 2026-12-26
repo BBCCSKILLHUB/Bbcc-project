@@ -439,7 +439,8 @@ const pub = (u) => {
     return {
         id: u.id, role, name: u.name, username: u.username || '', roll: u.roll || '',
         fatherName: u.fatherName || '', phone: u.phone || '', email: u.email || '',
-        course: u.course || '', address: u.address || '', status: u.status || 'active',
+        course: u.course || '', sessionYear: u.sessionYear || '', address: u.address || '', status: u.status || 'active',
+        admissionDate: u.admissionDate || String(u.createdAt || '').slice(0, 10),
         photoUrl: u.photoUrl || '',
         specialNotice: u.specialNotice || '',
         autoNotices: Array.isArray(u.autoNotices) ? u.autoNotices : [],
@@ -663,22 +664,30 @@ async function phoneTaken(phone, exceptId) {
     const u = await db.findOne('users', { phone });
     return !!(u && u.id !== exceptId);
 }
-async function buildStudent(b, existing) {
+async function buildStudent(b, existing, opts = {}) {
     const out = {
         name: str(b.name, 80), fatherName: str(b.fatherName, 80), phone: digits(b.phone),
-        email: str(b.email, 120).toLowerCase(), course: str(b.course, 100), address: str(b.address, 250),
+        email: str(b.email, 120).toLowerCase(), course: str(b.course, 100),
+        sessionYear: str(b.sessionYear, 30) || (existing && existing.sessionYear) || '',
+        address: str(b.address, 250),
         admissionDate: str(b.admissionDate, 20) || (existing && existing.admissionDate) || (existing && String(existing.createdAt || '').slice(0, 10)) || new Date().toISOString().slice(0, 10)
     };
     if (out.name.length < 2) return { error: 'नाम लिखें' };
-    if (!/^\d{10}$/.test(out.phone)) return { error: '10 अंकों का सही मोबाइल नंबर लिखें' };
+    if (out.phone) {
+        if (!/^\d{10}$/.test(out.phone)) return { error: '10 अंकों का सही मोबाइल नंबर लिखें' };
+    } else if (!opts.allowOptionalPhone) {
+        return { error: '10 अंकों का सही मोबाइल नंबर लिखें' };
+    }
     if (out.email && !/^\S+@\S+\.\S+$/.test(out.email)) return { error: 'सही Email लिखें' };
     if (out.email && envRoleForEmail(out.email) && (!existing || String(existing.email || '').toLowerCase() !== out.email)) {
         return { error: 'यह Email Admin/Teacher लॉगिन के लिए आरक्षित है — Google/OTP से लॉगिन करें' };
     }
-    if (await phoneTaken(out.phone, existing && existing.id)) return { error: 'यह मोबाइल नंबर पहले से रजिस्टर है' };
-    if (out.email) {
-        const e = await db.findOne('users', { email: out.email });
-        if (e && (!existing || e.id !== existing.id)) return { error: 'यह Email पहले से रजिस्टर है' };
+    if (!opts.allowSharedContact) {
+        if (out.phone && await phoneTaken(out.phone, existing && existing.id)) return { error: 'यह मोबाइल नंबर पहले से रजिस्टर है' };
+        if (out.email) {
+            const e = await db.findOne('users', { email: out.email });
+            if (e && (!existing || e.id !== existing.id)) return { error: 'यह Email पहले से रजिस्टर है' };
+        }
     }
     if (b.photoData !== undefined || b.photoUrl !== undefined) {
         out.photoUrl = await saveImageAsset(b.photoData || b.photoUrl, (existing && existing.photoUrl) || '');
@@ -1185,19 +1194,69 @@ app.post('/api/auth/identify', authLimit, wrap(async (req, res) => {
     });
 }));
 
+async function findSharedProfiles(u) {
+    if (!u) return [];
+    const all = await db.all('users');
+    const ph = digits(u.phone);
+    const em = String(u.email || '').toLowerCase().trim();
+    const list = all.filter((x) => {
+        if (x.status === 'inactive') return false;
+        if (x.id === u.id) return true;
+        if (ph && ph.length === 10 && digits(x.phone) === ph) return true;
+        if (em && String(x.email || '').toLowerCase().trim() === em) return true;
+        return false;
+    });
+    return list.map((x) => ({
+        id: x.id, name: x.name, roll: x.roll || '', course: x.course || '',
+        sessionYear: x.sessionYear || '', photoUrl: x.photoUrl || '',
+        role: normalizeRole(x.role), status: x.status || 'active'
+    }));
+}
+
 app.post('/api/login', authLimit, wrap(async (req, res) => {
     const id = str(req.body.id, 120).toLowerCase(), pw = String(req.body.password || '');
-    let u = await db.findOne('users', { username: id }) || await db.findOne('users', { email: id });
-    if (!u && /^[\d\s+\-]{10,16}$/.test(id)) u = await db.findOne('users', { phone: digits(id) });
+    const allUsers = await db.all('users');
+    let candidates = allUsers.filter((x) =>
+        String(x.username || '').toLowerCase() === id
+        || (id.includes('@') && String(x.email || '').toLowerCase() === id)
+        || (/^[\d\s+\-]{10,16}$/.test(id) && digits(x.phone) === digits(id))
+    );
+    let u = candidates[0] || null;
     if (!u && envRoleForEmail(id) === 'admin' && process.env.ADMIN_PASSWORD && pw === process.env.ADMIN_PASSWORD) {
         u = await resolveUserOnVerifiedEmail(id, 'Admin');
+        candidates = u ? [u] : [];
     } else {
-        if (!u || !u.passHash || !(await bcrypt.compare(pw, u.passHash))) return bad(res, 'ID या पासवर्ड गलत है', 401);
+        const matched = [];
+        for (const c of candidates) {
+            if (c.passHash && await bcrypt.compare(pw, c.passHash)) matched.push(c);
+        }
+        if (!matched.length) return bad(res, 'ID या पासवर्ड गलत है', 401);
+        u = matched.find((x) => x.status !== 'inactive') || matched[0];
     }
     if (u.status === 'inactive') return bad(res, 'आपका अकाउंट बंद है, Admin से संपर्क करें', 403);
     const site = await getSiteSettings();
     sendLoginAlertEmail(u, req, 'Password Login', site.helpline);
-    res.json({ token: sign(u), user: pub(u) });
+    const profiles = await findSharedProfiles(u);
+    res.json({ token: sign(u), user: pub(u), profiles });
+}));
+
+app.post('/api/auth/switch-profile', auth(), wrap(async (req, res) => {
+    const targetId = str(req.body.targetUserId, 80);
+    if (!targetId) return bad(res, 'प्रोफ़ाइल चुनें');
+    const target = await db.get('users', targetId);
+    if (!target) return bad(res, 'अकाउंट नहीं मिला', 404);
+    if (target.status === 'inactive') return bad(res, 'यह अकाउंट बंद है', 403);
+    const curPh = digits(req.user.phone);
+    const curEm = String(req.user.email || '').toLowerCase().trim();
+    const tgtPh = digits(target.phone);
+    const tgtEm = String(target.email || '').toLowerCase().trim();
+    const samePhone = curPh && curPh.length === 10 && curPh === tgtPh;
+    const sameEmail = curEm && curEm === tgtEm;
+    if (target.id !== req.user.id && !samePhone && !sameEmail) {
+        return bad(res, 'इस प्रोफ़ाइल पर स्विच करने की अनुमति नहीं है', 403);
+    }
+    const profiles = await findSharedProfiles(target);
+    res.json({ token: sign(target), user: pub(target), profiles });
 }));
 
 // One-tap Google login: detects role from email (env Admin / DB Teacher / Developer / Student); prompts full registration only for new students.
@@ -1258,10 +1317,67 @@ app.post('/api/otp/verify', authLimit, wrap(async (req, res) => {
     if (u) {
         if (u.status === 'inactive') return bad(res, 'आपका अकाउंट बंद है, Admin से संपर्क करें', 403);
         sendLoginAlertEmail(u, req, 'Email OTP', site.helpline);
-        return res.json({ token: sign(u), user: pub(u) });
+        const profiles = await findSharedProfiles(u);
+        return res.json({ token: sign(u), user: pub(u), profiles });
     }
     const regToken = jwt.sign({ purpose: 'verified_reg', authType: 'otp', email, name }, JWT_SECRET, { expiresIn: '20m' });
     res.json({ needsRegistration: true, authType: 'otp', googleUser: { email, name }, regToken });
+}));
+
+// Mobile WhatsApp OTP Login (uses connected OpenWA; if disconnected -> tells user server is busy, login with Email)
+app.post('/api/wa-otp/send', authLimit, wrap(async (req, res) => {
+    const phone = digits(req.body.phone);
+    if (!/^\d{10}$/.test(phone)) return bad(res, 'सही 10 अंकों का मोबाइल नंबर लिखें');
+    const fb = await getOpenWaDbFallback();
+    const st = await openwa.checkOpenWaHealth(fb);
+    if (!st || !st.reachable) {
+        return bad(res, '⚠️ Server busy hai — WhatsApp अभी कनेक्ट नहीं है। कृपया Email OTP या Password से लॉगिन करें।', 503);
+    }
+    const allUsers = await db.all('users');
+    const matches = allUsers.filter((u) => digits(u.phone) === phone && u.status !== 'inactive');
+    if (!matches.length) {
+        return bad(res, 'यह मोबाइल नंबर पोर्टल पर दर्ज नहीं है — कृपया Email से लॉगिन या नया Registration करें।', 404);
+    }
+    const key = 'wa_' + phone;
+    const prevOtp = await db.get('otps', key).catch(() => null);
+    if (prevOtp && prevOtp.createdAt && Date.now() - prevOtp.createdAt < 30000) {
+        return bad(res, 'OTP अभी भेजा गया है — 30 सेकंड बाद दोबारा कोशिश करें', 429);
+    }
+    const otp = String(crypto.randomInt(100000, 999999));
+    await db.remove('otps', key).catch(() => { });
+    await db.insert('otps', { id: key, phone, hash: sha256(phone + ':' + otp), exp: Date.now() + 10 * 60 * 1000, attempts: 0, createdAt: Date.now() });
+    const sent = await openwa.sendOpenWaText({
+        to: phone,
+        text: `🔐 *BBCC Skill Hub Login OTP:* *${otp}*\n\nयह OTP 10 मिनट तक वैध है। किसी के साथ शेयर न करें।`
+    }, fb);
+    if (!sent || !sent.ok) {
+        return bad(res, '⚠️ Server busy hai — WhatsApp OTP नहीं जा सका। कृपया Email से लॉगिन करें।', 503);
+    }
+    res.json({ ok: true, message: '✅ 6-अंकों का OTP आपके WhatsApp पर भेज दिया गया है' });
+}));
+
+app.post('/api/wa-otp/verify', authLimit, wrap(async (req, res) => {
+    const phone = digits(req.body.phone);
+    const otp = str(req.body.otp, 12);
+    if (!/^\d{10}$/.test(phone) || !/^\d{4,8}$/.test(otp)) return bad(res, 'सही मोबाइल नंबर और OTP डालें');
+    const key = 'wa_' + phone;
+    const rec = await db.get('otps', key).catch(() => null);
+    if (!rec || rec.exp < Date.now()) return bad(res, 'OTP गलत है या समय समाप्त हो गया है', 401);
+    if ((rec.attempts || 0) >= 5) {
+        await db.remove('otps', key).catch(() => { });
+        return bad(res, 'बहुत ज़्यादा गलत कोशिशें — नया OTP मंगाएँ', 429);
+    }
+    if (rec.hash !== sha256(phone + ':' + otp)) {
+        await db.update('otps', key, { attempts: (rec.attempts || 0) + 1 }).catch(() => { });
+        return bad(res, 'OTP गलत है या समय समाप्त हो गया है', 401);
+    }
+    await db.remove('otps', key).catch(() => { });
+    const allUsers = await db.all('users');
+    const matches = allUsers.filter((u) => digits(u.phone) === phone && u.status !== 'inactive');
+    if (!matches.length) return bad(res, 'इस नंबर पर कोई सक्रिय अकाउंट नहीं मिला', 404);
+    const primary = matches[0];
+    const profiles = await findSharedProfiles(primary);
+    res.json({ token: sign(primary), user: pub(primary), profiles });
 }));
 
 // Complete full student registration after Google One-Tap or Email OTP verification
@@ -1472,7 +1588,7 @@ app.get('/api/students', auth(), wrap(async (req, res) => {
 app.post('/api/students', authStaffPerm('students_manage'), wrap(async (req, res) => {
     const pw = String(req.body.password || '');
     if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें');
-    const r = await buildStudent(req.body);
+    const r = await buildStudent(req.body, null, { allowOptionalPhone: true, allowSharedContact: true });
     if (r.error) return bad(res, r.error);
     const { seq, roll } = await nextRoll();
     const u = Object.assign({
@@ -1493,7 +1609,7 @@ app.post('/api/students', authStaffPerm('students_manage'), wrap(async (req, res
 app.put('/api/students/:id', authStaffPerm('students_manage'), wrap(async (req, res) => {
     const u = await db.get('users', req.params.id);
     if (!u || u.role !== 'student') return bad(res, 'Student नहीं मिला', 404);
-    const r = await buildStudent(req.body, u);
+    const r = await buildStudent(req.body, u, { allowOptionalPhone: true, allowSharedContact: true });
     if (r.error) return bad(res, r.error);
     const nextStatus = req.body.status === 'inactive' ? 'inactive' : (req.body.status === 'active' ? 'active' : (u.status || 'active'));
     const patch = Object.assign(r.data, { status: nextStatus });
@@ -1508,6 +1624,24 @@ app.put('/api/students/:id', authStaffPerm('students_manage'), wrap(async (req, 
     outStu.admissionDate = updated.admissionDate || String(updated.createdAt || '').slice(0, 10);
     outStu.plainPassword = updated.plainPassword || '';
     res.json({ student: outStu });
+}));
+
+app.post('/api/students/bulk-update-batch', authStaffPerm('students_manage'), wrap(async (req, res) => {
+    const studentIds = Array.isArray(req.body.studentIds) ? req.body.studentIds.map((x) => String(x)) : [];
+    const sessionYear = str(req.body.sessionYear, 30);
+    const course = str(req.body.course, 100);
+    if (!studentIds.length || (!sessionYear && !course)) return bad(res, 'कृपया Students और Session Year या Class चुनें');
+    let updated = 0;
+    for (const sid of studentIds) {
+        const u = await db.get('users', sid);
+        if (!u || u.role !== 'student') continue;
+        const patch = {};
+        if (sessionYear) patch.sessionYear = sessionYear;
+        if (course) patch.course = course;
+        await db.update('users', u.id, patch);
+        updated++;
+    }
+    res.json({ ok: true, updated });
 }));
 
 // Quick Status Toggle (Block / Unblock) + Notice + Offline Coaching Due Fee
@@ -4794,6 +4928,64 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
             }
         }
     } catch (e) { }
+    // One-time seed for 24 BSEB Class 10th (Matric) 2026-2027 students
+    try {
+        const seeded = await db.get('settings', 'seed_batch_2026_2027_v1').catch(() => null);
+        if (!seeded) {
+            const seedRows = [
+                { name: 'Shankar', fatherName: '-', phone: '8298210461', admissionDate: '2025-03-01', offlineDueFee: 4400, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Ranjana Kumari', fatherName: 'Mahavir Das', phone: '', admissionDate: '2025-05-09', offlineDueFee: 1400, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Harishankar Kumar', fatherName: 'Shri Umesh Das', phone: '', admissionDate: '2025-07-11', offlineDueFee: 5000, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Arvind Kumar', fatherName: '-', phone: '7482039258', admissionDate: '2025-08-05', offlineDueFee: 1200, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Ranjana Kumari', fatherName: '-', phone: '', admissionDate: '2024-07-02', offlineDueFee: 0, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Navin Kumar', fatherName: '-', phone: '', admissionDate: '2024-06-22', offlineDueFee: 1200, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Priyanshu Kumar', fatherName: '-', phone: '', admissionDate: '2025-04-01', offlineDueFee: 500, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Khushbu Kumari', fatherName: '-', phone: '', admissionDate: '2025-09-04', offlineDueFee: 2200, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Deepak Kumar', fatherName: '-', phone: '', admissionDate: '2025-10-09', offlineDueFee: 1200, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Gayatri Kumari', fatherName: '-', phone: '', admissionDate: '2025-12-02', offlineDueFee: 1500, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Nitish Kumar', fatherName: '-', phone: '', admissionDate: '2025-12-25', offlineDueFee: 2800, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Kaiser Ali', fatherName: 'Imtiyaz', phone: '', admissionDate: '2026-03-01', offlineDueFee: 7000, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Shivam Kumar Singh (OTP)', fatherName: 'Dinesh Kumar Mahto', phone: '', admissionDate: '2026-03-08', offlineDueFee: 0, offlineDueNote: 'december', specialNotice: '' },
+                { name: 'Lalan Kumar Yadav', fatherName: 'Shivji Yadav', phone: '', admissionDate: '2026-03-27', offlineDueFee: 1500, offlineDueNote: 'december', specialNotice: 'december' },
+                { name: 'Vikas Kumar Yadav', fatherName: 'Khushilal Yadav', phone: '7482076240', admissionDate: '2026-04-01', offlineDueFee: 2100, offlineDueNote: 'december', specialNotice: 'december' },
+                { name: 'Krishna Yadav', fatherName: 'Baidyanath Yadav', phone: '', admissionDate: '2026-04-01', offlineDueFee: 600, offlineDueNote: 'december', specialNotice: 'december' },
+                { name: 'Prabhash Kumar Yadav', fatherName: 'Radheshyam Yadav', phone: '', admissionDate: '2026-04-07', offlineDueFee: 1400, offlineDueNote: 'december', specialNotice: 'december' },
+                { name: 'Badal Kumar', fatherName: 'Shiv Kumar Chaudhary', phone: '', admissionDate: '2026-04-17', offlineDueFee: 0, offlineDueNote: 'december', specialNotice: 'december' },
+                { name: 'Shivam Kumar', fatherName: 'Sanjay Kumar Singh', phone: '', admissionDate: '2026-04-20', offlineDueFee: 2200, offlineDueNote: 'december', specialNotice: 'december' },
+                { name: 'Suraj Kumar', fatherName: 'Lakshman Das', phone: '', admissionDate: '2026-05-04', offlineDueFee: 1000, offlineDueNote: 'november', specialNotice: 'november' },
+                { name: 'Sawan Kumar', fatherName: 'Santosh Ram', phone: '', admissionDate: '2026-06-22', offlineDueFee: 0, offlineDueNote: 'december', specialNotice: 'december' },
+                { name: 'Anisha Kumari', fatherName: 'Ramesh Chaudhary', phone: '', admissionDate: '2026-06-25', offlineDueFee: 600, offlineDueNote: 'december', specialNotice: 'december' },
+                { name: 'Kajal Kumari', fatherName: 'Brahmadev Mukhiya', phone: '', admissionDate: '2026-07-16', offlineDueFee: 3500, offlineDueNote: 'december', specialNotice: 'december' },
+                { name: 'Shivam Kumar Gupta', fatherName: 'Satendra Prasad Gupta', phone: '', admissionDate: '2026-09-11', offlineDueFee: 700, offlineDueNote: 'december', specialNotice: 'december' }
+            ];
+            const existingAll = await db.all('users');
+            for (const row of seedRows) {
+                const dup = existingAll.find((x) =>
+                    x.role === 'student'
+                    && String(x.name || '').trim().toLowerCase() === row.name.trim().toLowerCase()
+                    && ((row.phone && digits(x.phone) === row.phone) || String(x.fatherName || '').trim().toLowerCase() === row.fatherName.trim().toLowerCase())
+                );
+                if (dup) continue;
+                const { seq, roll } = await nextRoll();
+                const refCode = await makeUniqueReferralCode();
+                const pw = row.phone ? row.phone.slice(-6) : 'bbcc123';
+                const doc = {
+                    id: uid(), role: 'student', seq, roll,
+                    name: row.name, fatherName: row.fatherName, phone: row.phone, email: '',
+                    course: 'BSEB Class 10th (Matric)', sessionYear: '2026-2027',
+                    address: '', admissionDate: row.admissionDate,
+                    passHash: await hash(pw), plainPassword: pw,
+                    status: 'active', unlockedLibrary: [], unlockedSeries: [],
+                    offlineDueFee: row.offlineDueFee, offlineDueNote: row.offlineDueNote, specialNotice: row.specialNotice,
+                    bbccCoins: 20, bbccGift20Given: true, referralCode: refCode, referredBy: '',
+                    createdAt: new Date().toISOString()
+                };
+                await db.insert('users', doc);
+            }
+            await db.insert('settings', { id: 'seed_batch_2026_2027_v1', seededAt: new Date().toISOString() });
+            console.log('[seed] 24 students (2026-2027 BSEB Class 10th) seeded.');
+        }
+    } catch (e) { console.error('[seed] error:', e.message); }
     app.listen(PORT, () => {
         console.log('BBCC Hub running on port ' + PORT);
         const selfUrl = (process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || '').trim().replace(/\/$/, '');

@@ -272,13 +272,14 @@
     return photoFieldHtml(s.photoUrl || '', '📸 छात्र का फोटो (Auto Compress)') +
       fld('name', 'पूरा नाम *', s.name, 'text', 'required maxlength="80"') +
       fld('fatherName', 'पिता का नाम' + (o.reqAll ? ' *' : ''), s.fatherName, 'text', `${reqExtra} maxlength="80"`) +
-      fld('phone', 'मोबाइल नंबर *', s.phone, 'tel', 'required inputmode="numeric" maxlength="10" pattern="\\d{10}"') +
+      fld('phone', o.optPhone ? 'मोबाइल नंबर (वैकल्पिक — 10 अंक)' : 'मोबाइल नंबर *', s.phone, 'tel', `${o.optPhone ? '' : 'required '}inputmode="numeric" maxlength="10" pattern="\\d{10}"`) +
       (o.noEmail ? '' : fld('email', o.lockEmail ? 'Verified Email (लॉक्ड)' : 'Email (वैकल्पिक)', s.email, 'email', o.lockEmail ? 'readonly' : '')) +
       `<label>Course / Class${o.reqAll ? ' *' : ''} (चुनें या टाइप करें)</label>
      <div class="course-ac-wrap">
        <input name="course" type="text" value="${esc(s.course || '')}" ${reqExtra} maxlength="100" autocomplete="off" placeholder="Class / Course चुनें या लिखें (जैसे BSEB Class 10th, ADCA)">
        <div class="course-ac-list"></div>
      </div>` +
+      (o.adminMeta ? fld('sessionYear', '📅 Session / Batch Year (जैसे 2026-2027)', s.sessionYear || '2026-2027', 'text', 'maxlength="30" placeholder="2026-2027"') : '') +
       `<label>पूरा पता${o.reqAll ? ' *' : ''}</label><textarea name="address" rows="2" maxlength="250" ${reqExtra} placeholder="गांव / मोहल्ला, शहर, पिनकोड">${esc(s.address)}</textarea>` +
       (o.adminMeta ? fld('admissionDate', '📅 Admission Date', s.admissionDate || String(s.createdAt || '').slice(0, 10) || new Date().toISOString().slice(0, 10), 'date') : '') +
       (o.pw ? fld('password', o.pw === 'opt' ? 'नया पासवर्ड (सिर्फ बदलना हो तो)' : (o.pw === 'otpOpt' ? 'नया पासवर्ड (वैकल्पिक, कम से कम 6 अक्षर)' : 'पासवर्ड * (कम से कम 6 अक्षर)'), '', 'password', (o.pw === 'opt' || o.pw === 'otpOpt') ? 'minlength="6"' : 'required minlength="6"') : '') +
@@ -550,6 +551,10 @@
   // ------------------------------------------------------------ auth flow
   function loggedIn(r) {
     S.token = r.token; S.user = r.user;
+    if (Array.isArray(r.profiles)) {
+      S.profiles = r.profiles;
+      try { localStorage.setItem('bbcc_profiles', JSON.stringify(r.profiles)); } catch (e) { }
+    }
     try { localStorage.setItem('bbcc_t', r.token); } catch (e) { }
     const _pendingRef = getSavedRefCode();
     if (_pendingRef && S.user && !S.user.referredBy) {
@@ -574,8 +579,8 @@
     toast(`स्वागत है, ${r.user.name.split(' ')[0]} (${rIcons[r.user.role] || r.user.role}) 👋`, 'ok');
   }
   function logout(expired) {
-    S.token = null; S.user = null;
-    try { localStorage.removeItem('bbcc_t'); } catch (e) { }
+    S.token = null; S.user = null; S.profiles = [];
+    try { localStorage.removeItem('bbcc_t'); localStorage.removeItem('bbcc_profiles'); } catch (e) { }
     if (window.google && gsiReady) google.accounts.id.disableAutoSelect();
     location.hash = '';
     if (isAppMode()) home(true);
@@ -587,6 +592,29 @@
     if (res && res.needsRegistration && res.regToken) {
       if (currentSheet) currentSheet.remove();
       verifiedRegSheet(res);
+      return;
+    }
+    if (res && Array.isArray(res.profiles) && res.profiles.length > 1) {
+      if (currentSheet) currentSheet.remove();
+      S.token = res.token;
+      try { localStorage.setItem('bbcc_t', res.token); localStorage.setItem('bbcc_profiles', JSON.stringify(res.profiles)); } catch (e) { }
+      const pv = sheet(`<h3>👥 एक से अधिक Profile मिले — किससे Login करें?</h3>
+      <p class="mut">इस मोबाइल/ईमेल से ${res.profiles.length} अकाउंट जुड़े हैं। नीचे से अपना Profile चुनें (आप अंदर जाकर कभी भी Switch कर सकते हैं):</p>
+      ${res.profiles.map((p) => `<div class="row" data-pick-prof="${esc(p.id)}" style="margin-bottom:8px">
+        <div class="av">${p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="">` : init(p.name)}</div>
+        <div class="tx"><b>${esc(p.name)}</b><small>${esc(p.roll || p.role)} • ${esc(p.course || 'BBCC')}${p.sessionYear ? ' (' + esc(p.sessionYear) + ')' : ''}</small></div>
+        <span class="tag open">चुनें →</span>
+      </div>`).join('')}`);
+      pv.querySelectorAll('[data-pick-prof]').forEach((el) => {
+        el.onclick = async () => {
+          const tid = el.dataset.pickProf;
+          if (tid === res.user.id) { loggedIn(res); return; }
+          try {
+            const sw = await api('/auth/switch-profile', { method: 'POST', body: { targetUserId: tid } });
+            loggedIn(sw);
+          } catch (err) { toast(err.message, 'err'); }
+        };
+      });
       return;
     }
     loggedIn(res);
@@ -663,6 +691,7 @@
     ${S.cfg.googleClientId ? '<div id="gbtn"></div><div class="divider">या</div>' : ''}
     <div class="auth-tabs">
       <button type="button" class="on" id="tabPwBtn">🔑 ID / पासवर्ड</button>
+      <button type="button" id="tabWaOtpBtn">📱 WhatsApp OTP</button>
       <button type="button" id="tabOtpBtn">📧 Email OTP</button>
     </div>
     <div id="pwLoginPane">
@@ -673,6 +702,21 @@
         ${fld('referralCode', '🎁 Referral Code (वैकल्पिक — ₹5 = 50 Coins)', getSavedRefCode(), 'text', 'maxlength="24" placeholder="अगर किसी ने शेयर किया हो"')}
         <button type="submit" class="btn block">Login करें</button>
       </form>
+    </div>
+    <div id="waOtpLoginPane" style="display:none">
+      <div id="waOtpStep1">
+        <label>आपका Mobile Number (10 अंक) *</label>
+        <input id="waOtpPhoneInp" type="tel" inputmode="numeric" maxlength="10" placeholder="9876543210">
+        <div id="waOtpBusyAlert" style="display:none;padding:9px 11px;border-radius:10px;background:rgba(248,113,113,.15);border:1px solid rgba(248,113,113,.45);color:#fecaca;font-size:.8rem;margin-bottom:8px"></div>
+        <button type="button" class="btn block" id="btnSendWaOtp">📲 WhatsApp पर OTP भेजें</button>
+      </div>
+      <div id="waOtpStep2" style="display:none;margin-top:10px">
+        <div class="verified-pill" id="waOtpSentBadge">📲 WhatsApp OTP भेजा गया</div>
+        <label>6-अंकों का WhatsApp OTP *</label>
+        <input id="waOtpCodeInp" type="text" inputmode="numeric" maxlength="6" placeholder="123456">
+        <button type="button" class="btn block" id="btnVerifyWaOtp">✅ WhatsApp OTP वेरीफाई करें</button>
+        <button type="button" class="btn ghost block" style="margin-top:8px" id="btnWaOtpBack">Mobile बदलें</button>
+      </div>
     </div>
     <div id="otpLoginPane" style="display:none">
       <div id="otpStep1">
@@ -708,9 +752,59 @@
       finally { if (b) b.disabled = false; }
     });
 
-    const tPw = $('#tabPwBtn', root), tOtp = $('#tabOtpBtn', root), pPw = $('#pwLoginPane', root), pOtp = $('#otpLoginPane', root);
-    tPw.onclick = () => { tPw.classList.add('on'); tOtp.classList.remove('on'); pPw.style.display = 'block'; pOtp.style.display = 'none'; };
-    tOtp.onclick = () => { tOtp.classList.add('on'); tPw.classList.remove('on'); pOtp.style.display = 'block'; pPw.style.display = 'none'; };
+    const tPw = $('#tabPwBtn', root), tWa = $('#tabWaOtpBtn', root), tOtp = $('#tabOtpBtn', root);
+    const pPw = $('#pwLoginPane', root), pWa = $('#waOtpLoginPane', root), pOtp = $('#otpLoginPane', root);
+    const setLoginTab = (mode) => {
+      tPw.classList.toggle('on', mode === 'pw');
+      if (tWa) tWa.classList.toggle('on', mode === 'wa');
+      tOtp.classList.toggle('on', mode === 'otp');
+      pPw.style.display = mode === 'pw' ? 'block' : 'none';
+      if (pWa) pWa.style.display = mode === 'wa' ? 'block' : 'none';
+      pOtp.style.display = mode === 'otp' ? 'block' : 'none';
+    };
+    tPw.onclick = () => setLoginTab('pw');
+    if (tWa) tWa.onclick = () => setLoginTab('wa');
+    tOtp.onclick = () => setLoginTab('otp');
+
+    let activeWaPhone = '';
+    if ($('#btnSendWaOtp', root)) {
+      $('#btnSendWaOtp', root).onclick = async () => {
+        const ph = ($('#waOtpPhoneInp', root).value || '').replace(/\D/g, '').slice(-10);
+        if (!/^\d{10}$/.test(ph)) return toast('सही 10 अंकों का मोबाइल नंबर लिखें', 'err');
+        const b = $('#btnSendWaOtp', root); b.disabled = true; b.textContent = 'भेजा जा रहा है...';
+        const al = $('#waOtpBusyAlert', root);
+        if (al) al.style.display = 'none';
+        try {
+          const r = await api('/wa-otp/send', { method: 'POST', body: { phone: ph } });
+          activeWaPhone = ph;
+          $('#waOtpStep1', root).style.display = 'none';
+          $('#waOtpStep2', root).style.display = 'block';
+          $('#waOtpSentBadge', root).textContent = '📲 WhatsApp OTP भेजा गया: ' + ph;
+          toast(r.message || 'OTP भेज दिया गया ✅', 'ok');
+        } catch (er) {
+          toast(er.message, 'err');
+          if (al) {
+            al.innerHTML = `${esc(er.message)} <button type="button" class="btn sm" style="margin-top:6px" id="btnGoEmailOtp">📧 Email OTP से Login करें</button>`;
+            al.style.display = 'block';
+            const eb = $('#btnGoEmailOtp', al);
+            if (eb) eb.onclick = () => setLoginTab('otp');
+          }
+        } finally { b.disabled = false; b.textContent = '📲 WhatsApp पर OTP भेजें'; }
+      };
+    }
+    if ($('#btnWaOtpBack', root)) $('#btnWaOtpBack', root).onclick = () => { $('#waOtpStep2', root).style.display = 'none'; $('#waOtpStep1', root).style.display = 'block'; };
+    if ($('#btnVerifyWaOtp', root)) {
+      $('#btnVerifyWaOtp', root).onclick = async () => {
+        const otp = ($('#waOtpCodeInp', root).value || '').trim();
+        if (!/^\d{4,8}$/.test(otp)) return toast('सही OTP कोड डालें', 'err');
+        const b = $('#btnVerifyWaOtp', root); b.disabled = true; b.textContent = 'जाँच हो रही है...';
+        try {
+          const r = await api('/wa-otp/verify', { method: 'POST', body: { phone: activeWaPhone, otp } });
+          handleAuthResponse(r, closeCurrent);
+        } catch (er) { toast(er.message, 'err'); }
+        finally { b.disabled = false; b.textContent = '✅ WhatsApp OTP वेरीफाई करें'; }
+      };
+    }
 
     let activeOtpEmail = '';
     $('#btnSendOtp', root).onclick = async () => {
@@ -3707,77 +3801,124 @@ function openComplaintModal() {
     v = v || $('#view');
     const desk = isDeskAdmin();
     v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
-      ${staffTopbarHtml('🎓 Students &amp; Fee Control', canGrant ? 'Excel शीट में सभी छात्रों का पूरा विवरण — Class फ़िल्टर, फोटो ज़ूम, नाम लॉक व एक क्लिक में सभी फ़िल्टर छात्रों को E-Library Access दें' : 'छात्र सूची देखें', `${desk ? '<button type="button" class="btn ghost sm" id="btnExpStuCsv">📥 Excel (CSV)</button>' : ''}<a class="btn ghost sm" href="#/dash">← Dashboard</a>`)}
+      ${staffTopbarHtml('🎓 Students &amp; Fee Control', canGrant ? 'Excel शीट में सभी छात्रों का पूरा विवरण — Session Year &amp; Class फ़िल्टर, फोटो ज़ूम, नाम लॉक, Inline Edit व Bulk Update' : 'छात्र सूची देखें', `${desk ? '<button type="button" class="btn ghost sm" id="btnExpStuCsv">📥 Excel (CSV)</button>' : ''}<a class="btn ghost sm" href="#/dash">← Dashboard</a>`)}
       <div class="stu-filter-bar">
         <div class="search" style="margin:0"><input id="q" style="margin:0" placeholder="🔍 नाम, मोबाइल, Roll No., पिता, पता या Course खोजें"></div>
+        <select id="stuYearFilter" style="margin:0"><option value="">📅 सभी Session Year</option></select>
         <select id="stuClassFilter" style="margin:0"><option value="">📚 सभी Class / Course</option></select>
         ${canGrant ? `<div style="display:flex;gap:6px;align-items:center">
           <select id="bulkLibSel" style="margin:0;flex:1"><option value="">🔓 E-Library / Series चुनें...</option></select>
           <button type="button" class="btn sm" id="btnBulkGrant" style="white-space:nowrap">🔓 सबको Access दें</button>
         </div>` : ''}
       </div>
+      ${canManage && desk ? `<div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:rgba(56,189,248,.35);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <b style="font-size:.8rem;color:var(--blue)">📅 Bulk Class / Session Year Update (Filtered Students के लिए):</b>
+        <input id="bulkYearInp" style="margin:0;width:130px;padding:7px 10px" placeholder="2026-2027" value="2026-2027">
+        <input id="bulkCourseInp" style="margin:0;width:210px;padding:7px 10px" placeholder="नया Class / Course (वैकल्पिक)">
+        <button type="button" class="btn sm" id="btnBulkYearUpdate">🔄 Filtered को अपडेट करें</button>
+      </div>` : ''}
       <div id="list">${skel}</div>
     </div>${canManage ? '<button class="btn fab" id="add">＋</button>' : ''}`;
     bindLeftDrawerBtns(v);
     let all = [];
     let lastFiltered = [];
-    const populateClassFilter = () => {
+    let inlineEditId = '';
+    const populateFilters = () => {
+      const ySel = $('#stuYearFilter');
+      if (ySel) {
+        const curY = ySel.value;
+        const years = [...new Set(all.map((s) => String(s.sessionYear || '').trim()).filter(Boolean))].sort();
+        ySel.innerHTML = `<option value="">📅 सभी Session Year</option>` + years.map((y) => `<option value="${esc(y)}"${y === curY ? ' selected' : ''}>${esc(y)}</option>`).join('');
+      }
       const sel = $('#stuClassFilter');
-      if (!sel) return;
-      const cur = sel.value;
-      const classes = [...new Set(all.map((s) => String(s.course || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-      sel.innerHTML = `<option value="">📚 सभी Class (${all.length})</option>` + classes.map((c) => `<option value="${esc(c)}"${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
+      if (sel) {
+        const cur = sel.value;
+        const classes = [...new Set(all.map((s) => String(s.course || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+        sel.innerHTML = `<option value="">📚 सभी Class (${all.length})</option>` + classes.map((c) => `<option value="${esc(c)}"${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
+      }
     };
     const draw = () => {
       const q = $('#q').value.trim().toLowerCase();
       const cls = ($('#stuClassFilter') && $('#stuClassFilter').value) || '';
+      const yr = ($('#stuYearFilter') && $('#stuYearFilter').value) || '';
       const l = all.filter((s) => {
+        if (yr && String(s.sessionYear || '').trim() !== yr) return false;
         if (cls && String(s.course || '').trim() !== cls) return false;
-        if (q && ![s.name, s.phone, s.roll, s.course, s.fatherName, s.address, s.email].join(' ').toLowerCase().includes(q)) return false;
+        if (q && ![s.name, s.phone, s.roll, s.course, s.sessionYear, s.fatherName, s.address, s.email].join(' ').toLowerCase().includes(q)) return false;
         return true;
       });
       lastFiltered = l;
       if ($('#btnBulkGrant')) $('#btnBulkGrant').textContent = `🔓 Filtered (${l.length}) को दें`;
+      if ($('#btnBulkYearUpdate')) $('#btnBulkYearUpdate').textContent = `🔄 Filtered (${l.length}) अपडेट करें`;
       if (!l.length) {
         $('#list').innerHTML = '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>';
         return;
       }
       if (desk) {
-        $('#list').innerHTML = `<p class="mut" style="margin:0 0 8px">कुल <b>${l.length}</b> Students — S.N. व Student Name लॉक हैं; फोटो पर क्लिक करके बड़ा देखें</p>
+        $('#list').innerHTML = `<p class="mut" style="margin:0 0 8px">कुल <b>${l.length}</b> Students — S.N. व Student Name लॉक हैं; <b>⚡</b> से यहीं बॉक्स में Mobile/Email/Year/Due एडिट करें</p>
         <div class="excel-wrap"><table class="excel-tbl">
           <thead><tr>
             <th class="col-sn">S.N.</th><th class="col-name">Student Name</th><th>Photo</th><th>Father's Name</th><th>Mobile</th><th>Account Status</th>
-            <th>Email id</th><th>Admission Date</th><th>Addresh</th><th>Cours / Class</th><th>password</th>
-            <th>ofline Class Due (Rs)</th><th>छात्र के लिए विशेष नोटिस (Dashboard पर दिखेगा)</th><th>Actions</th>
+            <th>Email id</th><th>Admission Date</th><th>Addresh</th><th>setion year</th><th>Cours / Class</th><th>ID</th><th>password</th>
+            <th>ofline Class Due (Rs)</th><th>बकाया विवरण</th><th>छात्र के लिए विशेष नोटिस (Dashboard पर दिखेगा)</th><th>Actions</th>
           </tr></thead>
           <tbody>${l.map((s, idx) => {
             const ph10 = String(s.phone || '').replace(/\D/g, '').slice(-10);
             const admDt = s.admissionDate || String(s.createdAt || '').slice(0, 10) || '-';
             const pwTxt = s.plainPassword || (ph10.length === 10 ? ph10.slice(-6) : '••••••');
             const smsMsg = encodeURIComponent(`नमस्ते ${s.name || 'Student'} (${s.roll || 'BBCC'}), BBCC Skill Hub की तरफ से सूचना।`);
+            const isQ = inlineEditId === s.id;
+            const inpS = 'margin:0;padding:4px 6px;font-size:.76rem;border-radius:6px;min-width:95px';
             return `<tr data-s="${esc(s.id)}">
               <td class="col-sn"><b>${idx + 1}</b></td>
-              <td class="col-name" title="${esc(s.name)}"><b>${esc(s.name)}</b> <small class="mut">(${esc(s.roll || '-')})</small></td>
+              <td class="col-name" title="${esc(s.name)}"><b>${esc(s.name)}</b></td>
               <td onclick="event.stopPropagation()"><div class="excel-stu-pic" data-zoom-pic="${esc(s.id)}" title="${s.photoUrl ? 'बड़ा देखने के लिए क्लिक करें' : 'No Photo'}">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="${esc(s.name)}">` : init(s.name)}</div></td>
-              <td>${esc(s.fatherName || '-')}</td>
-              <td>${esc(s.phone || '-')}</td>
+              <td>${isQ ? `<input data-qe="fatherName" value="${esc(s.fatherName || '')}" style="${inpS}">` : esc(s.fatherName || '-')}</td>
+              <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="phone" maxlength="10" placeholder="10 अंक" value="${esc(s.phone || '')}" style="${inpS}">` : (esc(s.phone || '-'))}</td>
               <td><span class="tag ${s.status === 'inactive' ? 'off' : 'open'}">${s.status === 'inactive' ? 'Blocked' : 'Active'}</span></td>
-              <td>${esc(s.email || '-')}</td>
+              <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="email" type="email" placeholder="email" value="${esc(s.email || '')}" style="${inpS};min-width:130px">` : esc(s.email || '-')}</td>
               <td>${esc(admDt)}</td>
-              <td title="${esc(s.address || '')}">${esc(s.address || '-')}</td>
-              <td>${esc(s.course || '-')}</td>
-              <td><code>${esc(pwTxt)}</code></td>
-              <td><b style="color:${Number(s.offlineDueFee) > 0 ? '#fca5a5' : '#34d399'}">₹${Number(s.offlineDueFee) || 0}</b></td>
-              <td title="${esc(s.specialNotice || '')}">${esc(s.specialNotice || '-')}</td>
+              <td title="${esc(s.address || '')}" onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="address" value="${esc(s.address || '')}" style="${inpS}">` : esc(s.address || '-')}</td>
+              <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="sessionYear" value="${esc(s.sessionYear || '2026-2027')}" style="${inpS}">` : esc(s.sessionYear || '-')}</td>
+              <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="course" value="${esc(s.course || '')}" style="${inpS};min-width:140px">` : esc(s.course || '-')}</td>
+              <td><code>${esc(s.roll || '-')}</code></td>
+              <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="password" placeholder="नया पासवर्ड" style="${inpS}">` : `<code>${esc(pwTxt)}</code>`}</td>
+              <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="offlineDueFee" type="number" min="0" value="${Number(s.offlineDueFee) || 0}" style="${inpS};min-width:75px">` : `<b style="color:${Number(s.offlineDueFee) > 0 ? '#fca5a5' : '#34d399'}">₹${Number(s.offlineDueFee) || 0}</b>`}</td>
+              <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="offlineDueNote" value="${esc(s.offlineDueNote || '')}" style="${inpS}">` : esc(s.offlineDueNote || '-')}</td>
+              <td title="${esc(s.specialNotice || '')}" onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="specialNotice" value="${esc(s.specialNotice || '')}" style="${inpS}">` : esc(s.specialNotice || '-')}</td>
               <td class="act-cell" onclick="event.stopPropagation()">
+                ${isQ ? `<button type="button" class="act-btn" style="background:#16a34a;color:#fff" data-row-qsave="${esc(s.id)}">💾 Save</button><button type="button" class="act-btn" data-row-qcancel>✕</button>` : `
                 ${ph10.length === 10 ? `<a class="act-btn" href="tel:+91${esc(ph10)}" title="Call">📞</a><a class="act-btn" href="https://wa.me/91${esc(ph10)}?text=${smsMsg}" target="_blank" rel="noopener" title="WhatsApp">💬</a><a class="act-btn" href="sms:+91${esc(ph10)}?body=${smsMsg}" title="SMS">📱</a>` : ''}
                 <button type="button" class="act-btn" data-row-pay="${esc(s.id)}" title="Transactions">💳</button>
-                ${canManage ? `<button type="button" class="act-btn" data-row-edit="${esc(s.id)}" title="Edit">✏️</button>` : ''}
+                ${canManage ? `<button type="button" class="act-btn" data-row-qedit="${esc(s.id)}" title="यहीं बॉक्स में Edit करें">⚡</button><button type="button" class="act-btn" data-row-edit="${esc(s.id)}" title="Full Edit">✏️</button>` : ''}`}
               </td>
             </tr>`;
           }).join('')}</tbody>
         </table></div>`;
         bindRows($('#list'), all, []);
+        $('#list').querySelectorAll('[data-row-qedit]').forEach((b) => {
+          b.onclick = (e) => { e.stopPropagation(); inlineEditId = b.dataset.rowQedit; draw(); };
+        });
+        $('#list').querySelectorAll('[data-row-qcancel]').forEach((b) => {
+          b.onclick = (e) => { e.stopPropagation(); inlineEditId = ''; draw(); };
+        });
+        $('#list').querySelectorAll('[data-row-qsave]').forEach((b) => {
+          b.onclick = async (e) => {
+            e.stopPropagation();
+            const tr = b.closest('tr');
+            const stu = all.find((x) => x.id === b.dataset.rowQsave);
+            if (!tr || !stu) return;
+            const body = { name: stu.name, admissionDate: stu.admissionDate || '' };
+            tr.querySelectorAll('[data-qe]').forEach((inp) => { body[inp.dataset.qe] = inp.value; });
+            b.disabled = true; b.textContent = '⏳...';
+            try {
+              await api('/students/' + stu.id, { method: 'PUT', body });
+              inlineEditId = '';
+              toast('Student डिटेल सेव हो गई ✅', 'ok');
+              reload();
+            } catch (err) { toast(err.message, 'err'); b.disabled = false; b.textContent = '💾 Save'; }
+          };
+        });
         $('#list').querySelectorAll('[data-zoom-pic]').forEach((el) => {
           el.onclick = (e) => {
             e.stopPropagation();
@@ -3791,7 +3932,7 @@ function openComplaintModal() {
             e.stopPropagation();
             const stu = all.find((x) => x.id === b.dataset.rowEdit);
             if (!stu) return;
-            const ev = sheet(`<h3>✏️ ${esc(stu.name)} को Edit करें</h3><form>${stuFields(stu, { pw: 'opt', status: true, adminMeta: true })}<button type="submit" class="btn block">Save करें</button></form>`);
+            const ev = sheet(`<h3>✏️ ${esc(stu.name)} को Edit करें</h3><form>${stuFields(stu, { pw: 'opt', status: true, adminMeta: true, optPhone: true })}<button type="submit" class="btn block">Save करें</button></form>`);
             onForm(ev, async (d) => { await api('/students/' + stu.id, { method: 'PUT', body: d }); ev.close(); toast('Save हो गया ✅', 'ok'); reload(); });
           };
         });
@@ -3829,7 +3970,7 @@ function openComplaintModal() {
     }
     try {
       all = (await api('/students')).students;
-      populateClassFilter();
+      populateFilters();
       draw();
       if (canGrant && $('#bulkLibSel')) {
         Promise.all([api('/library').catch(() => ({ items: [] })), api('/series').catch(() => ({ series: [] }))]).then(([lb, sr]) => {
@@ -3844,7 +3985,24 @@ function openComplaintModal() {
       }
     } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     $('#q').oninput = draw;
+    if ($('#stuYearFilter')) $('#stuYearFilter').onchange = draw;
     if ($('#stuClassFilter')) $('#stuClassFilter').onchange = draw;
+    if ($('#btnBulkYearUpdate')) {
+      $('#btnBulkYearUpdate').onclick = async () => {
+        const sessionYear = ($('#bulkYearInp') && $('#bulkYearInp').value.trim()) || '';
+        const course = ($('#bulkCourseInp') && $('#bulkCourseInp').value.trim()) || '';
+        if (!sessionYear && !course) return toast('Session Year या Class लिखें', 'err');
+        if (!lastFiltered.length) return toast('कोई फ़िल्टर किया हुआ Student नहीं है', 'err');
+        if (!confirm(`क्या सभी ${lastFiltered.length} फ़िल्टर किए गए छात्रों का Session Year / Class अपडेट करें?`)) return;
+        const b = $('#btnBulkYearUpdate'); b.disabled = true;
+        try {
+          const r = await api('/students/bulk-update-batch', { method: 'POST', body: { studentIds: lastFiltered.map((x) => x.id), sessionYear, course } });
+          toast(`${r.updated} छात्रों का Batch/Year अपडेट हो गया ✅`, 'ok');
+          reload();
+        } catch (err) { toast(err.message, 'err'); }
+        finally { b.disabled = false; b.textContent = `🔄 Filtered (${lastFiltered.length}) अपडेट करें`; }
+      };
+    }
     if ($('#btnBulkGrant')) {
       $('#btnBulkGrant').onclick = async () => {
         const val = ($('#bulkLibSel') && $('#bulkLibSel').value) || '';
@@ -3861,11 +4019,11 @@ function openComplaintModal() {
         finally { b.disabled = false; b.textContent = `🔓 Filtered (${lastFiltered.length}) को दें`; }
       };
     }
-    const reload = () => api('/students').then((r) => { all = r.students; populateClassFilter(); draw(); });
+    const reload = () => api('/students').then((r) => { all = r.students; populateFilters(); draw(); });
     window.__reloadStudents = reload;
     window.__reloadActiveView = () => reload().catch(() => { });
     if (canManage) $('#add').onclick = () => {
-      const ov = sheet(`<h3>＋ नया Student जोड़ें</h3><form>${stuFields({}, { pw: 'req', status: true, adminMeta: true })}<button type="submit" class="btn block">Save करें</button></form>`);
+      const ov = sheet(`<h3>＋ नया Student जोड़ें</h3><form>${stuFields({}, { pw: 'req', status: true, adminMeta: true, optPhone: true })}<button type="submit" class="btn block">Save करें</button></form>`);
       onForm(ov, async (d) => { await api('/students', { method: 'POST', body: d }); ov.close(); toast('Student जुड़ गया ✅', 'ok'); reload(); });
     };
   }
@@ -3897,9 +4055,12 @@ function openComplaintModal() {
       ['Email id', s.email || '-'],
       ['Admission Date', admDate],
       ['Addresh', s.address || '-'],
+      ['setion year', s.sessionYear || '-'],
       ['Cours / Class', s.course || '-'],
+      ['ID', s.roll || '-'],
       ...(canContact ? [['password', pwDisp]] : []),
-      ['ofline Class Due (Rs)', '₹' + (Number(s.offlineDueFee) || 0) + (s.offlineDueNote ? ' (' + s.offlineDueNote + ')' : '')],
+      ['ofline Class Due (Rs)', '₹' + (Number(s.offlineDueFee) || 0)],
+      ['बकाया विवरण', s.offlineDueNote || '-'],
       ['छात्र के लिए विशेष नोटिस (Dashboard पर दिखेगा)', s.specialNotice || '-']
     ];
     const excelKvHtml = `<table class="excel-kv"><tbody>${excelRows.map(([k, val]) => `<tr><th>${esc(k)}</th><td>${esc(val)}</td></tr>`).join('')}</tbody></table>`;
@@ -3961,7 +4122,7 @@ function openComplaintModal() {
     };
     $('[data-e]', ov).onclick = () => {
       ov.remove();
-      const ev = sheet(`<h3>✏️ ${esc(s.name)} को Edit करें</h3><form>${stuFields(s, { pw: 'opt', status: true, adminMeta: true })}<button type="submit" class="btn block">Save करें</button></form>`);
+      const ev = sheet(`<h3>✏️ ${esc(s.name)} को Edit करें</h3><form>${stuFields(s, { pw: 'opt', status: true, adminMeta: true, optPhone: true })}<button type="submit" class="btn block">Save करें</button></form>`);
       onForm(ev, async (d) => { await api('/students/' + s.id, { method: 'PUT', body: d }); ev.close(); toast('Save हो गया ✅', 'ok'); refresh(); });
     };
   }
@@ -6016,11 +6177,24 @@ function openComplaintModal() {
   function vProfile(v) {
     const u = S.user;
     const desk = isDeskAdmin();
+    let profs = Array.isArray(S.profiles) ? S.profiles : [];
+    if (!profs.length) {
+      try { profs = JSON.parse(localStorage.getItem('bbcc_profiles') || '[]'); } catch { profs = []; }
+    }
+    const switchCard = profs.length > 1 ? `<div class="card" style="border-color:rgba(56,189,248,.45);--i:0">
+      <h3 style="margin:0 0 8px;color:var(--blue)">🔄 Profile Switch करें (${profs.length} Linked Accounts)</h3>
+      ${profs.map((p) => `<div class="row" data-sw-prof="${esc(p.id)}" style="margin-bottom:6px">
+        <div class="av">${p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="">` : init(p.name)}</div>
+        <div class="tx"><b>${esc(p.name)}</b><small>${esc(p.roll || p.role)} • ${esc(p.course || 'BBCC')}${p.sessionYear ? ' (' + esc(p.sessionYear) + ')' : ''}</small></div>
+        <span class="tag ${p.id === u.id ? 'open' : ''}">${p.id === u.id ? 'Active ✅' : 'Switch →'}</span>
+      </div>`).join('')}
+    </div>` : '';
     v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
     ${desk ? staffTopbarHtml('👤 My Profile &amp; Account', 'प्रोफ़ाइल फोटो, मोबाइल, पासवर्ड, Refer &amp; Earn और Legal Pages', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>') : ''}
+    ${switchCard}
     <div class="card" style="text-align:center;--i:0">${coinBadgeHtml(u.photoUrl || '', u.name, init(u.name), 'coin-lg')}
     <h3 style="margin:0">${esc(u.name)}</h3><span class="pill r-${u.role}">${ROLE[u.role] || u.role}</span></div>
-    <div class="card" style="--i:1">${kv([['Roll No.', u.roll], ['Username', u.username], ['Mobile', u.phone], ['Email', u.email], ['Course', u.course], ['पिता', u.fatherName], ['पता', u.address]])}</div>
+    <div class="card" style="--i:1">${kv([['Roll No.', u.roll], ['Username', u.username], ['Mobile', u.phone], ['Email', u.email], ['Session Year', u.sessionYear], ['Course', u.course], ['पिता', u.fatherName], ['पता', u.address]])}</div>
     <div class="card" style="border-color:rgba(245,197,66,.55);background:linear-gradient(135deg,rgba(245,197,66,.14),rgba(56,189,248,.08),rgba(11,20,40,.95));--i:1">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
         <h3 style="margin:0;color:var(--gold)">🎁 Refer &amp; Earn • 🪙 BBCC Coins</h3>
@@ -6042,6 +6216,16 @@ function openComplaintModal() {
     </div>
     <button class="btn red block" id="po">🚪 Logout</button></div>`;
     bindLeftDrawerBtns(v);
+    v.querySelectorAll('[data-sw-prof]').forEach((el) => {
+      el.onclick = async () => {
+        const tid = el.dataset.swProf;
+        if (tid === u.id) return;
+        try {
+          const sw = await api('/auth/switch-profile', { method: 'POST', body: { targetUserId: tid } });
+          loggedIn(sw);
+        } catch (err) { toast(err.message, 'err'); }
+      };
+    });
     $('#po').onclick = () => logout();
     api('/referrals/me').then((rr) => {
       const box = $('#profRefBox');
