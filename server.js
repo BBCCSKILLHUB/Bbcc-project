@@ -1630,18 +1630,113 @@ app.post('/api/students/bulk-update-batch', authStaffPerm('students_manage'), wr
     const studentIds = Array.isArray(req.body.studentIds) ? req.body.studentIds.map((x) => String(x)) : [];
     const sessionYear = str(req.body.sessionYear, 30);
     const course = str(req.body.course, 100);
-    if (!studentIds.length || (!sessionYear && !course)) return bad(res, 'कृपया Students और Session Year या Class चुनें');
+    if (!studentIds.length || !sessionYear || !course) return bad(res, 'कृपया Students, Session Year और Class तीनों चुनें');
     let updated = 0;
     for (const sid of studentIds) {
         const u = await db.get('users', sid);
         if (!u || u.role !== 'student') continue;
-        const patch = {};
-        if (sessionYear) patch.sessionYear = sessionYear;
-        if (course) patch.course = course;
-        await db.update('users', u.id, patch);
+        await db.update('users', u.id, { sessionYear, course });
         updated++;
     }
     res.json({ ok: true, updated });
+}));
+
+// Public Self-Update Page for Students with Missing Details (Strictly prevents overwriting existing fields)
+function getMissingStudentFields(u) {
+    const hasPhone = /^\d{10}$/.test(digits(u.phone));
+    const hasEmail = Boolean(u.email && /^\S+@\S+\.\S+$/.test(u.email));
+    const hasFather = Boolean(u.fatherName && u.fatherName.trim() !== '' && u.fatherName.trim() !== '-');
+    const hasAddress = Boolean(u.address && u.address.trim() !== '');
+    const needsProfile = !hasPhone || !hasFather || !hasAddress;
+    return {
+        needsProfile,
+        missing: { phone: !hasPhone, email: !hasEmail, fatherName: !hasFather, address: !hasAddress }
+    };
+}
+
+app.get('/api/public/incomplete-students', wrap(async (req, res) => {
+    const users = await db.all('users');
+    const list = users
+        .filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive')
+        .map((u) => {
+            const st = getMissingStudentFields(u);
+            if (!st.needsProfile) return null;
+            return {
+                id: u.id,
+                name: u.name,
+                roll: u.roll || '',
+                course: u.course || '',
+                sessionYear: u.sessionYear || '',
+                missing: st.missing
+            };
+        })
+        .filter(Boolean)
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    res.json({ ok: true, students: list });
+}));
+
+app.post('/api/public/incomplete-students/:id', authLimit, wrap(async (req, res) => {
+    const u = await db.get('users', req.params.id);
+    if (!u || normalizeRole(u.role) !== 'student' || u.status === 'inactive') {
+        return bad(res, 'Student नहीं मिला', 404);
+    }
+    const { missing } = getMissingStudentFields(u);
+    const patch = {};
+    const newPhone = digits(req.body.phone);
+    const newEmail = str(req.body.email, 120).toLowerCase();
+    const newFather = str(req.body.fatherName, 80);
+    const newAddress = str(req.body.address, 250);
+
+    // Never allow overwriting already-filled phone/email/fatherName/address
+    if (missing.phone && newPhone) {
+        if (!/^\d{10}$/.test(newPhone)) return bad(res, 'सही 10 अंकों का मोबाइल नंबर लिखें');
+        patch.phone = newPhone;
+    }
+    if (missing.email && newEmail) {
+        if (!/^\S+@\S+\.\S+$/.test(newEmail)) return bad(res, 'सही Email ID लिखें');
+        if (envRoleForEmail(newEmail)) return bad(res, 'यह Email उपयोग नहीं कर सकते');
+        patch.email = newEmail;
+    }
+    if (missing.fatherName && newFather && newFather !== '-') {
+        patch.fatherName = newFather;
+    }
+    if (missing.address && newAddress) {
+        patch.address = newAddress;
+    }
+
+    const finalPhone = patch.phone || digits(u.phone);
+    const finalFather = patch.fatherName || (u.fatherName && u.fatherName !== '-' ? u.fatherName : '');
+    const finalAddress = patch.address || (u.address || '');
+
+    if (patch.email && !/^\d{10}$/.test(finalPhone)) {
+        return bad(res, 'Email डालने पर 10 अंकों का मोबाइल नंबर डालना अनिवार्य है');
+    }
+    if (!/^\d{10}$/.test(finalPhone)) {
+        return bad(res, 'कृपया अपना 10 अंकों का मोबाइल नंबर डालें');
+    }
+    if (!finalAddress && !finalFather) {
+        return bad(res, 'पता खाली होने पर पिता का नाम (Father Name) डालना अनिवार्य है');
+    }
+    if (!Object.keys(patch).length) {
+        return bad(res, 'कृपया कम से कम एक खाली जानकारी भरें');
+    }
+
+    // If default password was bbcc123 and phone was just added, set default password to phone last 6 digits if no custom password
+    if (patch.phone && (!u.plainPassword || u.plainPassword === 'bbcc123')) {
+        const defPw = patch.phone.slice(-6);
+        patch.passHash = await hash(defPw);
+        patch.plainPassword = defPw;
+    }
+
+    await db.update('users', u.id, patch);
+
+    // Send WhatsApp portal login guide SMS on newly added mobile
+    if (patch.phone) {
+        const loginPw = patch.plainPassword || u.plainPassword || patch.phone.slice(-6);
+        const waMsg = `🎓 *Bal Bharti Coaching Centre (BBCC)*\n\nनमस्ते *${u.name}* जी! आपका मोबाइल नंबर पोर्टल में सफलतापूर्वक जुड़ गया है। ✅\n\n🆔 *Student ID:* ${u.roll || '-'}\n📚 *Class:* ${u.course || '-'}\n🔐 *पासवर्ड:* ${loginPw}\n🌐 *पोर्टल लिंक:* https://balbharticoachingcenter.onrender.com/\n\n👉 *लॉगिन कैसे करें:*\n1. ऊपर दिए लिंक को खोलें\n2. *WhatsApp OTP* से या *Mobile + Password* डालकर लॉगिन करें\n3. अंदर जाकर आप अपना E-Library नोट्स, टेस्ट व फीस विवरण देख सकते हैं!`;
+        sendWaNotificationSafe(patch.phone, waMsg).catch(() => { });
+    }
+    res.json({ ok: true, message: 'आपकी जानकारी सेव हो गई है और WhatsApp पर लॉगिन संदेश भेज दिया गया है ✅' });
 }));
 
 // Quick Status Toggle (Block / Unblock) + Notice + Offline Coaching Due Fee
@@ -4507,7 +4602,7 @@ app.get('/api/openwa/automation', auth('admin', 'director'), wrap(async (req, re
         openwa.getWaChatsAndGroups().catch(() => ({ chats: [], groups: [] }))
     ]);
     const allStudents = users
-        .filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive')
+        .filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive' && /^\d{10}$/.test(digits(u.phone)))
         .map((u) => ({
             id: u.id,
             name: u.name,

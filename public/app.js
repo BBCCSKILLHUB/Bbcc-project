@@ -1515,7 +1515,93 @@
     window.__reloadActiveView = null;
     ({ dash: vDash, students: vStudents, library: vLibrary, links: vLinks, jobs: (el) => vLinks(el, jobId ? 'job-detail' : 'jobs', jobId), payments: vPayments, openwa: vOpenWa, menu: vMenu, profile: vProfile })[k](v);
   }
+  async function renderPublicStudentUpdatePage() {
+    clearInterval(sliderTimer);
+    document.body.classList.add('site-mode');
+    app.innerHTML = `<div class="site-wrap" style="max-width:760px;margin:20px auto;padding:12px">
+      <div class="card" style="border-color:rgba(245,197,66,.45)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+          <div>
+            <h2 style="margin:0;color:var(--gold)">📝 Student Profile Update Portal</h2>
+            <div class="mut" style="font-size:.8rem">जिन छात्रों का Mobile, Email, पिता का नाम या पता खाली है — नीचे अपना नाम चुनकर अपडेट करें (अपडेट होते ही आपका नाम लिस्ट से हट जाएगा और WhatsApp पर लॉगिन संदेश मिलेगा)</div>
+          </div>
+          <a href="#/" class="btn ghost sm" id="pubUpdHomeBtn">🏠 Portal Home</a>
+        </div>
+        <div class="search" style="margin:10px 0"><input id="pubStuQ" placeholder="🔍 अपना नाम या Student ID खोजें..."></div>
+        <div id="pubStuList">${skel}</div>
+      </div>
+    </div>`;
+    if ($('#pubUpdHomeBtn')) {
+      $('#pubUpdHomeBtn').onclick = (e) => {
+        e.preventDefault();
+        location.hash = '';
+        if (S.user) { shell(); go(); } else websiteHome(false);
+      };
+    }
+    let list = [];
+    const drawPubList = () => {
+      const q = ($('#pubStuQ') && $('#pubStuQ').value || '').trim().toLowerCase();
+      const filtered = list.filter((s) => !q || `${s.name} ${s.roll} ${s.course}`.toLowerCase().includes(q));
+      const box = $('#pubStuList');
+      if (!box) return;
+      if (!filtered.length) {
+        box.innerHTML = `<div class="empty"><big>✅</big>${list.length ? 'इस नाम से कोई छात्र नहीं मिला' : 'सभी छात्रों का विवरण पूरा हो चुका है!'}</div>`;
+        return;
+      }
+      box.innerHTML = filtered.map((s) => {
+        const m = s.missing || {};
+        const badges = [
+          m.phone ? '📱 Mobile' : '',
+          m.email ? '📧 Email' : '',
+          m.fatherName ? '👨 Father Name' : '',
+          m.address ? '🏠 Address' : ''
+        ].filter(Boolean).join(' • ');
+        return `<div class="row" data-pub-stu="${esc(s.id)}" style="margin-bottom:8px">
+          <div class="av">${init(s.name)}</div>
+          <div class="tx"><b>${esc(s.name)} <small class="mut">(${esc(s.roll || '-')})</small></b><small>${esc(s.course || 'BBCC')}${s.sessionYear ? ' • ' + esc(s.sessionYear) : ''} | खाली: ${esc(badges)}</small></div>
+          <span class="tag lock">Update करें →</span>
+        </div>`;
+      }).join('');
+      box.querySelectorAll('[data-pub-stu]').forEach((el) => {
+        el.onclick = () => {
+          const stu = list.find((x) => x.id === el.dataset.pubStu);
+          if (!stu) return;
+          const m = stu.missing || {};
+          const ov = sheet(`<h3>📝 ${esc(stu.name)} <span class="tag">${esc(stu.roll || '-')}</span></h3>
+          <p class="mut" style="font-size:.8rem">सिर्फ खाली जानकारी भरें: Mobile डालने पर Email ज़रूरी नहीं है; लेकिन Email डालने पर Mobile अनिवार्य है। पता खाली होने पर पिता का नाम ज़रूरी है।</p>
+          <form id="pubStuForm">
+            ${m.phone ? fld('phone', '📱 Mobile Number (10 अंक) *', '', 'tel', 'required inputmode="numeric" maxlength="10" pattern="\\d{10}" placeholder="10 अंकों का WhatsApp नंबर"') : ''}
+            ${m.email ? fld('email', '📧 Email ID (वैकल्पिक — डालेंगे तो Mobile ज़रूरी होगा)', '', 'email', 'placeholder="example@gmail.com"') : ''}
+            ${m.fatherName ? fld('fatherName', "👨 पिता का नाम (Father's Name)" + (m.address ? ' *' : ''), '', 'text', 'maxlength="80" placeholder="पिता का पूरा नाम"') : ''}
+            ${m.address ? '<label>🏠 पूरा पता (Address)</label><textarea name="address" rows="2" maxlength="250" placeholder="गांव / मोहल्ला, शहर, पिनकोड"></textarea>' : ''}
+            <button type="submit" class="btn block">💾 जानकारी Save करें</button>
+          </form>`);
+          onForm(ov, async (d) => {
+            if (d.email && m.phone && (!d.phone || !/^\d{10}$/.test(d.phone.replace(/\D/g, '')))) {
+              throw new Error('Email डालने पर 10 अंकों का मोबाइल नंबर डालना अनिवार्य है');
+            }
+            if (m.fatherName && m.address && !String(d.fatherName || '').trim() && !String(d.address || '').trim()) {
+              throw new Error('पता खाली होने पर पिता का नाम डालना अनिवार्य है');
+            }
+            const r = await api('/public/incomplete-students/' + encodeURIComponent(stu.id), { method: 'POST', body: d });
+            ov.close();
+            toast(r.message || 'अपडेट हो गया ✅', 'ok');
+            list = list.filter((x) => x.id !== stu.id);
+            drawPubList();
+          });
+        };
+      });
+    };
+    try {
+      const r = await api('/public/incomplete-students');
+      list = r.students || [];
+      drawPubList();
+    } catch (e) { $('#pubStuList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    if ($('#pubStuQ')) $('#pubStuQ').oninput = drawPubList;
+  }
+
   window.addEventListener('hashchange', () => {
+    if (location.hash.startsWith('#/student-update')) { renderPublicStudentUpdatePage(); return; }
     if (S.user) go();
   });
   const skel = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
@@ -3801,7 +3887,7 @@ function openComplaintModal() {
     v = v || $('#view');
     const desk = isDeskAdmin();
     v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
-      ${staffTopbarHtml('🎓 Students &amp; Fee Control', canGrant ? 'Excel शीट में सभी छात्रों का पूरा विवरण — Session Year &amp; Class फ़िल्टर, फोटो ज़ूम, नाम लॉक, Inline Edit व Bulk Update' : 'छात्र सूची देखें', `${desk ? '<button type="button" class="btn ghost sm" id="btnExpStuCsv">📥 Excel (CSV)</button>' : ''}<a class="btn ghost sm" href="#/dash">← Dashboard</a>`)}
+      ${staffTopbarHtml('🎓 Students &amp; Fee Control', canGrant ? 'Excel शीट में सभी छात्रों का पूरा विवरण — Session Year &amp; Class फ़िल्टर, फोटो ज़ूम, नाम लॉक, Inline Edit व Bulk Update' : 'छात्र सूची देखें', `${canManage ? '<button type="button" class="btn sm" id="btnShareStuUpd">🔗 Student Update Link</button>' : ''}${desk ? '<button type="button" class="btn ghost sm" id="btnExpStuCsv">📥 Excel (CSV)</button>' : ''}<a class="btn ghost sm" href="#/dash">← Dashboard</a>`)}
       <div class="stu-filter-bar">
         <div class="search" style="margin:0"><input id="q" style="margin:0" placeholder="🔍 नाम, मोबाइल, Roll No., पिता, पता या Course खोजें"></div>
         <select id="stuYearFilter" style="margin:0"><option value="">📅 सभी Session Year</option></select>
@@ -3812,9 +3898,10 @@ function openComplaintModal() {
         </div>` : ''}
       </div>
       ${canManage && desk ? `<div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:rgba(56,189,248,.35);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <b style="font-size:.8rem;color:var(--blue)">📅 Bulk Class / Session Year Update (Filtered Students के लिए):</b>
+        <b style="font-size:.8rem;color:var(--blue)">📅 Bulk Session Year + Class Update (दोनों चुनें):</b>
         <input id="bulkYearInp" style="margin:0;width:130px;padding:7px 10px" placeholder="2026-2027" value="2026-2027">
-        <input id="bulkCourseInp" style="margin:0;width:210px;padding:7px 10px" placeholder="नया Class / Course (वैकल्पिक)">
+        <input id="bulkCourseInp" style="margin:0;width:230px;padding:7px 10px" placeholder="नया Class / Course चुनें या लिखें *" list="bbccCourseDl">
+        <datalist id="bbccCourseDl"><option value="BSEB Class 10th (Matric)"><option value="BSEB Class 9th"><option value="BSEB Class 12th Arts"><option value="Class 1st to 8th"><option value="B.A."></datalist>
         <button type="button" class="btn sm" id="btnBulkYearUpdate">🔄 Filtered को अपडेट करें</button>
       </div>` : ''}
       <div id="list">${skel}</div>
@@ -3987,13 +4074,27 @@ function openComplaintModal() {
     $('#q').oninput = draw;
     if ($('#stuYearFilter')) $('#stuYearFilter').onchange = draw;
     if ($('#stuClassFilter')) $('#stuClassFilter').onchange = draw;
+    if ($('#btnShareStuUpd')) {
+      $('#btnShareStuUpd').onclick = () => {
+        const updUrl = location.origin + '/#/student-update';
+        try { navigator.clipboard?.writeText(updUrl); } catch { }
+        const msg = encodeURIComponent(`🎓 Bal Bharti Coaching Centre (BBCC)\n\nजिन छात्रों का Mobile, Email, पिता का नाम या पता अभी खाली है, कृपया नीचे दिए लिंक को खोलकर अपनी जानकारी अपडेट करें:\n${updUrl}`);
+        sheet(`<h3>🔗 Student Self-Update Link</h3>
+        <p class="mut">यह लिंक छात्रों या ग्रुप में शेयर करें — जिसका मोबाइल/ईमेल/पिता/पता खाली होगा, वह यहाँ से खुद अपडेट कर पाएगा और अपडेट होते ही उसका नाम लिस्ट से हट जाएगा:</p>
+        <input value="${esc(updUrl)}" readonly onclick="this.select()">
+        <div class="two">
+          <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${msg}">💬 WhatsApp पर भेजें</a>
+          <a class="btn ghost" href="#/student-update">👁️ पेज खोलें</a>
+        </div>`);
+      };
+    }
     if ($('#btnBulkYearUpdate')) {
       $('#btnBulkYearUpdate').onclick = async () => {
         const sessionYear = ($('#bulkYearInp') && $('#bulkYearInp').value.trim()) || '';
         const course = ($('#bulkCourseInp') && $('#bulkCourseInp').value.trim()) || '';
-        if (!sessionYear && !course) return toast('Session Year या Class लिखें', 'err');
+        if (!sessionYear || !course) return toast('Session Year और Class दोनों भरें/चुनें', 'err');
         if (!lastFiltered.length) return toast('कोई फ़िल्टर किया हुआ Student नहीं है', 'err');
-        if (!confirm(`क्या सभी ${lastFiltered.length} फ़िल्टर किए गए छात्रों का Session Year / Class अपडेट करें?`)) return;
+        if (!confirm(`क्या सभी ${lastFiltered.length} फ़िल्टर किए गए छात्रों का Session Year (${sessionYear}) और Class (${course}) अपडेट करें?`)) return;
         const b = $('#btnBulkYearUpdate'); b.disabled = true;
         try {
           const r = await api('/students/bulk-update-batch', { method: 'POST', body: { studentIds: lastFiltered.map((x) => x.id), sessionYear, course } });
@@ -5449,8 +5550,6 @@ function openComplaintModal() {
           <div class="owa-tabs">
             <button type="button" class="${owaTab === 'chat' ? 'on' : ''}" data-owa-tab="chat">💬 Mobile Chats (${mobileChats.length}) &amp; QR</button>
             <button type="button" class="${owaTab === 'due' ? 'on' : ''}" data-owa-tab="due">💰 Due Fee Auto (${dueStudents.length})</button>
-            <button type="button" class="${owaTab === 'bulk' ? 'on' : ''}" data-owa-tab="bulk">📢 Group/Community &amp; Bulk (${campaigns.length})</button>
-            <button type="button" class="${owaTab === 'rawbill' ? 'on' : ''}" data-owa-tab="rawbill">🧾 Raw Data &amp; Bill Photo</button>
             <button type="button" class="${owaTab === 'classalert' ? 'on' : ''}" data-owa-tab="classalert">🏫 Class Alert Tab (${classSchedules.length})</button>
             <button type="button" class="${owaTab === 'adminwa' ? 'on' : ''}" data-owa-tab="adminwa">🛡️ Admin &amp; Staff Numbers</button>
           </div>
@@ -5569,98 +5668,7 @@ function openComplaintModal() {
               </div>
             </div>
 
-            <!-- TAB 3: Community Announcements, Groups & Bulk Student Data Scheduler -->
-            <div id="owaPaneBulk" style="display:${owaTab === 'bulk' ? 'block' : 'none'}">
-              <div class="owa-card">
-                <h3 style="margin:0 0 6px;color:#25d366">📢 Community Announcement, Group &amp; Bulk Student Scheduler</h3>
-                <p class="mut" style="font-size:.76rem;margin:0 0 10px">किसी भी WhatsApp Community Announcement, Group, या कई Students को चुनकर/डेटा पेस्ट करके Timing लगाएँ — वेबसाइट बंद होने पर भी अपने-आप संदेश जाएगा।</p>
-                <form id="owaCampForm">
-                  ${fld('title', 'Announcement / Campaign का नाम *', '', 'text', 'required maxlength="120" placeholder="जैसे: Sunday Test Notice / Community Announcement"')}
-
-                  <label style="margin-bottom:4px">📢 WhatsApp Groups &amp; Community Announcements (${waGroups.length})</label>
-                  <div class="owa-stu-list" style="margin-bottom:10px;max-height:140px">
-                    ${waGroups.length ? waGroups.map((g) => `<label class="owa-stu-item" style="cursor:pointer;margin:0">
-                      <span style="display:flex;align-items:center;gap:8px;min-width:0">
-                        <input type="checkbox" class="owa-grp-chk" value="${esc(g.id)}" data-name="${esc(g.name)}" style="width:16px;height:16px;margin:0;accent-color:#25d366">
-                        <span>${g.isCommunityAnnounce ? '📢 <b>[Community Announcement]</b> ' : (g.isCommunity ? '🏛️ <b>[Community]</b> ' : '👥 ')}<b>${esc(g.name)}</b> <small class="mut">(${g.participantsCount || 0} members)</small></span>
-                      </span>
-                    </label>`).join('') : '<div class="mut" style="padding:8px;font-size:.78rem">WhatsApp QR कनेक्ट होने पर आपके सभी Groups और Community Announcements यहाँ दिखेंगे।</div>'}
-                  </div>
-
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
-                    <label style="margin:0">👥 Students चुनें (${allStudents.length})</label>
-                    <div style="display:flex;gap:5px">
-                      <button type="button" class="btn ghost sm" id="btnBulkSelAll">☑️ सभी</button>
-                      <button type="button" class="btn ghost sm" id="btnBulkSelDue">💰 Due</button>
-                      <button type="button" class="btn ghost sm" id="btnBulkSelClear">✖️ Clear</button>
-                    </div>
-                  </div>
-                  <div class="owa-stu-list" style="margin-bottom:10px" id="owaBulkStuList">
-                    ${allStudents.map((stItem) => `<label class="owa-stu-item" style="cursor:pointer;margin:0">
-                      <span style="display:flex;align-items:center;gap:8px;min-width:0">
-                        <input type="checkbox" class="owa-bulk-chk" value="${esc(stItem.id)}" data-due="${stItem.offlineDueFee}" style="width:16px;height:16px;margin:0;accent-color:#25d366">
-                        <span><b>${esc(stItem.name)}</b> <small class="mut">(${esc(stItem.roll || stItem.course || '-')}) • ${esc(stItem.phone || 'No Phone')}</small></span>
-                      </span>
-                      ${stItem.offlineDueFee > 0 ? `<span class="tag lock">₹${stItem.offlineDueFee}</span>` : ''}
-                    </label>`).join('')}
-                  </div>
-                  <label>📋 या एक साथ Student Data पेस्ट करें (हर लाइन: <code>मोबाइल, नाम, कोर्स, बकाया</code>):</label>
-                  <textarea id="owaBulkPaste" rows="3" placeholder="9876543210, Rahul Kumar, 10th, 500&#10;9123456789, Priya Kumari, 12th Arts, 0"></textarea>
-
-                  <label>💬 संदेश लिखें (Template):</label>
-                  <div class="owa-chips" data-chip-target="#owaBulkTpl">
-                    <button type="button" class="owa-chip" data-ins="{name}">+ {name}</button>
-                    <button type="button" class="owa-chip" data-ins="{roll}">+ {roll}</button>
-                    <button type="button" class="owa-chip" data-ins="{course}">+ {course}</button>
-                    <button type="button" class="owa-chip" data-ins="{due}">+ {due}</button>
-                    <button type="button" class="owa-chip" data-ins="{date}">+ {date}</button>
-                  </div>
-                  <textarea id="owaBulkTpl" name="template" rows="4" required maxlength="2000" placeholder="नमस्ते {name} जी, ..."></textarea>
-
-                  <div class="two">
-                    <div>
-                      <label>Schedule Type (कब भेजना है)</label>
-                      <select name="scheduleType" id="owaCampType">
-                        <option value="once">🗓️ तय तारीख व समय (One-Time)</option>
-                        <option value="daily">🔁 रोज़ उसी समय (Daily Auto)</option>
-                      </select>
-                    </div>
-                    <div id="owaOnceBox">${fld('runAt', 'Date & Time (IST) *', (auto.istNow ? auto.istNow.dateTime : new Date().toISOString().slice(0, 16)), 'datetime-local')}</div>
-                    <div id="owaDailyBox" style="display:none">${fld('dailyTime', 'Daily Time (IST) *', '09:00', 'time')}</div>
-                  </div>
-                  <button type="submit" class="btn block owa-btn">⏰ Auto-Schedule Save करें</button>
-                </form>
-              </div>
-
-              <div class="owa-card">
-                <h3 style="margin:0 0 8px">📋 Scheduled &amp; Sent Campaigns (${campaigns.length})</h3>
-                ${campaigns.length ? campaigns.map((cp) => `<div style="padding:9px 0;border-top:1px solid #2a3942;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                  <div style="min-width:0;flex:1">
-                    <b>${esc(cp.title)}</b> <span class="tag ${cp.status === 'completed' ? 'open' : ''}">${esc(cp.status)}</span>
-                    <div class="mut" style="font-size:.74rem">👥 ${(cp.recipients || []).length} Targets • ⏰ ${esc(cp.scheduleType === 'daily' ? ('Daily ' + cp.dailyTime) : cp.runAt)} • ✅ Sent: ${cp.sentCount || 0} / ❌ ${cp.failedCount || 0}</div>
-                  </div>
-                  <div style="display:flex;gap:5px">
-                    <button type="button" class="btn sm owa-btn" data-run-cp="${esc(cp.id)}">▶ Run Now</button>
-                    <button type="button" class="btn red sm" data-del-cp="${esc(cp.id)}">🗑️</button>
-                  </div>
-                </div>`).join('') : '<div class="mut" style="font-size:.8rem">अभी कोई Scheduled Broadcast नहीं है।</div>'}
-              </div>
-            </div>
-
-            <!-- TAB 4: Raw Student Data -> BHARTI Format + Bill Photo -->
-            <div id="owaPaneRawbill" style="display:${owaTab === 'rawbill' ? 'block' : 'none'}">
-              <div class="owa-card">
-                <h3 style="margin:0 0 6px;color:#25d366">🧾 Raw Student Data → BHARTI Format + BBCC Logo Bill Photo</h3>
-                <p class="mut" style="font-size:.76rem;margin:0 0 10px">यहाँ किसी भी तरह के रफ़ (Raw) डेटा में छात्रों का नाम, मोबाइल, Admission Date, कब-कब कितना Pay किया और कितना Due है पेस्ट करें — <b>BHARTI</b> उसे सही फॉर्मेट में सेट करेगी, BBCC Logo के साथ Bill फोटो बनाएगी, और WhatsApp पर भेज देगी। बाद में कोई छात्र SMS करे तो BHARTI यह पूरा रिकॉर्ड याद रखकर अलग-अलग जवाब भी देगी!</p>
-                <textarea id="owaRawInput" rows="5" placeholder="उदाहरण:&#10;Rahul Kumar, 9876543210, 10th Crash, Adm 10-01-2026, Paid 500 on 15-01-2026, Paid 500 on 12-02-2026, Due 500&#10;Priya Kumari | 9123456789 | 12th Arts | Adm: 02-02-2026 | Paid 1200 | Due 0"></textarea>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-                  <button type="button" class="btn owa-btn" id="btnRawParse">✨ BHARTI से Format &amp; Bill बनाएँ</button>
-                </div>
-              </div>
-              <div id="owaRawPreviewList"></div>
-            </div>
-
-            <!-- TAB 5: Admin, Director & Staff WhatsApp Numbers + Granular Permissions -->
+            <!-- TAB 3: Admin, Director & Staff WhatsApp Numbers + Granular Permissions -->
             <div id="owaPaneAdminwa" style="display:${owaTab === 'adminwa' ? 'block' : 'none'}">
               <div class="owa-card">
                 <h3 style="margin:0 0 6px;color:#25d366">🛡️ WhatsApp से Admin Control (Admin, Director &amp; Staff Numbers)</h3>
@@ -7765,11 +7773,13 @@ Code: ${code}
           setTimeout(() => clearInterval(spTm), 3000);
         }
       }
-      if (S.user) { shell(); go(); } else home();
+      if (location.hash.startsWith('#/student-update')) { renderPublicStudentUpdatePage(); }
+      else if (S.user) { shell(); go(); } else home();
       setTimeout(() => { if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); } }, Math.max(0, 3000 - (Date.now() - t0)));
     } else {
       const s = $('#splash'); if (s) s.remove();
-      if (S.user && wantsPortalRoute) { shell(); go(); }
+      if (location.hash.startsWith('#/student-update')) { renderPublicStudentUpdatePage(); }
+      else if (S.user && wantsPortalRoute) { shell(); go(); }
       else websiteHome(true);
     }
     startLiveDbSync();
