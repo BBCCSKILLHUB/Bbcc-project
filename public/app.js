@@ -5828,10 +5828,8 @@ function openComplaintModal() {
       const showOwaTab = (t) => {
         owaTab = t;
         v.querySelectorAll('[data-owa-tab]').forEach((b) => b.classList.toggle('on', b.dataset.owaTab === t));
-        $('#owaPaneChat', v).style.display = t === 'chat' ? 'block' : 'none';
-        $('#owaPaneDue', v).style.display = t === 'due' ? 'block' : 'none';
-        $('#owaPaneBulk', v).style.display = t === 'bulk' ? 'block' : 'none';
-        if ($('#owaPaneRawbill', v)) $('#owaPaneRawbill', v).style.display = t === 'rawbill' ? 'block' : 'none';
+        if ($('#owaPaneChat', v)) $('#owaPaneChat', v).style.display = t === 'chat' ? 'block' : 'none';
+        if ($('#owaPaneDue', v)) $('#owaPaneDue', v).style.display = t === 'due' ? 'block' : 'none';
         if ($('#owaPaneAdminwa', v)) $('#owaPaneAdminwa', v).style.display = t === 'adminwa' ? 'block' : 'none';
         if ($('#owaPaneClassalert', v)) $('#owaPaneClassalert', v).style.display = t === 'classalert' ? 'block' : 'none';
       };
