@@ -42,13 +42,11 @@
   ];
   function getNavKeys(u) {
     if (!u) return [];
-    if (u.role === 'admin') return ['dash', 'students', 'library', 'links', 'menu', 'profile'];
+    if (u.role === 'admin') return ['dash', 'students', 'library'];
     if (u.role === 'director') {
       const keys = ['dash'];
       if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant')) keys.push('students');
-      keys.push('library', 'links');
-      if (hasAnyMenuPerm()) keys.push('menu');
-      keys.push('profile');
+      keys.push('library');
       return keys;
     }
     if (u.role === 'teacher') return ['dash', 'students', 'library', 'links', 'menu', 'profile'];
@@ -1412,7 +1410,7 @@
     const jobId = queryJobId || routeJobId;
     if (routeJobMatch) k = 'jobs';
     const navKeys = getNavKeys(S.user);
-    const allowedExtra = ['payments', 'links', 'jobs', 'openwa'];
+    const allowedExtra = ['payments', 'links', 'jobs', 'openwa', 'menu', 'profile'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
     if (k === 'openwa' && (!S.user || !['admin', 'director'].includes(S.user.role))) k = 'dash';
     if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
@@ -5863,7 +5861,10 @@ function openComplaintModal() {
   }
   function vProfile(v) {
     const u = S.user;
-    v.innerHTML = `<div class="page"><div class="card" style="text-align:center;--i:0">${coinBadgeHtml(u.photoUrl || '', u.name, init(u.name), 'coin-lg')}
+    const desk = isDeskAdmin();
+    v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
+    ${desk ? staffTopbarHtml('👤 My Profile &amp; Account', 'प्रोफ़ाइल फोटो, मोबाइल, पासवर्ड, Refer &amp; Earn और Legal Pages', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>') : ''}
+    <div class="card" style="text-align:center;--i:0">${coinBadgeHtml(u.photoUrl || '', u.name, init(u.name), 'coin-lg')}
     <h3 style="margin:0">${esc(u.name)}</h3><span class="pill r-${u.role}">${ROLE[u.role] || u.role}</span></div>
     <div class="card" style="--i:1">${kv([['Roll No.', u.roll], ['Username', u.username], ['Mobile', u.phone], ['Email', u.email], ['Course', u.course], ['पिता', u.fatherName], ['पता', u.address]])}</div>
     <div class="card" style="border-color:rgba(245,197,66,.55);background:linear-gradient(135deg,rgba(245,197,66,.14),rgba(56,189,248,.08),rgba(11,20,40,.95));--i:1">
@@ -5886,6 +5887,7 @@ function openComplaintModal() {
       </div>
     </div>
     <button class="btn red block" id="po">🚪 Logout</button></div>`;
+    bindLeftDrawerBtns(v);
     $('#po').onclick = () => logout();
     api('/referrals/me').then((rr) => {
       const box = $('#profRefBox');
