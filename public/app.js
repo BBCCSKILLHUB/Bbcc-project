@@ -878,24 +878,40 @@
   function buildEnquiryFormHtml(isModal = false) {
     return `
     ${isModal ? '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0;color:var(--blue)">📩 Admission Enquiry Form</h3><button type="button" class="pill-btn" data-close-enq>✕</button></div>' : ''}
-    <p class="mut" style="margin-top:0">अपनी जानकारी भरें — सीधे Admin व Director डेस्क पर सुरक्षित संदेश पहुँच जाएगा।</p>
+    <p class="mut" style="margin-top:0">अपनी जानकारी भरें — Submit के बाद Preview देखकर Confirm करें।</p>
     <form class="enqFormEl">
       <div class="enquiry-grid">
         <div><label>छात्र / अभिभावक का नाम *</label><input name="name" required maxlength="80" placeholder="अपना पूरा नाम लिखें"></div>
         <div><label>मोबाइल नंबर (10 अंकों का) *</label><input name="phone" type="tel" required inputmode="numeric" maxlength="10" pattern="\\d{10}" placeholder="10-digit mobile number"></div>
       </div>
-      <label>Class / Course चुनें *</label>
-      <select name="studentClass" required>
-        <option value="Class 10th (Matric Board)">Class 10th (Matric Board)</option>
-        <option value="Class 12th (Intermediate)">Class 12th (Science / Arts / Commerce)</option>
-        <option value="Crash Course Batch">क्रैश कोर्स महासंग्राम बैच</option>
-        <option value="Class 1st to 9th Foundation">Class 1st to 9th Foundation (CBSE / BSEB)</option>
-        <option value="Computer Course (DCA / ADCA)">Computer Course (DCA / ADCA)</option>
-        <option value="General Admission Enquiry">अन्य / सामान्य जानकारी</option>
-      </select>
+      <div class="enquiry-grid">
+        <div>
+          <label>Class / Course चुनें *</label>
+          <select name="studentClass" required>
+            <option value="BSEB Class 10th (Matric)">BSEB Class 10th (Matric)</option>
+            <option value="BSEB Class 9th">BSEB Class 9th</option>
+            <option value="BSEB Class 12th Arts">BSEB Class 12th Arts</option>
+            <option value="Class 1st to 8th">Class 1st to 8th (Foundation)</option>
+            <option value="B.A.">B.A. (Graduation)</option>
+            <option value="Crash Course Batch">क्रैश कोर्स महासंग्राम बैच</option>
+            <option value="Computer Course (DCA / ADCA)">Computer Course (DCA / ADCA)</option>
+            <option value="General Admission Enquiry">अन्य / सामान्य जानकारी</option>
+          </select>
+        </div>
+        <div>
+          <label>Session Year चुनें *</label>
+          <select name="sessionYear" required>
+            <option value="2026-2027" selected>2026-2027</option>
+            <option value="2027-2028">2027-2028</option>
+            <option value="2025-2026">2025-2026</option>
+          </select>
+        </div>
+      </div>
+      <label>पूरा पता (Address) *</label>
+      <input name="address" required maxlength="250" placeholder="गांव / मोहल्ला, पोस्ट, जिला">
       <label>आपका संदेश / सवाल (वैकल्पिक)</label>
       <textarea name="message" rows="2" maxlength="350" placeholder="बैच का समय, फीस या एडमिशन की जानकारी पूछें..."></textarea>
-      <button type="submit" class="btn block">📩 Enquiry भेजें</button>
+      <button type="submit" class="btn block">✅ Submit</button>
     </form>
     <div class="enqResultEl" style="display:none;margin-top:14px;padding:14px;border-radius:14px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4)"></div>
   `;
@@ -908,25 +924,42 @@
     if (ov && $('[data-close-enq]', container)) {
       $('[data-close-enq]', container).onclick = () => ov.close();
     }
-    form.addEventListener('submit', async (e) => {
+    form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const btn = $('button[type=submit]', form);
-      const oldTxt = btn.textContent;
-      btn.disabled = true; btn.textContent = 'भेजा जा रहा है...';
-      try {
-        const payload = Object.fromEntries(new FormData(form));
-        const res = await api('/enquiry', { method: 'POST', body: payload });
-        form.reset();
-        resBox.style.display = 'block';
-        resBox.innerHTML = `<div style="font-weight:700;color:#6ee7b7">✅ ${esc(res.message)}</div>
-        <div style="margin-top:8px"><button type="button" class="btn sm" data-open-bh-enq>🤖 BHARTI से तुरंत बात करें</button></div>`;
-        if ($('[data-open-bh-enq]', resBox)) $('[data-open-bh-enq]', resBox).onclick = () => openBhartiChat();
-        toast('Enquiry सेव हो गई ✅', 'ok');
-      } catch (er) {
-        toast(er.message, 'err');
-      } finally {
-        btn.disabled = false; btn.textContent = oldTxt;
-      }
+      const payload = Object.fromEntries(new FormData(form));
+      const pv = sheet(`<h3>📋 Enquiry Preview &amp; Confirm</h3>
+      <p class="mut" style="font-size:.8rem">कृपया अपनी जानकारी जाँच लें — अगर कुछ बदलना हो तो <b>Edit</b> दबाएं, वरना <b>Final Submit</b> करें:</p>
+      ${kv([
+        ['नाम', payload.name],
+        ['मोबाइल नंबर', payload.phone],
+        ['Class / Course', payload.studentClass],
+        ['Session Year', payload.sessionYear],
+        ['पता (Address)', payload.address],
+        ['संदेश', payload.message || 'Admission inquiry']
+      ])}
+      <div class="two">
+        <button type="button" class="btn ghost" id="enqPrevEdit">✏️ Edit करें</button>
+        <button type="button" class="btn" id="enqPrevConfirm">✅ Confirm &amp; Final Submit</button>
+      </div>`, true);
+      $('#enqPrevEdit', pv).onclick = () => pv.close();
+      $('#enqPrevConfirm', pv).onclick = async () => {
+        const b = $('#enqPrevConfirm', pv);
+        b.disabled = true; b.textContent = '⏳ Submit हो रहा है...';
+        try {
+          const res = await api('/enquiry', { method: 'POST', body: payload });
+          pv.close();
+          form.reset();
+          resBox.style.display = 'block';
+          resBox.innerHTML = `<div style="font-weight:700;color:#6ee7b7">✅ ${esc(res.message)}</div>
+          <div class="mut" style="font-size:.8rem;margin-top:4px">📲 आपके WhatsApp (${esc(payload.phone)}) पर कन्फ़र्मेशन व 1/2 विकल्प भेज दिए गए हैं।</div>
+          <div style="margin-top:8px"><button type="button" class="btn sm" data-open-bh-enq>🤖 BHARTI से तुरंत बात करें</button></div>`;
+          if ($('[data-open-bh-enq]', resBox)) $('[data-open-bh-enq]', resBox).onclick = () => openBhartiChat();
+          toast('Enquiry Final Submit हो गई ✅', 'ok');
+        } catch (er) {
+          toast(er.message, 'err');
+          b.disabled = false; b.textContent = '✅ Confirm & Final Submit';
+        }
+      };
     });
   }
 

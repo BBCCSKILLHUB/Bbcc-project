@@ -1914,23 +1914,26 @@ app.post('/api/enquiry', authLimit, wrap(async (req, res) => {
     const name = str(req.body.name, 80);
     const phone = digits(req.body.phone);
     const studentClass = str(req.body.studentClass || req.body.course, 80);
+    const sessionYear = str(req.body.sessionYear, 30) || '2026-2027';
+    const address = str(req.body.address, 250);
     const message = str(req.body.message, 350);
     if (name.length < 2) return bad(res, 'कृपया अपना नाम लिखें');
     if (!/^\d{10}$/.test(phone)) return bad(res, 'कृपया 10 अंकों का सही मोबाइल नंबर लिखें');
 
     const enq = {
         id: uid(), name, phone, studentClass: studentClass || 'General Inquiry',
-        message: message || 'Admission inquiry',
+        sessionYear, address, message: message || 'Admission inquiry',
         createdAt: new Date().toISOString()
     };
     await db.insert('enquiries', enq);
 
     const ist = getIstNowParts();
     const recipients = await getAdminAndDirectorEmails();
-    notifyStaffWa(`📩 *नई Admission Enquiry (${ist.date} ${ist.time} IST)*\n\n👤 *नाम:* ${name}\n📱 *मोबाइल:* ${phone}\n📚 *Class/Course:* ${enq.studentClass}\n💬 *संदेश:* ${enq.message}`).then((sentCount) => {
+    notifyStaffWa(`📩 *नई Admission Enquiry (${ist.date} ${ist.time} IST)*\n\n👤 *नाम:* ${name}\n📱 *मोबाइल:* ${phone}\n📚 *Class/Course:* ${enq.studentClass}\n📅 *Session:* ${sessionYear}\n🏠 *पता:* ${address || '-'}\n💬 *संदेश:* ${enq.message}`).then((sentCount) => {
         if (sentCount > 0) db.update('enquiries', enq.id, { waNotifiedAt: new Date().toISOString() }).catch(() => { });
     }).catch(() => { });
-    sendWaNotificationSafe(phone, `🙏 नमस्ते *${name}* जी! Bal Bharti Coaching Centre में आपकी Enquiry मिल गई है। हमारी टीम जल्द आपसे संपर्क करेगी।`).catch(() => { });
+    const visitorWaMsg = `🙏 नमस्ते *${name}* जी!\nBal Bharti Coaching Centre (BBCC) में आपकी Enquiry सफलतापूर्वक दर्ज हो गई है। आपकी Enquiry डिटेल की जानकारी जल्द ही आपको अपडेट की जाएगी।\n\nअगर आपको अभी तुरंत जानकारी चाहिए तो रिप्लाई में नंबर लिखें:\n*1* — Director Sir का नंबर पाएं\n*2* — Call Back (आपको कॉल किया जाएगा)`;
+    sendWaNotificationSafe(phone, visitorWaMsg).catch(() => { });
     for (const toMail of recipients) {
         sendBrevoEmail({
             to: toMail,
@@ -4332,6 +4335,33 @@ openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => 
         });
         if (admHandled && admHandled.handled) return;
 
+        // 1b. Visitor Enquiry Quick Reply: 1 = Director Sir Number, 2 = Call Me Back
+        const cleanMsg = String(text || '').trim();
+        if (/^[12]$/.test(cleanMsg) && /^\d{10}$/.test(phone)) {
+            const enqs = (await db.all('enquiries').catch(() => []))
+                .filter((e) => digits(e.phone) === phone)
+                .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+            if (enqs.length) {
+                const latestEnq = enqs[0];
+                const fb = await getOpenWaDbFallback();
+                if (cleanMsg === '1') {
+                    await openwa.sendOpenWaText({
+                        to: jid,
+                        text: `📞 *Director Sir (BBCC):* *9971095964*\n\nआप अभी इस नंबर पर कॉल या WhatsApp करके सीधे जानकारी ले सकते हैं। 🙏`
+                    }, fb).catch(() => { });
+                    return;
+                }
+                if (cleanMsg === '2') {
+                    await openwa.sendOpenWaText({
+                        to: jid,
+                        text: `📞 ठीक है *${latestEnq.name}* जी! आपकी *Call Back* रिक्वेस्ट दर्ज हो गई है — जल्द ही *Director Sir (9971095964)* या हमारी टीम की तरफ़ से आपको कॉल किया जाएगा। 🙏`
+                    }, fb).catch(() => { });
+                    notifyStaffWa(`📞 *Call Back Request (Enquiry #2)*\n\n👤 *नाम:* ${latestEnq.name}\n📱 *मोबाइल:* ${latestEnq.phone}\n📚 *Class:* ${latestEnq.studentClass || '-'} (${latestEnq.sessionYear || '-'})\n🏠 *पता:* ${latestEnq.address || '-'}\n\n👉 कृपया इन्हें अभी कॉल करें!`).catch(() => { });
+                    return;
+                }
+            }
+        }
+
         // 2. Student / Visitor BHARTI Auto-Reply
         const cfg = await getDueScheduleConfig();
         if (!cfg.bhartiAutoReplyEnabled) return;
@@ -5034,8 +5064,21 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
     setInterval(syncSarkariJobsAuto, 60 * 60 * 1000); // Hourly BHARTI Sarkari Jobs auto-sync & expiry cleanup
     setTimeout(() => { syncSarkariJobsAuto().catch(() => { }); }, 15000);
     setInterval(runOpenWaAutomationTick, 45 * 1000); // 24/7 Background Due-Fee & Bulk WhatsApp Scheduler (IST)
-    if (fs.existsSync(path.join(__dirname, 'data', 'wa_auth', 'creds.json'))) {
-        setTimeout(() => { openwa.startBuiltInWaSession().catch(() => { }); }, 5000);
+    openwa.setAuthBackupAdapter({
+        save: async (files) => {
+            await db.update('settings', 'openwa_auth_backup', { id: 'openwa_auth_backup', files, updatedAt: new Date().toISOString() }).catch(() => { });
+        },
+        load: async () => {
+            const rec = await db.get('settings', 'openwa_auth_backup').catch(() => null);
+            return (rec && rec.files) ? rec.files : null;
+        },
+        clear: async () => {
+            await db.remove('settings', 'openwa_auth_backup').catch(() => { });
+        }
+    });
+    const hasWaCreds = await openwa.restoreAuthFromBackupIfNeeded().catch(() => false);
+    if (hasWaCreds || fs.existsSync(path.join(__dirname, 'data', 'wa_auth', 'creds.json'))) {
+        setTimeout(() => { openwa.startBuiltInWaSession().catch(() => { }); }, 4000);
     }
     // One-time BBCC welcome gift: grant +20 BBCC Coins to all existing students
     try {

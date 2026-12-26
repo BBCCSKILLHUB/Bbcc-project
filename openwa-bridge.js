@@ -65,6 +65,44 @@ let chatStore = {}; // jid -> { jid, name, phone, isGroup, isCommunity, isAnnoun
 let groupsCache = []; // [{ id, name, participantsCount, isCommunity, isCommunityAnnounce }]
 let incomingMsgHandler = null;
 let saveChatsTimer = null;
+let authBackupAdapter = null;
+let authBackupTimer = null;
+
+function setAuthBackupAdapter(adapter) {
+  authBackupAdapter = adapter || null;
+}
+
+function scheduleAuthBackup() {
+  if (!authBackupAdapter || typeof authBackupAdapter.save !== 'function') return;
+  clearTimeout(authBackupTimer);
+  authBackupTimer = setTimeout(async () => {
+    try {
+      if (!fs.existsSync(WA_AUTH_DIR)) return;
+      const files = {};
+      for (const f of fs.readdirSync(WA_AUTH_DIR)) {
+        const fp = path.join(WA_AUTH_DIR, f);
+        if (fs.statSync(fp).isFile()) files[f] = fs.readFileSync(fp, 'utf8');
+      }
+      if (files['creds.json']) await authBackupAdapter.save(files);
+    } catch { }
+  }, 2200);
+}
+
+async function restoreAuthFromBackupIfNeeded() {
+  try {
+    const credsPath = path.join(WA_AUTH_DIR, 'creds.json');
+    if (fs.existsSync(credsPath)) return true;
+    if (!authBackupAdapter || typeof authBackupAdapter.load !== 'function') return false;
+    const files = await authBackupAdapter.load();
+    if (!files || !files['creds.json']) return false;
+    fs.mkdirSync(WA_AUTH_DIR, { recursive: true });
+    for (const [fname, content] of Object.entries(files)) {
+      if (!fname || fname.includes('..') || fname.includes('/') || fname.includes('\\')) continue;
+      if (typeof content === 'string') fs.writeFileSync(path.join(WA_AUTH_DIR, fname), content, 'utf8');
+    }
+    return fs.existsSync(credsPath);
+  } catch { return false; }
+}
 
 try {
   if (fs.existsSync(WA_CHATS_FILE)) {
@@ -266,7 +304,10 @@ async function startBuiltInWaSession() {
       browser: ['BBCC Skill Hub', 'Chrome', '126.0']
     });
     builtIn.sock = sock;
-    sock.ev.on('creds.update', saveCreds);
+    sock.ev.on('creds.update', async () => {
+      await saveCreds();
+      scheduleAuthBackup();
+    });
 
     sock.ev.on('chats.upsert', (chats) => {
       for (const ch of (chats || [])) {
@@ -355,6 +396,7 @@ async function startBuiltInWaSession() {
         const me = sock.user || {};
         builtIn.phone = String(me.id || '').split(':')[0].split('@')[0];
         builtIn.name = me.name || 'BBCC WhatsApp';
+        scheduleAuthBackup();
         refreshGroupsCache().catch(() => { });
       } else if (connection === 'close') {
         const code = lastDisconnect?.error?.output?.statusCode;
@@ -367,6 +409,7 @@ async function startBuiltInWaSession() {
           builtIn.name = '';
           builtIn.err = 'WhatsApp से लॉगआउट हो गया — नया QR स्कैन करें';
           try { fs.rmSync(WA_AUTH_DIR, { recursive: true, force: true }); } catch { }
+          if (authBackupAdapter && typeof authBackupAdapter.clear === 'function') authBackupAdapter.clear().catch(() => { });
         } else {
           builtIn.state = 'connecting';
           setTimeout(() => { startBuiltInWaSession().catch(() => { }); }, 3500);
@@ -397,6 +440,7 @@ async function stopBuiltInWaSession(logout = false) {
   builtIn.err = '';
   if (logout) {
     try { fs.rmSync(WA_AUTH_DIR, { recursive: true, force: true }); } catch { }
+    if (authBackupAdapter && typeof authBackupAdapter.clear === 'function') authBackupAdapter.clear().catch(() => { });
   }
   return getBuiltInStatus();
 }
@@ -486,6 +530,8 @@ module.exports = {
   getBuiltInStatus,
   startBuiltInWaSession,
   stopBuiltInWaSession,
+  restoreAuthFromBackupIfNeeded,
+  setAuthBackupAdapter,
   checkOpenWaHealth,
   sendOpenWaText,
   sendOpenWaImage,
