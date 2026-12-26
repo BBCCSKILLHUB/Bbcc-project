@@ -1533,6 +1533,26 @@ app.put('/api/students/:id/access', authStaffPerm('access_grant', true), wrap(as
     res.json({ student: pub(await db.get('users', u.id)) });
 }));
 
+app.post('/api/students/bulk-access', authStaffPerm('access_grant', true), wrap(async (req, res) => {
+    const studentIds = Array.isArray(req.body.studentIds) ? req.body.studentIds.map((x) => String(x)) : [];
+    const kind = req.body.kind === 'series' ? 'series' : 'library';
+    const itemId = str(req.body.itemId, 80);
+    if (!studentIds.length || !itemId) return bad(res, 'कृपया Students और E-Book/Series चुनें');
+    const field = kind === 'series' ? 'unlockedSeries' : 'unlockedLibrary';
+    let updated = 0;
+    for (const sid of studentIds) {
+        const u = await db.get('users', sid);
+        if (!u || u.role !== 'student') continue;
+        const arr = Array.isArray(u[field]) ? u[field].map((x) => String(x)) : [];
+        if (!arr.includes(itemId)) {
+            arr.push(itemId);
+            await db.update('users', u.id, { [field]: arr });
+        }
+        updated++;
+    }
+    res.json({ ok: true, updated });
+}));
+
 app.delete('/api/students/:id', authStaffPerm('students_manage'), wrap(async (req, res) => {
     const u = await db.get('users', req.params.id);
     if (!u || u.role !== 'student') return bad(res, 'Student नहीं मिला', 404);

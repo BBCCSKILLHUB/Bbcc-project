@@ -3707,24 +3707,46 @@ function openComplaintModal() {
     v = v || $('#view');
     const desk = isDeskAdmin();
     v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
-      ${staffTopbarHtml('🎓 Students &amp; Fee Control', canGrant ? 'Excel शीट में सभी छात्रों का पूरा विवरण — किसी भी पंक्ति पर क्लिक करके Edit, Call, WhatsApp, SMS व Transactions करें' : 'छात्र सूची देखें', `${desk ? '<button type="button" class="btn ghost sm" id="btnExpStuCsv">📥 Excel (CSV)</button>' : ''}<a class="btn ghost sm" href="#/dash">← Dashboard</a>`)}
-      <div class="search"><input id="q" placeholder="🔍 नाम, मोबाइल, Roll No., पिता, पता या Course खोजें"></div>
+      ${staffTopbarHtml('🎓 Students &amp; Fee Control', canGrant ? 'Excel शीट में सभी छात्रों का पूरा विवरण — Class फ़िल्टर, फोटो ज़ूम, नाम लॉक व एक क्लिक में सभी फ़िल्टर छात्रों को E-Library Access दें' : 'छात्र सूची देखें', `${desk ? '<button type="button" class="btn ghost sm" id="btnExpStuCsv">📥 Excel (CSV)</button>' : ''}<a class="btn ghost sm" href="#/dash">← Dashboard</a>`)}
+      <div class="stu-filter-bar">
+        <div class="search" style="margin:0"><input id="q" style="margin:0" placeholder="🔍 नाम, मोबाइल, Roll No., पिता, पता या Course खोजें"></div>
+        <select id="stuClassFilter" style="margin:0"><option value="">📚 सभी Class / Course</option></select>
+        ${canGrant ? `<div style="display:flex;gap:6px;align-items:center">
+          <select id="bulkLibSel" style="margin:0;flex:1"><option value="">🔓 E-Library / Series चुनें...</option></select>
+          <button type="button" class="btn sm" id="btnBulkGrant" style="white-space:nowrap">🔓 सबको Access दें</button>
+        </div>` : ''}
+      </div>
       <div id="list">${skel}</div>
     </div>${canManage ? '<button class="btn fab" id="add">＋</button>' : ''}`;
     bindLeftDrawerBtns(v);
     let all = [];
+    let lastFiltered = [];
+    const populateClassFilter = () => {
+      const sel = $('#stuClassFilter');
+      if (!sel) return;
+      const cur = sel.value;
+      const classes = [...new Set(all.map((s) => String(s.course || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      sel.innerHTML = `<option value="">📚 सभी Class (${all.length})</option>` + classes.map((c) => `<option value="${esc(c)}"${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
+    };
     const draw = () => {
       const q = $('#q').value.trim().toLowerCase();
-      const l = all.filter((s) => !q || [s.name, s.phone, s.roll, s.course, s.fatherName, s.address, s.email].join(' ').toLowerCase().includes(q));
+      const cls = ($('#stuClassFilter') && $('#stuClassFilter').value) || '';
+      const l = all.filter((s) => {
+        if (cls && String(s.course || '').trim() !== cls) return false;
+        if (q && ![s.name, s.phone, s.roll, s.course, s.fatherName, s.address, s.email].join(' ').toLowerCase().includes(q)) return false;
+        return true;
+      });
+      lastFiltered = l;
+      if ($('#btnBulkGrant')) $('#btnBulkGrant').textContent = `🔓 Filtered (${l.length}) को दें`;
       if (!l.length) {
         $('#list').innerHTML = '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>';
         return;
       }
       if (desk) {
-        $('#list').innerHTML = `<p class="mut" style="margin:0 0 8px">कुल <b>${l.length}</b> Students — किसी भी छात्र पर क्लिक करें या दाएँ बटन इस्तेमाल करें</p>
+        $('#list').innerHTML = `<p class="mut" style="margin:0 0 8px">कुल <b>${l.length}</b> Students — S.N. व Student Name लॉक हैं; फोटो पर क्लिक करके बड़ा देखें</p>
         <div class="excel-wrap"><table class="excel-tbl">
           <thead><tr>
-            <th>S.N.</th><th>Student Name</th><th>Father's Name</th><th>Mobile</th><th>Account Status</th>
+            <th class="col-sn">S.N.</th><th class="col-name">Student Name</th><th>Photo</th><th>Father's Name</th><th>Mobile</th><th>Account Status</th>
             <th>Email id</th><th>Admission Date</th><th>Addresh</th><th>Cours / Class</th><th>password</th>
             <th>ofline Class Due (Rs)</th><th>छात्र के लिए विशेष नोटिस (Dashboard पर दिखेगा)</th><th>Actions</th>
           </tr></thead>
@@ -3734,8 +3756,9 @@ function openComplaintModal() {
             const pwTxt = s.plainPassword || (ph10.length === 10 ? ph10.slice(-6) : '••••••');
             const smsMsg = encodeURIComponent(`नमस्ते ${s.name || 'Student'} (${s.roll || 'BBCC'}), BBCC Skill Hub की तरफ से सूचना।`);
             return `<tr data-s="${esc(s.id)}">
-              <td><b>${idx + 1}</b></td>
-              <td><b>${esc(s.name)}</b> <small class="mut">(${esc(s.roll || '-')})</small></td>
+              <td class="col-sn"><b>${idx + 1}</b></td>
+              <td class="col-name" title="${esc(s.name)}"><b>${esc(s.name)}</b> <small class="mut">(${esc(s.roll || '-')})</small></td>
+              <td onclick="event.stopPropagation()"><div class="excel-stu-pic" data-zoom-pic="${esc(s.id)}" title="${s.photoUrl ? 'बड़ा देखने के लिए क्लिक करें' : 'No Photo'}">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="${esc(s.name)}">` : init(s.name)}</div></td>
               <td>${esc(s.fatherName || '-')}</td>
               <td>${esc(s.phone || '-')}</td>
               <td><span class="tag ${s.status === 'inactive' ? 'off' : 'open'}">${s.status === 'inactive' ? 'Blocked' : 'Active'}</span></td>
@@ -3755,6 +3778,14 @@ function openComplaintModal() {
           }).join('')}</tbody>
         </table></div>`;
         bindRows($('#list'), all, []);
+        $('#list').querySelectorAll('[data-zoom-pic]').forEach((el) => {
+          el.onclick = (e) => {
+            e.stopPropagation();
+            const stu = all.find((x) => x.id === el.dataset.zoomPic);
+            if (!stu || !stu.photoUrl) return toast('इस छात्र का फोटो अभी अपलोड नहीं है', 'info');
+            sheet(`<div style="text-align:center"><h3 style="margin:0 0 10px">📸 ${esc(stu.name)} (${esc(stu.roll || '')})</h3><img src="${esc(stu.photoUrl)}" alt="${esc(stu.name)}" style="max-width:100%;max-height:72dvh;border-radius:16px;border:2px solid var(--gold);object-fit:contain"></div>`);
+          };
+        });
         $('#list').querySelectorAll('[data-row-edit]').forEach((b) => {
           b.onclick = (e) => {
             e.stopPropagation();
@@ -3796,9 +3827,41 @@ function openComplaintModal() {
         const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `BBCC-Students-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
       };
     }
-    try { all = (await api('/students')).students; draw(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    try {
+      all = (await api('/students')).students;
+      populateClassFilter();
+      draw();
+      if (canGrant && $('#bulkLibSel')) {
+        Promise.all([api('/library').catch(() => ({ items: [] })), api('/series').catch(() => ({ series: [] }))]).then(([lb, sr]) => {
+          const sel = $('#bulkLibSel');
+          if (!sel) return;
+          const opts = [
+            ...(sr.series || []).map((x) => `<option value="series:${esc(x.id)}">🗂️ Series: ${esc(x.title)} (₹${Number(x.price) || 0})</option>`),
+            ...(lb.items || []).map((x) => `<option value="library:${esc(x.id)}">📕 PDF/Book: ${esc(x.title)} (₹${Number(x.price) || 0})</option>`)
+          ];
+          sel.innerHTML = `<option value="">🔓 E-Library / Series चुनें...</option>` + opts.join('');
+        });
+      }
+    } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     $('#q').oninput = draw;
-    const reload = () => api('/students').then((r) => { all = r.students; draw(); });
+    if ($('#stuClassFilter')) $('#stuClassFilter').onchange = draw;
+    if ($('#btnBulkGrant')) {
+      $('#btnBulkGrant').onclick = async () => {
+        const val = ($('#bulkLibSel') && $('#bulkLibSel').value) || '';
+        if (!val) return toast('पहले E-Library PDF या Series चुनें', 'err');
+        if (!lastFiltered.length) return toast('कोई फ़िल्टर किया हुआ Student नहीं है', 'err');
+        const [kind, itemId] = val.split(':');
+        if (!confirm(`क्या सभी ${lastFiltered.length} फ़िल्टर किए गए छात्रों को यह E-Library / Series Access दें?`)) return;
+        const b = $('#btnBulkGrant'); b.disabled = true;
+        try {
+          const r = await api('/students/bulk-access', { method: 'POST', body: { studentIds: lastFiltered.map((x) => x.id), kind, itemId } });
+          toast(`${r.updated} छात्रों को Access मिल गया ✅`, 'ok');
+          reload();
+        } catch (err) { toast(err.message, 'err'); }
+        finally { b.disabled = false; b.textContent = `🔓 Filtered (${lastFiltered.length}) को दें`; }
+      };
+    }
+    const reload = () => api('/students').then((r) => { all = r.students; populateClassFilter(); draw(); });
     window.__reloadStudents = reload;
     window.__reloadActiveView = () => reload().catch(() => { });
     if (canManage) $('#add').onclick = () => {
