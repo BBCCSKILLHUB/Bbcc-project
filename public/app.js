@@ -3317,6 +3317,20 @@ function openComplaintModal() {
         const dirUsers = (staffRes.staff || []).filter((x) => x.role === 'director');
         const isDesktopAdmin = u.role === 'admin' || u.role === 'director';
         if (isDesktopAdmin) {
+          const totalPaid = Number(st.totalPaid) || 0;
+          const totalDue = Number(st.totalDue) || 0;
+          const totalMoney = Math.max(1, totalPaid + totalDue);
+          const paidPct = Math.round((totalPaid / totalMoney) * 100);
+          const duePct = totalPaid + totalDue > 0 ? (100 - paidPct) : 0;
+          const circ = 2 * Math.PI * 50;
+          const paidLen = totalPaid + totalDue > 0 ? (paidPct / 100) * circ : 0;
+          const barItems = [
+            { lbl: '🎓 Active Students', val: st.activeStudents ?? st.students, max: Math.max(1, st.students), col: '#34d399', href: '#/students', tag: 'Students Tab ↗' },
+            { lbl: '💰 Due Fee Students', val: st.dueStudentsCount || 0, max: Math.max(1, st.students), col: '#f87171', href: '#/openwa', tag: 'Due WA ↗' },
+            { lbl: '📱 Missing Mobile', val: st.missingPhoneCount || 0, max: Math.max(1, st.students), col: '#fbbf24', href: '#/student-update', tag: 'Update Link ↗' },
+            { lbl: '📩 Enquiries', val: st.enquiries || 0, max: Math.max(1, st.students, st.enquiries || 1), col: '#38bdf8', href: '#/dash', tag: 'Enquiries ↓' },
+            { lbl: '📚 E-Library & Series', val: st.library || 0, max: Math.max(1, st.students, st.library || 1), col: '#c084fc', href: '#/library', tag: 'Library Tab ↗' }
+          ];
           v.innerHTML = `<div class="page dash-desktop">
           <div class="dash-topbar">
             <div class="dash-topbar-l">
@@ -3342,6 +3356,54 @@ function openComplaintModal() {
             <div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
             <div class="stat" style="--i:3"><b data-n="${st.directors || 0}">0</b><small>👔 Directors</small></div>
             <div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library PDFs</small></div>
+          </div>
+
+          <div class="dash-charts-grid">
+            <div class="chart-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                <h3 style="margin:0;color:var(--gold)">💰 Fee Collection vs Due Chart</h3>
+                <a href="#/students" class="tag open" style="text-decoration:none">Students Sheet ↗</a>
+              </div>
+              <div class="chart-donut-wrap">
+                <svg width="132" height="132" viewBox="0 0 132 132" style="flex:none">
+                  <circle cx="66" cy="66" r="50" fill="none" stroke="rgba(248,113,113,.35)" stroke-width="18" />
+                  <circle cx="66" cy="66" r="50" fill="none" stroke="#f87171" stroke-width="18" stroke-dasharray="${totalDue > 0 ? circ : 0} ${circ}" transform="rotate(-90 66 66)" />
+                  <circle cx="66" cy="66" r="50" fill="none" stroke="#34d399" stroke-width="18" stroke-dasharray="${paidLen} ${circ}" transform="rotate(-90 66 66)" />
+                  <text x="66" y="62" text-anchor="middle" fill="#eef2ff" font-size="14" font-weight="800">${paidPct}%</text>
+                  <text x="66" y="79" text-anchor="middle" fill="#94a3b8" font-size="10">Paid</text>
+                </svg>
+                <div class="chart-legend">
+                  <a href="#/students" class="chart-leg-row">
+                    <span><i class="chart-dot" style="background:#34d399"></i>पैसा आया (Paid)</span>
+                    <b style="color:#34d399">₹${totalPaid.toLocaleString('en-IN')}</b>
+                  </a>
+                  <a href="#/students" class="chart-leg-row">
+                    <span><i class="chart-dot" style="background:#f87171"></i>कुल बकाया (Due)</span>
+                    <b style="color:#fca5a5">₹${totalDue.toLocaleString('en-IN')}</b>
+                  </a>
+                  <a href="#/openwa" class="chart-leg-row">
+                    <span><i class="chart-dot" style="background:#fbbf24"></i>Due Students (${st.dueStudentsCount || 0})</span>
+                    <span class="tag lock">WA भेजें →</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <div class="chart-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                <h3 style="margin:0;color:var(--blue)">📊 Coaching Live Chart (क्लिक कर Tab खोलें)</h3>
+                <a href="#/menu" class="tag" style="text-decoration:none">All Settings ↗</a>
+              </div>
+              <div class="chart-bars">
+                ${barItems.map((bi) => {
+                  const pct = Math.min(100, Math.max(4, Math.round((Number(bi.val) / bi.max) * 100)));
+                  return `<a href="${bi.href}" class="chart-bar-row">
+                    <div class="chart-bar-hd"><span>${bi.lbl}</span><span><b>${bi.val}</b> <small class="mut">(${bi.tag})</small></span></div>
+                    <div class="chart-bar-track"><div class="chart-bar-fill" style="width:${pct}%;background:${bi.col}"></div></div>
+                  </a>`;
+                }).join('')}
+              </div>
+            </div>
           </div>
 
           <div class="dash-hub-grid">

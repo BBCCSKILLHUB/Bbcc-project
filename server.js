@@ -1879,10 +1879,34 @@ app.delete('/api/staff/:id', authStaffPerm('teachers_manage'), wrap(async (req, 
 }));
 
 app.get('/api/stats', auth('admin', 'teacher', 'director'), wrap(async (req, res) => {
-    const users = await db.all('users');
+    const [users, books, seriesList, enqs, pays] = await Promise.all([
+        db.all('users'),
+        db.all('library'),
+        db.all('series'),
+        db.all('enquiries'),
+        db.all('payments').catch(() => [])
+    ]);
     const n = (r) => users.filter((u) => normalizeRole(u.role) === r).length;
-    const lib = (await db.all('library')).length + (await db.all('series')).length;
-    res.json({ students: n('student'), teachers: n('teacher'), directors: n('director'), library: lib, enquiries: (await db.all('enquiries')).length });
+    const stuList = users.filter((u) => normalizeRole(u.role) === 'student');
+    const totalDue = stuList.reduce((acc, s) => acc + Math.max(0, Math.round(Number(s.offlineDueFee) || 0)), 0);
+    const dueStudentsCount = stuList.filter((s) => (Number(s.offlineDueFee) || 0) > 0).length;
+    const activeStudents = stuList.filter((s) => s.status !== 'inactive').length;
+    const blockedStudents = stuList.filter((s) => s.status === 'inactive').length;
+    const missingPhoneCount = stuList.filter((s) => s.status !== 'inactive' && !/^\d{10}$/.test(digits(s.phone))).length;
+    const totalPaid = pays.filter((p) => p.status === 'paid').reduce((acc, p) => acc + Math.max(0, Math.round(Number(p.amount) || 0)), 0);
+    res.json({
+        students: n('student'),
+        teachers: n('teacher'),
+        directors: n('director'),
+        library: books.length + seriesList.length,
+        enquiries: enqs.length,
+        totalPaid,
+        totalDue,
+        dueStudentsCount,
+        activeStudents,
+        blockedStudents,
+        missingPhoneCount
+    });
 }));
 
 // ---- public admission enquiry -> saves to DB + emails Admin & active Directors (no admin phone exposed)

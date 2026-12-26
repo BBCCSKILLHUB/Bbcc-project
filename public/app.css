@@ -665,3 +665,19 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .excel-stu-pic img{width:100%;height:100%;object-fit:cover;display:block}
 .stu-filter-bar{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:10px}
 @media(min-width:780px){.stu-filter-bar{grid-template-columns:1.2fr .9fr 1.4fr;align-items:center}}
+
+/* Dashboard Charts */
+.dash-charts-grid{display:grid;grid-template-columns:1fr;gap:12px;margin:14px 0}
+@media(min-width:860px){.dash-charts-grid{grid-template-columns:.95fr 1.25fr}}
+.chart-card{background:linear-gradient(145deg,rgba(255,255,255,.065),rgba(255,255,255,.02));border:1px solid var(--line);border-radius:18px;padding:15px}
+.chart-donut-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:10px}
+.chart-legend{flex:1;min-width:170px;display:flex;flex-direction:column;gap:8px}
+.chart-leg-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(148,163,184,.15);text-decoration:none;color:var(--text);font-size:.82rem;transition:border-color .15s,background .15s}
+.chart-leg-row:hover{border-color:var(--gold);background:rgba(245,197,66,.1)}
+.chart-dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+.chart-bars{display:flex;flex-direction:column;gap:9px;margin-top:10px}
+.chart-bar-row{display:block;text-decoration:none;color:var(--text);padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(148,163,184,.12);transition:border-color .15s,background .15s}
+.chart-bar-row:hover{border-color:var(--gold);background:rgba(245,197,66,.08)}
+.chart-bar-hd{display:flex;justify-content:space-between;font-size:.78rem;margin-bottom:4px}
+.chart-bar-track{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.chart-bar-fill{height:100%;border-radius:99px;transition:width .6s ease}
