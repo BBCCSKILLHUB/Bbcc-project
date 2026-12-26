@@ -643,3 +643,17 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 @media(min-width:1120px){.desk-grid-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .desk-grid-list .row{margin-bottom:0;height:100%}
 @media(min-width:860px){.owa-tabs{flex-wrap:wrap}.owa-tabs button{flex:1 1 auto;min-width:130px}.owa-split{grid-template-columns:340px 1fr}}
+
+/* Excel-Style Student Sheet Table */
+.excel-wrap{width:100%;overflow:auto;max-height:70dvh;border:1px solid rgba(148,163,184,.35);border-radius:12px;background:#081124;box-shadow:0 10px 28px rgba(0,0,0,.4)}
+.excel-tbl{width:100%;border-collapse:collapse;font-size:.8rem;min-width:1280px}
+.excel-tbl th{position:sticky;top:0;z-index:2;background:#132344;color:var(--gold);font-weight:800;text-align:left;padding:9px 10px;border:1px solid rgba(148,163,184,.28);white-space:nowrap}
+.excel-tbl td{padding:8px 10px;border:1px solid rgba(148,163,184,.22);color:var(--text);vertical-align:middle;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.excel-tbl tbody tr:nth-child(even){background:rgba(255,255,255,.025)}
+.excel-tbl tbody tr:hover{background:rgba(245,197,66,.12);cursor:pointer}
+.excel-tbl .act-cell{white-space:nowrap;display:flex;gap:4px;align-items:center}
+.excel-tbl .act-btn{border:1px solid rgba(148,163,184,.3);background:rgba(255,255,255,.07);color:#eef2ff;border-radius:6px;padding:3px 7px;font-size:.74rem;text-decoration:none;display:inline-flex;align-items:center;gap:2px}
+.excel-tbl .act-btn:hover{background:rgba(245,197,66,.22);border-color:var(--gold)}
+.excel-kv{width:100%;border-collapse:collapse;font-size:.82rem;margin:8px 0 12px;border:1px solid rgba(148,163,184,.28)}
+.excel-kv th,.excel-kv td{border:1px solid rgba(148,163,184,.22);padding:7px 9px;text-align:left}
+.excel-kv th{background:#132344;color:var(--gold);width:38%;font-weight:700}

@@ -280,6 +280,7 @@
        <div class="course-ac-list"></div>
      </div>` +
       `<label>पूरा पता${o.reqAll ? ' *' : ''}</label><textarea name="address" rows="2" maxlength="250" ${reqExtra} placeholder="गांव / मोहल्ला, शहर, पिनकोड">${esc(s.address)}</textarea>` +
+      (o.adminMeta ? fld('admissionDate', '📅 Admission Date', s.admissionDate || String(s.createdAt || '').slice(0, 10) || new Date().toISOString().slice(0, 10), 'date') : '') +
       (o.pw ? fld('password', o.pw === 'opt' ? 'नया पासवर्ड (सिर्फ बदलना हो तो)' : (o.pw === 'otpOpt' ? 'नया पासवर्ड (वैकल्पिक, कम से कम 6 अक्षर)' : 'पासवर्ड * (कम से कम 6 अक्षर)'), '', 'password', (o.pw === 'opt' || o.pw === 'otpOpt') ? 'minlength="6"' : 'required minlength="6"') : '') +
       (o.status ? `<label>Account Status (Block / Active)</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active (चालू)</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Blocked / बंद</option></select>` : '') +
       (o.adminMeta ? `<label>📢 छात्र के लिए विशेष नोटिस (Dashboard पर दिखेगा)</label><textarea name="specialNotice" rows="2" maxlength="500" placeholder="जैसे: कल फीस जमा करें / टेस्ट की तैयारी रखें">${esc(s.specialNotice || '')}</textarea>` +
@@ -3706,25 +3707,102 @@ function openComplaintModal() {
     v = v || $('#view');
     const desk = isDeskAdmin();
     v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
-      ${staffTopbarHtml('🎓 Students &amp; Fee Control', canGrant ? 'छात्र जोड़ें, बकाया फीस अपडेट करें, Block/Unblock और E-Library Access दें' : 'छात्र सूची देखें', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
-      <div class="search"><input id="q" placeholder="🔍 नाम, मोबाइल, Roll No. या Course खोजें"></div>
+      ${staffTopbarHtml('🎓 Students &amp; Fee Control', canGrant ? 'Excel शीट में सभी छात्रों का पूरा विवरण — किसी भी पंक्ति पर क्लिक करके Edit, Call, WhatsApp, SMS व Transactions करें' : 'छात्र सूची देखें', `${desk ? '<button type="button" class="btn ghost sm" id="btnExpStuCsv">📥 Excel (CSV)</button>' : ''}<a class="btn ghost sm" href="#/dash">← Dashboard</a>`)}
+      <div class="search"><input id="q" placeholder="🔍 नाम, मोबाइल, Roll No., पिता, पता या Course खोजें"></div>
       <div id="list">${skel}</div>
     </div>${canManage ? '<button class="btn fab" id="add">＋</button>' : ''}`;
     bindLeftDrawerBtns(v);
     let all = [];
     const draw = () => {
       const q = $('#q').value.trim().toLowerCase();
-      const l = all.filter((s) => !q || [s.name, s.phone, s.roll, s.course, s.fatherName].join(' ').toLowerCase().includes(q));
-      $('#list').innerHTML = (l.length ? `<p class="mut" style="margin:0 0 8px">${l.length} Student</p><div class="${desk ? 'desk-grid-list' : ''}">${l.map(stuRow).join('')}</div>` : '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>');
-      bindRows($('#list'), all, []);
+      const l = all.filter((s) => !q || [s.name, s.phone, s.roll, s.course, s.fatherName, s.address, s.email].join(' ').toLowerCase().includes(q));
+      if (!l.length) {
+        $('#list').innerHTML = '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>';
+        return;
+      }
+      if (desk) {
+        $('#list').innerHTML = `<p class="mut" style="margin:0 0 8px">कुल <b>${l.length}</b> Students — किसी भी छात्र पर क्लिक करें या दाएँ बटन इस्तेमाल करें</p>
+        <div class="excel-wrap"><table class="excel-tbl">
+          <thead><tr>
+            <th>S.N.</th><th>Student Name</th><th>Father's Name</th><th>Mobile</th><th>Account Status</th>
+            <th>Email id</th><th>Admission Date</th><th>Addresh</th><th>Cours / Class</th><th>password</th>
+            <th>ofline Class Due (Rs)</th><th>छात्र के लिए विशेष नोटिस (Dashboard पर दिखेगा)</th><th>Actions</th>
+          </tr></thead>
+          <tbody>${l.map((s, idx) => {
+            const ph10 = String(s.phone || '').replace(/\D/g, '').slice(-10);
+            const admDt = s.admissionDate || String(s.createdAt || '').slice(0, 10) || '-';
+            const pwTxt = s.plainPassword || (ph10.length === 10 ? ph10.slice(-6) : '••••••');
+            const smsMsg = encodeURIComponent(`नमस्ते ${s.name || 'Student'} (${s.roll || 'BBCC'}), BBCC Skill Hub की तरफ से सूचना।`);
+            return `<tr data-s="${esc(s.id)}">
+              <td><b>${idx + 1}</b></td>
+              <td><b>${esc(s.name)}</b> <small class="mut">(${esc(s.roll || '-')})</small></td>
+              <td>${esc(s.fatherName || '-')}</td>
+              <td>${esc(s.phone || '-')}</td>
+              <td><span class="tag ${s.status === 'inactive' ? 'off' : 'open'}">${s.status === 'inactive' ? 'Blocked' : 'Active'}</span></td>
+              <td>${esc(s.email || '-')}</td>
+              <td>${esc(admDt)}</td>
+              <td title="${esc(s.address || '')}">${esc(s.address || '-')}</td>
+              <td>${esc(s.course || '-')}</td>
+              <td><code>${esc(pwTxt)}</code></td>
+              <td><b style="color:${Number(s.offlineDueFee) > 0 ? '#fca5a5' : '#34d399'}">₹${Number(s.offlineDueFee) || 0}</b></td>
+              <td title="${esc(s.specialNotice || '')}">${esc(s.specialNotice || '-')}</td>
+              <td class="act-cell" onclick="event.stopPropagation()">
+                ${ph10.length === 10 ? `<a class="act-btn" href="tel:+91${esc(ph10)}" title="Call">📞</a><a class="act-btn" href="https://wa.me/91${esc(ph10)}?text=${smsMsg}" target="_blank" rel="noopener" title="WhatsApp">💬</a><a class="act-btn" href="sms:+91${esc(ph10)}?body=${smsMsg}" title="SMS">📱</a>` : ''}
+                <button type="button" class="act-btn" data-row-pay="${esc(s.id)}" title="Transactions">💳</button>
+                ${canManage ? `<button type="button" class="act-btn" data-row-edit="${esc(s.id)}" title="Edit">✏️</button>` : ''}
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>`;
+        bindRows($('#list'), all, []);
+        $('#list').querySelectorAll('[data-row-edit]').forEach((b) => {
+          b.onclick = (e) => {
+            e.stopPropagation();
+            const stu = all.find((x) => x.id === b.dataset.rowEdit);
+            if (!stu) return;
+            const ev = sheet(`<h3>✏️ ${esc(stu.name)} को Edit करें</h3><form>${stuFields(stu, { pw: 'opt', status: true, adminMeta: true })}<button type="submit" class="btn block">Save करें</button></form>`);
+            onForm(ev, async (d) => { await api('/students/' + stu.id, { method: 'PUT', body: d }); ev.close(); toast('Save हो गया ✅', 'ok'); reload(); });
+          };
+        });
+        $('#list').querySelectorAll('[data-row-pay]').forEach((b) => {
+          b.onclick = async (e) => {
+            e.stopPropagation();
+            const stu = all.find((x) => x.id === b.dataset.rowPay);
+            if (!stu) return;
+            const pv = sheet(`<h3>💳 Transactions — ${esc(stu.name)} (${esc(stu.roll)})</h3><div id="stuPayBox">${skel}</div>`);
+            try {
+              const r = await api('/payments?userId=' + encodeURIComponent(stu.id));
+              const list = r.payments || [];
+              $('#stuPayBox', pv).innerHTML = list.length ? list.map(payRow).join('') : '<div class="empty"><big>💳</big>इस Student ने अभी कोई पेमेंट नहीं किया है।</div>';
+            } catch (er) { $('#stuPayBox', pv).innerHTML = `<div class="empty">${esc(er.message)}</div>`; }
+          };
+        });
+      } else {
+        $('#list').innerHTML = `<p class="mut" style="margin:0 0 8px">${l.length} Student</p><div class="">${l.map(stuRow).join('')}</div>`;
+        bindRows($('#list'), all, []);
+      }
     };
+    if ($('#btnExpStuCsv')) {
+      $('#btnExpStuCsv').onclick = () => {
+        const hdr = ['S.N.', 'Roll No', 'Student Name', "Father's Name", 'Mobile', 'Account Status', 'Email id', 'Admission Date', 'Addresh', 'Cours / Class', 'password', 'ofline Class Due (Rs)', 'Special Notice'];
+        const csvCell = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
+        const rows = all.map((s, i) => [
+          i + 1, s.roll || '', s.name || '', s.fatherName || '', s.phone || '',
+          s.status === 'inactive' ? 'Blocked' : 'Active', s.email || '',
+          s.admissionDate || String(s.createdAt || '').slice(0, 10), s.address || '', s.course || '',
+          s.plainPassword || '', Number(s.offlineDueFee) || 0, s.specialNotice || ''
+        ].map(csvCell).join(','));
+        const blob = new Blob([[hdr.map(csvCell).join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `BBCC-Students-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+      };
+    }
     try { all = (await api('/students')).students; draw(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     $('#q').oninput = draw;
     const reload = () => api('/students').then((r) => { all = r.students; draw(); });
     window.__reloadStudents = reload;
     window.__reloadActiveView = () => reload().catch(() => { });
     if (canManage) $('#add').onclick = () => {
-      const ov = sheet(`<h3>＋ नया Student जोड़ें</h3><form>${stuFields({}, { pw: 'req' })}<button type="submit" class="btn block">Save करें</button></form>`);
+      const ov = sheet(`<h3>＋ नया Student जोड़ें</h3><form>${stuFields({}, { pw: 'req', status: true, adminMeta: true })}<button type="submit" class="btn block">Save करें</button></form>`);
       onForm(ov, async (d) => { await api('/students', { method: 'POST', body: d }); ov.close(); toast('Student जुड़ गया ✅', 'ok'); reload(); });
     };
   }
@@ -3746,12 +3824,25 @@ function openComplaintModal() {
         ${s.photoUrl ? '<small style="color:var(--gold)">🔍 फोटो पर टैप करें बड़ा देखने के लिए</small>' : '<small class="mut">अभी फोटो अपलोड नहीं है</small>'}
       </div>
     </div>`;
-    const stuRows = [['Course', s.course]];
-    if (!isTeacherViewer) stuRows.push(['Mobile', s.phone]);
-    stuRows.push(['Email', s.email], ['पिता', s.fatherName], ['पता', s.address], ['बकाया फीस', '₹' + (Number(s.offlineDueFee) || 0) + (s.offlineDueNote ? ' (' + s.offlineDueNote + ')' : '')], ['विशेष नोटिस', s.specialNotice], ['Registered', fmt(s.createdAt)]);
+    const admDate = s.admissionDate || String(s.createdAt || '').slice(0, 10) || '-';
+    const pwDisp = s.plainPassword || (s.phone ? String(s.phone).slice(-6) + ' (Default)' : 'Set');
+    const excelRows = [
+      ['Student Name', `${s.name || '-'} (${s.roll || '-'})`],
+      ["Father's Name", s.fatherName || '-'],
+      ...(isTeacherViewer ? [] : [['Mobile', s.phone || '-']]),
+      ['Account Status', isBlk ? 'Blocked (बंद)' : 'Active (चालू)'],
+      ['Email id', s.email || '-'],
+      ['Admission Date', admDate],
+      ['Addresh', s.address || '-'],
+      ['Cours / Class', s.course || '-'],
+      ...(canContact ? [['password', pwDisp]] : []),
+      ['ofline Class Due (Rs)', '₹' + (Number(s.offlineDueFee) || 0) + (s.offlineDueNote ? ' (' + s.offlineDueNote + ')' : '')],
+      ['छात्र के लिए विशेष नोटिस (Dashboard पर दिखेगा)', s.specialNotice || '-']
+    ];
+    const excelKvHtml = `<table class="excel-kv"><tbody>${excelRows.map(([k, val]) => `<tr><th>${esc(k)}</th><td>${esc(val)}</td></tr>`).join('')}</tbody></table>`;
     const ov = sheet(`<h3>${esc(s.name)} <span class="tag">${esc(s.roll)}</span> ${isBlk ? '<span class="tag off">बंद / Blocked</span>' : ''}</h3>
     ${photoBlock}
-    ${kv(stuRows)}
+    ${excelKvHtml}
     ${canContact && cleanPhone.length === 10 ? `<div class="help-fab-strip" style="margin:6px 0 10px">
       <a class="help-ic-btn" href="tel:+91${esc(cleanPhone)}"><span>📞</span>Call</a>
       <a class="help-ic-btn" href="https://wa.me/91${esc(cleanPhone)}?text=${smsTxt}" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a>

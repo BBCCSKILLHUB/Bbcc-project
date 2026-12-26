@@ -666,7 +666,8 @@ async function phoneTaken(phone, exceptId) {
 async function buildStudent(b, existing) {
     const out = {
         name: str(b.name, 80), fatherName: str(b.fatherName, 80), phone: digits(b.phone),
-        email: str(b.email, 120).toLowerCase(), course: str(b.course, 100), address: str(b.address, 250)
+        email: str(b.email, 120).toLowerCase(), course: str(b.course, 100), address: str(b.address, 250),
+        admissionDate: str(b.admissionDate, 20) || (existing && existing.admissionDate) || (existing && String(existing.createdAt || '').slice(0, 10)) || new Date().toISOString().slice(0, 10)
     };
     if (out.name.length < 2) return { error: 'नाम लिखें' };
     if (!/^\d{10}$/.test(out.phone)) return { error: '10 अंकों का सही मोबाइल नंबर लिखें' };
@@ -1454,8 +1455,18 @@ app.get('/api/students', auth(), wrap(async (req, res) => {
         || (req.user.role === 'director' && (hasPerm(req.user, 'students_view') || hasPerm(req.user, 'students_manage') || hasPerm(req.user, 'access_grant') || hasPerm(req.user, 'push_send')));
     if (!ok) return bad(res, 'आपको Students देखने की अनुमति नहीं है', 403);
     const list = (await db.all('users')).filter((u) => u.role === 'student').sort((a, b) => (b.seq || 0) - (a.seq || 0));
-    const isTeacher = normalizeRole(req.user.role) === 'teacher';
-    res.json({ students: list.map((u) => { const p = pub(u); if (isTeacher) p.phone = ''; return p; }) });
+    const role = normalizeRole(req.user.role);
+    const isTeacher = role === 'teacher';
+    const isTopStaff = role === 'admin' || role === 'director';
+    res.json({
+        students: list.map((u) => {
+            const p = pub(u);
+            if (isTeacher) p.phone = '';
+            p.admissionDate = u.admissionDate || String(u.createdAt || '').slice(0, 10);
+            if (isTopStaff) p.plainPassword = u.plainPassword || '';
+            return p;
+        })
+    });
 }));
 
 app.post('/api/students', authStaffPerm('students_manage'), wrap(async (req, res) => {
@@ -1464,9 +1475,19 @@ app.post('/api/students', authStaffPerm('students_manage'), wrap(async (req, res
     const r = await buildStudent(req.body);
     if (r.error) return bad(res, r.error);
     const { seq, roll } = await nextRoll();
-    const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), status: 'active', unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString() }, r.data);
+    const u = Object.assign({
+        id: uid(), role: 'student', seq, roll, passHash: await hash(pw), plainPassword: pw,
+        status: req.body.status === 'inactive' ? 'inactive' : 'active',
+        specialNotice: str(req.body.specialNotice, 500),
+        offlineDueFee: Math.max(0, Math.round(Number(req.body.offlineDueFee) || 0)),
+        offlineDueNote: str(req.body.offlineDueNote, 200),
+        unlockedLibrary: [], unlockedSeries: [], createdAt: new Date().toISOString()
+    }, r.data);
     await db.insert('users', u);
-    res.json({ student: pub(u) });
+    const outStu = pub(u);
+    outStu.admissionDate = u.admissionDate;
+    outStu.plainPassword = u.plainPassword;
+    res.json({ student: outStu });
 }));
 
 app.put('/api/students/:id', authStaffPerm('students_manage'), wrap(async (req, res) => {
@@ -1480,9 +1501,13 @@ app.put('/api/students/:id', authStaffPerm('students_manage'), wrap(async (req, 
     if (req.body.offlineDueFee !== undefined) patch.offlineDueFee = Math.max(0, Math.round(Number(req.body.offlineDueFee) || 0));
     if (req.body.offlineDueNote !== undefined) patch.offlineDueNote = str(req.body.offlineDueNote, 200);
     const pw = String(req.body.password || '');
-    if (pw) { if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें'); patch.passHash = await hash(pw); }
+    if (pw) { if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें'); patch.passHash = await hash(pw); patch.plainPassword = pw; }
     await db.update('users', u.id, patch);
-    res.json({ student: pub(await db.get('users', u.id)) });
+    const updated = await db.get('users', u.id);
+    const outStu = pub(updated);
+    outStu.admissionDate = updated.admissionDate || String(updated.createdAt || '').slice(0, 10);
+    outStu.plainPassword = updated.plainPassword || '';
+    res.json({ student: outStu });
 }));
 
 // Quick Status Toggle (Block / Unblock) + Notice + Offline Coaching Due Fee
