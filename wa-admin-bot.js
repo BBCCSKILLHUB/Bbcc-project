@@ -1,29 +1,47 @@
-// Human-like WhatsApp Admin / Director / Staff Assistant (BHARTI) with Granular Permissions & Gemini Brain
+// Human-like WhatsApp Admin / Director / Staff Assistant (BHARTI)
+// Full 1-8 Guided State Machine + History Stack (0=Back, N/P=Page, Y=Confirm) + Temporary Secret Code + Gemini Brain
+
 const WA_STAFF_PERMS = [
   { key: 'student_list', num: '1', label: '🎓 Student & Due List देखें' },
-  { key: 'enquiries_list', num: '2', label: '📩 Enquiries देखें / WhatsApp करें' },
+  { key: 'block_student', num: '2', label: '🚫 Student Block / Unblock करें' },
   { key: 'class_off_on', num: '3', label: '🏫 Class ON / OFF करें (आज / कल)' },
-  { key: 'new_admission', num: '4', label: '➕ New Admission करें' },
-  { key: 'unlock_pdf', num: '5', label: '🔓 PDF / E-Book / Series Unlock करें' },
-  { key: 'block_student', num: '6', label: '🚫 Student Block / Unblock करें' },
-  { key: 'fee_update', num: '7', label: '💰 Student Fee / Due Update करें' },
-  { key: 'raw_data', num: '8', label: '🧾 Raw Data Format + Bill बनाएँ' },
-  { key: 'send_bill', num: '9', label: '🖼️ Student को Bill Photo भेजें' },
-  { key: 'post_notice', num: '10', label: '📢 Portal पर Notice / High Alert डालें' },
-  { key: 'due_reminder', num: '11', label: '⏰ Daily Due Fee Reminder सेट करें' },
-  { key: 'group_schedule', num: '12', label: '📅 Group / Community Schedule करें' },
-  { key: 'add_link', num: '13', label: '🔗 Student Useful Link जोड़ें' },
-  { key: 'test_sms', num: '14', label: '📲 Admin + Director को Test SMS भेजें' }
+  { key: 'enquiries_list', num: '4', label: '📩 Enquiries देखें / WhatsApp करें' },
+  { key: 'fee_update', num: '5', label: '💰 Student Fee / Due Update करें' },
+  { key: 'post_notice', num: '6', label: '📢 Portal पर Notice / High Alert डालें' },
+  { key: 'group_schedule', num: '7', label: '📅 Group / Community Schedule करें' },
+  { key: 'add_link', num: '8', label: '🔗 Student Useful Link जोड़ें' }
 ];
 
-const pendingSessions = new Map(); // phone -> { action, data, ts }
+const CLASS_OPTIONS = [
+  { key: '1-8', label: '1st–8th' },
+  { key: '9', label: '9th' },
+  { key: '10', label: '10th' },
+  { key: '12', label: '12th Arts' },
+  { key: 'BA', label: 'B.A.' },
+  { key: 'ALL', label: 'All' }
+];
+
+const PORTAL_URL = 'https://balbharticoachingcenter.onrender.com/';
+const waSessions = new Map(); // phone10 -> { phone, state, history, data, updatedAt }
+const tempAdminSessions = new Map(); // phone10 -> { grantedAt, lastActiveAt, hasReplied }
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [ph, s] of tempAdminSessions.entries()) {
+    const expiredNoReply = !s.hasReplied && (now - s.grantedAt) > 60 * 1000;
+    const expiredIdle = s.hasReplied && (now - s.lastActiveAt) > 2 * 60 * 1000;
+    if (expiredNoReply || expiredIdle) {
+      tempAdminSessions.delete(ph);
+      waSessions.delete(ph);
+    }
+  }
+}, 15 * 1000).unref?.();
 
 function cleanPhone10(v) {
   const d = String(v || '').replace(/\D/g, '');
   return d.length >= 10 ? d.slice(-10) : d;
 }
 
-/** Returns unique 10-digit WhatsApp numbers for Admin and Director (primary + active staffList). */
 function getAdminDirectorPhones(cfg = {}) {
   return [...new Set([
     cfg.adminNumber,
@@ -42,8 +60,7 @@ function defaultPermsForRole(role) {
   }
   if (r === 'teacher' || r === 'staff') {
     out.student_list = true;
-    out.unlock_pdf = true;
-    out.raw_data = true;
+    out.enquiries_list = true;
   }
   return out;
 }
@@ -51,6 +68,7 @@ function defaultPermsForRole(role) {
 function normalizeWaStaffConfig(raw = {}) {
   const adminNumber = cleanPhone10(raw.adminNumber || '');
   const directorNumber = cleanPhone10(raw.directorNumber || '');
+  const guestAdminCode = String(raw.guestAdminCode || '').trim().slice(0, 32);
   const staffList = Array.isArray(raw.staffList) ? raw.staffList.map((s) => {
     const ph = cleanPhone10(s.phone);
     if (!/^\d{10}$/.test(ph)) return null;
@@ -67,7 +85,7 @@ function normalizeWaStaffConfig(raw = {}) {
       permissions: perms
     };
   }).filter(Boolean) : [];
-  return { id: 'openwa_staff_access', adminNumber, directorNumber, staffList };
+  return { id: 'openwa_staff_access', adminNumber, directorNumber, guestAdminCode, staffList };
 }
 
 function resolveWaStaffMember(cfg, phone10) {
@@ -80,7 +98,22 @@ function resolveWaStaffMember(cfg, phone10) {
     return { name: 'Director', phone: ph, role: 'director', active: true, permissions: defaultPermsForRole('director') };
   }
   const found = (cfg.staffList || []).find((s) => s.phone === ph && s.active !== false);
-  return found || null;
+  if (found) return found;
+
+  // Check active temporary secret-code session (1m no-reply / 2m chat idle expiry)
+  const temp = tempAdminSessions.get(ph);
+  if (temp) {
+    const now = Date.now();
+    const expiredNoReply = !temp.hasReplied && (now - temp.grantedAt) > 60 * 1000;
+    const expiredIdle = temp.hasReplied && (now - temp.lastActiveAt) > 2 * 60 * 1000;
+    if (expiredNoReply || expiredIdle) {
+      tempAdminSessions.delete(ph);
+      waSessions.delete(ph);
+      return null;
+    }
+    return { name: 'Admin (Temp)', phone: ph, role: 'admin', isTempCode: true, active: true, permissions: defaultPermsForRole('admin') };
+  }
+  return null;
 }
 
 function hasWaPerm(member, permKey) {
@@ -89,14 +122,58 @@ function hasWaPerm(member, permKey) {
   return Boolean(member.permissions && member.permissions[permKey] === true);
 }
 
-function buildHumanGreeting(member, showExplicitList = true) {
-  const allowed = WA_STAFF_PERMS.filter((p) => hasWaPerm(member, p.key));
-  const title = member.role === 'admin' || member.role === 'director' ? 'सर' : 'जी';
-  const listLines = allowed.map((p) => `*${p.num}.* ${p.label}`).join('\n');
-  if (!showExplicitList) {
-    return `नमस्ते ${member.name || ''} ${title}! 😊 मैं *भारती* बोल रही हूँ।\n\nआप मुझसे सीधे अपनी भाषा में बात कर सकते हैं या नीचे दिए गए नंबर (*1–14*) लिखकर कोई भी काम करवा सकते हैं:\n\n${listLines}\n\nबताइए सर, अभी क्या काम करना है?`;
+function getOrCreateSession(ph) {
+  let s = waSessions.get(ph);
+  if (!s || (Date.now() - s.updatedAt) > 15 * 60 * 1000) {
+    s = { phone: '91' + ph, state: 'MAIN_MENU', history: [], data: { classId: 'ALL', page: 1, pageSize: 5, draft: {} }, updatedAt: Date.now() };
+    waSessions.set(ph, s);
   }
-  return `जी ${member.name || ''} ${title}, ये रहे वो सारे काम जो मैं आपके लिए अभी यहीं WhatsApp से कर सकती हूँ:\n\n${listLines}\n\nआप बस *नंबर (1–14)* लिखें या सीधे बोल दें (जैसे: _"कल क्लास बंद रहेगी"_, _"Enquiry दिखाओ"_, _"Rahul का PDF खोल दो"_) — मैं खुद समझकर कन्फ़र्म करूँगी। 😊`;
+  s.updatedAt = Date.now();
+  return s;
+}
+
+function pushState(sess, nextState, resetPage = false) {
+  if (sess.state && sess.state !== nextState) {
+    if (sess.history[sess.history.length - 1] !== sess.state) sess.history.push(sess.state);
+    if (sess.history.length > 20) sess.history.shift();
+  }
+  sess.state = nextState;
+  if (resetPage) sess.data.page = 1;
+}
+
+function matchesClassFilter(courseStr, classKey) {
+  if (!classKey || classKey === 'ALL') return true;
+  const c = String(courseStr || '').toLowerCase();
+  if (classKey === '1-8') return /\b([1-8]|1st|2nd|3rd|4th|5th|6th|7th|8th|foundation|junior)\b/i.test(c);
+  if (classKey === '9') return /\b9(th)?\b/i.test(c);
+  if (classKey === '10') return /\b10(th)?\b/i.test(c);
+  if (classKey === '12') return /\b12(th)?\b|arts|inter/i.test(c);
+  if (classKey === 'BA') return /\bb\.?\s*a\.?\b|graduation/i.test(c);
+  return true;
+}
+
+function classMenuText(title) {
+  return `${title}\n\n1. 1st–8th\n2. 9th\n3. 10th\n4. 12th Arts\n5. B.A.\n6. All\n0 🔙 Back`;
+}
+
+function mainMenuText(member, intro = '') {
+  const title = member.role === 'admin' || member.role === 'director' ? 'सर' : 'जी';
+  const lines = WA_STAFF_PERMS.map((p) => `${p.num}. ${p.label}`).join('\n');
+  const head = intro || `नमस्ते ${member.name || ''} ${title}! 😊 मैं *भारती* बोल रही हूँ।\nबताइए, अभी क्या काम करना है?`;
+  return `${head}\n\n${lines}\n\nReply *1–8* karein.`;
+}
+
+function formatDateSlash(isoDate) {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}/.test(isoDate)) return isoDate || '-';
+  const [y, m, d] = isoDate.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function paginate(arr, page, pageSize = 5) {
+  const totalPages = Math.max(1, Math.ceil(arr.length / pageSize));
+  const cur = Math.min(Math.max(1, page || 1), totalPages);
+  const start = (cur - 1) * pageSize;
+  return { items: arr.slice(start, start + pageSize), page: cur, totalPages, start };
 }
 
 async function findStudentByQuery(db, q) {
@@ -122,31 +199,22 @@ async function inferStaffIntentWithGemini({ message, history, member }) {
 Samne wale ${member.role} (${member.name}) ne yeh message bheja hai:
 "${message}"
 
-Pichli baatcheet (is chat ka context yaad rakho aur isi ke hisaab se samjho):
+Pichli baatcheet (is chat ka context yaad rakho):
 ${histTxt || 'Koi pichli baat nahi'}
 
-Identify karo ki unhe kya kaam karwana hai. Sirf valid JSON object do (bina markdown ke):
+Identify karo ki unhe 1-8 me se kaunsa kaam karwana hai ya normal baat karni hai. Sirf valid JSON object do:
 {
-  "action": "chat" | "menu" | "student_list" | "due_list" | "enquiries_list" | "class_off_on" | "new_admission" | "unlock_pdf" | "block_student" | "unblock_student" | "fee_update" | "raw_data" | "send_bill" | "post_notice" | "due_reminder" | "group_schedule" | "add_link" | "test_sms",
-  "day": "today" | "tomorrow" (sirf class_off_on ke liye, default "today", agar kal/tomorrow bola ho to "tomorrow"),
-  "status": "off" | "on" (sirf class_off_on ke liye, agar band/chutti/off bola ho to "off"),
-  "scope": "all" | "specific" | "" (sirf class_off_on ke liye — agar clear nahi hai ki all batch ya ek batch to "" rakho),
-  "batchQuery": "batch name if mentioned else ''",
-  "studentQuery": "student name/roll/phone if mentioned else ''",
-  "bookQuery": "book/series/pdf name if mentioned else ''",
-  "amount": "number if fee_update mentioned else ''",
-  "noticeTitle": "short title if post_notice else ''",
-  "noticeBody": "notice message if post_notice else ''",
-  "linkTitle": "link title if add_link else ''",
-  "linkUrl": "url if add_link else ''",
-  "times": ["09:00"] or [],
-  "humanReply": "Agar action 'chat' hai to pichli baatcheet ke hisaab se natural, warm, human Hindi/Hinglish mein jawab likho. Bilkul bot/template jaisa mat likhna!"
+  "menuNum": 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8,
+  "day": "today" | "tomorrow" | "",
+  "status": "on" | "off" | "",
+  "studentQuery": "",
+  "humanReply": "Agar menuNum 0 hai to pichli baatcheet ke hisaab se natural, warm, human Hindi/Hinglish mein jawab likho."
 }`;
   for (const model of [(process.env.GEMINI_MODEL || '').trim(), 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(Boolean)) {
     try {
       const ac = new AbortController();
-      const tm = setTimeout(() => ac.abort(), 9000);
-      const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: 420 } };
+      const tm = setTimeout(() => ac.abort(), 8500);
+      const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: 350 } };
       if (model.includes('2.5')) body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
       const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal
@@ -170,32 +238,39 @@ async function handleAdminWaMessage({
   DEFAULT_CLASS_ON_TEMPLATE, DEFAULT_CLASS_OFF_TEMPLATE, renderClassTemplate, format12hTime
 }) {
   const ph = cleanPhone10(phone);
-  const rawCfg = await db.get('settings', 'openwa_staff_access').catch(() => null);
-  const cfg = normalizeWaStaffConfig(rawCfg || {});
-  const member = resolveWaStaffMember(cfg, ph);
-  if (!member) return { handled: false };
-
   const msg = String(text || '').trim();
   const low = msg.toLowerCase();
+  const rawCfg = await db.get('settings', 'openwa_staff_access').catch(() => null);
+  const cfg = normalizeWaStaffConfig(rawCfg || {});
+
   const sendReply = async (replyText) => {
     const fb = await getOpenWaDbFallback();
     await openwa.sendOpenWaText({ to: jid, text: replyText }, fb);
   };
 
-  if (/^(hi|hii|hlo|hello|hey|namaste|pranam|bharti|bharti\s*ji|hi\s*bharti|hello\s*bharti|नमस्ते|प्रणाम|भारती)$/i.test(low)) {
-    pendingSessions.delete(ph);
-    await sendReply(buildHumanGreeting(member, false));
+  // 0. Check if unknown number just sent the Portal Secret Code
+  let member = resolveWaStaffMember(cfg, ph);
+  if (!member && cfg.guestAdminCode && msg.toLowerCase() === cfg.guestAdminCode.toLowerCase()) {
+    tempAdminSessions.set(ph, { grantedAt: Date.now(), lastActiveAt: Date.now(), hasReplied: false });
+    waSessions.delete(ph);
+    const tempMember = resolveWaStaffMember(cfg, ph);
+    const sess = getOrCreateSession(ph);
+    sess.state = 'MAIN_MENU';
+    await sendReply(mainMenuText(tempMember, '🔐 *कोड वेरिफ़ाई हो गया!*\n\nनमस्ते *Admin सर*! 😊 बताइए अभी आप क्या काम करेंगे?\n_(बिना रिप्लाई के 1 मिनट व चैट में 2 मिनट की निष्क्रियता पर यह अस्थायी सेशन स्वतः समाप्त हो जाएगा)_'));
     return { handled: true };
   }
-  if (/^(menu|list|help|start|0|लिस्ट|मेनू|list dikhao|लिस्ट दिखाओ|all list|kam ki list)$/i.test(low)) {
-    pendingSessions.delete(ph);
-    await sendReply(buildHumanGreeting(member, true));
-    return { handled: true };
+  if (!member) return { handled: false };
+
+  // Mark temp session active on reply
+  if (member.isTempCode) {
+    const t = tempAdminSessions.get(ph);
+    if (t) { t.hasReplied = true; t.lastActiveAt = Date.now(); }
   }
 
-  // Admin / Director quick ON / OFF reply for Daily Class Group Schedule
-  if ((member.role === 'admin' || member.role === 'director') && /^(on|off|class\s*on|class\s*off|क्लास\s*ऑन|क्लास\s*ऑफ|aaj\s*class\s*(on|off)(\s*hai)?)$/i.test(low)) {
-    const isOff = /off|ऑफ|बंद/i.test(low);
+  // Direct ON / OFF reply to daily scheduled class prompt (only when on MAIN_MENU)
+  const sess = getOrCreateSession(ph);
+  if (sess.state === 'MAIN_MENU' && (member.role === 'admin' || member.role === 'director') && /^(on|off|ok|yes|class on|class off|बंद|छुट्टी|चलेगी)$/i.test(low)) {
+    const isOff = /^(off|बंद|छुट्टी|class off)$/i.test(low);
     const nextStatus = isOff ? 'off' : 'on';
     const ist = getIstNowParts();
     const list = (await db.all('wa_class_schedules').catch(() => [])).filter((x) => x.enabled !== false);
@@ -210,544 +285,635 @@ async function handleAdminWaMessage({
         })[0];
       if (target) {
         await db.update('wa_class_schedules', target.id, {
-          todayStatus: nextStatus,
-          todayStatusDate: ist.date,
+          todayStatus: nextStatus, todayStatusDate: ist.date,
           confirmedBy: `${member.name || member.role.toUpperCase()} (${member.role})`
         });
-        if (typeof runOpenWaAutomationTick === 'function') {
-          runOpenWaAutomationTick().catch(() => { });
-        }
+        if (typeof runOpenWaAutomationTick === 'function') runOpenWaAutomationTick().catch(() => { });
         const whoLabel = `${member.name || (member.role === 'director' ? 'Director' : 'Admin')} Sir`;
         const bothPhones = getAdminDirectorPhones(cfg);
         const fb = await getOpenWaDbFallback();
         const notifyBothTxt = nextStatus === 'on'
-          ? `✅ *Class ON Confirmed (${ist.date})*\n\n*${whoLabel}* ने आज की *${target.batchName}* (${target.classTime}) की क्लास *ON* कन्फ़र्म कर दी है।\nअब *"${target.groupName}"* में रिमाइंडर अपने-आप चला जाएगा।`
-          : `🚫 *Class OFF Confirmed (${ist.date})*\n\n*${whoLabel}* ने आज की *${target.batchName}* (${target.classTime}) की क्लास *OFF (अवकाश)* कन्फ़र्म कर दी है।\n*"${target.groupName}"* में अवकाश सूचना भेजी जा रही है।`;
-        for (const tp of bothPhones) {
-          await openwa.sendOpenWaText({ to: tp, text: notifyBothTxt }, fb).catch(() => { });
-        }
-        if (!bothPhones.includes(ph)) {
-          await sendReply(notifyBothTxt);
-        }
+          ? `✅ *Class ON Confirmed (${ist.date})*\n\n*${whoLabel}* ने आज की *${target.batchName}* (${target.classTime}) की क्लास *ON* कन्फ़र्म कर दी है।`
+          : `🚫 *Class OFF Confirmed (${ist.date})*\n\n*${whoLabel}* ने आज की *${target.batchName}* (${target.classTime}) की क्लास *OFF (अवकाश)* कन्फ़र्म कर दी है।`;
+        for (const tp of bothPhones) await openwa.sendOpenWaText({ to: tp, text: notifyBothTxt }, fb).catch(() => { });
+        if (!bothPhones.includes(ph)) await sendReply(notifyBothTxt);
         return { handled: true };
       }
     }
   }
 
-  const sess = pendingSessions.get(ph);
-  if (sess && (Date.now() - sess.ts) < 5 * 60 * 1000) {
-    if (/^(cancel|band|ruko|exit|छोड़ो|रहने दो)$/i.test(low)) {
-      pendingSessions.delete(ph);
-      await sendReply('ठीक है सर, मैंने इसे रोक दिया है। जब भी ज़रूरत हो बताइएगा। 😊');
-      return { handled: true };
-    }
-    pendingSessions.delete(ph);
-    if (sess.action === 'class_off_on_scope') {
-      if (/^(a|1|all|sab|sabhi|सभी|सब)$/i.test(low)) {
-        return await executeClassOffOn({ day: sess.day, status: sess.status, scope: 'all', batchQuery: '' });
-      }
-      if (/^(b|2|one|single|specific|ek|एक|alag|अलग)$/i.test(low)) {
-        return await executeClassOffOn({ day: sess.day, status: sess.status, scope: 'specific', batchQuery: '' });
-      }
-      return await executeClassOffOn({ day: sess.day, status: sess.status, scope: 'specific', batchQuery: msg });
-    }
-    if (sess.action === 'class_off_on_pick') {
-      return await executeClassOffOn({ day: sess.day, status: sess.status, scope: 'pick', batchQuery: msg, schedules: sess.schedules });
-    }
-    if (sess.action === 'new_admission') return await executeNewAdmission(msg);
-    if (sess.action === 'unlock_pdf') return await executeUnlockPdf(msg);
-    if (sess.action === 'block_student') return await executeBlockStudent(msg, !/unblock|active|खोल/i.test(low));
-    if (sess.action === 'fee_update') return await executeFeeUpdate(msg);
-    if (sess.action === 'raw_data') return await executeRawData(msg);
-    if (sess.action === 'due_reminder') return await executeDueReminder(msg);
-    if (sess.action === 'group_schedule') return await executeGroupSchedule(msg);
-    if (sess.action === 'send_bill') return await executeSendBill(msg);
-    if (sess.action === 'post_notice') return await executePostNotice(msg);
-    if (sess.action === 'add_link') return await executeAddLink(msg);
-  }
-
-  async function executeStudentList(onlyDue = false) {
-    if (!hasWaPerm(member, 'student_list')) {
-      await sendReply('माफ़ कीजिएगा, अभी आपके नंबर पर Student List देखने की अनुमति चालू नहीं है। कृपया Admin से इसे ऑन करवा लें।');
-      return { handled: true };
-    }
-    const users = await db.all('users');
-    let students = users.filter((u) => String(u.role || '').toLowerCase() === 'student');
-    if (onlyDue) students = students.filter((s) => (Number(s.offlineDueFee) || 0) > 0);
-    if (!students.length) {
-      await sendReply(onlyDue ? 'बढ़िया बात है! अभी किसी भी छात्र पर कोई बकाया फीस नहीं है। 😊' : 'अभी हमारे पोर्टल पर कोई Student रजिस्टर नहीं मिला।');
-      return { handled: true };
-    }
-    const top = students.slice(0, 25);
-    const lines = top.map((s, i) => `${i + 1}. ${s.name} (${s.roll || '-'}) — 📱 ${s.phone || '-'}${s.course ? ', ' + s.course : ''}${Number(s.offlineDueFee) > 0 ? `, बकाया ₹${s.offlineDueFee}` : ''}${s.status === 'inactive' ? ' [Blocked]' : ''}`);
-    await sendReply(`जी बिल्कुल! अभी कुल ${students.length} ${onlyDue ? 'बकाया फीस वाले ' : ''}छात्र हैं:\n\n${lines.join('\n')}${students.length > 25 ? `\n\n(...और ${students.length - 25} छात्र पोर्टल पर हैं)` : ''}\n\nअगर इनमें से किसी का बिल भेजना हो, PDF खोलनी हो या ब्लॉक करना हो तो बस नाम बता दीजिए।`);
-    return { handled: true };
-  }
-
-  async function executeNewAdmission(inputText) {
-    if (!hasWaPerm(member, 'new_admission')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर New Admission करने की अनुमति अभी बंद है।');
-      return { handled: true };
-    }
-    const clean = inputText.replace(/^(new\s*admission|admission|admit|नया\s*एडमिशन)\s*[:\-]?\s*/i, '').trim();
-    const parts = clean.split(/[,|\n]+/).map((x) => x.trim()).filter(Boolean);
-    const phMatch = clean.match(/(?:\+?91[\s-]?)?([6-9]\d{9})/);
-    const phoneNum = phMatch ? phMatch[1] : '';
-    const nonPhone = parts.filter((p) => !/^\+?91?[\s-]?[6-9]\d{9}$/.test(p.replace(/[^\d+]/g, '')));
-    const name = (nonPhone[0] || '').replace(/^(name|नाम)\s*[:=-]?\s*/i, '').trim();
-    const fatherName = (nonPhone[1] || 'Guardian').replace(/^(father|पिता)\s*[:=-]?\s*/i, '').trim();
-    const course = (nonPhone[2] || 'BBCC').replace(/^(course|class|कोर्स)\s*[:=-]?\s*/i, '').trim();
-    const address = (nonPhone[3] || 'Madhubani').replace(/^(address|पता)\s*[:=-]?\s*/i, '').trim();
-
-    if (!name || !/^\d{10}$/.test(phoneNum)) {
-      pendingSessions.set(ph, { action: 'new_admission', ts: Date.now() });
-      await sendReply('जी बिल्कुल, मैं अभी नया एडमिशन कर देती हूँ! 😊\nबस मुझे उस छात्र का *नाम, पिता का नाम, 10-अंक का मोबाइल नंबर, कोर्स और पता* एक साथ लिखकर भेज दीजिए।\n\nजैसे: _Amit Kumar, Suresh Yadav, 9876543210, 10th Crash, Madhubani_');
-      return { handled: true };
-    }
-    const users = await db.all('users');
-    if (users.some((u) => cleanPhone10(u.phone) === phoneNum)) {
-      await sendReply(`अरे, यह मोबाइल नंबर (${phoneNum}) तो पहले से ही किसी छात्र के नाम पर दर्ज है! कृपया दूसरा नंबर बताइएगा।`);
-      return { handled: true };
-    }
-    const { seq, roll } = await nextRoll();
-    const refCode = await makeUniqueReferralCode();
-    const defaultPw = phoneNum.slice(-6);
-    const stuDoc = {
-      id: uid(), role: 'student', seq, roll,
-      name: name.slice(0, 80), fatherName: fatherName.slice(0, 80), phone: phoneNum, email: '',
-      course: course.slice(0, 80), address: address.slice(0, 200), passHash: await hash(defaultPw),
-      status: 'active', unlockedLibrary: [], unlockedSeries: [],
-      bbccCoins: 20, bbccGift20Given: true, referralCode: refCode, referredBy: '',
-      createdAt: new Date().toISOString()
-    };
-    await db.insert('users', stuDoc);
-    await sendReply(`बधाई हो! *${stuDoc.name}* का एडमिशन पूरा हो गया है। 🎉\n\nउनका नया Roll No. *${stuDoc.roll}* है (कोर्स: ${stuDoc.course}, मोबाइल: ${stuDoc.phone})। मैंने लॉगिन के लिए उनका डिफ़ॉल्ट पासवर्ड \`${defaultPw}\` सेट कर दिया है और स्वागत के तौर पर 20 BBCC Coins भी दे दिए हैं।`);
-    return { handled: true };
-  }
-
-  async function executeUnlockPdf(inputText) {
-    if (!hasWaPerm(member, 'unlock_pdf')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर PDF या Series अनलॉक करने की अनुमति नहीं है।');
-      return { handled: true };
-    }
-    const [books, seriesList, users] = await Promise.all([db.all('library'), db.all('series'), db.all('users')]);
-    const clean = inputText.replace(/^(unlock|open|खोलो|अनलॉक)\s*(pdf|ebook|e-book|book|series)?\s*[:\-]?\s*/i, '').trim();
+  // Helper to render the current state screen (used by forward navigation, N/P paging, and 0=Back!)
+  async function renderState() {
+    const st = sess.state;
+    const d = sess.data;
+    const draft = d.draft || {};
+    const users = await db.all('users').catch(() => []);
     const students = users.filter((u) => String(u.role || '').toLowerCase() === 'student');
-    const phMatch = clean.match(/([6-9]\d{9})/);
-    let stu = phMatch ? students.find((s) => cleanPhone10(s.phone) === phMatch[1]) : null;
-    if (!stu) stu = students.find((s) => clean.toLowerCase().includes(String(s.name || '').toLowerCase()) || (s.roll && clean.toLowerCase().includes(String(s.roll).toLowerCase())));
-    let matchedBook = books.find((b) => clean.toLowerCase().includes(String(b.title || '').toLowerCase()));
-    let matchedSeries = seriesList.find((sr) => clean.toLowerCase().includes(String(sr.title || '').toLowerCase()));
-    if (!matchedBook && !matchedSeries) {
-      const tokens = clean.toLowerCase().split(/\s+/).filter((t) => t.length >= 3);
-      matchedBook = books.find((b) => tokens.some((t) => String(b.title || '').toLowerCase().includes(t)));
-      if (!matchedBook) matchedSeries = seriesList.find((sr) => tokens.some((t) => String(sr.title || '').toLowerCase().includes(t)));
-    }
-    if (!stu || (!matchedBook && !matchedSeries)) {
-      pendingSessions.set(ph, { action: 'unlock_pdf', ts: Date.now() });
-      const sampleItems = [...seriesList.slice(0, 4).map((x) => x.title), ...books.slice(0, 4).map((x) => x.title)].join(', ');
-      await sendReply(`ज़रूर! बस मुझे साफ-साफ बता दीजिए कि *किस छात्र* (नाम या मोबाइल) के लिए *कौन-सी किताब/सीरीज़* खोलनी है?\n\nजैसे अभी लाइब्रेरी में ये उपलब्ध हैं: ${sampleItems || 'E-Library आइटम्स'}।`);
-      return { handled: true };
-    }
-    if (matchedBook) {
-      const arr = Array.isArray(stu.unlockedLibrary) ? stu.unlockedLibrary.slice() : [];
-      if (!arr.includes(matchedBook.id)) arr.push(matchedBook.id);
-      await db.update('users', stu.id, { unlockedLibrary: arr });
-      await sendReply(`हो गया! मैंने *${stu.name}* (${stu.roll || '-'}) के लिए *"${matchedBook.title}"* अनलॉक कर दिया है। अब वे ऐप में इसे आराम से पढ़ सकते हैं। 😊`);
-    } else if (matchedSeries) {
-      const arr = Array.isArray(stu.unlockedSeries) ? stu.unlockedSeries.slice() : [];
-      if (!arr.includes(matchedSeries.id)) arr.push(matchedSeries.id);
-      await db.update('users', stu.id, { unlockedSeries: arr });
-      await sendReply(`हो गया! मैंने *${stu.name}* (${stu.roll || '-'}) के लिए पूरी *"${matchedSeries.title}"* सीरीज़ खोल दी है। 😊`);
-    }
-    return { handled: true };
-  }
 
-  async function executeBlockStudent(inputText, shouldBlock = true) {
-    if (!hasWaPerm(member, 'block_student')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर किसी छात्र को Block/Unblock करने की अनुमति नहीं है।');
+    if (st === 'MAIN_MENU') {
+      await sendReply(mainMenuText(member));
       return { handled: true };
     }
-    const clean = inputText.replace(/^(block|unblock|ब्लॉक|अनलॉक|खोलो)\s*(student|छात्र)?\s*[:\-]?\s*/i, '').trim();
-    const stu = await findStudentByQuery(db, clean);
-    if (!stu) {
-      pendingSessions.set(ph, { action: 'block_student', ts: Date.now() });
-      await sendReply('बताइए किस छात्र को Block या Unblock करना है? बस उनका नाम, Roll No. या मोबाइल नंबर लिख दीजिए।');
-      return { handled: true };
-    }
-    await db.update('users', stu.id, { status: shouldBlock ? 'inactive' : 'active' });
-    await sendReply(shouldBlock
-      ? `ठीक है, मैंने *${stu.name}* (${stu.roll || stu.phone}) का अकाउंट अभी ब्लॉक कर दिया है। अब वे पोर्टल में लॉगिन नहीं कर पाएंगे।`
-      : `बढ़िया! मैंने *${stu.name}* (${stu.roll || stu.phone}) का अकाउंट फिर से चालू (Active) कर दिया है।`);
-    return { handled: true };
-  }
 
-  async function executeRawData(inputText) {
-    if (!hasWaPerm(member, 'raw_data')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Raw Data प्रोसेस करने की अनुमति नहीं है।');
+    // ---- MENU 1: Student & Due List ----
+    if (st === 'MENU_1_CLASS') {
+      await sendReply(classMenuText('🎓 *Student & Due List — Class चुनें:*'));
       return { handled: true };
     }
-    const parsed = await bharti.parseAndFormatRawStudentsWithBharti(inputText);
-    if (!parsed.length) {
-      pendingSessions.set(ph, { action: 'raw_data', ts: Date.now() });
-      await sendReply('ठीक है, आप सभी छात्रों का रफ़ (Raw) डेटा यहाँ पेस्ट कर दीजिए — जिसमें उनका नाम, मोबाइल, एडमिशन डेट, कितना जमा किया और कितना बकाया है लिखा हो। मैं सबको साफ फॉर्मेट में सेट करके बिल बना दूँगी!');
-      return { handled: true };
-    }
-    const previews = [];
-    for (const r of parsed) {
-      const id = 'wa_rec_' + r.phone;
-      const doc = Object.assign({ id, updatedAt: new Date().toISOString() }, r);
-      const ex = await db.get('wa_student_records', id).catch(() => null);
-      if (ex) await db.update('wa_student_records', id, doc);
-      else await db.insert('wa_student_records', doc);
-      previews.push(`${r.name} (${r.phone}):\n${r.formattedSms}`);
-      if (/send|bhej|भेज/i.test(inputText)) {
-        const bill = billGen.generateBillPngBuffer(doc);
-        await openwa.sendOpenWaImage({ to: r.phone, imageBuffer: bill.buffer, caption: r.formattedSms });
+    if (st === 'MENU_1_LIST') {
+      const filtered = students.filter((s) => matchesClassFilter(s.course, d.classId));
+      d.lastListIds = filtered.map((s) => s.id);
+      if (!filtered.length) {
+        await sendReply(`इस क्लास में कोई छात्र नहीं मिला।\n\n0 🔙 Back`);
+        return { handled: true };
       }
+      const pg = paginate(filtered, d.page, d.pageSize);
+      d.page = pg.page;
+      const lines = pg.items.map((s, i) => `${pg.start + i + 1}. ${s.name} (₹${Number(s.offlineDueFee) || 0})`);
+      const clsLbl = (CLASS_OPTIONS.find((c) => c.key === d.classId) || {}).label || d.classId;
+      await sendReply(`*${clsLbl} Due (Page ${pg.page}/${pg.totalPages}):*\n${lines.join('\n')}\n\nN=Next | P=Prev | 0=Back`);
+      return { handled: true };
     }
-    await sendReply(`मैंने ${parsed.length} छात्रों का पूरा डेटा अच्छे से फॉर्मेट करके याद कर लिया है:\n\n${previews.slice(0, 4).join('\n\n')}${!/send|bhej|भेज/i.test(inputText) ? '\n\nअगर इन सभी को WhatsApp पर बिल फोटो भेजना हो तो बस डेटा के साथ "send" लिख दीजिए या पोर्टल से भेज दीजिएगा! 😊' : '\n\n✅ सभी को उनके WhatsApp पर Bill Photo और मैसेज भेज दिया गया है!'}`);
+    if (st === 'MENU_1_DETAIL') {
+      const stu = students.find((s) => s.id === draft.studentId);
+      if (!stu) { sess.state = 'MENU_1_LIST'; return await renderState(); }
+      const dueAmt = Number(stu.offlineDueFee) || 0;
+      const dueDt = stu.dueDate || formatDateSlash(stu.createdAt) || '-';
+      await sendReply(`Roll/No. ${stu.roll || '-'} | *${stu.name}* | Due: *₹${dueAmt}* | Due Date: ${dueDt} | Link: ${PORTAL_URL}\n\n*W*=Reminder भेजें | *0*=Back`);
+      return { handled: true };
+    }
+
+    // ---- MENU 2: Student Block / Unblock ----
+    if (st === 'MENU_2_CLASS') {
+      await sendReply(classMenuText('🚫 *Student Block / Unblock — Class चुनें:*'));
+      return { handled: true };
+    }
+    if (st === 'MENU_2_LIST') {
+      const filtered = students.filter((s) => matchesClassFilter(s.course, d.classId));
+      d.lastListIds = filtered.map((s) => s.id);
+      if (!filtered.length) { await sendReply('इस क्लास में कोई छात्र नहीं मिला।\n\n0 🔙 Back'); return { handled: true }; }
+      const pg = paginate(filtered, d.page, d.pageSize);
+      d.page = pg.page;
+      const lines = pg.items.map((s, i) => `${pg.start + i + 1}. ${s.name} [${s.status === 'inactive' ? 'BLOCKED' : 'ACTIVE'}]`);
+      await sendReply(`*Students (Page ${pg.page}/${pg.totalPages}):*\n${lines.join('\n')}\n\nN=Next | P=Prev | 0=Back`);
+      return { handled: true };
+    }
+    if (st === 'MENU_2_CONFIRM') {
+      const stu = students.find((s) => s.id === draft.studentId);
+      if (!stu) { sess.state = 'MENU_2_LIST'; return await renderState(); }
+      const isBlocked = stu.status === 'inactive';
+      await sendReply(isBlocked
+        ? `*${stu.name}* अभी *BLOCKED* है। Unblock करने के लिए *Y* भेजें, *0*=Back.`
+        : `*${stu.name}* अभी *ACTIVE* है। Block करने के लिए *Y* भेजें, *0*=Back.`);
+      return { handled: true };
+    }
+
+    // ---- MENU 3: Class ON / OFF ----
+    if (st === 'MENU_3_TARGET') {
+      await sendReply('🏫 *Class ON / OFF — Target चुनें:*\n\n1. Select Class\n2. All Classes\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_3_CLASS') {
+      await sendReply('🏫 *Class चुनें:*\n\n1. 1st–8th\n2. 9th\n3. 10th\n4. 12th Arts\n5. B.A.\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_3_BATCHES') {
+      const allCs = (await db.all('wa_class_schedules').catch(() => [])).filter((x) => x.enabled !== false);
+      const filtered = allCs.filter((x) => !d.classId || d.classId === 'ALL' || matchesClassFilter(x.batchName + ' ' + x.groupName, d.classId));
+      const list = filtered.length ? filtered : allCs;
+      d.lastBatchIds = list.map((x) => x.id);
+      if (!list.length) { await sendReply('कोई Class Schedule नहीं मिला। कृपया पोर्टल से बैच जोड़ें।\n\n0 🔙 Back'); return { handled: true }; }
+      const pg = paginate(list, d.page, d.pageSize);
+      d.page = pg.page;
+      const lines = pg.items.map((x, i) => `${pg.start + i + 1}. ${x.batchName} (${typeof format12hTime === 'function' ? format12hTime(x.classTime) : x.classTime})`);
+      await sendReply(`*Batches (Page ${pg.page}/${pg.totalPages}):*\n${lines.join('\n')}\n\nN=Next | P=Prev | 0=Back`);
+      return { handled: true };
+    }
+    if (st === 'MENU_3_DATE') {
+      const ist = getIstNowParts();
+      const tom = new Date(Date.now() + 24 * 3600 * 1000 + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+      await sendReply(`📅 *Date चुनें:*\n\n1. Today (${formatDateSlash(ist.date)})\n2. Tomorrow (${formatDateSlash(tom)})\n3. Custom Date (DD/MM/YYYY लिखें)\n0 🔙 Back`);
+      return { handled: true };
+    }
+    if (st === 'MENU_3_STATUS') {
+      await sendReply('⚡ *Status चुनें:*\n\n1. ON (कक्षा चलेगी)\n2. OFF (अवकाश / बंद)\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_3_CONFIRM') {
+      await sendReply(`📋 *Confirm Class Update:*\n\n• Target: *${draft.targetLabel || 'All Classes'}*\n• Date: *${formatDateSlash(draft.targetDate)}*\n• Status: *${String(draft.status || 'off').toUpperCase()}*\n\n*Y*=Save & Notify | *0*=Back`);
+      return { handled: true };
+    }
+
+    // ---- MENU 4: Enquiries ----
+    if (st === 'MENU_4_FILTER') {
+      await sendReply('📩 *Enquiries चुनें:*\n\n1. All Enquiries\n2. Today Enquiries\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_4_LIST') {
+      const ist = getIstNowParts();
+      let list = (await db.all('enquiries').catch(() => [])).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      if (draft.enqFilter === 'today') list = list.filter((e) => String(e.createdAt || '').startsWith(ist.date));
+      d.lastEnqIds = list.map((e) => e.id);
+      if (!list.length) { await sendReply('कोई Enquiry नहीं मिली।\n\n0 🔙 Back'); return { handled: true }; }
+      const pg = paginate(list, d.page, d.pageSize);
+      d.page = pg.page;
+      const lines = pg.items.map((e, i) => `${pg.start + i + 1}. ${e.name} (${e.studentClass || 'BBCC'})${e.contacted ? ' ✅' : ''}`);
+      await sendReply(`*Enquiries (Page ${pg.page}/${pg.totalPages}):*\n${lines.join('\n')}\n\nN=Next | P=Prev | 0=Back`);
+      return { handled: true };
+    }
+    if (st === 'MENU_4_DETAIL') {
+      const eq = await db.get('enquiries', draft.enqId).catch(() => null);
+      if (!eq) { sess.state = 'MENU_4_LIST'; return await renderState(); }
+      await sendReply(`📩 *${eq.name}*\n📱 Phone: ${eq.phone || '-'}\n📚 Course: ${eq.studentClass || '-'}\n💬 Msg: ${eq.message || '-'}\nStatus: ${eq.contacted ? 'Contacted ✅' : 'Pending'}\n\n*W*=WhatsApp Msg भेजें | *M*=Mark Contacted | *0*=Back`);
+      return { handled: true };
+    }
+
+    // ---- MENU 5: Fee / Due Update ----
+    if (st === 'MENU_5_SEARCH') {
+      await sendReply('💰 *Student Fee / Due Update — छात्र चुनें:*\n\n1. Class -> Student No.\n2. Direct Roll/Name लिखें\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_5_CLASS') {
+      await sendReply(classMenuText('💰 *Class चुनें:*'));
+      return { handled: true };
+    }
+    if (st === 'MENU_5_LIST') {
+      const filtered = students.filter((s) => matchesClassFilter(s.course, d.classId));
+      d.lastListIds = filtered.map((s) => s.id);
+      if (!filtered.length) { await sendReply('इस क्लास में कोई छात्र नहीं मिला।\n\n0 🔙 Back'); return { handled: true }; }
+      const pg = paginate(filtered, d.page, d.pageSize);
+      d.page = pg.page;
+      const lines = pg.items.map((s, i) => `${pg.start + i + 1}. ${s.name} (Due: ₹${Number(s.offlineDueFee) || 0})`);
+      await sendReply(`*Students (Page ${pg.page}/${pg.totalPages}):*\n${lines.join('\n')}\n\nN=Next | P=Prev | 0=Back`);
+      return { handled: true };
+    }
+    if (st === 'MENU_5_QUERY') {
+      await sendReply('छात्र का *Roll No., नाम या मोबाइल नंबर* लिखकर भेजें:\n\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_5_MODE') {
+      const stu = students.find((s) => s.id === draft.studentId);
+      await sendReply(`💰 *${stu ? stu.name : 'Student'}* (वर्तमान Due: ₹${stu ? Number(stu.offlineDueFee) || 0 : 0})\n\n1. Fee Deposit (Amount)\n2. Set/Edit Due\n3. Mark CLEAR (₹0)\n0 🔙 Back`);
+      return { handled: true };
+    }
+    if (st === 'MENU_5_INPUT') {
+      await sendReply(draft.feeMode === 'deposit'
+        ? 'जमा की गई *Amount (₹)* लिखें (उदा. `500` या `500 29/12/2026`):\n\n0 🔙 Back'
+        : 'नया *Due Amount (₹)* और Date लिखें (उदा. `700 29/12/2026`):\n\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_5_CONFIRM') {
+      await sendReply(`📋 *Confirm Fee Update:*\n\n*${draft.stuName}* | New Due: *₹${draft.newDue}* | Date: ${draft.dueDate || '-'}\n\n*Y*=Update | *0*=Back`);
+      return { handled: true };
+    }
+
+    // ---- MENU 6: Portal Notice / High Alert ----
+    if (st === 'MENU_6_AUDIENCE') {
+      await sendReply('📢 *Portal Notice — Audience चुनें:*\n\n1. All\n2. Admin\n3. Director\n4. Teacher\n5. Student\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_6_TYPE') {
+      await sendReply('📢 *Notice Type चुनें:*\n\n1. Normal Notice\n2. High Alert (Fee/Exam)\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_6_TEXT') {
+      await sendReply('✍️ *Notice का संदेश लिखकर भेजें:*\n\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_6_CONFIRM') {
+      await sendReply(`📋 *Preview Notice:*\n\n• Audience: *${draft.audience}*\n• Type: *${draft.noticeType}*\n• Message: ${draft.noticeText}\n\n*Y*=Publish to Portal | *0*=Back`);
+      return { handled: true };
+    }
+
+    // ---- MENU 7: Group / Community Schedule ----
+    if (st === 'MENU_7_LIST') {
+      const waData = await openwa.getWaChatsAndGroups().catch(() => ({ groups: [] }));
+      const groups = waData.groups || [];
+      d.lastGroupIds = groups.map((g) => ({ id: g.id, name: g.name }));
+      if (!groups.length) { await sendReply('अभी कोई WhatsApp Group लोड नहीं हुआ।\n\n0 🔙 Back'); return { handled: true }; }
+      const pg = paginate(groups, d.page, d.pageSize);
+      d.page = pg.page;
+      const lines = pg.items.map((g, i) => `${pg.start + i + 1}. ${g.name}`);
+      await sendReply(`📅 *Groups / Communities (Page ${pg.page}/${pg.totalPages}):*\n${lines.join('\n')}\n\nN=Next | P=Prev | 0=Back`);
+      return { handled: true };
+    }
+    if (st === 'MENU_7_TIME') {
+      await sendReply(`ग्रुप: *${draft.groupName}*\n\nरोज़ भेजने का *Time* लिखें (जैसे: \`07:00 AM\` या \`18:30\`):\n\n0 🔙 Back`);
+      return { handled: true };
+    }
+    if (st === 'MENU_7_TEMPLATE') {
+      await sendReply('📝 *Template चुनें:*\n\n1. Class Reminder\n2. Test / OMR Notice\n3. Custom Text लिखें\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_7_CUSTOM') {
+      await sendReply('✍️ अपना *Custom Schedule Message* लिखकर भेजें:\n\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_7_CONFIRM') {
+      await sendReply(`📋 *Confirm Schedule:*\n\nBatch/Group: *${draft.groupName}* | Time: *${draft.dailyTime}* | Template:\n${draft.schedText}\n\n*Y*=Schedule | *0*=Back`);
+      return { handled: true };
+    }
+
+    // ---- MENU 8: Useful Link ----
+    if (st === 'MENU_8_TITLE') {
+      await sendReply('🔗 *Link का Title भेजें* (जैसे: Admit Card / Notes):\n\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_8_URL') {
+      await sendReply('🌐 *URL भेजें* (`https://...`):\n\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_8_CLASS') {
+      await sendReply('🎯 *Class / Audience चुनें:*\n\n1. All\n2. 10th\n3. 12th\n4. B.A.\n0 🔙 Back');
+      return { handled: true };
+    }
+    if (st === 'MENU_8_CONFIRM') {
+      await sendReply(`📋 *Confirm Link:*\n\n${draft.linkTitle} | ${draft.linkUrl} | ${draft.linkClass}\n\n*Y*=Save to Portal | *0*=Back`);
+      return { handled: true };
+    }
+
+    sess.state = 'MAIN_MENU';
+    await sendReply(mainMenuText(member));
     return { handled: true };
   }
 
-  async function executeDueReminder(inputText) {
-    if (!hasWaPerm(member, 'due_reminder')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Reminder Schedule बदलने की अनुमति नहीं है।');
+  // Global Quick Navigation: Greeting -> Main Menu
+  if (/^(hi|hii|hlo|hello|hey|namaste|pranam|bharti|bharti\s*ji|menu|list|help|start|नमस्ते|प्रणाम|भारती|लिस्ट|मेनू)$/i.test(low)) {
+    sess.state = 'MAIN_MENU';
+    sess.history = [];
+    sess.data = { classId: 'ALL', page: 1, pageSize: 5, draft: {} };
+    return await renderState();
+  }
+
+  // Quick Navigation: 0 = Back (history.pop())
+  if (msg === '0') {
+    if (sess.history.length) {
+      sess.state = sess.history.pop();
+    } else {
+      sess.state = 'MAIN_MENU';
+    }
+    return await renderState();
+  }
+
+  // Quick Navigation: N / P paging in list states
+  const LIST_STATES = ['MENU_1_LIST', 'MENU_2_LIST', 'MENU_3_BATCHES', 'MENU_4_LIST', 'MENU_5_LIST', 'MENU_7_LIST'];
+  if (/^(n|p)$/i.test(low) && LIST_STATES.includes(sess.state)) {
+    sess.data.page = low === 'n' ? (sess.data.page || 1) + 1 : Math.max(1, (sess.data.page || 1) - 1);
+    return await renderState();
+  }
+
+  // ---- Handle State Transitions ----
+  const st = sess.state;
+  const d = sess.data;
+  const draft = d.draft || (d.draft = {});
+
+  // MAIN_MENU -> 1..8
+  if (st === 'MAIN_MENU' && /^[1-8]$/.test(msg)) {
+    const map = {
+      '1': ['student_list', 'MENU_1_CLASS'],
+      '2': ['block_student', 'MENU_2_CLASS'],
+      '3': ['class_off_on', 'MENU_3_TARGET'],
+      '4': ['enquiries_list', 'MENU_4_FILTER'],
+      '5': ['fee_update', 'MENU_5_SEARCH'],
+      '6': ['post_notice', 'MENU_6_AUDIENCE'],
+      '7': ['group_schedule', 'MENU_7_LIST'],
+      '8': ['add_link', 'MENU_8_TITLE']
+    };
+    const [permKey, nextSt] = map[msg];
+    if (!hasWaPerm(member, permKey)) {
+      await sendReply('माफ़ कीजिएगा, आपके नंबर पर यह अनुमति चालू नहीं है। कृपया Admin से ऑन करवाएं।');
       return { handled: true };
     }
-    const times = [...new Set([...inputText.matchAll(/\b(\d{1,2}:\d{2})\b/g)].map((m) => {
-      const [h, mn] = m[1].split(':');
-      return `${h.padStart(2, '0')}:${mn}`;
-    }))].slice(0, 6);
-    if (!times.length) {
-      pendingSessions.set(ph, { action: 'due_reminder', ts: Date.now() });
-      await sendReply('बताइए रोज़ किस-किस समय पर बकाया फीस वालों को रिमाइंडर भेजना है? जैसे आप लिख सकते हैं: _09:00, 18:00 daily_');
-      return { handled: true };
+    d.draft = {};
+    pushState(sess, nextSt, true);
+    return await renderState();
+  }
+
+  // MENU 1 handlers
+  if (st === 'MENU_1_CLASS' && /^[1-6]$/.test(msg)) {
+    d.classId = CLASS_OPTIONS[Number(msg) - 1].key;
+    pushState(sess, 'MENU_1_LIST', true);
+    return await renderState();
+  }
+  if (st === 'MENU_1_LIST' && /^\d+$/.test(msg)) {
+    const idx = Number(msg) - 1;
+    const id = (d.lastListIds || [])[idx];
+    if (id) { draft.studentId = id; pushState(sess, 'MENU_1_DETAIL'); return await renderState(); }
+  }
+  if (st === 'MENU_1_DETAIL' && /^w$/i.test(low)) {
+    const stu = await db.get('users', draft.studentId).catch(() => null);
+    if (stu && /^\d{10}$/.test(cleanPhone10(stu.phone))) {
+      const fb = await getOpenWaDbFallback();
+      const r = await openwa.sendOpenWaText({
+        to: cleanPhone10(stu.phone),
+        text: `🙏 नमस्ते *${stu.name}* जी,\nआपकी Coaching Fee *₹${Number(stu.offlineDueFee) || 0}* बकाया है। कृपया समय पर जमा कर दें।\nपोर्टल: ${PORTAL_URL}`
+      }, fb);
+      await sendReply(r && r.ok ? `✅ *${stu.name}* को WhatsApp Fee Reminder भेज दिया गया!` : `❌ भेजने में समस्या आई: ${r?.err || 'WhatsApp Not Connected'}`);
+    } else {
+      await sendReply('❌ इस छात्र का सही 10-अंक का मोबाइल नंबर उपलब्ध नहीं है।');
     }
-    const cur = await getDueScheduleConfig();
-    const freq = /week/i.test(inputText) ? 'weekly' : (/2\s*day/i.test(inputText) ? 'every_2_days' : 'daily');
-    await db.update('settings', 'openwa_due_schedule', Object.assign({}, cur, { enabled: true, times, frequency: freq, updatedAt: new Date().toISOString() }));
-    await sendReply(`बिल्कुल सर! मैंने रोज़ *${times.join(', ')}* (${freq}) पर बकाया फीस का ऑटो-रिमाइंडर चालू कर दिया है। अब वेबसाइट खुली हो या बंद, तय समय पर सबको अपने-आप WhatsApp चला जाएगा। 👍`);
     return { handled: true };
   }
 
-  async function executeGroupSchedule(inputText) {
-    if (!hasWaPerm(member, 'group_schedule')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Group/Community में Schedule लगाने की अनुमति नहीं है।');
+  // MENU 2 handlers
+  if (st === 'MENU_2_CLASS' && /^[1-6]$/.test(msg)) {
+    d.classId = CLASS_OPTIONS[Number(msg) - 1].key;
+    pushState(sess, 'MENU_2_LIST', true);
+    return await renderState();
+  }
+  if (st === 'MENU_2_LIST' && /^\d+$/.test(msg)) {
+    const id = (d.lastListIds || [])[Number(msg) - 1];
+    if (id) { draft.studentId = id; pushState(sess, 'MENU_2_CONFIRM'); return await renderState(); }
+  }
+  if (st === 'MENU_2_CONFIRM' && /^y$/i.test(low)) {
+    const stu = await db.get('users', draft.studentId).catch(() => null);
+    if (stu) {
+      const nextStatus = stu.status === 'inactive' ? 'active' : 'inactive';
+      await db.update('users', stu.id, { status: nextStatus });
+      await sendReply(`✅ *${stu.name}* अब *${nextStatus === 'inactive' ? 'BLOCKED' : 'ACTIVE'}* हो गया है।\n\n0 🔙 Back`);
+      sess.state = 'MENU_2_LIST';
       return { handled: true };
     }
-    const waData = await openwa.getWaChatsAndGroups();
-    const groups = waData.groups || [];
-    const timeMatch = inputText.match(/\b(\d{1,2}:\d{2})\b/);
-    const matchedGroup = groups.find((g) => inputText.toLowerCase().includes(String(g.name || '').toLowerCase()));
-    if (!matchedGroup || !timeMatch) {
-      pendingSessions.set(ph, { action: 'group_schedule', ts: Date.now() });
-      const grpNames = groups.slice(0, 8).map((g) => g.name).join(', ');
-      await sendReply(`किस ग्रुप या कम्युनिटी में किस समय (HH:MM) क्या संदेश भेजना है? मुझे एक लाइन में बता दीजिए (जैसे: _${groups[0]?.name || 'BBCC Group'} mein 08:30 baje likho: Aaj test hoga_)।\n\nआपके कनेक्टेड ग्रुप्स: ${grpNames || 'अभी कोई ग्रुप लोड नहीं हुआ'}`);
+  }
+
+  // MENU 3 handlers
+  if (st === 'MENU_3_TARGET') {
+    if (msg === '1') { pushState(sess, 'MENU_3_CLASS'); return await renderState(); }
+    if (msg === '2') { draft.scope = 'all'; draft.targetLabel = 'All Classes'; d.classId = 'ALL'; pushState(sess, 'MENU_3_DATE'); return await renderState(); }
+  }
+  if (st === 'MENU_3_CLASS' && /^[1-5]$/.test(msg)) {
+    d.classId = CLASS_OPTIONS[Number(msg) - 1].key;
+    pushState(sess, 'MENU_3_BATCHES', true);
+    return await renderState();
+  }
+  if (st === 'MENU_3_BATCHES' && /^\d+$/.test(msg)) {
+    const bid = (d.lastBatchIds || [])[Number(msg) - 1];
+    const cs = bid ? await db.get('wa_class_schedules', bid).catch(() => null) : null;
+    if (cs) { draft.scope = 'single'; draft.batchId = cs.id; draft.targetLabel = cs.batchName; pushState(sess, 'MENU_3_DATE'); return await renderState(); }
+  }
+  if (st === 'MENU_3_DATE') {
+    const ist = getIstNowParts();
+    if (msg === '1') { draft.targetDate = ist.date; draft.isToday = true; pushState(sess, 'MENU_3_STATUS'); return await renderState(); }
+    if (msg === '2') {
+      draft.targetDate = new Date(Date.now() + 24 * 3600 * 1000 + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+      draft.isToday = false;
+      pushState(sess, 'MENU_3_STATUS'); return await renderState();
+    }
+    const dm = msg.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (dm) {
+      draft.targetDate = `${dm[3]}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
+      draft.isToday = draft.targetDate === ist.date;
+      pushState(sess, 'MENU_3_STATUS'); return await renderState();
+    }
+  }
+  if (st === 'MENU_3_STATUS' && /^[12]$/.test(msg)) {
+    draft.status = msg === '1' ? 'on' : 'off';
+    pushState(sess, 'MENU_3_CONFIRM');
+    return await renderState();
+  }
+  if (st === 'MENU_3_CONFIRM' && /^y$/i.test(low)) {
+    const allCs = (await db.all('wa_class_schedules').catch(() => [])).filter((x) => x.enabled !== false);
+    const targets = draft.scope === 'single' ? allCs.filter((x) => x.id === draft.batchId) : allCs;
+    const fb = await getOpenWaDbFallback();
+    for (const cs of targets) {
+      if (draft.isToday) {
+        await db.update('wa_class_schedules', cs.id, {
+          todayStatus: draft.status, todayStatusDate: draft.targetDate,
+          ...(draft.status === 'off' ? { offSentDate: draft.targetDate } : {}),
+          confirmedBy: `${member.name || member.role.toUpperCase()} (${member.role})`
+        });
+      }
+      const tpl = draft.status === 'off' ? (cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE) : (cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE);
+      const txt = typeof renderClassTemplate === 'function' ? renderClassTemplate(tpl, cs, draft.targetDate) : `${cs.batchName} ${draft.status.toUpperCase()}`;
+      await openwa.sendOpenWaText({ to: cs.groupJid, text: txt }, fb).catch(() => { });
+    }
+    const bothPhones = getAdminDirectorPhones(cfg);
+    const who = `${member.name || member.role} Sir`;
+    const cMsg = `✅ *Class ${String(draft.status).toUpperCase()} Confirmed (${formatDateSlash(draft.targetDate)})*\n\n*${who}* ने *${draft.targetLabel}* के लिए सूचना सेव कर दी है और ग्रुप में भेज दी गई है।`;
+    for (const tp of bothPhones) await openwa.sendOpenWaText({ to: tp, text: cMsg }, fb).catch(() => { });
+    if (!bothPhones.includes(ph)) await sendReply(cMsg);
+    sess.state = 'MAIN_MENU'; sess.history = [];
+    return { handled: true };
+  }
+
+  // MENU 4 handlers
+  if (st === 'MENU_4_FILTER' && /^[12]$/.test(msg)) {
+    draft.enqFilter = msg === '2' ? 'today' : 'all';
+    pushState(sess, 'MENU_4_LIST', true);
+    return await renderState();
+  }
+  if (st === 'MENU_4_LIST' && /^\d+$/.test(msg)) {
+    const id = (d.lastEnqIds || [])[Number(msg) - 1];
+    if (id) { draft.enqId = id; pushState(sess, 'MENU_4_DETAIL'); return await renderState(); }
+  }
+  if (st === 'MENU_4_DETAIL') {
+    const eq = await db.get('enquiries', draft.enqId).catch(() => null);
+    if (eq && /^m$/i.test(low)) {
+      await db.update('enquiries', eq.id, { contacted: true, contactedAt: new Date().toISOString() });
+      await sendReply(`✅ *${eq.name}* को Contacted मार्क कर दिया गया!\n\n0 🔙 Back`);
       return { handled: true };
     }
-    const [hh, mm] = timeMatch[1].split(':');
-    const dailyTime = `${hh.padStart(2, '0')}:${mm}`;
-    const msgPart = inputText.split(/likho|message|msg|send|[:\-]/i).slice(1).join(' ').trim() || inputText;
+    if (eq && /^w$/i.test(low)) {
+      const eph = cleanPhone10(eq.phone);
+      const waMsg = `🙏 नमस्ते *${eq.name}* जी!\nBal Bharti Coaching Centre (BBCC) में *${eq.studentClass || 'Batch'}* के लिए आपकी Enquiry मिली थी। अधिक जानकारी के लिए कॉल करें: 9971095964\nपोर्टल: ${PORTAL_URL}`;
+      if (/^\d{10}$/.test(eph)) {
+        const fb = await getOpenWaDbFallback();
+        await openwa.sendOpenWaText({ to: eph, text: waMsg }, fb).catch(() => { });
+        await db.update('enquiries', eq.id, { contacted: true, contactedAt: new Date().toISOString() });
+      }
+      await sendReply(`✅ *${eq.name}* (${eq.phone}) को WhatsApp भेज दिया गया!\n\n*Message Draft:*\n${waMsg}\n\n0 🔙 Back`);
+      return { handled: true };
+    }
+  }
+
+  // MENU 5 handlers
+  if (st === 'MENU_5_SEARCH') {
+    if (msg === '1') { pushState(sess, 'MENU_5_CLASS'); return await renderState(); }
+    if (msg === '2') { pushState(sess, 'MENU_5_QUERY'); return await renderState(); }
+  }
+  if (st === 'MENU_5_CLASS' && /^[1-6]$/.test(msg)) {
+    d.classId = CLASS_OPTIONS[Number(msg) - 1].key;
+    pushState(sess, 'MENU_5_LIST', true);
+    return await renderState();
+  }
+  if (st === 'MENU_5_LIST' && /^\d+$/.test(msg)) {
+    const id = (d.lastListIds || [])[Number(msg) - 1];
+    if (id) { draft.studentId = id; pushState(sess, 'MENU_5_MODE'); return await renderState(); }
+  }
+  if (st === 'MENU_5_QUERY') {
+    const stu = await findStudentByQuery(db, msg);
+    if (!stu) { await sendReply('❌ छात्र नहीं मिला। सही Roll No., नाम या मोबाइल लिखें (या 0=Back):'); return { handled: true }; }
+    draft.studentId = stu.id;
+    pushState(sess, 'MENU_5_MODE');
+    return await renderState();
+  }
+  if (st === 'MENU_5_MODE' && /^[123]$/.test(msg)) {
+    const stu = await db.get('users', draft.studentId).catch(() => null);
+    if (!stu) { sess.state = 'MENU_5_SEARCH'; return await renderState(); }
+    draft.stuName = stu.name;
+    draft.curDue = Number(stu.offlineDueFee) || 0;
+    if (msg === '3') {
+      draft.feeMode = 'clear'; draft.newDue = 0; draft.dueDate = formatDateSlash(getIstNowParts().date);
+      pushState(sess, 'MENU_5_CONFIRM'); return await renderState();
+    }
+    draft.feeMode = msg === '1' ? 'deposit' : 'set';
+    pushState(sess, 'MENU_5_INPUT');
+    return await renderState();
+  }
+  if (st === 'MENU_5_INPUT') {
+    const amtM = msg.match(/\b(\d{1,6})\b/);
+    const dtM = msg.match(/(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/);
+    if (!amtM) { await sendReply('कृपया सही राशि (अंक में) लिखें, जैसे `500`:'); return { handled: true }; }
+    const amt = Number(amtM[1]);
+    draft.newDue = draft.feeMode === 'deposit' ? Math.max(0, (draft.curDue || 0) - amt) : amt;
+    draft.dueDate = dtM ? dtM[1] : formatDateSlash(getIstNowParts().date);
+    pushState(sess, 'MENU_5_CONFIRM');
+    return await renderState();
+  }
+  if (st === 'MENU_5_CONFIRM' && /^y$/i.test(low)) {
+    await db.update('users', draft.studentId, { offlineDueFee: draft.newDue, dueDate: draft.dueDate });
+    await sendReply(`✅ *${draft.stuName}* की बकाया फीस अब *₹${draft.newDue}* (${draft.dueDate}) अपडेट हो गई है!`);
+    sess.state = 'MAIN_MENU'; sess.history = [];
+    return { handled: true };
+  }
+
+  // MENU 6 handlers
+  if (st === 'MENU_6_AUDIENCE' && /^[1-5]$/.test(msg)) {
+    draft.audience = ['All', 'Admin', 'Director', 'Teacher', 'Student'][Number(msg) - 1];
+    pushState(sess, 'MENU_6_TYPE');
+    return await renderState();
+  }
+  if (st === 'MENU_6_TYPE' && /^[12]$/.test(msg)) {
+    draft.noticeType = msg === '1' ? 'Normal Notice' : 'High Alert (Fee/Exam)';
+    pushState(sess, 'MENU_6_TEXT');
+    return await renderState();
+  }
+  if (st === 'MENU_6_TEXT' && msg.length >= 3) {
+    draft.noticeText = msg.slice(0, 300);
+    pushState(sess, 'MENU_6_CONFIRM');
+    return await renderState();
+  }
+  if (st === 'MENU_6_CONFIRM' && /^y$/i.test(low)) {
+    const title = draft.noticeType.includes('High') ? '🚨 BBCC High Alert' : '📢 BBCC Notice';
+    const aud = String(draft.audience || 'All').toLowerCase();
+    if (typeof dispatchPushToSubs === 'function') {
+      await dispatchPushToSubs(
+        (s) => aud === 'all' || s.role === aud,
+        { title, body: draft.noticeText, icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }
+      ).catch(() => { });
+    }
+    if (typeof emitDbChange === 'function') {
+      emitDbChange('push_alert', { target: aud, title, body: draft.noticeText, url: '/#/dash', byName: member.name || 'Admin' });
+    }
+    await sendReply(`✅ Notice (${draft.audience}) पोर्टल पर Publish हो गया!`);
+    sess.state = 'MAIN_MENU'; sess.history = [];
+    return { handled: true };
+  }
+
+  // MENU 7 handlers
+  if (st === 'MENU_7_LIST' && /^\d+$/.test(msg)) {
+    const grp = (d.lastGroupIds || [])[Number(msg) - 1];
+    if (grp) { draft.groupJid = grp.id; draft.groupName = grp.name; pushState(sess, 'MENU_7_TIME'); return await renderState(); }
+  }
+  if (st === 'MENU_7_TIME') {
+    const tm = msg.match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i);
+    if (!tm) { await sendReply('कृपया सही समय लिखें, जैसे `07:00 AM` या `18:30`:'); return { handled: true }; }
+    let h = Number(tm[1]);
+    const min = tm[2];
+    const ap = (tm[3] || '').toLowerCase();
+    if (ap === 'pm' && h < 12) h += 12;
+    if (ap === 'am' && h === 12) h = 0;
+    draft.dailyTime = `${String(h).padStart(2, '0')}:${min}`;
+    pushState(sess, 'MENU_7_TEMPLATE');
+    return await renderState();
+  }
+  if (st === 'MENU_7_TEMPLATE') {
+    if (msg === '1') { draft.schedText = `📢 प्रिय छात्र/छात्राओं, आज आपकी ${draft.groupName} की क्लास ठीक ${draft.dailyTime} बजे शुरू होगी। 5 मिनट पहले पहुँचें!`; pushState(sess, 'MENU_7_CONFIRM'); return await renderState(); }
+    if (msg === '2') { draft.schedText = `📝 प्रिय छात्र/छात्राओं, आज ${draft.groupName} का Test / OMR परीक्षा ${draft.dailyTime} बजे होगी। समय पर उपस्थित रहें!`; pushState(sess, 'MENU_7_CONFIRM'); return await renderState(); }
+    if (msg === '3') { pushState(sess, 'MENU_7_CUSTOM'); return await renderState(); }
+  }
+  if (st === 'MENU_7_CUSTOM' && msg.length >= 3) {
+    draft.schedText = msg.slice(0, 1500);
+    pushState(sess, 'MENU_7_CONFIRM');
+    return await renderState();
+  }
+  if (st === 'MENU_7_CONFIRM' && /^y$/i.test(low)) {
     const doc = {
-      id: 'wac_' + uid(), title: `WA: ${matchedGroup.name}`, template: msgPart.slice(0, 1800),
-      scheduleType: 'daily', runAt: '', dailyTime, recipients: [{ jid: matchedGroup.id, name: matchedGroup.name }],
+      id: 'wac_' + uid(), title: `WA: ${draft.groupName}`, template: draft.schedText,
+      scheduleType: 'daily', runAt: '', dailyTime: draft.dailyTime,
+      recipients: [{ jid: draft.groupJid, name: draft.groupName }],
       status: 'daily_active', sentCount: 0, failedCount: 0, lastRunDate: '', lastRunAt: '',
       byName: member.name || 'Admin', createdAt: new Date().toISOString()
     };
     await db.insert('wa_campaigns', doc);
-    await sendReply(`हो गया! अब हर रोज़ *${dailyTime}* बजे *"${matchedGroup.name}"* में यह संदेश अपने-आप चला जाएगा:\n"${doc.template}"`);
+    await sendReply(`✅ रोज़ *${draft.dailyTime}* बजे *"${draft.groupName}"* के लिए Schedule सेव हो गया!`);
+    sess.state = 'MAIN_MENU'; sess.history = [];
     return { handled: true };
   }
 
-  async function executeSendBill(inputText) {
-    if (!hasWaPerm(member, 'send_bill')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Bill Photo भेजने की अनुमति नहीं है।');
-      return { handled: true };
-    }
-    const clean = inputText.replace(/(bill|receipt|rasid|बिल|रसीद|bhejo|send|ko|ka|for)/gi, ' ').trim();
-    const stu = await findStudentByQuery(db, clean);
-    const rawRecs = await db.all('wa_student_records').catch(() => []);
-    const waRec = stu ? rawRecs.find((r) => cleanPhone10(r.phone) === cleanPhone10(stu.phone)) : rawRecs.find((r) => clean.toLowerCase().includes(String(r.name || '').toLowerCase()) || clean.includes(r.phone));
-    const targetPhone = (waRec && waRec.phone) || (stu && cleanPhone10(stu.phone)) || '';
-    if (!targetPhone || !/^\d{10}$/.test(targetPhone)) {
-      pendingSessions.set(ph, { action: 'send_bill', ts: Date.now() });
-      await sendReply('बताइए किस छात्र को उनका Bill Photo भेजना है? बस उनका नाम, Roll No. या मोबाइल नंबर बता दीजिए।');
-      return { handled: true };
-    }
-    const allPays = await db.all('payments').catch(() => []);
-    const stuPays = stu ? allPays.filter((p) => p.userId === stu.id && p.status === 'paid').slice(-8) : [];
-    const billData = {
-      name: (waRec && waRec.name) || (stu && stu.name) || 'Student',
-      roll: (waRec && waRec.roll) || (stu && stu.roll) || '-',
-      course: (waRec && waRec.course) || (stu && stu.course) || 'BBCC',
-      phone: targetPhone,
-      admissionDate: (waRec && waRec.admissionDate) || (stu && String(stu.createdAt || '').slice(0, 10)) || '-',
-      paymentHistory: (waRec && waRec.paymentHistory && waRec.paymentHistory.length) ? waRec.paymentHistory : stuPays.map((p) => `${String(p.paidAt || p.createdAt).slice(0, 10)}: RS. ${p.amount}`),
-      totalPaid: (waRec && waRec.totalPaid) || stuPays.reduce((a, b) => a + (Number(b.amount) || 0), 0),
-      due: (waRec && waRec.due) ?? (stu ? Number(stu.offlineDueFee) || 0 : 0)
-    };
-    const png = billGen.generateBillPngBuffer(billData);
-    await openwa.sendOpenWaImage({ to: targetPhone, imageBuffer: png.buffer, caption: `नमस्ते ${billData.name} जी 🙏, आपका BBCC Official Fee Bill यहाँ संलग्न है।` });
-    await sendReply(`जी, मैंने *${billData.name}* (${targetPhone}) के WhatsApp पर BBCC Logo वाला Official Bill Photo भेज दिया है! ✅`);
-    return { handled: true };
+  // MENU 8 handlers
+  if (st === 'MENU_8_TITLE' && msg.length >= 2) {
+    draft.linkTitle = msg.slice(0, 120);
+    pushState(sess, 'MENU_8_URL');
+    return await renderState();
   }
-
-  async function executeEnquiriesList() {
-    if (!hasWaPerm(member, 'enquiries_list')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Enquiries देखने की अनुमति नहीं है।');
-      return { handled: true };
-    }
-    const list = (await db.all('enquiries').catch(() => [])).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    if (!list.length) {
-      await sendReply('अभी पोर्टल पर कोई Enquiry दर्ज नहीं है। 📩');
-      return { handled: true };
-    }
-    const top = list.slice(0, 10);
-    const lines = top.map((e, i) => `*${i + 1}. ${e.name}* — 📱 ${e.phone || '-'}\n   📚 ${e.studentClass || 'BBCC'} | 💬 ${e.message || '-'}`);
-    await sendReply(`📩 *ताज़ा Enquiries (कुल ${list.length}):*\n\n${lines.join('\n\n')}\n\nअगर इनमें से किसी का एडमिशन करना हो तो नंबर *4* लिखें या नाम/डिटेल भेजें!`);
-    return { handled: true };
+  if (st === 'MENU_8_URL') {
+    let u = msg.trim();
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(u)) { await sendReply('कृपया सही URL लिखें (जैसे: `https://biharboardonline.bihar.gov.in`):'); return { handled: true }; }
+    draft.linkUrl = u;
+    pushState(sess, 'MENU_8_CLASS');
+    return await renderState();
   }
-
-  async function executeClassOffOn({ day = 'today', status = 'off', scope = '', batchQuery = '', schedules = null }) {
-    if (!hasWaPerm(member, 'class_off_on')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Class ON/OFF बदलने की अनुमति नहीं है।');
-      return { handled: true };
-    }
-    const list = schedules || (await db.all('wa_class_schedules').catch(() => [])).filter((x) => x.enabled !== false);
-    if (!list.length) {
-      await sendReply('अभी कोई Daily Class Schedule सेट नहीं है। कृपया पोर्टल के OpenWA → Class Alert टैब में जाकर कम से कम एक बैच सेट करें।');
-      return { handled: true };
-    }
-    const ist = getIstNowParts();
-    const targetDate = day === 'tomorrow'
-      ? new Date(Date.now() + 24 * 60 * 60 * 1000 + 5.5 * 3600 * 1000).toISOString().slice(0, 10)
-      : ist.date;
-    const dayLabel = day === 'tomorrow' ? `कल (${targetDate})` : `आज (${targetDate})`;
-    const stLabel = status === 'on' ? 'ON (कक्षा चलेगी)' : 'OFF (अवकाश / बंद)';
-
-    // Step 1: If scope not chosen yet and no batchQuery -> ask A (All) vs B (Specific)
-    if (!scope && !batchQuery) {
-      pendingSessions.set(ph, { action: 'class_off_on_scope', day, status, ts: Date.now() });
-      await sendReply(`जी सर, आपने *${dayLabel}* की क्लास *${stLabel}* के लिए कहा है।\n\nकृपया कोड लिखकर कन्फ़र्म करें:\n*A* (या *1*) — सभी Batches (All Batches)\n*B* (या *2*) — सिर्फ कोई एक Batch चुनें\n\n_(या रद्द करने के लिए Cancel लिखें)_`);
-      return { handled: true };
-    }
-
-    let targets = [];
-    if (scope === 'all') {
-      targets = list;
-    } else {
-      const q = String(batchQuery || '').trim();
-      if (/^\d+$/.test(q) && Number(q) >= 1 && Number(q) <= list.length) {
-        targets = [list[Number(q) - 1]];
-      } else if (q) {
-        const ql = q.toLowerCase();
-        targets = list.filter((x) => String(x.batchName || '').toLowerCase().includes(ql) || String(x.groupName || '').toLowerCase().includes(ql));
-      }
-      if (!targets.length) {
-        pendingSessions.set(ph, { action: 'class_off_on_pick', day, status, schedules: list, ts: Date.now() });
-        const opts = list.map((x, i) => `*${i + 1}.* ${x.batchName} (${typeof format12hTime === 'function' ? format12hTime(x.classTime) : x.classTime}) — ${x.groupName}`).join('\n');
-        await sendReply(`किस Batch के लिए *${dayLabel}* को *${stLabel}* करना है? नंबर लिखकर रिप्लाई करें:\n\n${opts}`);
-        return { handled: true };
-      }
-    }
-
-    const fb = await getOpenWaDbFallback();
-    const whoLabel = `${member.name || (member.role === 'director' ? 'Director' : 'Admin')} Sir`;
-    for (const cs of targets) {
-      if (day === 'today') {
-        await db.update('wa_class_schedules', cs.id, {
-          todayStatus: status,
-          todayStatusDate: targetDate,
-          ...(status === 'off' ? { offSentDate: targetDate } : {}),
-          confirmedBy: `${member.name || member.role.toUpperCase()} (${member.role})`
-        });
-      }
-      const msgTpl = status === 'off'
-        ? (cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE)
-        : (cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE);
-      const grpTxt = typeof renderClassTemplate === 'function'
-        ? renderClassTemplate(msgTpl, cs, targetDate)
-        : `📢 सूचना: ${dayLabel} की ${cs.batchName} क्लास ${stLabel} रहेगी।`;
-      await openwa.sendOpenWaText({ to: cs.groupJid, text: grpTxt }, fb).catch(() => { });
-    }
-    if (day === 'today' && typeof runOpenWaAutomationTick === 'function') {
-      runOpenWaAutomationTick().catch(() => { });
-    }
-
-    const batchNames = targets.map((x) => `${x.batchName} (${x.groupName})`).join(', ');
-    const bothPhones = getAdminDirectorPhones(cfg);
-    const confirmBoth = status === 'off'
-      ? `🚫 *Class OFF Confirmed (${dayLabel})*\n\n*${whoLabel}* ने *${batchNames}* के लिए ${dayLabel} की क्लास *OFF (अवकाश)* कन्फ़र्म कर दी है और ग्रुप में सूचना भेज दी गई है।`
-      : `✅ *Class ON Confirmed (${dayLabel})*\n\n*${whoLabel}* ने *${batchNames}* के लिए ${dayLabel} की क्लास *ON* कन्फ़र्म कर दी है और ग्रुप में सूचना भेज दी गई है।`;
-    for (const tp of bothPhones) {
-      await openwa.sendOpenWaText({ to: tp, text: confirmBoth }, fb).catch(() => { });
-    }
-    if (!bothPhones.includes(ph)) await sendReply(confirmBoth);
-    return { handled: true };
+  if (st === 'MENU_8_CLASS' && /^[1-4]$/.test(msg)) {
+    draft.linkClass = ['All', '10th', '12th', 'B.A.'][Number(msg) - 1];
+    pushState(sess, 'MENU_8_CONFIRM');
+    return await renderState();
   }
-
-  async function executeFeeUpdate(inputText) {
-    if (!hasWaPerm(member, 'fee_update')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Fee/Due Update करने की अनुमति नहीं है।');
-      return { handled: true };
-    }
-    const clean = inputText.replace(/^(fee|due|fees|फीस|बकाया|update)\s*[:\-]?\s*/i, '').trim();
-    const amtMatch = clean.match(/\b(\d{1,6})\b/);
-    const stu = await findStudentByQuery(db, clean.replace(/\b\d{1,6}\b/g, ' ').replace(/(due|fee|fees|karo|set|clear|zero|rs|₹)/gi, ' ').trim());
-    const zeroAsked = /\b(0|zero|clear|nil|paid|जमा|खत्म)\b/i.test(clean);
-    const newDue = zeroAsked && !amtMatch ? 0 : (amtMatch ? Number(amtMatch[1]) : null);
-    if (!stu || newDue === null || Number.isNaN(newDue)) {
-      pendingSessions.set(ph, { action: 'fee_update', ts: Date.now() });
-      await sendReply('बताइए किस छात्र की बकाया फीस (Due) अपडेट करनी है और कितनी रखनी है?\n\nजैसे: _Rahul Kumar 500_ या _9876543210 0 (फीस जमा हो गई)_');
-      return { handled: true };
-    }
-    await db.update('users', stu.id, { offlineDueFee: newDue });
-    await sendReply(`हो गया सर! *${stu.name}* (${stu.roll || stu.phone}) की बकाया फीस (Due) अब *₹${newDue}* अपडेट कर दी गई है। ✅`);
-    return { handled: true };
-  }
-
-  async function executePostNotice(inputText) {
-    if (!hasWaPerm(member, 'post_notice')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Notice/Alert भेजने की अनुमति नहीं है।');
-      return { handled: true };
-    }
-    const clean = inputText.replace(/^(notice|alert|announcement|नोटिस|सूचना)\s*[:\-]?\s*/i, '').trim();
-    if (clean.length < 4) {
-      pendingSessions.set(ph, { action: 'post_notice', ts: Date.now() });
-      await sendReply('बताइए छात्रों के लिए क्या Notice / High Alert डालना है? बस संदेश लिखकर भेज दीजिए — मैं सभी छात्रों के ऐप पर भेज दूँगी। 📢');
-      return { handled: true };
-    }
-    const title = '📢 BBCC आवश्यक सूचना';
-    if (typeof dispatchPushToSubs === 'function') {
-      await dispatchPushToSubs(
-        (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
-        { title, body: clean.slice(0, 300), icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }
-      ).catch(() => { });
-    }
-    if (typeof emitDbChange === 'function') {
-      emitDbChange('push_alert', { target: 'all', title, body: clean.slice(0, 300), url: '/#/dash', byName: member.name || 'Admin' });
-    }
-    await sendReply(`बिल्कुल सर! यह Notice सभी छात्रों के पोर्टल और ऐप पर High Alert के रूप में भेज दिया गया है ✅:\n\n*"${clean.slice(0, 300)}"*`);
-    return { handled: true };
-  }
-
-  async function executeAddLink(inputText) {
-    if (!hasWaPerm(member, 'add_link')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Useful Link जोड़ने की अनुमति नहीं है।');
-      return { handled: true };
-    }
-    const urlMatch = inputText.match(/https?:\/\/[^\s]+/i);
-    if (!urlMatch) {
-      pendingSessions.set(ph, { action: 'add_link', ts: Date.now() });
-      await sendReply('बताइए Student Useful Links में कौन-सा लिंक जोड़ना है? बस नाम और URL एक साथ लिख दें:\n\nजैसे: _Bihar Board Official https://biharboardonline.bihar.gov.in_');
-      return { handled: true };
-    }
-    const url = urlMatch[0];
-    const title = inputText.replace(url, '').replace(/^(link|add\s*link|लिंक)\s*[:\-]?\s*/i, '').trim() || 'Important Link';
+  if (st === 'MENU_8_CONFIRM' && /^y$/i.test(low)) {
     const doc = {
-      id: 'lnk_' + uid(), title: title.slice(0, 120), url, category: 'Important', description: 'Added via WhatsApp',
-      byName: member.name || 'Admin', byRole: member.role || 'admin', byId: 'wa_' + ph, createdAt: new Date().toISOString()
+      id: 'lnk_' + uid(), title: draft.linkTitle, url: draft.linkUrl,
+      category: draft.linkClass || 'All', description: 'Added via WhatsApp',
+      byName: member.name || 'Admin', byRole: member.role || 'admin', byId: 'wa_' + ph,
+      createdAt: new Date().toISOString()
     };
     await db.insert('useful_links', doc);
     if (typeof emitDbChange === 'function') emitDbChange('useful_links', { id: doc.id, title: doc.title });
-    await sendReply(`हो गया सर! *"${doc.title}"* (${doc.url}) Student Portal के Useful Links टैब में जुड़ गया है! 🔗✅`);
+    await sendReply(`✅ *"${doc.title}"* (${doc.category}) Student Portal के Useful Links में सेव हो गया!`);
+    sess.state = 'MAIN_MENU'; sess.history = [];
     return { handled: true };
   }
 
-  async function executeTestSms() {
-    if (!hasWaPerm(member, 'test_sms')) {
-      await sendReply('माफ़ कीजिएगा, आपके नंबर पर Test SMS भेजने की अनुमति नहीं है।');
-      return { handled: true };
-    }
-    const ist = getIstNowParts();
-    const fb = await getOpenWaDbFallback();
-    const bothPhones = getAdminDirectorPhones(cfg);
-    const txt = `✅ *BBCC Test SMS (${ist.date} ${ist.time} IST)*\n\nनमस्ते सर! *${member.name || member.role}* के कहने पर BHARTI द्वारा यह Test SMS भेजा गया है। कनेक्शन 100% चालू है! 🚀`;
-    let sent = 0;
-    for (const tp of bothPhones) {
-      const r = await openwa.sendOpenWaText({ to: tp, text: txt }, fb).catch(() => ({ ok: false }));
-      if (r && r.ok) sent++;
-    }
-    if (!bothPhones.includes(ph)) await sendReply(`Test SMS ${sent}/${bothPhones.length} नंबरों (Admin व Director) पर भेज दिया गया है ✅`);
-    return { handled: true };
-  }
-
-  // Numbered shortcut (1..14)
-  if (/^(1[0-4]|[1-9])$/.test(msg)) {
-    const map = {
-      '1': 'student_list', '2': 'enquiries_list', '3': 'class_off_on', '4': 'new_admission',
-      '5': 'unlock_pdf', '6': 'block_student', '7': 'fee_update', '8': 'raw_data',
-      '9': 'send_bill', '10': 'post_notice', '11': 'due_reminder', '12': 'group_schedule',
-      '13': 'add_link', '14': 'test_sms'
-    };
-    const chosen = map[msg];
-    if (chosen === 'student_list') return await executeStudentList(false);
-    if (chosen === 'enquiries_list') return await executeEnquiriesList();
-    if (chosen === 'class_off_on') return await executeClassOffOn({ day: 'today', status: 'off', scope: '', batchQuery: '' });
-    if (chosen === 'new_admission') return await executeNewAdmission('');
-    if (chosen === 'unlock_pdf') return await executeUnlockPdf('');
-    if (chosen === 'block_student') return await executeBlockStudent('', true);
-    if (chosen === 'fee_update') return await executeFeeUpdate('');
-    if (chosen === 'raw_data') return await executeRawData('');
-    if (chosen === 'send_bill') return await executeSendBill('');
-    if (chosen === 'post_notice') return await executePostNotice('');
-    if (chosen === 'due_reminder') return await executeDueReminder('');
-    if (chosen === 'group_schedule') return await executeGroupSchedule('');
-    if (chosen === 'add_link') return await executeAddLink('');
-    if (chosen === 'test_sms') return await executeTestSms();
-  }
-
-  // Fast deterministic checks
-  if (/(student|due|छात्र|बकाया).{0,20}(list|सूची|dikhao|do|bhejo|बताओ)/i.test(low)) return await executeStudentList(/due|बकाया|fee/i.test(low));
-  if (/(enquir|पूछताछ|इनक्वायरी).{0,25}(list|dikhao|batao|bhejo|देख|बता)/i.test(low)) return await executeEnquiriesList();
-  if (/(kal|tomorrow|aaj|today|आज|कल).{0,25}(class|batch|क्लास|बैच).{0,20}(off|band|chutti|close|on|शुरू|बंद|छुट्टी)/i.test(low) || /(class|batch|क्लास).{0,20}(kal|tomorrow|aaj|today).{0,20}(off|band|on|बंद)/i.test(low)) {
-    const day = /(kal|tomorrow|कल)/i.test(low) ? 'tomorrow' : 'today';
-    const status = /\b(on|chalu|open|start|शुरू)\b/i.test(low) && !/(off|band|chutti|बंद|छुट्टी)/i.test(low) ? 'on' : 'off';
-    return await executeClassOffOn({ day, status, scope: '', batchQuery: '' });
-  }
-  if (/(new\s*admission|admission\s*kar|नया\s*एडमिशन|admit\s*student)/i.test(low)) return await executeNewAdmission(msg);
-  if (/(unlock|अनलॉक).{0,30}(pdf|ebook|e-book|book|series|नोट्स)/i.test(low) || /(pdf|ebook|series).{0,25}(unlock|अनलॉक)/i.test(low)) return await executeUnlockPdf(msg);
-  if (/\b(unblock|block|ब्लॉक)\b/i.test(low)) return await executeBlockStudent(msg, !/unblock|active|खोल/i.test(low));
-  if (/(reminder|रिमाइंडर).{0,25}(laga|set|लगा|baje|बजे|daily|send)/i.test(low)) return await executeDueReminder(msg);
-  if (/(group|community|ग्रुप|कम्युनिटी).{0,30}(schedule|शेड्यूल|baje|बजे)/i.test(low)) return await executeGroupSchedule(msg);
-  if (/(bill|receipt|रसीद|बिल).{0,20}(bhej|send|भेज)/i.test(low)) return await executeSendBill(msg);
-  if (/(test\s*sms|टेस्ट\s*एसएमएस)/i.test(low)) return await executeTestSms();
-  if (/paid\s*\d+|due\s*\d+/i.test(low) && /[6-9]\d{9}/.test(msg)) return await executeRawData(msg);
-
-  // AI Human Intent + Natural Reply via Gemini Brain (with full chat history!)
+  // Fallback: Gemini Brain (understands natural language + chat history!)
   const aiIntent = await inferStaffIntentWithGemini({ message: msg, history, member });
-  if (aiIntent && aiIntent.action && aiIntent.action !== 'chat') {
-    if (aiIntent.action === 'menu') { await sendReply(buildHumanGreeting(member, true)); return { handled: true }; }
-    if (aiIntent.action === 'student_list') return await executeStudentList(false);
-    if (aiIntent.action === 'due_list') return await executeStudentList(true);
-    if (aiIntent.action === 'enquiries_list') return await executeEnquiriesList();
-    if (aiIntent.action === 'class_off_on') return await executeClassOffOn({ day: aiIntent.day || 'today', status: aiIntent.status || 'off', scope: aiIntent.scope || '', batchQuery: aiIntent.batchQuery || '' });
-    if (aiIntent.action === 'new_admission') return await executeNewAdmission(msg);
-    if (aiIntent.action === 'unlock_pdf') return await executeUnlockPdf(msg);
-    if (aiIntent.action === 'block_student') return await executeBlockStudent(aiIntent.studentQuery || msg, true);
-    if (aiIntent.action === 'unblock_student') return await executeBlockStudent(aiIntent.studentQuery || msg, false);
-    if (aiIntent.action === 'fee_update') return await executeFeeUpdate(`${aiIntent.studentQuery || ''} ${aiIntent.amount || ''}`.trim() || msg);
-    if (aiIntent.action === 'raw_data') return await executeRawData(msg);
-    if (aiIntent.action === 'send_bill') return await executeSendBill(aiIntent.studentQuery || msg);
-    if (aiIntent.action === 'post_notice') return await executePostNotice(aiIntent.noticeBody || aiIntent.noticeTitle || msg);
-    if (aiIntent.action === 'due_reminder') return await executeDueReminder(msg);
-    if (aiIntent.action === 'group_schedule') return await executeGroupSchedule(msg);
-    if (aiIntent.action === 'add_link') return await executeAddLink(`${aiIntent.linkTitle || ''} ${aiIntent.linkUrl || ''}`.trim() || msg);
-    if (aiIntent.action === 'test_sms') return await executeTestSms();
+  if (aiIntent && aiIntent.menuNum >= 1 && aiIntent.menuNum <= 8) {
+    const map = { 1: 'MENU_1_CLASS', 2: 'MENU_2_CLASS', 3: 'MENU_3_TARGET', 4: 'MENU_4_FILTER', 5: 'MENU_5_SEARCH', 6: 'MENU_6_AUDIENCE', 7: 'MENU_7_LIST', 8: 'MENU_8_TITLE' };
+    d.draft = {};
+    if (aiIntent.menuNum === 3 && (aiIntent.day || aiIntent.status)) {
+      const ist = getIstNowParts();
+      draft.scope = 'all'; draft.targetLabel = 'All Classes';
+      draft.targetDate = aiIntent.day === 'tomorrow'
+        ? new Date(Date.now() + 24 * 3600 * 1000 + 5.5 * 3600 * 1000).toISOString().slice(0, 10)
+        : ist.date;
+      draft.isToday = draft.targetDate === ist.date;
+      draft.status = aiIntent.status === 'on' ? 'on' : 'off';
+      pushState(sess, 'MENU_3_TARGET');
+      return await renderState();
+    }
+    pushState(sess, map[aiIntent.menuNum], true);
+    return await renderState();
   }
   if (aiIntent && aiIntent.humanReply) {
     await sendReply(String(aiIntent.humanReply).trim());
     return { handled: true };
   }
 
-  // Final human BHARTI conversation
   const site = await getSiteSettings();
   const out = await bharti.generateBhartiReply({
     message: msg,
     user: { id: 'wa_' + ph, name: member.name, role: member.role },
     db, hasContentAccess, site, history: history || [], isIndex: false,
-    studentExtraContext: `यह हमारे संस्थान के ${member.role} (${member.name}) हैं। इनसे बिल्कुल असली इंसान की तरह विनम्र और अपनेपन से बात करें। अगर ये कोई काम (जैसे लिस्ट, एडमिशन, PDF खोलना, ब्लॉक, रिमाइंडर या बिल) कराना चाहें तो प्यार से स्पष्ट करें कि कैसे बोलना है।`
+    studentExtraContext: `यह हमारे संस्थान के ${member.role} (${member.name}) हैं। इनसे विनम्र और इंसान की तरह बात करें। मेनू के लिए 1-8 या 'Menu' लिखने को कहें।`
   });
   if (out && out.text) await sendReply(String(out.text).replace(/\[([^\]]+)\]\(#\/[^)]+\)/g, '$1').trim());
   return { handled: true };

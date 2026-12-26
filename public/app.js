@@ -5216,6 +5216,7 @@ function openComplaintModal() {
                     ${fld('adminNumber', '👑 Admin WhatsApp Number (10 अंक)', staffCfg.adminNumber || '', 'tel', 'maxlength="10" placeholder="9876543210"')}
                     ${fld('directorNumber', '👔 Director WhatsApp Number (10 अंक)', staffCfg.directorNumber || '', 'tel', 'maxlength="10" placeholder="9123456789"')}
                   </div>
+                  ${isAdm ? `${fld('guestAdminCode', '🔐 किसी भी Unknown Number से Admin Login Code (1 min no-reply / 2 min idle पर Auto-Expire)', staffCfg.guestAdminCode || '', 'text', 'maxlength="32" placeholder="जैसे: BBCC786"')}` : ''}
                   ${(isAdm || user.role === 'director') ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button><button type="button" class="btn ghost sm" data-test-adm-dir>📲 दोनों को Test SMS भेजें</button><button type="button" class="btn ghost sm" data-send-pending-enq>📩 Enquiries WA पर भेजें</button></div>' : '<div class="mut" style="font-size:.76rem">🔒 नंबर व अधिकार बदलने की अनुमति सिर्फ Admin/Director को है।</div>'}
                 </form>
               </div>
@@ -5271,6 +5272,7 @@ function openComplaintModal() {
                     ${fld('adminNumber', '👑 Admin WhatsApp Number (10 अंक)', staffCfg.adminNumber || '', 'tel', 'maxlength="10" placeholder="9876543210"')}
                     ${fld('directorNumber', '👔 Director WhatsApp Number (10 अंक)', staffCfg.directorNumber || '', 'tel', 'maxlength="10" placeholder="9123456789"')}
                   </div>
+                  ${isAdm ? `${fld('guestAdminCode', '🔐 किसी भी Unknown Number से Admin Login Code (1 min no-reply / 2 min idle पर Auto-Expire)', staffCfg.guestAdminCode || '', 'text', 'maxlength="32" placeholder="जैसे: BBCC786"')}` : ''}
                   ${(isAdm || user.role === 'director') ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn sm owa-btn">💾 Admin / Director Number Save करें</button><button type="button" class="btn ghost sm" data-test-adm-dir>📲 दोनों को Test SMS भेजें</button><button type="button" class="btn ghost sm" data-send-pending-enq>📩 Enquiries WA पर भेजें</button></div>' : ''}
                 </form>
               </div>
@@ -5581,7 +5583,8 @@ function openComplaintModal() {
           const fd = new FormData(e.target);
           saveStaffCfg(Object.assign({}, staffCfg, {
             adminNumber: String(fd.get('adminNumber') || '').replace(/\D/g, '').slice(-10),
-            directorNumber: String(fd.get('directorNumber') || '').replace(/\D/g, '').slice(-10)
+            directorNumber: String(fd.get('directorNumber') || '').replace(/\D/g, '').slice(-10),
+            ...(fd.has('guestAdminCode') ? { guestAdminCode: String(fd.get('guestAdminCode') || '').trim().slice(0, 32) } : {})
           }), nextTab);
         };
       };
