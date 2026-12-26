@@ -374,16 +374,35 @@ async function callGeminiIfConfigured(ctx) {
   let models = [(process.env.GEMINI_MODEL || '').trim(), 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'].filter(Boolean);
   const errs = [];
 
+  // Build true multi-turn Gemini contents from conversation history
+  const contents = [];
+  const hist = Array.isArray(ctx.history) ? ctx.history.slice(-10) : [];
+  for (const h of hist) {
+    const txt = String(h?.text || '').trim();
+    if (!txt) continue;
+    const role = (h.sender === 'bharti' || h.sender === 'model' || h.sender === 'assistant') ? 'model' : 'user';
+    if (contents.length && contents[contents.length - 1].role === role) {
+      contents[contents.length - 1].parts[0].text += '\n' + txt;
+    } else {
+      contents.push({ role, parts: [{ text: txt }] });
+    }
+  }
+  if (contents.length && contents[contents.length - 1].role === 'user') {
+    contents[contents.length - 1].parts[0].text += '\n\n' + userPrompt;
+  } else {
+    contents.push({ role: 'user', parts: [{ text: userPrompt }] });
+  }
+
   const tryModel = async (model) => {
     try {
-      const genCfg = { temperature: 0.45, maxOutputTokens: 320 };
+      const genCfg = { temperature: 0.55, maxOutputTokens: 700 };
       if (model.includes('2.5')) genCfg.thinkingConfig = { thinkingBudget: 0 };
       const resp = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'User-Agent': 'BBCC-Skill-Hub/1.0' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: sysPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          contents,
           generationConfig: genCfg
         })
       });

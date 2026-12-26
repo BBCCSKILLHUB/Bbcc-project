@@ -191,40 +191,168 @@ async function findStudentByQuery(db, q) {
   return students.find((s) => String(s.name || '').toLowerCase().includes(query) || String(s.roll || '').toLowerCase().includes(query)) || null;
 }
 
-async function inferStaffIntentWithGemini({ message, history, member }) {
+const STAFF_GEMINI_TOOLS = [{
+  functionDeclarations: [
+    {
+      name: 'get_student_due_list',
+      description: 'Fetch students and their pending due fees (optionally filtered by class or student name/roll/phone)',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          classFilter: { type: 'STRING', description: 'Optional: 1-8, 9, 10, 12, BA, or ALL' },
+          onlyDue: { type: 'BOOLEAN', description: 'If true, only return students with due > 0' },
+          query: { type: 'STRING', description: 'Optional student name, roll, or phone' }
+        }
+      }
+    },
+    {
+      name: 'get_enquiries',
+      description: 'Fetch recent admission enquiries from the portal',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          onlyToday: { type: 'BOOLEAN', description: 'If true, only today enquiries' }
+        }
+      }
+    },
+    {
+      name: 'update_student_fee',
+      description: 'Update a student due fee amount (deposit, set exact due, or clear to 0)',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          studentQuery: { type: 'STRING', description: 'Student name, roll, or 10-digit phone' },
+          mode: { type: 'STRING', description: 'deposit | set | clear' },
+          amount: { type: 'NUMBER', description: 'Amount in INR' }
+        },
+        required: ['studentQuery', 'mode']
+      }
+    },
+    {
+      name: 'toggle_student_block',
+      description: 'Block or unblock a student portal account',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          studentQuery: { type: 'STRING', description: 'Student name, roll, or 10-digit phone' },
+          block: { type: 'BOOLEAN', description: 'true to block, false to unblock' }
+        },
+        required: ['studentQuery', 'block']
+      }
+    },
+    {
+      name: 'publish_portal_notice',
+      description: 'Publish a notice or high alert push notification to students/staff on the portal',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          message: { type: 'STRING', description: 'Notice body text' },
+          audience: { type: 'STRING', description: 'all | student | teacher | director | admin' },
+          isHighAlert: { type: 'BOOLEAN', description: 'true for urgent fee/exam alert' }
+        },
+        required: ['message']
+      }
+    },
+    {
+      name: 'add_useful_link',
+      description: 'Add a useful link to the Student Portal Useful Links tab',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          title: { type: 'STRING', description: 'Title of the link' },
+          url: { type: 'STRING', description: 'Full https:// URL' },
+          category: { type: 'STRING', description: 'All | 10th | 12th | B.A.' }
+        },
+        required: ['title', 'url']
+      }
+    },
+    {
+      name: 'open_guided_menu',
+      description: 'Open one of the 1-8 guided WhatsApp menus (e.g. 3 for Class ON/OFF, 7 for Group Schedule)',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          menuNum: { type: 'INTEGER', description: 'Menu number 1 to 8' },
+          day: { type: 'STRING', description: 'Optional: today or tomorrow (for menu 3)' },
+          status: { type: 'STRING', description: 'Optional: on or off (for menu 3)' }
+        },
+        required: ['menuNum']
+      }
+    }
+  ]
+}];
+
+async function runBhartiGeminiWithTools({ message, history, member, executeTool }) {
   const key = String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim().replace(/[\r\n\t'"`]/g, '');
   if (!key) return null;
-  const histTxt = (history || []).slice(-10).map((m) => `${m.sender === 'user' ? member.name : 'Bharti'}: ${m.text}`).join('\n');
-  const prompt = `Tum "Bharti" ho — Bal Bharti Coaching Centre (BBCC) ki ek samajhdar, natural, human WhatsApp assistant.
-Samne wale ${member.role} (${member.name}) ne yeh message bheja hai:
-"${message}"
 
-Pichli baatcheet (is chat ka context yaad rakho):
-${histTxt || 'Koi pichli baat nahi'}
+  const sysText = `Tum "Bharti" ho — Bal Bharti Coaching Centre (BBCC, Madhubani) ki intelligent, natural, human WhatsApp AI assistant (Gemini-powered).
+Samne wale ${member.role} (${member.name}) hain.
+Rules:
+1. Bilkul Gemini AI ki tarah natural, samajhdar aur conversational Hindi/Hinglish me baat karo — kabhi robotic template jaisa mat bolo.
+2. Pichli chat history ka poora context yaad rakho.
+3. Agar user koi kaam karwana chahe (student list, due check, fee update, enquiry dekhna, block/unblock, notice bhejna, link add karna, ya class ON/OFF), to turant appropriate tool call karo aur tool ke real result ke hisaab se jawab do.
+4. Agar user 1-8 menu maange ya Class ON/OFF (kal/aaj) confirm karna ho, to open_guided_menu call karo.`;
 
-Identify karo ki unhe 1-8 me se kaunsa kaam karwana hai ya normal baat karni hai. Sirf valid JSON object do:
-{
-  "menuNum": 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8,
-  "day": "today" | "tomorrow" | "",
-  "status": "on" | "off" | "",
-  "studentQuery": "",
-  "humanReply": "Agar menuNum 0 hai to pichli baatcheet ke hisaab se natural, warm, human Hindi/Hinglish mein jawab likho."
-}`;
+  const contents = [];
+  for (const h of (history || []).slice(-10)) {
+    const txt = String(h?.text || '').trim();
+    if (!txt) continue;
+    const role = (h.sender === 'bharti' || h.sender === 'model') ? 'model' : 'user';
+    if (contents.length && contents[contents.length - 1].role === role) {
+      contents[contents.length - 1].parts[0].text += '\n' + txt;
+    } else {
+      contents.push({ role, parts: [{ text: txt }] });
+    }
+  }
+  if (contents.length && contents[contents.length - 1].role === 'user') {
+    contents[contents.length - 1].parts[0].text += '\n' + message;
+  } else {
+    contents.push({ role: 'user', parts: [{ text: message }] });
+  }
+
   for (const model of [(process.env.GEMINI_MODEL || '').trim(), 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(Boolean)) {
     try {
-      const ac = new AbortController();
-      const tm = setTimeout(() => ac.abort(), 8500);
-      const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: 350 } };
-      if (model.includes('2.5')) body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal
-      });
-      clearTimeout(tm);
-      if (!resp.ok) continue;
-      const d = await resp.json();
-      const raw = (d?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought && p.text).map((p) => p.text).join('\n');
-      const s = raw.indexOf('{'), e = raw.lastIndexOf('}');
-      if (s >= 0 && e > s) return JSON.parse(raw.slice(s, e + 1));
+      const callOnce = async (curContents) => {
+        const ac = new AbortController();
+        const tm = setTimeout(() => ac.abort(), 11000);
+        const genCfg = { temperature: 0.5, maxOutputTokens: 650 };
+        if (model.includes('2.5')) genCfg.thinkingConfig = { thinkingBudget: 0 };
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sysText }] },
+            contents: curContents,
+            tools: STAFF_GEMINI_TOOLS,
+            generationConfig: genCfg
+          }),
+          signal: ac.signal
+        });
+        clearTimeout(tm);
+        if (!resp.ok) return null;
+        return await resp.json();
+      };
+
+      const d1 = await callOnce(contents);
+      if (!d1) continue;
+      const parts1 = d1?.candidates?.[0]?.content?.parts || [];
+      const fc = parts1.find((p) => p.functionCall)?.functionCall;
+      if (fc) {
+        const toolResult = await executeTool(fc.name, fc.args || {});
+        if (toolResult && toolResult.__guidedHandled) return { __guidedHandled: true };
+        const nextContents = [
+          ...contents,
+          { role: 'model', parts: parts1 },
+          { role: 'user', parts: [{ functionResponse: { name: fc.name, response: { result: toolResult } } }] }
+        ];
+        const d2 = await callOnce(nextContents);
+        const parts2 = d2?.candidates?.[0]?.content?.parts || [];
+        const finalTxt = parts2.filter((p) => !p.thought && p.text).map((p) => p.text).join('\n').trim();
+        if (finalTxt) return { text: finalTxt };
+      }
+      const txt1 = parts1.filter((p) => !p.thought && p.text).map((p) => p.text).join('\n').trim();
+      if (txt1) return { text: txt1 };
     } catch { }
   }
   return null;
@@ -884,27 +1012,86 @@ async function handleAdminWaMessage({
     return { handled: true };
   }
 
-  // Fallback: Gemini Brain (understands natural language + chat history!)
-  const aiIntent = await inferStaffIntentWithGemini({ message: msg, history, member });
-  if (aiIntent && aiIntent.menuNum >= 1 && aiIntent.menuNum <= 8) {
-    const map = { 1: 'MENU_1_CLASS', 2: 'MENU_2_CLASS', 3: 'MENU_3_TARGET', 4: 'MENU_4_FILTER', 5: 'MENU_5_SEARCH', 6: 'MENU_6_AUDIENCE', 7: 'MENU_7_LIST', 8: 'MENU_8_TITLE' };
-    d.draft = {};
-    if (aiIntent.menuNum === 3 && (aiIntent.day || aiIntent.status)) {
-      const ist = getIstNowParts();
-      draft.scope = 'all'; draft.targetLabel = 'All Classes';
-      draft.targetDate = aiIntent.day === 'tomorrow'
-        ? new Date(Date.now() + 24 * 3600 * 1000 + 5.5 * 3600 * 1000).toISOString().slice(0, 10)
-        : ist.date;
-      draft.isToday = draft.targetDate === ist.date;
-      draft.status = aiIntent.status === 'on' ? 'on' : 'off';
-      pushState(sess, 'MENU_3_TARGET');
-      return await renderState();
+  // Fallback: Gemini Brain with Real Function Calling (understands natural language + calls APIs + chat history!)
+  const gemOut = await runBhartiGeminiWithTools({
+    message: msg,
+    history,
+    member,
+    executeTool: async (toolName, args) => {
+      if (toolName === 'get_student_due_list') {
+        if (!hasWaPerm(member, 'student_list')) return { error: 'Permission denied' };
+        const allU = await db.all('users').catch(() => []);
+        let stus = allU.filter((u) => String(u.role || '').toLowerCase() === 'student');
+        if (args.classFilter && args.classFilter !== 'ALL') stus = stus.filter((s) => matchesClassFilter(s.course, args.classFilter));
+        if (args.onlyDue) stus = stus.filter((s) => (Number(s.offlineDueFee) || 0) > 0);
+        if (args.query) {
+          const q = String(args.query).toLowerCase();
+          stus = stus.filter((s) => String(s.name || '').toLowerCase().includes(q) || String(s.roll || '').toLowerCase().includes(q) || String(s.phone || '').includes(q));
+        }
+        return { count: stus.length, students: stus.slice(0, 15).map((s) => ({ name: s.name, roll: s.roll, course: s.course, phone: s.phone, due: Number(s.offlineDueFee) || 0, status: s.status })) };
+      }
+      if (toolName === 'get_enquiries') {
+        if (!hasWaPerm(member, 'enquiries_list')) return { error: 'Permission denied' };
+        const ist = getIstNowParts();
+        let list = (await db.all('enquiries').catch(() => [])).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        if (args.onlyToday) list = list.filter((e) => String(e.createdAt || '').startsWith(ist.date));
+        return { count: list.length, enquiries: list.slice(0, 10).map((e) => ({ name: e.name, phone: e.phone, course: e.studentClass, message: e.message, contacted: Boolean(e.contacted) })) };
+      }
+      if (toolName === 'update_student_fee') {
+        if (!hasWaPerm(member, 'fee_update')) return { error: 'Permission denied' };
+        const stu = await findStudentByQuery(db, args.studentQuery);
+        if (!stu) return { error: 'Student not found' };
+        const cur = Number(stu.offlineDueFee) || 0;
+        const amt = Number(args.amount) || 0;
+        const nextDue = args.mode === 'clear' ? 0 : (args.mode === 'deposit' ? Math.max(0, cur - amt) : amt);
+        const dt = formatDateSlash(getIstNowParts().date);
+        await db.update('users', stu.id, { offlineDueFee: nextDue, dueDate: dt });
+        return { ok: true, name: stu.name, roll: stu.roll, previousDue: cur, newDue: nextDue, date: dt };
+      }
+      if (toolName === 'toggle_student_block') {
+        if (!hasWaPerm(member, 'block_student')) return { error: 'Permission denied' };
+        const stu = await findStudentByQuery(db, args.studentQuery);
+        if (!stu) return { error: 'Student not found' };
+        const nextStatus = args.block ? 'inactive' : 'active';
+        await db.update('users', stu.id, { status: nextStatus });
+        return { ok: true, name: stu.name, roll: stu.roll, status: nextStatus };
+      }
+      if (toolName === 'publish_portal_notice') {
+        if (!hasWaPerm(member, 'post_notice')) return { error: 'Permission denied' };
+        const aud = String(args.audience || 'all').toLowerCase();
+        const title = args.isHighAlert ? '🚨 BBCC High Alert' : '📢 BBCC Notice';
+        const bodyTxt = String(args.message || '').slice(0, 300);
+        if (typeof dispatchPushToSubs === 'function') {
+          await dispatchPushToSubs((s) => aud === 'all' || s.role === aud, { title, body: bodyTxt, icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }).catch(() => { });
+        }
+        if (typeof emitDbChange === 'function') emitDbChange('push_alert', { target: aud, title, body: bodyTxt, url: '/#/dash', byName: member.name || 'Admin' });
+        return { ok: true, audience: aud, title, body: bodyTxt };
+      }
+      if (toolName === 'add_useful_link') {
+        if (!hasWaPerm(member, 'add_link')) return { error: 'Permission denied' };
+        let url = String(args.url || '').trim();
+        if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+        const doc = { id: 'lnk_' + uid(), title: String(args.title || 'Link').slice(0, 120), url, category: String(args.category || 'All'), description: 'Added via BHARTI Gemini', byName: member.name || 'Admin', byRole: member.role || 'admin', byId: 'wa_' + ph, createdAt: new Date().toISOString() };
+        await db.insert('useful_links', doc);
+        if (typeof emitDbChange === 'function') emitDbChange('useful_links', { id: doc.id, title: doc.title });
+        return { ok: true, title: doc.title, url: doc.url, category: doc.category };
+      }
+      if (toolName === 'open_guided_menu') {
+        const map = { 1: 'MENU_1_CLASS', 2: 'MENU_2_CLASS', 3: 'MENU_3_TARGET', 4: 'MENU_4_FILTER', 5: 'MENU_5_SEARCH', 6: 'MENU_6_AUDIENCE', 7: 'MENU_7_LIST', 8: 'MENU_8_TITLE' };
+        const stName = map[Number(args.menuNum)];
+        if (stName) {
+          d.draft = {};
+          pushState(sess, stName, true);
+          await renderState();
+          return { __guidedHandled: true };
+        }
+      }
+      return { error: 'Unknown tool' };
     }
-    pushState(sess, map[aiIntent.menuNum], true);
-    return await renderState();
-  }
-  if (aiIntent && aiIntent.humanReply) {
-    await sendReply(String(aiIntent.humanReply).trim());
+  });
+  if (gemOut && gemOut.__guidedHandled) return { handled: true };
+  if (gemOut && gemOut.text) {
+    await sendReply(gemOut.text);
     return { handled: true };
   }
 

@@ -1296,10 +1296,69 @@
       }, 3200);
     }
     if ($('#adminMenuBtn')) {
-      $('#adminMenuBtn').onclick = () => { location.hash = '#/menu'; go(); };
+      $('#adminMenuBtn').onclick = () => {
+        if (S.user && (S.user.role === 'admin' || S.user.role === 'director')) openLeftMenuDrawer();
+        else { location.hash = '#/menu'; go(); }
+      };
     }
     ensureBhartiFab(true);
     ensureWaFab(Boolean(S.user));
+  }
+
+  function openLeftMenuDrawer() {
+    if (!S.user) return;
+    let bd = $('#bbccDrawerBackdrop');
+    let dr = $('#bbccLeftDrawer');
+    if (bd && dr) {
+      bd.classList.add('open');
+      dr.classList.add('open');
+      return;
+    }
+    bd = document.createElement('div');
+    bd.id = 'bbccDrawerBackdrop';
+    bd.className = 'bbcc-drawer-bd';
+    dr = document.createElement('aside');
+    dr.id = 'bbccLeftDrawer';
+    dr.className = 'bbcc-left-drawer';
+    const isAdm = S.user.role === 'admin';
+    const items = [
+      { sec: '📊 मुख्य डैशबोर्ड व पूछताछ' },
+      { ico: '🏠', t: 'Dashboard (Desktop View)', d: 'सभी आँकड़े, Enquiries और शॉर्टकट एक जगह', act: () => { location.hash = '#/dash'; go(); } },
+      { ico: '🤖', t: 'BHARTI AI से बात करें', d: 'Gemini जैसा AI सहायक — पढ़ाई व संस्थान जानकारी', act: () => openBhartiChat() },
+      { sec: '🎓 छात्र, फीस और लाइब्रेरी' },
+      { ico: '👥', t: 'Students & Fee/Due', d: 'नया एडमिशन, Roll No., बकाया फीस और Block/Unblock', act: () => { location.hash = '#/students'; go(); } },
+      { ico: '📚', t: 'E-Library & Series', d: 'PDF अपलोड, एडिट, लॉक/अनलॉक और डेली सीरीज़', act: () => { location.hash = '#/library'; go(); } },
+      { ico: '🎥', t: 'Live Class Studio', d: 'व्हाइटबोर्ड और स्क्रीन शेयर से लाइव क्लास पढ़ाएँ', act: () => openLiveStudioSheet() },
+      { ico: '📝', t: 'CBT MCQ Test Builder', d: 'ऑनलाइन MCQ टेस्ट बनाएँ और रिज़ल्ट पब्लिश करें', act: () => openMcqBuilderModal() },
+      { sec: '💬 WhatsApp (OpenWA) और ऑटोमेशन' },
+      { ico: '💬', t: 'OpenWA WhatsApp Hub', d: 'QR स्कैन, चैट सिंक, Due Reminder और Bill Photo', act: () => { location.hash = '#/openwa'; go(); } },
+      { ico: '🏫', t: 'Daily Class ON/OFF Alert', d: 'रोज़ क्लास से 30m/10m पहले ON/OFF पूछने की सेटिंग', act: () => { location.hash = '#/openwa'; go(); } },
+      { sec: '🔗 पोर्टल, नौकरी और सेटिंग्स' },
+      { ico: '🔗', t: 'Useful Links & Sarkari Jobs', d: 'छात्रों के लिए ज़रूरी लिंक और सरकारी नौकरी अपडेट', act: () => { location.hash = '#/links'; go(); } },
+      { ico: '⚙️', t: 'System Menu & Settings', d: `${isAdm ? 'Director/Teacher अधिकार, Push Notice, ' : ''}वेबसाइट सेटिंग्स और Database`, act: () => { location.hash = '#/menu'; go(); } },
+      { ico: '👤', t: 'My Profile & Password', d: 'अपना प्रोफ़ाइल फोटो, मोबाइल और पासवर्ड बदलें', act: () => { location.hash = '#/profile'; go(); } }
+    ];
+    dr.innerHTML = `<div class="bbcc-drawer-hd">
+      <div><b style="color:var(--gold);font-size:.98rem">☰ BBCC Control Menu</b><small class="mut" style="display:block;font-size:.72rem">${esc(S.user.name)} (${esc(ROLE[S.user.role] || S.user.role)})</small></div>
+      <button type="button" class="pill-btn" id="bbccDrawerClose">✕ बंद</button>
+    </div>
+    <div class="bbcc-drawer-body">${items.map((it, idx) => it.sec
+      ? `<div class="bbcc-drawer-sec">${esc(it.sec)}</div>`
+      : `<button type="button" class="bbcc-drawer-item" data-dr-idx="${idx}"><span class="di-ico">${it.ico}</span><span class="di-tx"><b>${esc(it.t)}</b><small>${esc(it.d)}</small></span></button>`).join('')}
+    </div>`;
+    document.body.appendChild(bd);
+    document.body.appendChild(dr);
+    const closeDr = () => { bd.classList.remove('open'); dr.classList.remove('open'); };
+    bd.onclick = closeDr;
+    $('#bbccDrawerClose', dr).onclick = closeDr;
+    dr.querySelectorAll('[data-dr-idx]').forEach((btn) => {
+      btn.onclick = () => {
+        const it = items[Number(btn.dataset.drIdx)];
+        closeDr();
+        if (it && it.act) it.act();
+      };
+    });
+    requestAnimationFrame(() => { bd.classList.add('open'); dr.classList.add('open'); });
   }
   let pendingOpenChatId = '';
   let pendingJoinLive = false;
@@ -3056,6 +3115,105 @@ function openComplaintModal() {
           canChat ? api('/bharti/live-requests').catch(() => ({ requests: [] })) : Promise.resolve({ requests: [] }),
           u.role === 'admin' ? api('/staff').catch(() => ({ staff: [] })) : Promise.resolve({ staff: [] })
         ]);
+        const dirUsers = (staffRes.staff || []).filter((x) => x.role === 'director');
+        const isDesktopAdmin = u.role === 'admin' || u.role === 'director';
+        if (isDesktopAdmin) {
+          v.innerHTML = `<div class="page dash-desktop">
+          <div class="dash-topbar">
+            <div class="dash-topbar-l">
+              <button type="button" class="dash-menu-trigger" id="dashLeftMenuBtn">☰ Menu</button>
+              <div>
+                <h2 style="margin:0;font-size:1.18rem">${u.role === 'director' ? '👔 Director' : '👑 Admin'} Desktop Dashboard <span class="live-dot">● Live</span></h2>
+                <div class="mut" style="font-size:.75rem">हर फीचर साफ-सुथरे सेक्शन में — बाईं तरफ ☰ Menu से भी सभी टूल्स खोल सकते हैं</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:7px;flex-wrap:wrap">
+              <a class="btn ghost sm" href="#/openwa">💬 OpenWA</a>
+              <button type="button" class="btn sm" id="btnDashBharti">🤖 BHARTI AI</button>
+            </div>
+          </div>
+
+          ${('Notification' in window && Notification.permission !== 'granted') ? `<div class="card" style="border-color:rgba(56,189,248,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div><b>🔔 Live Chat &amp; App Alerts चालू करें</b><div class="mut" style="font-size:.76rem">Student चैट या Enquiry आने पर तुरंत Push Notification पाएं</div></div>
+            <button type="button" class="btn sm" id="btnEnableStaffPush">🔔 चालू करें</button>
+          </div>` : ''}
+
+          <div class="grid g4">
+            <div class="stat" style="--i:1"><b data-n="${st.students}">0</b><small>🎓 कुल Students</small></div>
+            <div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
+            <div class="stat" style="--i:3"><b data-n="${st.directors || 0}">0</b><small>👔 Directors</small></div>
+            <div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library PDFs</small></div>
+          </div>
+
+          <div class="dash-hub-grid">
+            <div class="dash-hub-card" style="border-color:rgba(239,68,68,.42)">
+              <div>
+                <h3>🔴 Live Class &amp; CBT MCQ Test</h3>
+                <p class="hub-desc"><b>किस काम के लिए:</b> Whiteboard/Screen Share से लाइव पढ़ाने व ऑनलाइन MCQ टेस्ट लेने के लिए।</p>
+              </div>
+              <div class="dash-hub-actions">
+                <button type="button" class="btn sm" id="btnOpenLiveStudio" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🎥 Live Class</button>
+                <button type="button" class="btn sm" id="btnOpenMcqBuilder" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">📝 CBT MCQ Test</button>
+              </div>
+            </div>
+
+            <div class="dash-hub-card" id="openWaDashCard" style="border-color:rgba(34,197,94,.45)">
+              <div>
+                <h3>🟢 WhatsApp (OpenWA) &amp; BHARTI</h3>
+                <p class="hub-desc" id="openWaDashStatus">⏳ Gateway status check हो रहा है...</p>
+              </div>
+              <div class="dash-hub-actions" id="openWaDashAction">
+                <a class="btn sm owa-btn" href="#/openwa">💬 OpenWA Hub खोलें</a>
+              </div>
+            </div>
+
+            <div class="dash-hub-card" style="border-color:rgba(245,197,66,.4)">
+              <div>
+                <h3>🎓 Students, Fee &amp; E-Library</h3>
+                <p class="hub-desc"><b>किस काम के लिए:</b> नया एडमिशन, बकाया फीस अपडेट, Block/Unblock और PDF/Series अनलॉक करने के लिए।</p>
+              </div>
+              <div class="dash-hub-actions">
+                <a class="btn ghost sm" href="#/students">👥 Students</a>
+                <a class="btn ghost sm" href="#/library">📚 Library</a>
+                <button type="button" class="btn ghost sm" id="btnOpenUsefulLinks">🔗 Useful Links</button>
+              </div>
+            </div>
+
+            <div class="dash-hub-card" id="instUsersCard" style="border-color:rgba(56,189,248,.42)">
+              <div>
+                <h3>📲 Installed App &amp; Staff Control</h3>
+                <p class="hub-desc" id="instUsersSum">ऐप यूज़र्स व सेटिंग्स लोड हो रही हैं...</p>
+              </div>
+              <div class="dash-hub-actions">
+                <button type="button" class="btn ghost sm" id="btnShowInstList">👥 App Users</button>
+                ${u.role === 'admin' ? '<button type="button" class="btn sm" id="btnSendAppUpdate">🚀 App Update</button><button type="button" class="btn ghost sm" id="dashOpenDirMenu">👔 Director (' + dirUsers.length + ')</button>' : ''}
+              </div>
+              <div id="instUsersList" style="display:none;margin-top:8px;max-height:200px;overflow-y:auto"></div>
+            </div>
+          </div>
+
+          <div class="dash-split-grid">
+            <div class="dash-panel">
+              ${liveReqs.length ? `<h3 style="color:var(--blue);margin-bottom:8px">💬 Live Chat Requests (${liveReqs.length})</h3>
+              ${liveReqs.map((lr, idx) => {
+                const lastMsg = (lr.messages || []).slice(-1)[0];
+                return `<div class="row" data-bh-req="${esc(lr.id)}" style="--i:${idx};border-color:${lr.mode === 'waiting_staff' ? 'rgba(245,197,66,.55)' : 'rgba(52,211,153,.45)'}">
+                  <div class="av" style="background:rgba(56,189,248,.2);color:var(--blue)">${lr.mode === 'waiting_staff' ? '🔔' : '💬'}</div>
+                  <div class="tx"><b>${esc(lr.userName || 'Visitor/Student')} ${lr.userRoll ? '(' + esc(lr.userRoll) + ')' : ''}</b><small>${lastMsg ? esc(lastMsg.text) : 'Live chat request'}</small></div>
+                  <span class="tag ${lr.mode === 'live_connected' ? 'open' : 'lock'}">${lr.mode === 'live_connected' ? '🟢 Connected' : '⏳ Reply करें'}</span>
+                </div>`;
+              }).join('')}` : ''}
+              ${canEnq ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.length ? '<button type="button" class="btn sm ghost" id="btnSendEnqWaDash">📲 WA पर भेजें</button>' : ''}</div>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}` : ''}
+              ${canCmp ? `<h3 style="margin-top:14px">🆘 छात्र शिकायतें (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.slice(0, 5).map(cmpRow).join('') || '<div class="empty"><big>✅</big>कोई नई शिकायत नहीं है</div>'}` : ''}
+            </div>
+
+            <div class="dash-panel">
+              ${canStu ? `<h3>🎓 नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}` : ''}
+              <h3 style="margin-top:14px">📚 Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}
+            </div>
+          </div>
+          </div>`;
+        } else {
         const liveClassCard = `<div class="card" style="border-color:rgba(239,68,68,.55);background:linear-gradient(135deg,rgba(239,68,68,.16),rgba(11,20,40,.94));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;--i:0">
         <div>
           <b style="color:#fca5a5">🔴 Live Class Studio (Whiteboard + Screen Share + Record)</b>
@@ -3066,69 +3224,22 @@ function openComplaintModal() {
           <button type="button" class="btn sm" id="btnOpenLiveStudio" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🎥 Live Class शुरू करें</button>
         </div>
       </div>`;
-        const menuCard = hasAnyMenuPerm() ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>☰ System Menu (Setting, Director, Teacher, Student &amp; DB)</b><div class="mut">सभी सेटिंग्स, Director Access, BHARTI Prompt और Database यहाँ खोलें</div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost sm" id="btnOpenUsefulLinks">🔗 Useful Links</button><a href="#/menu" class="btn sm">☰ Menu</a></div></div>` : '';
-        const cmps = cmp.complaints || [];
-        const liveReqs = liveRes.requests || [];
-        const dirUsers = (staffRes.staff || []).filter((x) => x.role === 'director');
-        const dirDashCard = u.role === 'admin' ? `<div class="card" style="border-color:rgba(196,163,255,.45);--i:0">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-          <div><b style="color:#c4a3ff">👔 Director Access Control (${dirUsers.length} Directors)</b><div class="mut" style="font-size:.78rem">किसे कौन-सा Feature इस्तेमाल करने की अनुमति है — यहाँ से चुनें</div></div>
-          <button type="button" class="btn sm" id="dashOpenDirMenu">👔 Director Setting</button>
-        </div>
-        ${dirUsers.length ? dirUsers.map((dr) => {
-          const onCount = Object.values(dr.permissions || {}).filter(Boolean).length;
-          return `<div class="row" data-dash-dir="${esc(dr.id)}" style="margin-bottom:6px">
-            <div class="av">${dr.photoUrl ? `<img src="${esc(dr.photoUrl)}" alt="">` : init(dr.name)}</div>
-            <div class="tx"><b>${esc(dr.name)}</b><small>${esc(dr.email || '@' + dr.username)} • ${onCount} Features Allowed</small></div>
-            <span class="tag ${dr.status === 'inactive' ? 'off' : 'open'}">${dr.status === 'inactive' ? 'बंद' : 'Active'}</span>
-          </div>`;
-        }).join('') : '<div class="mut">अभी कोई Director अकाउंट नहीं बना है — Menu → Director Setting में जोड़ें।</div>'}
-      </div>` : '';
-
-        const instCard = (u.role === 'admin' || u.role === 'director') ? `<div class="card" id="instUsersCard" style="border-color:rgba(56,189,248,.45);--i:0">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-            <div><b style="color:var(--blue)">📲 Installed App Users</b><div class="mut" style="font-size:.76rem" id="instUsersSum">लोड हो रहा है...</div></div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="btn ghost sm" id="btnShowInstList">👥 सूची देखें</button>
-              ${u.role === 'admin' ? '<button type="button" class="btn sm" id="btnSendAppUpdate">🚀 Update भेजें</button>' : ''}
-            </div>
-          </div>
-          <div id="instUsersList" style="display:none;margin-top:8px;max-height:240px;overflow-y:auto"></div>
-        </div>` : '';
-
-        const openWaCard = (u.role === 'admin' || u.role === 'director') ? `<div class="card" id="openWaDashCard" style="border-color:rgba(34,197,94,.5);background:linear-gradient(135deg,rgba(34,197,94,.12),rgba(11,20,40,.95));--i:0">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-            <div>
-              <b style="color:#4ade80">🟢 OpenWA Gateway (WhatsApp Automation)</b>
-              <div class="mut" style="font-size:.76rem" id="openWaDashStatus">⏳ Gateway status check हो रहा है...</div>
-            </div>
-            <div id="openWaDashAction" style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn ghost sm" href="#/openwa">💬 OpenWA Tab</a></div>
-          </div>
-        </div>` : '';
-
+        const menuCard = hasAnyMenuPerm() ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>☰ System Menu</b><div class="mut">सभी सेटिंग्स यहाँ खोलें</div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost sm" id="btnOpenUsefulLinks">🔗 Useful Links</button><a href="#/menu" class="btn sm">☰ Menu</a></div></div>` : '';
         v.innerHTML = `<div class="page"><h2>Dashboard <span class="live-dot">● Live Sync</span></h2>
         ${('Notification' in window && Notification.permission !== 'granted') ? `<div class="card" style="border-color:rgba(56,189,248,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;--i:0">
-          <div><b>🔔 Live Chat &amp; App Alerts चालू करें</b><div class="mut" style="font-size:.78rem">कोई Student चैट करे तो तुरंत Push Notification पाएं (क्लिक पर सीधी चैट खुलेगी)</div></div>
+          <div><b>🔔 Live Chat &amp; App Alerts चालू करें</b><div class="mut" style="font-size:.78rem">कोई Student चैट करे तो तुरंत Push Notification पाएं</div></div>
           <button type="button" class="btn sm" id="btnEnableStaffPush">🔔 चालू करें</button>
         </div>` : ''}
-        ${liveClassCard}${openWaCard}${menuCard}${instCard}${dirDashCard}
-        ${liveReqs.length ? `<div class="card" style="border-color:rgba(56,189,248,.65);background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(11,20,40,.94));--i:0">
-          <h3 style="color:var(--blue);margin-bottom:8px">💬 Live Chat Requests — कोई आपसे बात करना चाहता है (${liveReqs.length})</h3>
-          ${liveReqs.map((lr, idx) => {
-          const lastMsg = (lr.messages || []).slice(-1)[0];
-          return `<div class="row" data-bh-req="${esc(lr.id)}" style="--i:${idx};border-color:${lr.mode === 'waiting_staff' ? 'rgba(245,197,66,.55)' : 'rgba(52,211,153,.45)'}">
-              <div class="av" style="background:rgba(56,189,248,.2);color:var(--blue)">${lr.mode === 'waiting_staff' ? '🔔' : '💬'}</div>
-              <div class="tx"><b>${esc(lr.userName || 'Visitor/Student')} ${lr.userRoll ? '(' + esc(lr.userRoll) + ')' : ''}</b><small>${lastMsg ? esc(lastMsg.text) : 'Live chat request'}</small></div>
-              <span class="tag ${lr.mode === 'live_connected' ? 'open' : 'lock'}">${lr.mode === 'live_connected' ? '🟢 Connected' : '⏳ Reply करें'}</span>
-            </div>`;
-        }).join('')}
-        </div>` : ''}
+        ${liveClassCard}${menuCard}
         <div class="grid g4"><div class="stat" style="--i:1"><b data-n="${st.students}">0</b><small>🎓 Students</small></div><div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
         <div class="stat" style="--i:3"><b data-n="${st.directors || 0}">0</b><small>👔 Directors</small></div><div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library</small></div></div>
         ${canCmp ? `<h3 style="margin-top:18px">🆘 छात्र शिकायतें (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.slice(0, 6).map(cmpRow).join('') || '<div class="empty"><big>✅</big>कोई नई शिकायत नहीं है</div>'}` : ''}
-        ${canEnq ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:18px"><h3 style="margin:0">📩 नई Enquiries (${eq.enquiries.length})</h3>${(u.role === 'admin' || u.role === 'director') && eq.enquiries.length ? '<button type="button" class="btn sm ghost" id="btnSendEnqWaDash">📲 सभी को Admin/Director WA पर भेजें</button>' : ''}</div>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}` : ''}
+        ${canEnq ? `<h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}` : ''}
         ${canStu ? `<h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}` : ''}
         <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
+        }
+        if ($('#dashLeftMenuBtn')) $('#dashLeftMenuBtn').onclick = openLeftMenuDrawer;
+        if ($('#btnDashBharti')) $('#btnDashBharti').onclick = () => openBhartiChat();
         if ($('#btnOpenLiveStudio')) $('#btnOpenLiveStudio').onclick = openLiveStudioSheet;
         if ($('#btnOpenMcqBuilder')) $('#btnOpenMcqBuilder').onclick = openMcqBuilderModal;
         if ($('#btnOpenUsefulLinks')) $('#btnOpenUsefulLinks').onclick = () => { location.hash = '#/links'; go(); };
