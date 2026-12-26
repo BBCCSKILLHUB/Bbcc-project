@@ -638,3 +638,8 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .bbcc-drawer-item .di-ico{width:32px;height:32px;border-radius:10px;background:rgba(255,255,255,.07);display:grid;place-items:center;font-size:1.05rem;flex:none}
 .bbcc-drawer-item .di-tx b{display:block;font-size:.84rem;line-height:1.2}
 .bbcc-drawer-item .di-tx small{display:block;font-size:.7rem;color:var(--mut);line-height:1.25;margin-top:2px}
+.desk-grid-list{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:740px){.desk-grid-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1120px){.desk-grid-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.desk-grid-list .row{margin-bottom:0;height:100%}
+@media(min-width:860px){.owa-tabs{flex-wrap:wrap}.owa-tabs button{flex:1 1 auto;min-width:130px}.owa-split{grid-template-columns:340px 1fr}}

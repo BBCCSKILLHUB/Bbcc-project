@@ -1305,6 +1305,26 @@
     ensureWaFab(Boolean(S.user));
   }
 
+  function isDeskAdmin() {
+    return Boolean(S.user && (S.user.role === 'admin' || S.user.role === 'director'));
+  }
+  function staffTopbarHtml(title, subtitle, rightHtml = '') {
+    const desk = isDeskAdmin();
+    return `<div class="dash-topbar">
+      <div class="dash-topbar-l">
+        ${desk ? '<button type="button" class="dash-menu-trigger" data-open-left-drawer>☰ Menu</button>' : ''}
+        <div>
+          <h2 style="margin:0;font-size:1.15rem">${title} <span class="live-dot">● Live</span></h2>
+          ${subtitle ? `<div class="mut" style="font-size:.75rem">${subtitle}</div>` : ''}
+        </div>
+      </div>
+      <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">${rightHtml}</div>
+    </div>`;
+  }
+  function bindLeftDrawerBtns(root = document) {
+    root.querySelectorAll('[data-open-left-drawer]').forEach((b) => { b.onclick = openLeftMenuDrawer; });
+  }
+
   function openLeftMenuDrawer() {
     if (!S.user) return;
     let bd = $('#bbccDrawerBackdrop');
@@ -3480,11 +3500,10 @@ function openComplaintModal() {
         }).join('') : '<div class="empty"><big>💼</big>अभी कोई सक्रिय Sarkari Job नहीं है।<br>BHARTI ऑटोमेशन हर घंटे नई अपडेट जोड़ेगी।</div>'}
       `;
 
-      v.innerHTML = `<div class="page">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-          <h2 style="margin:0">🔗 Useful Links &amp; 💼 Jobs <span class="live-dot">● Live</span></h2>
-        </div>
-        <div class="auth-tabs" style="max-width:360px;margin-bottom:12px">
+      const desk = isDeskAdmin();
+      v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
+        ${staffTopbarHtml('🔗 Useful Links &amp; 💼 Sarkari Jobs', 'सरकारी बोर्ड लिंक्स, नई नौकरी व रिज़ल्ट अपडेट — किस काम के लिए कौन-सा लिंक है', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
+        <div class="auth-tabs" style="max-width:420px;margin-bottom:12px">
           <button type="button" class="${activeTab === 'links' ? 'on' : ''}" id="tabUlinks">🔗 Useful Links (${list.length})</button>
           <button type="button" class="${activeTab === 'jobs' ? 'on' : ''}" id="tabSjobs">💼 Sarkari Jobs (${jobs.length})</button>
         </div>
@@ -3531,6 +3550,7 @@ function openComplaintModal() {
         <div id="paneSjobs" style="display:${activeTab === 'jobs' ? 'block' : 'none'}">${jobsHtml}</div>
       </div>`;
 
+      bindLeftDrawerBtns(v);
       $('#tabUlinks').onclick = () => { activeTab = 'links'; $('#tabUlinks').classList.add('on'); $('#tabSjobs').classList.remove('on'); $('#paneUlinks').style.display = 'block'; $('#paneSjobs').style.display = 'none'; };
       if ($('#btnGoToWebsite')) $('#btnGoToWebsite').onclick = () => { window.__bbccShowSite = true; location.hash = ''; websiteHome(false); };
       $('#tabSjobs').onclick = () => { activeTab = 'jobs'; $('#tabSjobs').classList.add('on'); $('#tabUlinks').classList.remove('on'); $('#paneSjobs').style.display = 'block'; $('#paneUlinks').style.display = 'none'; };
@@ -3686,12 +3706,18 @@ function openComplaintModal() {
     const canManage = hasPerm('students_manage');
     const canGrant = hasPerm('access_grant') || S.user.role === 'teacher';
     v = v || $('#view');
-    v.innerHTML = `<div class="page"><h2>Students <span class="live-dot">● Live</span></h2>${canGrant ? '<p class="mut">Student पर क्लिक करके E-Library / Series का Access या Notice / Due Fee सेट कर सकते हैं।</p>' : '<p class="mut">👁️ सिर्फ देखने के लिए।</p>'}<div class="search"><input id="q" placeholder="🔍 नाम, मोबाइल, Roll No. या Course खोजें"></div><div id="list">${skel}</div></div>${canManage ? '<button class="btn fab" id="add">＋</button>' : ''}`;
+    const desk = isDeskAdmin();
+    v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
+      ${staffTopbarHtml('🎓 Students &amp; Fee Control', canGrant ? 'छात्र जोड़ें, बकाया फीस अपडेट करें, Block/Unblock और E-Library Access दें' : 'छात्र सूची देखें', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
+      <div class="search"><input id="q" placeholder="🔍 नाम, मोबाइल, Roll No. या Course खोजें"></div>
+      <div id="list">${skel}</div>
+    </div>${canManage ? '<button class="btn fab" id="add">＋</button>' : ''}`;
+    bindLeftDrawerBtns(v);
     let all = [];
     const draw = () => {
       const q = $('#q').value.trim().toLowerCase();
       const l = all.filter((s) => !q || [s.name, s.phone, s.roll, s.course, s.fatherName].join(' ').toLowerCase().includes(q));
-      $('#list').innerHTML = (l.length ? `<p class="mut">${l.length} Student</p>` + l.map(stuRow).join('') : '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>');
+      $('#list').innerHTML = (l.length ? `<p class="mut" style="margin:0 0 8px">${l.length} Student</p><div class="${desk ? 'desk-grid-list' : ''}">${l.map(stuRow).join('')}</div>` : '<div class="empty"><big>🎓</big>कोई Student नहीं मिला</div>');
       bindRows($('#list'), all, []);
     };
     try { all = (await api('/students')).students; draw(); } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
@@ -3825,24 +3851,28 @@ function openComplaintModal() {
   async function vLibrary(v) {
     const canUpload = S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('library_manage');
     v = v || $('#view');
-    v.innerHTML = `<div class="page"><h2>📚 Digital E-Library</h2>
-    <div class="auth-tabs" style="max-width:360px">
-      <button type="button" class="on" id="libTabBooks">📕 E-Books &amp; PDFs</button>
-      <button type="button" id="libTabSeries">🗂️ E-Book Series</button>
-    </div>
-    <div class="search"><input id="q" placeholder="🔍 नाम, विषय या लेखक खोजें"></div>
-    <div id="list">${skel}</div></div>${canUpload ? '<button class="btn fab" id="add">＋</button>' : ''}`;
+    const desk = isDeskAdmin();
+    v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
+      ${staffTopbarHtml('📚 Digital E-Library &amp; Series', 'PDF नोट्स, ई-बुक और डेली सीरीज़ अपलोड, एडिट व लॉक/अनलॉक करें', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
+      <div class="auth-tabs" style="max-width:420px">
+        <button type="button" class="on" id="libTabBooks">📕 E-Books &amp; PDFs</button>
+        <button type="button" id="libTabSeries">🗂️ E-Book Series</button>
+      </div>
+      <div class="search"><input id="q" placeholder="🔍 नाम, विषय या लेखक खोजें"></div>
+      <div id="list">${skel}</div>
+    </div>${canUpload ? '<button class="btn fab" id="add">＋</button>' : ''}`;
+    bindLeftDrawerBtns(v);
 
     let books = [], seriesList = [], activeTab = 'books';
     const draw = () => {
       const q = $('#q').value.trim().toLowerCase();
       if (activeTab === 'books') {
         const l = books.filter((i) => !q || (i.title + ' ' + i.subject + ' ' + i.byName).toLowerCase().includes(q));
-        $('#list').innerHTML = l.length ? l.map(libRow).join('') : `<div class="empty"><big>📕</big>अभी कोई बुक नहीं है।${canUpload ? '<br>＋ दबाकर नई E-Book / PDF डालें।' : ''}</div>`;
+        $('#list').innerHTML = l.length ? `<div class="${desk ? 'desk-grid-list' : ''}">${l.map(libRow).join('')}</div>` : `<div class="empty"><big>📕</big>अभी कोई बुक नहीं है।${canUpload ? '<br>＋ दबाकर नई E-Book / PDF डालें।' : ''}</div>`;
         bindRows($('#list'), [], books, [], []);
       } else {
         const l = seriesList.filter((i) => !q || (i.title + ' ' + i.subject).toLowerCase().includes(q));
-        $('#list').innerHTML = l.length ? l.map(seriesRow).join('') : `<div class="empty"><big>🗂️</big>अभी कोई E-Book Series नहीं है।${canUpload ? '<br>＋ दबाकर नई Series बनाएं।' : ''}</div>`;
+        $('#list').innerHTML = l.length ? `<div class="${desk ? 'desk-grid-list' : ''}">${l.map(seriesRow).join('')}</div>` : `<div class="empty"><big>🗂️</big>अभी कोई E-Book Series नहीं है।${canUpload ? '<br>＋ दबाकर नई Series बनाएं।' : ''}</div>`;
         bindRows($('#list'), [], [], [], seriesList);
       }
     };
@@ -4277,17 +4307,16 @@ function openComplaintModal() {
     }
     if (!tabs.some((t) => t[0] === menuActiveTab)) menuActiveTab = tabs[0][0];
 
+    const desk = isDeskAdmin();
     v.innerHTML = `
-    <div class="page">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
-        <h2 style="margin:0">☰ System Menu <span class="live-dot">● Live Sync</span></h2>
-        <a href="#/dash" class="btn ghost sm">← Dashboard</a>
-      </div>
+    <div class="page${desk ? ' dash-desktop' : ''}">
+      ${staffTopbarHtml('⚙️ System Menu &amp; Settings', 'Push Notification, Website सेटिंग, Director/Teacher अधिकार और Database', '<a href="#/dash" class="btn ghost sm">← Dashboard</a>')}
       <div class="menu-subtabs" id="menuSubTabs">
         ${tabs.map((t) => `<button type="button" class="menu-tab${menuActiveTab === t[0] ? ' on' : ''}" data-mtab="${esc(t[0])}">${t[1]}</button>`).join('')}
       </div>
       <div id="menuBody">${skel}</div>
     </div>`;
+    bindLeftDrawerBtns(v);
 
     const body = $('#menuBody', v);
     v.querySelectorAll('[data-mtab]').forEach((b) => {
@@ -5074,7 +5103,8 @@ function openComplaintModal() {
         ? `🟢 Online • ${st.phone ? '+' + esc(st.phone) : esc(st.name || 'WhatsApp Ready')}`
         : (st.state === 'qr' ? '📷 QR तैयार है — स्कैन करें' : (st.state === 'connecting' ? '⏳ कनेक्ट हो रहा है...' : '⚪ Disconnected — QR स्कैन करें'));
 
-      v.innerHTML = `<div class="page">
+      v.innerHTML = `<div class="page dash-desktop">
+        ${staffTopbarHtml('💬 OpenWA WhatsApp Business', 'QR कनेक्ट, लाइव चैट, Auto Fee Reminder, Class ON/OFF अलर्ट और Admin/Director कंट्रोल', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
         <div class="owa-shell">
           <div class="owa-topbar">
             <div class="owa-brand">
@@ -5457,6 +5487,7 @@ function openComplaintModal() {
         v.querySelectorAll('[data-owa-jid]').forEach((r) => { r.style.display = !q || (r.dataset.search || '').includes(q) ? 'flex' : 'none'; });
       };
       if ($('#btnOwaRefreshChats', v)) $('#btnOwaRefreshChats', v).onclick = () => loadOpenWa();
+      bindLeftDrawerBtns(v);
 
       const saveToggles = async () => {
         try {
