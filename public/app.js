@@ -1189,7 +1189,9 @@
 
     bindEnquiryContainer($('#inlineEnqWrap'), null);
     loadPublicLibraryGrid();
-    ensureBhartiFab(true);
+    if ($('#wBhartiTop')) $('#wBhartiTop').style.display = S.user ? 'none' : '';
+    ensureBhartiFab(!S.user);
+    ensureWaFab(false);
 
     // Auto pop-up Enquiry Form on Website Open (once per session)
     if (autoPopup && !S.user) {
@@ -1427,8 +1429,8 @@
         else { location.hash = '#/menu'; go(); }
       };
     }
-    ensureBhartiFab(true);
-    ensureWaFab(Boolean(S.user));
+    ensureBhartiFab(false);
+    ensureWaFab(false);
   }
 
   function isDeskAdmin() {
@@ -1469,8 +1471,7 @@
     const isAdm = S.user.role === 'admin';
     const items = [
       { sec: '📊 मुख्य डैशबोर्ड व पूछताछ' },
-      { ico: '🏠', t: 'Dashboard (Desktop View)', d: 'सभी आँकड़े, Enquiries और शॉर्टकट एक जगह', act: () => { location.hash = '#/dash'; go(); } },
-      { ico: '🤖', t: 'BHARTI AI से बात करें', d: 'Gemini जैसा AI सहायक — पढ़ाई व संस्थान जानकारी', act: () => openBhartiChat() },
+      { ico: '🏠', t: 'Dashboard (Desktop View)', d: 'चार्ट, आँकड़े, Enquiries और शॉर्टकट एक जगह', act: () => { location.hash = '#/dash'; go(); } },
       { sec: '🎓 छात्र, फीस और लाइब्रेरी' },
       { ico: '👥', t: 'Students & Fee/Due', d: 'नया एडमिशन, Roll No., बकाया फीस और Block/Unblock', act: () => { location.hash = '#/students'; go(); } },
       { ico: '📚', t: 'E-Library & Series', d: 'PDF अपलोड, एडिट, लॉक/अनलॉक और डेली सीरीज़', act: () => { location.hash = '#/library'; go(); } },
@@ -3377,8 +3378,7 @@ function openComplaintModal() {
               </div>
             </div>
             <div style="display:flex;gap:7px;flex-wrap:wrap">
-              <a class="btn ghost sm" href="#/openwa">💬 OpenWA</a>
-              <button type="button" class="btn sm" id="btnDashBharti">🤖 BHARTI AI</button>
+              <a class="btn sm owa-btn" href="#/openwa">💬 OpenWA Hub</a>
             </div>
           </div>
 
@@ -3491,22 +3491,10 @@ function openComplaintModal() {
 
           <div class="dash-split-grid">
             <div class="dash-panel">
-              ${liveReqs.length ? `<h3 style="color:var(--blue);margin-bottom:8px">💬 Live Chat Requests (${liveReqs.length})</h3>
-              ${liveReqs.map((lr, idx) => {
-                const lastMsg = (lr.messages || []).slice(-1)[0];
-                return `<div class="row" data-bh-req="${esc(lr.id)}" style="--i:${idx};border-color:${lr.mode === 'waiting_staff' ? 'rgba(245,197,66,.55)' : 'rgba(52,211,153,.45)'}">
-                  <div class="av" style="background:rgba(56,189,248,.2);color:var(--blue)">${lr.mode === 'waiting_staff' ? '🔔' : '💬'}</div>
-                  <div class="tx"><b>${esc(lr.userName || 'Visitor/Student')} ${lr.userRoll ? '(' + esc(lr.userRoll) + ')' : ''}</b><small>${lastMsg ? esc(lastMsg.text) : 'Live chat request'}</small></div>
-                  <span class="tag ${lr.mode === 'live_connected' ? 'open' : 'lock'}">${lr.mode === 'live_connected' ? '🟢 Connected' : '⏳ Reply करें'}</span>
-                </div>`;
-              }).join('')}` : ''}
               ${canEnq ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.length ? '<button type="button" class="btn sm ghost" id="btnSendEnqWaDash">📲 WA पर भेजें</button>' : ''}</div>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}` : ''}
-              ${canCmp ? `<h3 style="margin-top:14px">🆘 छात्र शिकायतें (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.slice(0, 5).map(cmpRow).join('') || '<div class="empty"><big>✅</big>कोई नई शिकायत नहीं है</div>'}` : ''}
             </div>
-
             <div class="dash-panel">
-              ${canStu ? `<h3>🎓 नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}` : ''}
-              <h3 style="margin-top:14px">📚 Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}
+              ${canCmp ? `<h3>🆘 छात्र शिकायतें (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.slice(0, 6).map(cmpRow).join('') || '<div class="empty"><big>✅</big>कोई नई शिकायत नहीं है</div>'}` : '<div class="empty"><big>✅</big>सब कुछ सुचारू चल रहा है</div>'}
             </div>
           </div>
           </div>`;
@@ -8133,8 +8121,8 @@ Code: ${code}
           __liveWxState = wx;
           const badge = document.getElementById('bbccThemePill');
           if (badge) {
-            const lbl = wx.mode === 'rain' ? '🌧️ Barish' : (wx.mode === 'snow' ? '❄️ Barf' : (wx.mode === 'fire' ? '🔥 Dhoop/Aag' : '🍃 Patta'));
-            badge.textContent = (wx.temp !== null ? `${wx.temp}°C • ` : '') + lbl;
+            const lbl = wx.mode === 'rain' ? '🌧️ Barish' : (wx.mode === 'snow' ? '❄️ Barf' : (wx.mode === 'fire' ? '🔥 Dhoop' : '🍃 Patta'));
+            badge.textContent = `${th.label} • ${wx.temp !== null ? wx.temp + '°C ' : ''}${lbl}`;
           }
           startLiveThemeCanvas(th, wx);
         }).catch(() => { });
