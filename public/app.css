@@ -692,10 +692,15 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .stu-hub-tile span{font-size:1.35rem}
 .stu-hub-tile b{font-size:.88rem}
 .stu-hub-tile small{font-size:.7rem;color:var(--mut)}
-.title-marquee-wrap{overflow:hidden;white-space:nowrap;width:100%}
-.title-marquee{display:inline-block;padding-left:0;animation:bbccMarquee 9s linear infinite}
+.title-marquee-wrap{overflow:hidden;white-space:nowrap;width:100%;max-width:100%}
+.row .tx .title-marquee,.title-marquee{display:inline-block;width:max-content;overflow:visible;text-overflow:clip;padding-left:0;animation:bbccMarquee 10s linear infinite;will-change:transform}
 .row:hover .title-marquee{animation-play-state:paused}
-@keyframes bbccMarquee{0%,15%{transform:translateX(0)}85%,100%{transform:translateX(-45%)}}
+@keyframes bbccMarquee{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(-50%)}}
+.lib-row-actions{display:flex;gap:6px;align-items:center;flex:none;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:520px){
+  .lib-row-actions{flex-direction:column;align-items:flex-end;gap:4px}
+  .lib-row-actions .btn.sm{padding:4px 8px;font-size:.72rem}
+}
 body.no-tabs #view,html.app-mode body.no-tabs #view{padding-bottom:calc(22px + env(safe-area-inset-bottom))}
 html.desk-app-mode .dash-hub-grid{grid-template-columns:repeat(2,minmax(260px,1fr))}
 html.desk-app-mode .dash-charts-grid{grid-template-columns:.95fr 1.25fr}

@@ -1714,7 +1714,7 @@
   const libRow = (it, i) => {
     const saved = it.unlocked && isSavedInApp('book', it.id);
     const statusTag = it.unlocked
-      ? `<div style="display:flex;gap:4px;align-items:center;flex:none"><span class="tag open">🔓 अनलॉक</span>${it.kind !== 'link' ? `<button type="button" class="btn sm ${saved ? 'ghost' : ''}" data-app-dl="book:${esc(it.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? '✅ App Saved' : '📥 Download'}</button>` : ''}</div>`
+      ? `<div class="lib-row-actions"><span class="tag open">🔓 अनलॉक</span>${it.kind !== 'link' ? `<button type="button" class="btn sm ${saved ? 'ghost' : ''}" data-app-dl="book:${esc(it.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? '✅ App Saved' : '📥 Download'}</button>` : ''}</div>`
       : `<span class="tag lock">🔒 ₹${Number(it.price) || 0}</span>`;
     const titleHtml = String(it.title || '').length > 26
       ? `<div class="title-marquee-wrap"><b class="title-marquee">${esc(it.title)} &nbsp;&nbsp;•&nbsp;&nbsp; ${esc(it.title)}</b></div>`
@@ -1724,7 +1724,7 @@
   const seriesRow = (sr, i) => {
     const saved = sr.unlocked && isSavedInApp('series', sr.id);
     const statusTag = sr.unlocked
-      ? `<div style="display:flex;gap:4px;align-items:center;flex:none"><span class="tag open">🔓 अनलॉक</span><button type="button" class="btn sm ${saved ? 'ghost' : ''}" data-app-dl="series:${esc(sr.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? '✅ App Saved' : '📥 Download'}</button></div>`
+      ? `<div class="lib-row-actions"><span class="tag open">🔓 अनलॉक</span><button type="button" class="btn sm ${saved ? 'ghost' : ''}" data-app-dl="series:${esc(sr.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? '✅ App Saved' : '📥 Download'}</button></div>`
       : `<span class="tag lock">🔒 ₹${Number(sr.price) || 0}</span>`;
     const srTitleHtml = String(sr.title || '').length > 24
       ? `<div class="title-marquee-wrap"><b class="title-marquee">✨ ${esc(sr.title)} &nbsp;&nbsp;•&nbsp;&nbsp; ✨ ${esc(sr.title)}</b></div>`
@@ -4381,8 +4381,11 @@ function openComplaintModal() {
     const canUpload = S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('library_manage');
     v = v || $('#view');
     const desk = isDeskAdmin();
+    const libSub = canUpload
+      ? 'PDF नोट्स, ई-बुक और डेली सीरीज़ अपलोड, एडिट व लॉक/अनलॉक करें'
+      : 'अपनी क्लास की E-Books, PDF नोट्स और सीरीज़ पढ़ें व ऐप में ऑफ़लाइन सेव करें';
     v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
-      ${staffTopbarHtml('📚 Digital E-Library &amp; Series', 'PDF नोट्स, ई-बुक और डेली सीरीज़ अपलोड, एडिट व लॉक/अनलॉक करें', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
+      ${staffTopbarHtml('📚 Digital E-Library &amp; Series', libSub, '<a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
       <div class="auth-tabs" style="max-width:420px">
         <button type="button" class="on" id="libTabBooks">📕 E-Books &amp; PDFs</button>
         <button type="button" id="libTabSeries">🗂️ E-Book Series</button>
