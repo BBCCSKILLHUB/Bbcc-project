@@ -5368,7 +5368,7 @@ function openComplaintModal() {
           const pCount = isDir ? Object.values(s.permissions || {}).filter(Boolean).length : 0;
           return `<div class="row" data-st="${esc(s.id)}" style="--i:${i}">
               <div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div>
-              <div class="tx"><b>${esc(s.name)}</b><small>${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}${isDir ? ` • ${pCount} Features Allowed` : ''}</small></div>
+              <div class="tx"><b>${esc(s.name)}</b><small>${s.phone ? '📱 ' + esc(s.phone) + ' • ' : ''}${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}${isDir ? ` • ${pCount} Features Allowed` : ''}</small></div>
               ${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}<span class="pill r-${s.role}">${ROLE[s.role] || s.role}</span>
             </div>`;
         }).join('') : `<div class="empty"><big>${isDir ? '👔' : '👨‍🏫'}</big>अभी कोई ${isDir ? 'Director' : 'Teacher'} नहीं जुड़ा है।</div>`}
@@ -5382,6 +5382,7 @@ function openComplaintModal() {
           const ov = sheet(`<h3>＋ नया ${isDir ? 'Director' : 'Teacher'} जोड़ें</h3><form>
           ${photoFieldHtml('', `📸 ${isDir ? 'Director' : 'Teacher'} फोटो (Auto Compress)`)}
           ${fld('name', 'पूरा नाम *', '', 'text', 'required')}
+          ${fld('phone', '📱 मोबाइल नंबर (10 अंक — WhatsApp OTP लॉगिन के लिए)', '', 'tel', 'inputmode="numeric" maxlength="10" pattern="\\d{10}" placeholder="10 अंकों का WhatsApp नंबर"')}
           ${fld('email', 'Email * (Google One-Tap व OTP लॉगिन के लिए)', '', 'email', 'required placeholder="email@gmail.com"')}
           ${fld('username', 'Username (वैकल्पिक — खाली = Auto)', '', 'text', 'pattern="[A-Za-z0-9_.]{3,40}" autocapitalize="none"')}
           ${fld('password', 'पासवर्ड (वैकल्पिक — कम से कम 6 अक्षर)', '', 'password', 'minlength="6"')}
@@ -5402,6 +5403,7 @@ function openComplaintModal() {
         const ov = sheet(`<h3>${esc(s.name)} <span class="pill r-${s.role}">${ROLE[s.role] || s.role}</span></h3><form>
         ${photoFieldHtml(s.photoUrl || '', `📸 ${isDir ? 'Director' : 'Teacher'} फोटो`)}
         ${fld('name', 'नाम', s.name, 'text', 'required')}
+        ${fld('phone', '📱 मोबाइल नंबर (10 अंक — WhatsApp OTP लॉगिन के लिए)', s.phone || '', 'tel', 'inputmode="numeric" maxlength="10" pattern="\\d{10}" placeholder="10 अंकों का WhatsApp नंबर"')}
         ${fld('email', 'Email (Google One-Tap व OTP के लिए)', s.email || '', 'email')}
         ${fld('password', 'नया पासवर्ड (सिर्फ बदलना हो तो)', '', 'password', 'minlength="6"')}
         <label>Status</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Inactive (बंद)</option></select>
@@ -6560,7 +6562,7 @@ Code: ${code}
       };
     }).catch(() => { });
     $('#pe').onclick = () => {
-      const ov = sheet(`<h3>✏️ जानकारी व फोटो बदलें</h3><form>${u.role === 'student' ? stuFields(u, { noEmail: true }) : (photoFieldHtml(u.photoUrl || '', '📸 फोटो (Auto Compress)') + fld('name', 'नाम', u.name, 'text', 'required'))}<button type="submit" class="btn block">Save करें</button></form>`);
+      const ov = sheet(`<h3>✏️ जानकारी व फोटो बदलें</h3><form>${u.role === 'student' ? stuFields(u, { noEmail: true }) : (photoFieldHtml(u.photoUrl || '', '📸 फोटो (Auto Compress)') + fld('name', 'नाम', u.name, 'text', 'required') + fld('phone', '📱 मोबाइल नंबर (10 अंक — WhatsApp OTP लॉगिन के लिए)', u.phone || '', 'tel', 'inputmode="numeric" maxlength="10" pattern="\\d{10}" placeholder="10 अंकों का WhatsApp नंबर"'))}<button type="submit" class="btn block">Save करें</button></form>`);
       onForm(ov, async (d) => { S.user = (await api('/me', { method: 'PUT', body: d })).user; ov.close(); toast('Save हो गया ✅', 'ok'); go(); });
     };
     $('#pp').onclick = () => {

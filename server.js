@@ -1536,6 +1536,12 @@ app.put('/api/me', auth(), wrap(async (req, res) => {
         const name = str(req.body.name, 80);
         if (name.length < 2) return bad(res, 'नाम लिखें');
         const patch = { name };
+        if (req.body.phone !== undefined) {
+            const ph = digits(req.body.phone);
+            if (ph && !/^\d{10}$/.test(ph)) return bad(res, 'सही 10 अंकों का मोबाइल नंबर लिखें');
+            if (ph && await phoneTaken(ph, u.id)) return bad(res, 'यह मोबाइल नंबर पहले से किसी अकाउंट में दर्ज है');
+            patch.phone = ph;
+        }
         if (req.body.photoData !== undefined || req.body.photoUrl !== undefined) {
             patch.photoUrl = await saveImageAsset(req.body.photoData || req.body.photoUrl, u.photoUrl || '');
         }
@@ -1549,7 +1555,13 @@ app.put('/api/me', auth(), wrap(async (req, res) => {
             if (allU.some((x) => x.id !== u.id && digits(x.phone) === ph)) return bad(res, 'यह मोबाइल नंबर पहले से दर्ज है');
             patch.phone = ph;
         }
-        if (req.body.email !== undefined) {
+        if (req.body.phone !== undefined) {
+        const phone = digits(req.body.phone);
+        if (phone && !/^\d{10}$/.test(phone)) return bad(res, 'सही 10 अंकों का मोबाइल नंबर लिखें');
+        if (phone && await phoneTaken(phone, u.id)) return bad(res, 'यह मोबाइल नंबर पहले से किसी दूसरे अकाउंट में है');
+        patch.phone = phone;
+    }
+    if (req.body.email !== undefined) {
             const em = str(req.body.email, 120).toLowerCase();
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return bad(res, 'सही Email ID लिखें');
             const allU = await db.all('users');
@@ -1826,9 +1838,12 @@ app.post('/api/staff', authStaffPerm('teachers_manage'), wrap(async (req, res) =
     const role = reqRole;
     const name = str(req.body.name, 80);
     const email = str(req.body.email, 120).toLowerCase();
+    const phone = digits(req.body.phone);
     let username = str(req.body.username, 40).toLowerCase();
     const pw = String(req.body.password || '');
     if (name.length < 2) return bad(res, 'नाम लिखें');
+    if (phone && !/^\d{10}$/.test(phone)) return bad(res, 'सही 10 अंकों का मोबाइल नंबर लिखें');
+    if (phone && await phoneTaken(phone, null)) return bad(res, 'यह मोबाइल नंबर पहले से किसी अकाउंट में दर्ज है');
     if (email && !/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'सही Email पता लिखें');
     if (!email && !username) return bad(res, 'Email या Username ज़रूर लिखें');
     if (!username && email) {
@@ -1842,7 +1857,7 @@ app.post('/api/staff', authStaffPerm('teachers_manage'), wrap(async (req, res) =
     if (email && await db.findOne('users', { email })) return bad(res, 'यह Email पहले से किसी अकाउंट में रजिस्टर है');
     const photoUrl = (req.body.photoData || req.body.photoUrl) ? await saveImageAsset(req.body.photoData || req.body.photoUrl, '') : '';
     const u = {
-        id: uid(), role, name, username, email, photoUrl,
+        id: uid(), role, name, username, email, phone, photoUrl,
         passHash: pw ? await hash(pw) : '',
         status: 'active', unlockedLibrary: [], unlockedSeries: [],
         ...(role === 'director' ? { permissions: normalizeDirectorPerms(req.body.permissions) } : {}),
@@ -1867,6 +1882,12 @@ app.put('/api/staff/:id', authStaffPerm('teachers_manage'), wrap(async (req, res
     }
     if (req.body.photoData !== undefined || req.body.photoUrl !== undefined) {
         patch.photoUrl = await saveImageAsset(req.body.photoData || req.body.photoUrl, u.photoUrl || '');
+    }
+    if (req.body.phone !== undefined) {
+        const phone = digits(req.body.phone);
+        if (phone && !/^\d{10}$/.test(phone)) return bad(res, 'सही 10 अंकों का मोबाइल नंबर लिखें');
+        if (phone && await phoneTaken(phone, u.id)) return bad(res, 'यह मोबाइल नंबर पहले से किसी दूसरे अकाउंट में है');
+        patch.phone = phone;
     }
     if (req.body.email !== undefined) {
         const email = str(req.body.email, 120).toLowerCase();
