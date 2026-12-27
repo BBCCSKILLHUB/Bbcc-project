@@ -3823,10 +3823,12 @@ const DEFAULT_APK_URL = 'https://github.com/BBCCSKILLHUB/Bbcc-project/releases/l
 async function getAppReleaseSettings() {
     const row = await db.get('settings', 'app_release').catch(() => null);
     const playStoreUrl = str(row && row.playStoreUrl, 400);
+    const indusUrl = str(row && row.indusUrl, 400);
     return {
-        version: str(row && row.version, 40) || 'v1.0.0',
+        version: str(row && row.version, 40) || 'v1.0.1',
         notes: str(row && row.notes, 500) || 'BBCC Skill Hub Official Android App (Live Sync)',
         apkUrl: DEFAULT_APK_URL,
+        indusUrl,
         playStoreUrl,
         downloadUrl: playStoreUrl || DEFAULT_APK_URL,
         updatedAt: (row && row.updatedAt) || '',
@@ -3840,11 +3842,15 @@ app.get('/api/app/release', wrap(async (req, res) => {
 }));
 
 app.put('/api/app/release', auth('admin', 'director'), wrap(async (req, res) => {
-    const version = str(req.body.version, 40) || 'v1.0.0';
+    const version = str(req.body.version, 40) || 'v1.0.1';
     const notes = str(req.body.notes, 500) || 'BBCC Skill Hub Official Android App (Live Sync)';
     let playStoreUrl = str(req.body.playStoreUrl, 400);
+    let indusUrl = str(req.body.indusUrl, 400);
     if (playStoreUrl && !/^https?:\/\//i.test(playStoreUrl)) {
         return bad(res, 'Play Store लिंक https:// से शुरू होना चाहिए');
+    }
+    if (indusUrl && !/^https?:\/\//i.test(indusUrl)) {
+        return bad(res, 'Indus Appstore लिंक https:// से शुरू होना चाहिए');
     }
     const existing = await db.get('settings', 'app_release').catch(() => null);
     const doc = {
@@ -3852,6 +3858,7 @@ app.put('/api/app/release', auth('admin', 'director'), wrap(async (req, res) => 
         version,
         notes,
         apkUrl: DEFAULT_APK_URL,
+        indusUrl,
         playStoreUrl,
         updatedAt: new Date().toISOString(),
         updatedBy: req.user.name || req.user.role
@@ -5412,21 +5419,43 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(renderPublicDocPage({
         title: 'Privacy Policy',
-        subtitle: 'BBCC SKILL HUB गोपनीयता नीति',
+        subtitle: 'BBCC SKILL HUB (com.bbcc.skillhub) — Privacy Policy & Data Safety',
         canonicalPath: '/privacy-policy',
         bodyHtml: `
-<h2>1. हम कौन-सी जानकारी एकत्र करते हैं</h2>
+<p><b>Effective Date:</b> December 2026 &bull; <b>App Package:</b> <code>com.bbcc.skillhub</code> &bull; <b>Operator:</b> Bal Bharti Coaching Centre (BBCC), Chakdah Chowk, D.N.Y. College Road, Madhubani, Bihar, India.</p>
+
+<h2>1. Information We Collect (हम कौन-सी जानकारी एकत्र करते हैं)</h2>
 <ul>
-  <li><b>प्रोफ़ाइल जानकारी:</b> नाम, पिता का नाम, Roll No., कोर्स, मोबाइल नंबर, ईमेल, पता और प्रोफ़ाइल फोटो।</li>
-  <li><b>शैक्षणिक व भुगतान डेटा:</b> अनलॉक की गई E-Books/Series, CBT MCQ स्कोर, BBCC Coins बैलेंस और भुगतान रसीद ID।</li>
-  <li><b>डिवाइस व नोटिफिकेशन डेटा:</b> Push Notification टोकन और ऐप के अंदर ऑफ़लाइन सेव की गई सामग्री की स्थिति।</li>
+  <li><b>Account &amp; Profile Information:</b> Student/Staff Name, Father's Name, Roll Number, Course/Class, Session Year, Mobile Number, Email Address, Residential Address, and optional Profile Photo.</li>
+  <li><b>Academic &amp; Transaction Records:</b> Unlocked E-Books/Series, CBT MCQ Test scores, BBCC Coins balance, and payment receipt/order IDs processed securely via Razorpay. We never store raw debit/credit card numbers or UPI PINs.</li>
+  <li><b>Device &amp; Notification Tokens:</b> Firebase Cloud Messaging (FCM) push tokens so we can deliver class alerts, fee reminders, exam notices, and app updates even when the app is closed.</li>
 </ul>
-<h2>2. जानकारी का उपयोग</h2>
-<p>आपका डेटा केवल आपकी पढ़ाई, उपस्थिति/फीस प्रबंधन, लाइव क्लास, E-Library एक्सेस, परीक्षा अलर्ट और सहायता प्रदान करने के लिए उपयोग किया जाता है। हम छात्रों का व्यक्तिगत डेटा या मोबाइल नंबर किसी तीसरे पक्ष को नहीं बेचते।</p>
-<h2>3. चैट और कॉल गोपनीयता</h2>
-<p>BBCC चैट में छात्रों के मोबाइल नंबर बिना अनुमति साझा नहीं किए जाते; केवल नाम, भूमिका और प्रोफ़ाइल फोटो के माध्यम से सुरक्षित संवाद होता है। BHARTI चैट इतिहास स्वचालित रूप से 24 घंटे बाद हट जाता है।</p>
-<h2>4. डेटा सुरक्षा व अधिकार</h2>
-<p>पासवर्ड सुरक्षित हैशिंग में और सत्र JWT टोकन से सुरक्षित रहते हैं। यदि आप अपनी जानकारी अपडेट या हटाना चाहते हैं, तो अपने प्रोफ़ाइल सेक्शन या <a href="mailto:balbharticoaching.center@gmail.com">balbharticoaching.center@gmail.com</a> / <b>9971095964</b> पर संपर्क कर सकते हैं।</p>`
+
+<h2>2. How We Use Information (जानकारी का उपयोग)</h2>
+<ul>
+  <li>To provide student/teacher/admin dashboard access, E-Library PDFs, Live Classes, CBT Tests, and fee/attendance management.</li>
+  <li>To send important academic notices, WhatsApp OTP login verification, and FCM push notifications.</li>
+  <li><b>No Data Selling:</b> We do <b>not</b> sell, rent, or trade user personal data or phone numbers to any third-party advertisers or data brokers.</li>
+</ul>
+
+<h2>3. App Permissions (ऐप परमिशन)</h2>
+<ul>
+  <li><code>INTERNET</code>: Required to sync live classes, E-Library notes, notices, and student records with <code>https://balbharticoachingcenter.onrender.com/</code>.</li>
+  <li><code>POST_NOTIFICATIONS</code>: Optional runtime permission (Android 13+) used only to display class, exam, and institute alerts.</li>
+</ul>
+
+<h2>4. Data Security &amp; Retention (डेटा सुरक्षा)</h2>
+<p>All traffic is encrypted over HTTPS (TLS). Passwords are hashed using bcrypt and sessions use signed JWT tokens. Support chat history (BHARTI) is automatically purged after 24 hours.</p>
+
+<h2>5. Children's Privacy (छात्रों की गोपनीयता)</h2>
+<p>BBCC Skill Hub is an educational portal for coaching students and parents. Student accounts are managed by the institute administration and guardians.</p>
+
+<h2>6. Account &amp; Data Deletion Request (डेटा हटाने का अनुरोध)</h2>
+<p>Users or parents can request profile updates or complete account/data deletion at any time by contacting our Grievance &amp; Support Officer:</p>
+<ul>
+  <li><b>Email:</b> <a href="mailto:balbharticoaching.center@gmail.com">balbharticoaching.center@gmail.com</a></li>
+  <li><b>Phone / WhatsApp Helpline:</b> 9971095964</li>
+</ul>`
     }));
 });
 

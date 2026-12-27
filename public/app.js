@@ -864,11 +864,13 @@
   function getAppReleaseInfo() {
     const rel = (S.cfg && S.cfg.appRelease) || {};
     const playStoreUrl = String(rel.playStoreUrl || '').trim();
+    const indusUrl = String(rel.indusUrl || '').trim();
     const apkUrl = DEFAULT_APK_URL;
     return {
-      version: rel.version || 'v1.0.0',
+      version: rel.version || 'v1.0.1',
       notes: rel.notes || 'BBCC Skill Hub Official Android App (Live Sync)',
       apkUrl,
+      indusUrl,
       playStoreUrl,
       downloadUrl: playStoreUrl || apkUrl,
       isPlayStore: Boolean(playStoreUrl)
@@ -1051,6 +1053,7 @@
                 <div class="site-cta-row">
                   <button class="btn" data-slide-cta="${idx}">${esc(sl.ctaText || '🎓 Admission / Enquiry')}</button>
                   <a class="btn ghost" href="${esc(relInfo.downloadUrl)}" ${apkAttr}>📲 Download Android App (${esc(relInfo.version)})</a>
+                  ${relInfo.indusUrl ? `<a class="btn ghost" href="${esc(relInfo.indusUrl)}" target="_blank" rel="noopener noreferrer">📱 Indus Appstore ↗</a>` : ''}
                   <a class="btn ghost" href="#elibrary">📚 E-Library देखें</a>
                 </div>
               </div>
@@ -3640,8 +3643,9 @@ function openComplaintModal() {
             const ov = sheet(`<h3>📦 App Release &amp; Android APK</h3>
               <p class="mut">Default APK Link: <a href="${esc(rel.apkUrl)}" download="bbcc-app.apk" style="color:var(--sky);word-break:break-all">${esc(rel.apkUrl)}</a></p>
               <form>
-                ${fld('version', 'App Version (जैसे v1.0.0)', rel.version, 'text', 'required maxlength="40"')}
+                ${fld('version', 'App Version (जैसे v1.0.1)', rel.version, 'text', 'required maxlength="40"')}
                 <label>Release Notes</label><textarea name="notes" rows="2" maxlength="500" placeholder="नए फ़ीचर्स या अपडेट की जानकारी">${esc(rel.notes)}</textarea>
+                ${fld('indusUrl', 'Indus Appstore URL (PhonePe Appstore — Optional)', rel.indusUrl || '', 'url', 'placeholder="https://www.indusappstore.com/..." maxlength="400"')}
                 ${fld('playStoreUrl', 'Play Store Link (Optional — खाली रहने पर APK डाउनलोड होगा)', rel.playStoreUrl, 'url', 'placeholder="https://play.google.com/store/apps/details?id=..." maxlength="400"')}
                 <button type="submit" class="btn block">💾 App Release Save करें</button>
               </form>`);
