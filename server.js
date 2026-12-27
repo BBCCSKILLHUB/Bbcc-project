@@ -4323,6 +4323,8 @@ async function notifyStaffWa(text) {
     } catch { return 0; }
 }
 
+const studentWaSessions = new Map(); // phone10 -> { state, items, updatedAt }
+
 openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => {
     try {
         // 1. Check if sender is an authorized Admin / Director / Staff WhatsApp Number
@@ -4337,7 +4339,7 @@ openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => 
 
         // 1b. Visitor Enquiry Quick Reply: 1 = Director Sir Number, 2 = Call Me Back
         const cleanMsg = String(text || '').trim();
-        if (/^[12]$/.test(cleanMsg) && /^\d{10}$/.test(phone)) {
+        if (/^[12]$/.test(cleanMsg) && /^\d{10}$/.test(phone) && !studentWaSessions.has(phone)) {
             const enqs = (await db.all('enquiries').catch(() => []))
                 .filter((e) => digits(e.phone) === phone)
                 .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -4359,6 +4361,122 @@ openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => 
                     notifyStaffWa(`📞 *Call Back Request (Enquiry #2)*\n\n👤 *नाम:* ${latestEnq.name}\n📱 *मोबाइल:* ${latestEnq.phone}\n📚 *Class:* ${latestEnq.studentClass || '-'} (${latestEnq.sessionYear || '-'})\n🏠 *पता:* ${latestEnq.address || '-'}\n\n👉 कृपया इन्हें अभी कॉल करें!`).catch(() => { });
                     return;
                 }
+            }
+        }
+
+        // 1c. Registered Student WhatsApp Self-Service (Hi/Hello -> Full Profile + 1 Fees/Due + 2 Unlocked E-Books Direct Link)
+        const usersAll = await db.all('users');
+        const matchedStudent = usersAll.find((u) => u.status !== 'inactive' && normalizeRole(u.role) === 'student' && digits(u.phone) === phone) || null;
+        if (matchedStudent) {
+            const fb = await getOpenWaDbFallback();
+            const lowTxt = cleanMsg.toLowerCase();
+            let stuSess = studentWaSessions.get(phone);
+            if (stuSess && (Date.now() - stuSess.updatedAt) > 15 * 60 * 1000) {
+                studentWaSessions.delete(phone);
+                stuSess = null;
+            }
+            const sendStudentProfileMenu = async () => {
+                studentWaSessions.set(phone, { state: 'STU_MENU', items: [], updatedAt: Date.now() });
+                const admDt = matchedStudent.admissionDate || String(matchedStudent.createdAt || '').slice(0, 10) || '-';
+                const profMsg = `🙏 नमस्ते *${matchedStudent.name}* जी!\n*Bal Bharti Coaching Centre (BBCC)* में आपका स्वागत है।\n\n📋 *आपका छात्र विवरण (Student Profile):*\n• *Name:* ${matchedStudent.name || '-'}\n• *Father's Name:* ${matchedStudent.fatherName || '-'}\n• *Mobile:* ${matchedStudent.phone || phone}\n• *Email:* ${matchedStudent.email || '-'}\n• *Admission Date:* ${admDt}\n• *Address:* ${matchedStudent.address || '-'}\n• *Session Year:* ${matchedStudent.sessionYear || '-'}\n• *Course / Class:* ${matchedStudent.course || '-'}\n• *ID / Roll Number:* ${matchedStudent.roll || '-'}\n\n👇 *कृपया विकल्प चुनें (Reply 1 या 2):*\n*1.* 💰 Fees / Due Information\n*2.* 📚 E-Book & Unlocked PDFs`;
+                await openwa.sendOpenWaText({ to: jid, text: profMsg }, fb).catch(() => { });
+            };
+
+            if (/^(hi|hii|hlo|hello|hey|namaste|pranam|menu|start|0|नमस्ते|प्रणाम)$/i.test(lowTxt)) {
+                await sendStudentProfileMenu();
+                return;
+            }
+
+            if (stuSess && stuSess.state === 'STU_MENU' && cleanMsg === '1') {
+                const [allPays, rawRecs] = await Promise.all([
+                    db.all('payments').catch(() => []),
+                    db.all('wa_student_records').catch(() => [])
+                ]);
+                const stuPays = allPays.filter((p) => p.userId === matchedStudent.id && p.status === 'paid').slice(-8);
+                const waRec = rawRecs.find((r) => digits(r.phone) === phone) || null;
+                const dueAmt = Math.max(0, Number(matchedStudent.offlineDueFee) || 0);
+                const totalOnlinePaid = stuPays.reduce((a, b) => a + (Number(b.amount) || 0), 0);
+                const payLines = stuPays.length
+                    ? stuPays.map((p) => `  • ₹${p.amount} (${String(p.paidAt || p.createdAt).slice(0, 10)})`).join('\n')
+                    : (waRec && Array.isArray(waRec.paymentHistory) && waRec.paymentHistory.length
+                        ? waRec.paymentHistory.map((h) => `  • ${h}`).join('\n')
+                        : '  • अभी कोई ऑनलाइन पेमेंट दर्ज नहीं है');
+                const feeMsg = `💰 *Fees & Due Information — ${matchedStudent.name} (${matchedStudent.roll || '-'})*\n\n• *Pending Offline Due:* *₹${dueAmt}*${matchedStudent.offlineDueNote ? ` (${matchedStudent.offlineDueNote})` : ''}\n• *Due Date:* ${matchedStudent.dueDate || '-'}\n• *Total Online Paid:* ₹${totalOnlinePaid}\n\n📜 *Payment History:*\n${payLines}\n\n💳 *ऑनलाइन जमा / रसीद के लिए पोर्टल:*\nhttps://balbharticoachingcenter.onrender.com/#/payments\n\n👉 मेनू पर वापस जाने के लिए *0* लिखें।`;
+                stuSess.updatedAt = Date.now();
+                await openwa.sendOpenWaText({ to: jid, text: feeMsg }, fb).catch(() => { });
+                return;
+            }
+
+            if (stuSess && stuSess.state === 'STU_MENU' && cleanMsg === '2') {
+                const [books, seriesList] = await Promise.all([
+                    db.all('library').catch(() => []),
+                    db.all('series').catch(() => [])
+                ]);
+                const unlockedItems = [];
+                for (const b of books) {
+                    if (hasContentAccess(matchedStudent, 'library', b)) {
+                        unlockedItems.push({
+                            title: b.title || 'E-Book',
+                            subject: b.subject || 'PDF',
+                            fileId: b.fileId || '',
+                            link: b.link || '',
+                            canDl: canUserDownload(matchedStudent, b, null)
+                        });
+                    }
+                }
+                for (const sr of seriesList) {
+                    if (!hasContentAccess(matchedStudent, 'series', sr)) continue;
+                    const days = Array.isArray(sr.days) ? sr.days : [];
+                    for (const d of days) {
+                        if (d.locked) continue;
+                        unlockedItems.push({
+                            title: `${sr.title} (Day ${d.dayNo || 1}: ${d.title || 'Notes'})`,
+                            subject: sr.subject || 'Series',
+                            fileId: d.fileId || '',
+                            link: d.link || '',
+                            canDl: canUserDownload(matchedStudent, sr, d)
+                        });
+                    }
+                }
+                if (!unlockedItems.length) {
+                    await openwa.sendOpenWaText({
+                        to: jid,
+                        text: `📚 अभी आपके अकाउंट में कोई E-Book या Series अनलॉक नहीं है।\nकृपया Director Sir (9971095964) से संपर्क करें या पोर्टल देखें: https://balbharticoachingcenter.onrender.com/#/library\n\n👉 वापस जाने के लिए *0* लिखें।`
+                    }, fb).catch(() => { });
+                    return;
+                }
+                stuSess.state = 'STU_EBOOKS';
+                stuSess.items = unlockedItems.slice(0, 30);
+                stuSess.updatedAt = Date.now();
+                const listLines = stuSess.items.map((it, idx) => `*${idx + 1}.* ${it.title}${it.subject ? ` _(${it.subject})_` : ''}`).join('\n');
+                await openwa.sendOpenWaText({
+                    to: jid,
+                    text: `📚 *आपकी Unlocked E-Books & Series (${stuSess.items.length}):*\n\n${listLines}\n\n👇 जिस PDF को सीधे खोलना है, उसका *नंबर (1–${stuSess.items.length})* लिखकर भेजें।\n*(0 = Back)*`
+                }, fb).catch(() => { });
+                return;
+            }
+
+            if (stuSess && stuSess.state === 'STU_EBOOKS' && /^\d+$/.test(cleanMsg)) {
+                const idx = Number(cleanMsg) - 1;
+                const item = stuSess.items[idx];
+                if (!item) {
+                    await openwa.sendOpenWaText({ to: jid, text: `❌ कृपया *1 से ${stuSess.items.length}* के बीच सही नंबर भेजें (या *0* लिखें)।` }, fb).catch(() => { });
+                    return;
+                }
+                const baseUrl = (process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || 'https://balbharticoachingcenter.onrender.com').trim().replace(/\/$/, '');
+                let directUrl = `${baseUrl}/#/library`;
+                if (item.fileId) {
+                    const k = jwt.sign({ f: item.fileId, dl: Boolean(item.canDl) }, JWT_SECRET, { expiresIn: '24h' });
+                    directUrl = `${baseUrl}/api/files/${encodeURIComponent(item.fileId)}?k=${encodeURIComponent(k)}`;
+                } else if (item.link) {
+                    directUrl = item.link;
+                }
+                stuSess.updatedAt = Date.now();
+                await openwa.sendOpenWaText({
+                    to: jid,
+                    text: `📕 *${item.title}*\n\n🙏 नमस्ते *${matchedStudent.name}* जी! आपकी चुनी हुई E-Book / PDF तैयार है। नीचे दिए गए लिंक पर क्लिक करके इसे सीधे खोलें:\n\n🔗 ${directUrl}\n\n_(यह डायरेक्ट लिंक 24 घंटे तक वैध है • दूसरी किताब के लिए फिर से नंबर भेजें या *0* लिखें)_`
+                }, fb).catch(() => { });
+                return;
             }
         }
 
