@@ -681,3 +681,24 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .chart-bar-hd{display:flex;justify-content:space-between;font-size:.78rem;margin-bottom:4px}
 .chart-bar-track{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
 .chart-bar-fill{height:100%;border-radius:99px;transition:width .6s ease}
+
+/* Student Dashboard Quick Hub, Header Bell, and Left-to-Right Marquee for Long Titles */
+.bell-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--gold);font-size:1rem}
+.bell-dot{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:#ef4444;color:#fff;font-size:.64rem;font-weight:800;display:grid;place-items:center}
+.stu-hub-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0 14px}
+@media(min-width:680px){.stu-hub-grid{grid-template-columns:repeat(4,1fr)}}
+.stu-hub-tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--line);text-decoration:none;color:var(--text);transition:border-color .15s,transform .15s}
+.stu-hub-tile:hover{border-color:var(--gold);transform:translateY(-2px)}
+.stu-hub-tile span{font-size:1.35rem}
+.stu-hub-tile b{font-size:.88rem}
+.stu-hub-tile small{font-size:.7rem;color:var(--mut)}
+.title-marquee-wrap{overflow:hidden;white-space:nowrap;width:100%}
+.title-marquee{display:inline-block;padding-left:0;animation:bbccMarquee 9s linear infinite}
+.row:hover .title-marquee{animation-play-state:paused}
+@keyframes bbccMarquee{0%,15%{transform:translateX(0)}85%,100%{transform:translateX(-45%)}}
+body.no-tabs #view,html.app-mode body.no-tabs #view{padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+html.desk-app-mode .dash-hub-grid{grid-template-columns:repeat(2,minmax(260px,1fr))}
+html.desk-app-mode .dash-charts-grid{grid-template-columns:.95fr 1.25fr}
+html.desk-app-mode .dash-split-grid{grid-template-columns:1.1fr .9fr}
+html.desk-app-mode #view .page.dash-desktop{max-width:1340px;min-width:760px}
+html.desk-app-mode #view{overflow-x:auto}

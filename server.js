@@ -5248,20 +5248,20 @@ function renderPublicDocPage({ title, subtitle, canonicalPath, bodyHtml }) {
 <link rel="canonical" href="https://balbharticoachingcenter.onrender.com${canonicalPath}">
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#050b18;color:#e2e8f0;line-height:1.65}
-.wrap{max-width:860px;margin:0 auto;padding:24px 16px 48px}
-.hdr{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px;border-radius:16px;background:rgba(15,23,42,.85);border:1px solid rgba(245,197,66,.35);margin-bottom:20px}
-.hdr h1{margin:0;font-size:clamp(1.25rem,4vw,1.65rem);color:#fde047}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#ffffff;color:#1e293b;line-height:1.7}
+.wrap{max-width:820px;margin:0 auto;padding:24px 18px 48px}
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:16px;border-bottom:2px solid #e2e8f0;margin-bottom:22px}
+.hdr h1{margin:0;font-size:clamp(1.3rem,4vw,1.7rem);color:#0f172a}
 .nav{display:flex;gap:8px;flex-wrap:wrap}
-.nav a{color:#cbd5e1;text-decoration:none;font-size:.84rem;font-weight:700;padding:6px 11px;border-radius:99px;border:1px solid rgba(148,163,184,.28)}
-.nav a:hover,.nav a.on{border-color:#fde047;color:#fde047;background:rgba(245,197,66,.12)}
-.card{background:rgba(15,23,42,.75);border:1px solid rgba(148,163,184,.22);border-radius:18px;padding:20px}
-h2{color:#38bdf8;font-size:1.1rem;margin:18px 0 8px}
+.nav a{color:#334155;text-decoration:none;font-size:.85rem;font-weight:600;padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc}
+.nav a:hover,.nav a.on{border-color:#0f172a;color:#ffffff;background:#0f172a}
+.card{background:#ffffff;padding:4px 0}
+h2{color:#0f172a;font-size:1.12rem;margin:20px 0 8px;border-left:4px solid #2563eb;padding-left:10px}
 h2:first-child{margin-top:0}
 ul{padding-left:20px;margin:8px 0}
-li{margin:5px 0}
-.foot{margin-top:24px;text-align:center;color:#94a3b8;font-size:.82rem}
-a{color:#fde047}
+li{margin:6px 0}
+.foot{margin-top:32px;padding-top:16px;border-top:1px solid #e2e8f0;text-align:center;color:#64748b;font-size:.84rem}
+a{color:#2563eb}
 </style>
 </head>
 <body>
@@ -5269,7 +5269,7 @@ a{color:#fde047}
   <header class="hdr">
     <div>
       <h1>${escHtml(title)}</h1>
-      <div style="font-size:.82rem;color:#94a3b8">${escHtml(subtitle)}</div>
+      <div style="font-size:.84rem;color:#64748b">${escHtml(subtitle)}</div>
     </div>
     <nav class="nav">
       <a href="/">🏠 Home</a>
@@ -5293,8 +5293,8 @@ app.get(['/about', '/about-us'], (req, res) => {
         canonicalPath: '/about',
         bodyHtml: `
 <h2>हमारे बारे में (About BBCC SKILL HUB)</h2>
-<p><b>Bal Bharti Coaching Centre (BBCC SKILL HUB)</b> बिहार के मधुबनी जिले का एक प्रमुख शैक्षणिक संस्थान व डिजिटल लर्निंग प्लेटफॉर्म है, जहाँ कक्षा 1st से 12th (Arts), B.A., BSEB/CBSE बोर्ड तथा कंप्यूटर व प्रतियोगी परीक्षाओं की तैयारी कराई जाती है।</p>
-<h2>संस्थान नेतृत्व व टीम</h2>
+<p><b>Bal Bharti Coaching Centre (BBCC SKILL HUB)</b> बिहार के मधुबनी जिले का एक प्रमुख शैक्षणिक संस्थान एवं डिजिटल लर्निंग प्लेटफॉर्म है, जहाँ कक्षा 1st से 12th (Arts), B.A., BSEB/CBSE बोर्ड तथा कंप्यूटर व प्रतियोगी परीक्षाओं की तैयारी कराई जाती है।</p>
+<h2>संस्थान नेतृत्व व पता</h2>
 <ul>
   <li><b>Founder &amp; Operator:</b> Santosh Kumar Yadav (Santosh Sir)</li>
   <li><b>Director:</b> Jagannath Sir</li>
@@ -5304,9 +5304,9 @@ app.get(['/about', '/about-us'], (req, res) => {
 <h2>मुख्य डिजिटल सुविधाएँ</h2>
 <ul>
   <li><b>Digital E-Library &amp; Series:</b> सुरक्षित इन-ऐप PDF रीडर, ऑफ़लाइन ऐप सेव और सीरीज़ वाइज डेली नोट्स।</li>
-  <li><b>Live Classes &amp; CBT MCQ:</b> लाइव वीडियो क्लास, स्क्रीन शेयर और ऑनलाइन MCQ टेस्ट।</li>
-  <li><b>BBCC Chat &amp; BHARTI Help Desk:</b> छात्रों और शिक्षकों के बीच सुरक्षित संवाद व तुरंत सहायता।</li>
-  <li><b>Sarkari Jobs &amp; Refer &amp; Earn:</b> सरकारी परीक्षाओं के अपडेट और BBCC Coins रिवॉर्ड।</li>
+  <li><b>Live Classes &amp; CBT MCQ Tests:</b> लाइव वीडियो क्लास, स्क्रीन शेयर और ऑनलाइन MCQ परीक्षा।</li>
+  <li><b>WhatsApp Student Self-Service &amp; BHARTI:</b> कनेक्टेड WhatsApp से छात्र अपनी प्रोफ़ाइल, बकाया फीस, अनलॉक की गई E-Books और क्लास सूचनाएँ प्राप्त कर सकते हैं।</li>
+  <li><b>Sarkari Jobs &amp; Useful Links:</b> सरकारी परीक्षाओं के अपडेट, एडमिट कार्ड, रिज़ल्ट और महत्वपूर्ण बोर्ड लिंक्स।</li>
 </ul>
 <h2>संपर्क करें</h2>
 <p>📞 हेल्पलाइन: <b>9971095964</b> • 📧 ईमेल: <a href="mailto:balbharticoaching.center@gmail.com">balbharticoaching.center@gmail.com</a></p>`

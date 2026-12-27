@@ -42,6 +42,7 @@
   ];
   function getNavKeys(u) {
     if (!u) return [];
+    if (u.role === 'student') return []; // Student uses clean Dashboard + Top Bell + Quick Hub (no bottom tabs)
     if (u.role === 'admin') return ['dash', 'students', 'library'];
     if (u.role === 'director') {
       const keys = ['dash'];
@@ -50,7 +51,7 @@
       return keys;
     }
     if (u.role === 'teacher') return ['dash', 'students', 'library', 'links', 'menu', 'profile'];
-    return ['dash', 'library', 'links', 'payments', 'profile'];
+    return [];
   }
   const app = $('#app');
   let gsiReady = false;
@@ -1386,10 +1387,15 @@
     clearInterval(sliderTimer);
     document.body.classList.remove('site-mode');
     const r = S.user.role;
+    const isTopDesk = r === 'admin' || r === 'director';
+    document.documentElement.classList.toggle('desk-app-mode', isTopDesk);
+    document.body.classList.toggle('no-tabs', r === 'student');
     const site = S.cfg.site || {};
     const navKeys = getNavKeys(S.user);
-    const menuBtn = hasAnyMenuPerm() ? '<button class="pill-btn gear" id="adminMenuBtn" title="System Menu">☰ Menu</button>' : '';
-    const refreshBtn = '<button class="pill-btn" id="hdrRefreshBtn" title="App / Website Refresh करें">🔄 Refresh</button>';
+    const leftMenuBtn = hasAnyMenuPerm() ? '<button class="dash-menu-trigger" id="adminMenuBtn" title="Menu" style="padding:6px 10px;font-size:.82rem">☰ Menu</button>' : '';
+    const refreshBtn = '<button class="pill-btn" id="hdrRefreshBtn" title="App / Website Refresh करें">🔄</button>';
+    const bellCnt = (r === 'student' ? ((S.user.specialNotice ? 1 : 0) + (Array.isArray(S.user.autoNotices) ? Math.min(9, S.user.autoNotices.length) : 0) + (Number(S.user.offlineDueFee) > 0 ? 1 : 0)) : 0);
+    const bellBtn = `<button class="bell-btn" id="hdrBellBtn" title="Notifications &amp; Alerts">🔔${bellCnt > 0 ? `<span class="bell-dot">${bellCnt}</span>` : ''}</button>`;
     const leftLogo = coinBadgeHtml(S.user.photoUrl || '', S.user.name || 'Student', init(S.user.name || 'BB'), 'coin-hdr');
     const teamSlides = [
       { photoUrl: site.logoUrl || '/icons/icon-192.png', name: site.boardTitle || 'BBCC Logo' },
@@ -1397,9 +1403,22 @@
     ].filter((x) => x && x.photoUrl);
     const rightBbccLogo = coinBadgeHtml(teamSlides[0]?.photoUrl || '/icons/icon-192.png', teamSlides[0]?.name || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc');
     const brandFlipHtml = `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><div class="brand-flip-3d"><b class="brand-face brand-front">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b><b class="brand-face brand-back">${esc(getThemeCelebrationText())}</b></div><span class="brand-sparkles" aria-hidden="true">🎉</span></div>`;
-    app.innerHTML = `<header class="top"><div class="brand">${leftLogo}${brandFlipHtml}</div><div class="top-r">${menuBtn}${refreshBtn}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>
+    app.innerHTML = `<header class="top"><div class="brand">${leftMenuBtn}${leftLogo}${brandFlipHtml}</div><div class="top-r">${bellBtn}${refreshBtn}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>
     <main id="view"></main>
-    <nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>`;
+    ${navKeys.length ? `<nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>` : ''}`;
+    if ($('#hdrBellBtn')) {
+      $('#hdrBellBtn').onclick = () => {
+        const notices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
+        const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
+        const ov = sheet(`<h3>🔔 Notifications &amp; Alerts</h3>
+        ${S.user.specialNotice ? `<div class="card" style="border-color:rgba(245,197,66,.55)"><b>📢 विशेष नोटिस:</b><div style="margin-top:4px;color:#fef3c7">${esc(S.user.specialNotice)}</div></div>` : ''}
+        ${due > 0 ? `<div class="card" style="border-color:rgba(248,113,113,.55)"><b>💰 बकाया फीस: ₹${due}</b><div class="mut">${esc(S.user.offlineDueNote || 'Coaching Fee')}</div></div>` : ''}
+        ${notices.length ? notices.slice(0, 6).map((n) => `<div class="card" style="padding:10px"><b>✅ ₹${esc(n.amount)} — ${esc(n.title)}</b><div class="mut" style="font-size:.74rem">${fmt(n.createdAt)}</div></div>`).join('') : ''}
+        ${!S.user.specialNotice && due === 0 && !notices.length ? '<div class="empty"><big>🔔</big>अभी कोई नया अलर्ट नहीं है</div>' : ''}
+        ${('Notification' in window && Notification.permission !== 'granted') ? '<button type="button" class="btn block" id="bellEnablePushBtn">🔔 Push Notification चालू करें</button>' : ''}`);
+        if ($('#bellEnablePushBtn', ov)) $('#bellEnablePushBtn', ov).onclick = async () => { await subscribePushIfPossible(true); ov.close(); };
+      };
+    }
     if ($('#hdrRefreshBtn')) {
       $('#hdrRefreshBtn').onclick = () => {
         const b = $('#hdrRefreshBtn');
@@ -1437,10 +1456,8 @@
     return Boolean(S.user && (S.user.role === 'admin' || S.user.role === 'director'));
   }
   function staffTopbarHtml(title, subtitle, rightHtml = '') {
-    const desk = isDeskAdmin();
     return `<div class="dash-topbar">
       <div class="dash-topbar-l">
-        ${desk ? '<button type="button" class="dash-menu-trigger" data-open-left-drawer>☰ Menu</button>' : ''}
         <div>
           <h2 style="margin:0;font-size:1.15rem">${title} <span class="live-dot">● Live</span></h2>
           ${subtitle ? `<div class="mut" style="font-size:.75rem">${subtitle}</div>` : ''}
@@ -1699,14 +1716,20 @@
     const statusTag = it.unlocked
       ? `<div style="display:flex;gap:4px;align-items:center;flex:none"><span class="tag open">🔓 अनलॉक</span>${it.kind !== 'link' ? `<button type="button" class="btn sm ${saved ? 'ghost' : ''}" data-app-dl="book:${esc(it.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? '✅ App Saved' : '📥 Download'}</button>` : ''}</div>`
       : `<span class="tag lock">🔒 ₹${Number(it.price) || 0}</span>`;
-    return `<div class="row ${it.unlocked ? '' : 'ice-locked'}" data-l="${esc(it.id)}" style="--i:${i}"><div class="av" style="background:var(--card);color:inherit;font-size:1.4rem">${it.coverUrl ? `<img src="${esc(it.coverUrl)}" alt="">` : libIcon(it)}</div><div class="tx"><b>${esc(it.title)}</b><small>${esc(it.subject || 'General')} • ${esc(it.byName)} • ${fmt(it.createdAt)}</small></div>${statusTag}</div>`;
+    const titleHtml = String(it.title || '').length > 26
+      ? `<div class="title-marquee-wrap"><b class="title-marquee">${esc(it.title)} &nbsp;&nbsp;•&nbsp;&nbsp; ${esc(it.title)}</b></div>`
+      : `<b>${esc(it.title)}</b>`;
+    return `<div class="row ${it.unlocked ? '' : 'ice-locked'}" data-l="${esc(it.id)}" style="--i:${i}"><div class="av" style="background:var(--card);color:inherit;font-size:1.4rem">${it.coverUrl ? `<img src="${esc(it.coverUrl)}" alt="">` : libIcon(it)}</div><div class="tx">${titleHtml}<small>${esc(it.subject || 'General')} • ${esc(it.byName)} • ${fmt(it.createdAt)}</small></div>${statusTag}</div>`;
   };
   const seriesRow = (sr, i) => {
     const saved = sr.unlocked && isSavedInApp('series', sr.id);
     const statusTag = sr.unlocked
       ? `<div style="display:flex;gap:4px;align-items:center;flex:none"><span class="tag open">🔓 अनलॉक</span><button type="button" class="btn sm ${saved ? 'ghost' : ''}" data-app-dl="series:${esc(sr.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? '✅ App Saved' : '📥 Download'}</button></div>`
       : `<span class="tag lock">🔒 ₹${Number(sr.price) || 0}</span>`;
-    return `<div class="row magic-series ${sr.unlocked ? '' : 'ice-locked'}" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(245,197,66,.18);color:var(--gold);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '📁'}</div><div class="tx"><b>✨ ${esc(sr.title)}</b><small>${esc(sr.subject || 'Series')} • 📂 ${(sr.days || []).length} फ़ाइलें / Days</small></div>${statusTag}</div>`;
+    const srTitleHtml = String(sr.title || '').length > 24
+      ? `<div class="title-marquee-wrap"><b class="title-marquee">✨ ${esc(sr.title)} &nbsp;&nbsp;•&nbsp;&nbsp; ✨ ${esc(sr.title)}</b></div>`
+      : `<b>✨ ${esc(sr.title)}</b>`;
+    return `<div class="row magic-series ${sr.unlocked ? '' : 'ice-locked'}" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(245,197,66,.18);color:var(--gold);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '📁'}</div><div class="tx">${srTitleHtml}<small>${esc(sr.subject || 'Series')} • 📂 ${(sr.days || []).length} फ़ाइलें / Days</small></div>${statusTag}</div>`;
   };
   const enqRow = (e, i) => `<div class="row" data-eq="${esc(e.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.18);color:var(--blue)">📩</div><div class="tx"><b>${esc(e.name)} • ${esc(e.phone)}</b><small>${esc(e.studentClass)} • ${esc(e.message)} • ${fmt(e.createdAt)}</small></div><span class="tag">SMS</span></div>`;
   const cmpRow = (c, i) => `<div class="row" data-cmp="${esc(c.id)}" style="--i:${i}"><div class="av" style="background:rgba(248,113,113,.16);color:#fca5a5">🆘</div><div class="tx"><b>${esc(c.subject)}</b><small>${esc(c.studentName)} ${c.roll ? '(' + esc(c.roll) + ')' : ''} • ${esc(c.message)}</small></div>${c.status === 'resolved' ? '<span class="tag open">✅ हल</span>' : '<span class="tag lock">Open</span>'}</div>`;
@@ -3155,6 +3178,13 @@ function openComplaintModal() {
           <div style="flex:1;min-width:0"><h2 style="margin:0">${greetTxt}</h2><small class="mut">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</small></div>
         </div>
 
+        <div class="stu-hub-grid">
+          <a href="#/library" class="stu-hub-tile"><span>📚</span><b>E-Library &amp; Series</b><small>PDF व डेली नोट्स</small></a>
+          <a href="#/payments" class="stu-hub-tile"><span>💳</span><b>Payments &amp; Due</b><small>रसीद व बकाया फीस</small></a>
+          <a href="#/links" class="stu-hub-tile"><span>🔗</span><b>Links &amp; Jobs</b><small>बोर्ड लिंक व नौकरी</small></a>
+          <a href="#/profile" class="stu-hub-tile"><span>👤</span><b>My Profile</b><small>फ़ोटो, पासवर्ड व Coins</small></a>
+        </div>
+
         ${allSeries.length ? `<div class="vip-live-banner" id="stuMagicBanner">
           <div style="position:relative;z-index:1;min-width:0;flex:1">
             <span class="vip-live-pill"><i class="vip-live-dot"></i> 👑 VIP LIVE SERIES चल रही है</span>
@@ -3371,10 +3401,9 @@ function openComplaintModal() {
           v.innerHTML = `<div class="page dash-desktop">
           <div class="dash-topbar">
             <div class="dash-topbar-l">
-              <button type="button" class="dash-menu-trigger" id="dashLeftMenuBtn">☰ Menu</button>
               <div>
                 <h2 style="margin:0;font-size:1.18rem">${u.role === 'director' ? '👔 Director' : '👑 Admin'} Desktop Dashboard <span class="live-dot">● Live</span></h2>
-                <div class="mut" style="font-size:.75rem">हर फीचर साफ-सुथरे सेक्शन में — बाईं तरफ ☰ Menu से भी सभी टूल्स खोल सकते हैं</div>
+                <div class="mut" style="font-size:.75rem">सभी टूल्स ऊपर बाईं तरफ ☰ Menu में श्रेणी के अनुसार उपलब्ध हैं</div>
               </div>
             </div>
             <div style="display:flex;gap:7px;flex-wrap:wrap">
@@ -7929,39 +7958,15 @@ Code: ${code}
         leaders.push({ name: 'श्री संतोष कुमार (Santosh Sir)', role: 'Founder & Managing Director', photoUrl: '/santosh_sir.jpeg' });
       }
       if (sp) {
-        const wName = S.user && S.user.name ? S.user.name : '';
         sp.innerHTML = `
         <img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="BBCC" onerror="this.src='/icons/icon-192.png'">
         <h1>${esc(site.boardTitle || 'BBCC SKILL HUB')}</h1>
         <p>${esc(site.boardSubTitle || 'Bal Bharti Coaching Center')}</p>
-        <div class="welcome-voice-pill"><span class="vwave"><i></i><i></i><i></i><i></i></span><span>Welcome to BBCC Skill Hub${wName ? ', ' + esc(wName) : ''}!</span></div>
-        <div class="splash-dir-reel">
-          <div class="splash-dir-track" id="spTrack">
-            ${leaders.map((ld) => `
-              <div class="splash-dir-card">
-                <img src="${esc(ld.photoUrl)}" alt="${esc(ld.name)}" onerror="this.src='/icons/icon-192.png'">
-                <b>${esc(ld.name)}</b>
-                <small>${esc(ld.role)}</small>
-              </div>
-            `).join('')}
-          </div>
-        </div>
         <div class="bar"><span></span></div>`;
-        if (leaders.length > 1) {
-          let sIdx = 0;
-          const stepMs = Math.max(600, Math.floor(2700 / leaders.length));
-          const spTm = setInterval(() => {
-            const tr = $('#spTrack', sp);
-            if (!tr) { clearInterval(spTm); return; }
-            sIdx = (sIdx + 1) % leaders.length;
-            tr.style.transform = `translateX(-${sIdx * 100}%)`;
-          }, stepMs);
-          setTimeout(() => clearInterval(spTm), 3000);
-        }
       }
       if (location.hash.startsWith('#/student-update')) { renderPublicStudentUpdatePage(); }
       else if (S.user) { shell(); go(); } else home();
-      setTimeout(() => { if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); } }, Math.max(0, 3000 - (Date.now() - t0)));
+      setTimeout(() => { if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 350); } }, Math.max(0, 1400 - (Date.now() - t0)));
     } else {
       const s = $('#splash'); if (s) s.remove();
       if (location.hash.startsWith('#/student-update')) { renderPublicStudentUpdatePage(); }
