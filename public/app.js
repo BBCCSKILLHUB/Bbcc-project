@@ -1426,7 +1426,12 @@
     ].filter((x) => x && x.photoUrl);
     const rightBbccLogo = coinBadgeHtml(teamSlides[0]?.photoUrl || '/icons/icon-192.png', teamSlides[0]?.name || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc');
     const brandFlipHtml = `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><div class="brand-flip-3d"><b class="brand-face brand-front">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b><b class="brand-face brand-back">${esc(getThemeCelebrationText())}</b></div><span class="brand-sparkles" aria-hidden="true">🎉</span></div>`;
-    app.innerHTML = `<header class="top"><div class="brand">${leftMenuBtn}${leftLogo}${brandFlipHtml}</div><div class="top-r">${bellBtn}${refreshBtn}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>
+    const rel = getAppReleaseInfo();
+    const isApkUpdateNeeded = Boolean(window.Capacitor && rel.version && rel.version !== 'v1.0.0');
+    const apkUpdateBanner = isApkUpdateNeeded
+      ? `<div id="apkUpdateBar" style="background:linear-gradient(90deg,rgba(245,197,66,.22),rgba(56,189,248,.18));border-bottom:1px solid rgba(245,197,66,.5);padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.82rem"><span>🚀 नया App Update (<b>${esc(rel.version)}</b>) उपलब्ध है!</span><a class="btn sm" href="${esc(rel.downloadUrl)}" ${rel.isPlayStore ? 'target="_blank" rel="noopener noreferrer"' : 'download="bbcc-app.apk"'}>⬇️ Update Now</a></div>`
+      : '';
+    app.innerHTML = `<header class="top"><div class="brand">${leftMenuBtn}${leftLogo}${brandFlipHtml}</div><div class="top-r">${bellBtn}${refreshBtn}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>${apkUpdateBanner}
     <main id="view"></main>
     ${navKeys.length ? `<nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>` : ''}`;
     if ($('#hdrBellBtn')) {
