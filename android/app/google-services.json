@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "793511705504",
+    "project_id": "bbcc-19d02",
+    "storage_bucket": "bbcc-19d02.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:793511705504:android:b0391559e60089ef9582c5",
+        "android_client_info": {
+          "package_name": "com.bbcc.skillhub"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD2DEAh6XZcgVhHGsRd7ZFYqY-RoS03DYw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

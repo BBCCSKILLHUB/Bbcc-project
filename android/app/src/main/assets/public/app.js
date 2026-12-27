@@ -6578,8 +6578,56 @@ Code: ${code}
     return out;
   }
 
+  let capPushBound = false;
+  async function subscribeCapacitorPush(askUser = false) {
+    try {
+      const capPush = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications;
+      if (!capPush) return false;
+      if (!capPushBound) {
+        capPushBound = true;
+        capPush.addListener('registration', (token) => {
+          if (token && token.value) {
+            window.bbccRegisterFcmToken(token.value, 'android');
+          }
+        });
+        capPush.addListener('registrationError', () => {
+          if (askUser) toast('FCM Notification रजिस्टर नहीं हो सका', 'err');
+        });
+        capPush.addListener('pushNotificationReceived', (n) => {
+          const ttl = (n && n.title) ? n.title : 'BBCC Notification';
+          const bdy = (n && n.body) ? `: ${n.body}` : '';
+          toast(`🔔 ${ttl}${bdy}`, 'ok');
+        });
+        capPush.addListener('pushNotificationActionPerformed', (act) => {
+          const u = act && act.notification && act.notification.data && act.notification.data.url;
+          if (u && typeof u === 'string' && u.startsWith('#/')) {
+            location.hash = u;
+            go();
+          }
+        });
+      }
+      let perm = await capPush.checkPermissions();
+      if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') {
+        perm = await capPush.requestPermissions();
+      }
+      if (perm.receive !== 'granted') {
+        if (askUser) toast('मोबाइल Settings से Notification अनुमति चालू करें', 'err');
+        return false;
+      }
+      await capPush.register();
+      if (askUser) toast('Android Push Notifications चालू हो गए हैं 🔔✅', 'ok');
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async function subscribePushIfPossible(askUser = false) {
     try {
+      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications) {
+        const okCap = await subscribeCapacitorPush(askUser);
+        if (okCap) return true;
+      }
       if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return false;
       let perm = Notification.permission;
       if (perm === 'denied') {
