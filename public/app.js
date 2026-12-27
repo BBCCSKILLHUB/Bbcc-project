@@ -1427,7 +1427,19 @@
     const rightBbccLogo = coinBadgeHtml(teamSlides[0]?.photoUrl || '/icons/icon-192.png', teamSlides[0]?.name || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc');
     const brandFlipHtml = `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><div class="brand-flip-3d"><b class="brand-face brand-front">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b><b class="brand-face brand-back">${esc(getThemeCelebrationText())}</b></div><span class="brand-sparkles" aria-hidden="true">🎉</span></div>`;
     const rel = getAppReleaseInfo();
-    const isApkUpdateNeeded = Boolean(window.Capacitor && rel.version && rel.version !== 'v1.0.0');
+    const uaVerMatch = (navigator.userAgent || '').match(/BBCCApp\/v?([0-9.]+)/i);
+    const installedApkVer = uaVerMatch ? uaVerMatch[1] : '1.0.0';
+    const normVer = (v) => String(v || '').trim().replace(/^v/i, '');
+    const cmpSemver = (a, b) => {
+      const pa = normVer(a).split('.').map((n) => parseInt(n, 10) || 0);
+      const pb = normVer(b).split('.').map((n) => parseInt(n, 10) || 0);
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const diff = (pa[i] || 0) - (pb[i] || 0);
+        if (diff !== 0) return diff;
+      }
+      return 0;
+    };
+    const isApkUpdateNeeded = Boolean(window.Capacitor && rel.version && cmpSemver(rel.version, installedApkVer) > 0);
     const apkUpdateBanner = isApkUpdateNeeded
       ? `<div id="apkUpdateBar" style="background:linear-gradient(90deg,rgba(245,197,66,.22),rgba(56,189,248,.18));border-bottom:1px solid rgba(245,197,66,.5);padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.82rem"><span>🚀 नया App Update (<b>${esc(rel.version)}</b>) उपलब्ध है!</span><a class="btn sm" href="${esc(rel.downloadUrl)}" ${rel.isPlayStore ? 'target="_blank" rel="noopener noreferrer"' : 'download="bbcc-app.apk"'}>⬇️ Update Now</a></div>`
       : '';

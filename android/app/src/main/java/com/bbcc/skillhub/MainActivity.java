@@ -26,12 +26,21 @@ public class MainActivity extends BridgeActivity {
             }
         }
 
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView != null) {
+            String ua = webView.getSettings().getUserAgentString();
+            String vName = BuildConfig.VERSION_NAME != null ? BuildConfig.VERSION_NAME.replaceFirst("^v", "") : "1.0.0";
+            if (ua != null && !ua.contains("BBCCApp/")) {
+                webView.getSettings().setUserAgentString(ua + " BBCCApp/v" + vName);
+            }
+        }
+
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                if (webView != null && webView.canGoBack()) {
-                    webView.goBack();
+                WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                if (wv != null && wv.canGoBack()) {
+                    wv.goBack();
                     return;
                 }
                 setEnabled(false);
