@@ -1557,7 +1557,7 @@
     const jobId = queryJobId || routeJobId;
     if (routeJobMatch) k = 'jobs';
     const navKeys = getNavKeys(S.user);
-    const allowedExtra = ['payments', 'links', 'jobs', 'openwa', 'menu', 'profile'];
+    const allowedExtra = ['library', 'payments', 'links', 'jobs', 'openwa', 'menu', 'profile'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
     if (k === 'openwa' && (!S.user || !['admin', 'director'].includes(S.user.role))) k = 'dash';
     if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
