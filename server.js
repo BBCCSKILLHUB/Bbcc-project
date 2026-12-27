@@ -934,8 +934,8 @@ app.get('/api/config', wrap(async (req, res) => {
     if (__cfgCache.data && Date.now() < __cfgCache.exp) {
         return res.json(__cfgCache.data);
     }
-    const [users, library, series, site, rzp] = await Promise.all([
-        db.all('users'), db.all('library'), db.all('series'), getSiteSettings(), getRazorpayCreds()
+    const [users, library, series, site, rzp, appRelease] = await Promise.all([
+        db.all('users'), db.all('library'), db.all('series'), getSiteSettings(), getRazorpayCreds(), getAppReleaseSettings()
     ]);
     const admins = users.some((u) => u.role === 'admin');
     const stCnt = sVal(site.statStudentsOverride, users.filter((u) => u.role === 'student').length);
@@ -964,6 +964,7 @@ app.get('/api/config', wrap(async (req, res) => {
         fcmConfigured: fcm.isFcmConfigured(),
         ...(firebaseWebConfig ? { firebaseWebConfig, firebaseVapidKey: (process.env.FIREBASE_VAPID_KEY || '').trim() } : {}),
         site: publicSiteView(site, false),
+        appRelease,
         teamPhotos,
         stats: {
             students: stCnt,
@@ -3794,6 +3795,51 @@ app.post('/api/app/install', wrap(async (req, res) => {
     const doc = Object.assign({ id: 'ins_' + uid(), deviceId, installedAt: now }, patch);
     await db.insert('app_installs', doc);
     res.json({ ok: true, id: doc.id, appVersion: APP_VERSION });
+}));
+
+const DEFAULT_APK_URL = 'https://github.com/BBCCSKILLHUB/Bbcc-project/releases/latest/download/bbcc-app.apk';
+
+async function getAppReleaseSettings() {
+    const row = await db.get('settings', 'app_release').catch(() => null);
+    const playStoreUrl = str(row && row.playStoreUrl, 400);
+    return {
+        version: str(row && row.version, 40) || 'v1.0.0',
+        notes: str(row && row.notes, 500) || 'BBCC Skill Hub Official Android App (Live Sync)',
+        apkUrl: DEFAULT_APK_URL,
+        playStoreUrl,
+        downloadUrl: playStoreUrl || DEFAULT_APK_URL,
+        updatedAt: (row && row.updatedAt) || '',
+        updatedBy: (row && row.updatedBy) || ''
+    };
+}
+
+app.get('/api/app/release', wrap(async (req, res) => {
+    const rel = await getAppReleaseSettings();
+    res.json({ ok: true, release: rel });
+}));
+
+app.put('/api/app/release', auth('admin', 'director'), wrap(async (req, res) => {
+    const version = str(req.body.version, 40) || 'v1.0.0';
+    const notes = str(req.body.notes, 500) || 'BBCC Skill Hub Official Android App (Live Sync)';
+    let playStoreUrl = str(req.body.playStoreUrl, 400);
+    if (playStoreUrl && !/^https?:\/\//i.test(playStoreUrl)) {
+        return bad(res, 'Play Store लिंक https:// से शुरू होना चाहिए');
+    }
+    const existing = await db.get('settings', 'app_release').catch(() => null);
+    const doc = {
+        id: 'app_release',
+        version,
+        notes,
+        apkUrl: DEFAULT_APK_URL,
+        playStoreUrl,
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.user.name || req.user.role
+    };
+    if (existing) await db.update('settings', 'app_release', doc);
+    else await db.insert('settings', doc);
+    __cfgCache = { data: null, exp: 0 };
+    const release = await getAppReleaseSettings();
+    res.json({ ok: true, release });
 }));
 
 app.get('/api/app/installs', auth('admin', 'director'), wrap(async (req, res) => {

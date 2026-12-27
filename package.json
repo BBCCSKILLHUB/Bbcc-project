@@ -20,5 +20,10 @@
     "mongoose": "^7.5.0",
     "pngjs": "^7.0.0",
     "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1"
   }
 }

@@ -1,0 +1,16 @@
+{
+	"appId": "com.bbcc.skillhub",
+	"appName": "BBCC Skill Hub",
+	"webDir": "public",
+	"server": {
+		"url": "https://balbharticoachingcenter.onrender.com/",
+		"cleartext": false,
+		"androidScheme": "https",
+		"errorPath": "offline-retry.html"
+	},
+	"android": {
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false
+	}
+}

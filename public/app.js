@@ -59,7 +59,7 @@
   let menuActiveTab = 'setting';
 
   function isAppMode() {
-    if (window.__isBbccAppMode) return true;
+    if (window.__isBbccAppMode || window.Capacitor) return true;
     try {
       const q = new URLSearchParams(location.search);
       if (q.get('source') === 'pwa' || q.get('app') === '1' || location.pathname === '/app') return true;
@@ -860,19 +860,40 @@
     ${fld('password', 'पासवर्ड * (कम से कम 6 अक्षर)', '', 'password', 'required minlength="6"')}<button type="submit" class="btn block">Admin बनाएं</button></form>`);
     onForm(ov, async (d) => loggedIn(await api('/setup', { method: 'POST', body: d })));
   }
-  function installGuideSheet() {
-    sheet(`<h3>📲 BBCC Hub Android App इंस्टॉल करें</h3>
-    <p class="mut">इंस्टॉल करने के बाद होम स्क्रीन से खोलने पर ऐप सीधे Full-Screen Login और Dashboard के साथ खुलेगा।</p>
-    <div class="card" style="--i:0"><b>Android Chrome में (एक ही असली ऐप आइकन के लिए):</b><p class="mut" style="margin:6px 0 0;line-height:1.6">1. ब्राउज़र के ऊपर दाईं ओर <b>⋮ (3 डॉट्स)</b> दबाएं<br>2. केवल <b>Install app</b> चुनें (अलग से <i>Add to Home screen</i> शॉर्टकट न बनाएँ)<br>3. अगर पहले से 2 आइकन हों तो पुराना Chrome वाला शॉर्टकट हटा दें</p></div>
-    <div class="card" style="--i:1"><b>iPhone Safari में:</b><p class="mut" style="margin:6px 0 0;line-height:1.6">नीचे <b>Share (⬆️)</b> दबाकर <b>Add to Home Screen</b> चुनें</p></div>`);
+  const DEFAULT_APK_URL = 'https://github.com/BBCCSKILLHUB/Bbcc-project/releases/latest/download/bbcc-app.apk';
+  function getAppReleaseInfo() {
+    const rel = (S.cfg && S.cfg.appRelease) || {};
+    const playStoreUrl = String(rel.playStoreUrl || '').trim();
+    const apkUrl = DEFAULT_APK_URL;
+    return {
+      version: rel.version || 'v1.0.0',
+      notes: rel.notes || 'BBCC Skill Hub Official Android App (Live Sync)',
+      apkUrl,
+      playStoreUrl,
+      downloadUrl: playStoreUrl || apkUrl,
+      isPlayStore: Boolean(playStoreUrl)
+    };
   }
-  async function handleInstallClick() {
-    if (window.__bbccInstall && window.__bbccInstall.isReady()) {
-      const ok = await window.__bbccInstall.promptInstall();
-      if (ok) toast('BBCC Hub App इंस्टॉल हो रहा है 🎉', 'ok');
-      return;
+  function triggerDirectApkDownload() {
+    const rel = getAppDownloadInfoSafe();
+    const a = document.createElement('a');
+    a.href = rel.downloadUrl;
+    if (rel.isPlayStore) {
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+    } else {
+      a.download = 'bbcc-app.apk';
     }
-    installGuideSheet();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast(rel.isPlayStore ? 'Play Store खुल रहा है 📲' : `BBCC Android App (${rel.version}) डाउनलोड शुरू हो गया है 📲`, 'ok');
+  }
+  function getAppDownloadInfoSafe() {
+    return getAppReleaseInfo();
+  }
+  function handleInstallClick() {
+    triggerDirectApkDownload();
   }
 
   // ------------------------------------------------------------ Admission Enquiry Form & Popup
@@ -983,11 +1004,14 @@
     const directors = Array.isArray(site.directors) ? site.directors : [];
     const logoUrl = site.logoUrl || '/logo.png';
 
+    const relInfo = getAppReleaseInfo();
+    const apkAttr = relInfo.isPlayStore ? 'target="_blank" rel="noopener noreferrer"' : 'download="bbcc-app.apk"';
+
     app.innerHTML = `
     <div class="site-notice">${esc(site.noticeText || '📢 Admissions Open 2026-27 • Help Desk: BHARTI Chat')}</div>
     ${getSavedRefCode() ? `<div style="background:linear-gradient(90deg,rgba(245,197,66,.22),rgba(56,189,248,.18));border-bottom:1px solid rgba(245,197,66,.5);padding:10px 14px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;text-align:center">
-      <span>🎁 <b>Referral Invite (${esc(getSavedRefCode())}):</b> ऐप इंस्टॉल व लॉगिन करने पर तुरंत <b>50 BBCC Coins (₹5)</b> पाएँ!</span>
-      <button type="button" class="btn sm" id="wRefInstallBtn">📲 Direct App Install करें</button>
+      <span>🎁 <b>Referral Invite (${esc(getSavedRefCode())}):</b> ऐप डाउनलोड व लॉगिन करने पर तुरंत <b>50 BBCC Coins (₹5)</b> पाएँ!</span>
+      <a class="btn sm" id="wRefInstallBtn" href="${esc(relInfo.downloadUrl)}" ${apkAttr}>📲 Download Android App</a>
       <button type="button" class="btn ghost sm" id="wRefRegBtn">🎓 Register करें</button>
     </div>` : ''}
     <header class="site-nav">
@@ -1005,7 +1029,7 @@
       <div class="site-actions">
         <button class="btn site-btn-sm" id="wBhartiTop" style="padding-left:6px"><img src="/bharti-avatar.jpg" alt="BHARTI" style="width:22px;height:22px;border-radius:50%;object-fit:cover;border:1px solid #1a1200"> BHARTI</button>
         <a href="#elibrary" class="btn ghost site-btn-sm">📚 E-Library</a>
-        <button class="btn ghost site-btn-sm" id="wInstallTop">📲 App</button>
+        <a class="btn ghost site-btn-sm" id="wInstallTop" href="${esc(relInfo.downloadUrl)}" ${apkAttr}>📲 Download Android App</a>
         ${S.user
         ? `${hasAnyMenuPerm() ? '<button class="pill-btn gear" id="wGearTop" title="Menu">☰ Menu</button>' : ''}<button class="btn site-btn-sm" id="wDash">📊 ${loggedInName}</button><button class="btn red site-btn-sm" id="wLogout">Logout</button>`
         : `<button class="btn ghost site-btn-sm" id="wRegTop">🎓 Register</button><button class="btn site-btn-sm" id="wLoginTop">🔐 Login</button>`}
@@ -1026,6 +1050,7 @@
                 <p class="lead">${esc(sl.desc)}</p>
                 <div class="site-cta-row">
                   <button class="btn" data-slide-cta="${idx}">${esc(sl.ctaText || '🎓 Admission / Enquiry')}</button>
+                  <a class="btn ghost" href="${esc(relInfo.downloadUrl)}" ${apkAttr}>📲 Download Android App (${esc(relInfo.version)})</a>
                   <a class="btn ghost" href="#elibrary">📚 E-Library देखें</a>
                 </div>
               </div>
@@ -1173,10 +1198,8 @@
 
     // Header & Footer buttons
     $('#wBhartiTop').onclick = () => openBhartiChat();
-    if ($('#wRefInstallBtn')) $('#wRefInstallBtn').onclick = async () => { if (window.__bbccInstall && window.__bbccInstall.promptInstall) { const ok = await window.__bbccInstall.promptInstall(); if (!ok) toast('Browser menu से Install App चुनें या Register करें', 'info'); } else registerSheet(); };
     if ($('#wRefRegBtn')) $('#wRefRegBtn').onclick = () => registerSheet();
     if ($('#wStatBharti')) $('#wStatBharti').onclick = () => openBhartiChat();
-    $('#wInstallTop').onclick = handleInstallClick;
     if ($('#wGearTop')) $('#wGearTop').onclick = () => { location.hash = '#/menu'; shell(); go(); };
     if ($('#wDash')) $('#wDash').onclick = () => { location.hash = '#/dash'; shell(); go(); };
     if ($('#wLogout')) $('#wLogout').onclick = () => logout();
@@ -3507,12 +3530,15 @@ function openComplaintModal() {
 
             <div class="dash-hub-card" id="instUsersCard" style="border-color:rgba(56,189,248,.42)">
               <div>
-                <h3>📲 Installed App &amp; Staff Control</h3>
+                <h3>📲 Installed App &amp; App Release</h3>
                 <p class="hub-desc" id="instUsersSum">ऐप यूज़र्स व सेटिंग्स लोड हो रही हैं...</p>
+                <p class="mut" style="font-size:.76rem;margin:4px 0 0">📦 Release: <b id="appRelVer">${esc(getAppReleaseInfo().version)}</b> — ${esc(getAppReleaseInfo().notes)}</p>
               </div>
               <div class="dash-hub-actions">
+                <a class="btn sm" id="dashDownloadApk" href="${esc(getAppReleaseInfo().downloadUrl)}" ${getAppReleaseInfo().isPlayStore ? 'target="_blank" rel="noopener noreferrer"' : 'download="bbcc-app.apk"'}>📲 Download Android App</a>
+                <button type="button" class="btn ghost sm" id="btnOpenAppRelease">⚙️ App Release</button>
                 <button type="button" class="btn ghost sm" id="btnShowInstList">👥 App Users</button>
-                ${u.role === 'admin' ? '<button type="button" class="btn sm" id="btnSendAppUpdate">🚀 App Update</button><button type="button" class="btn ghost sm" id="dashOpenDirMenu">👔 Director (' + dirUsers.length + ')</button>' : ''}
+                ${u.role === 'admin' ? '<button type="button" class="btn ghost sm" id="btnSendAppUpdate">🚀 App Update</button><button type="button" class="btn ghost sm" id="dashOpenDirMenu">👔 Director (' + dirUsers.length + ')</button>' : ''}
               </div>
               <div id="instUsersList" style="display:none;margin-top:8px;max-height:200px;overflow-y:auto"></div>
             </div>
@@ -3583,6 +3609,31 @@ function openComplaintModal() {
           if ($('#btnShowInstList')) $('#btnShowInstList').onclick = () => {
             const box = $('#instUsersList');
             if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+          };
+          if ($('#btnOpenAppRelease')) $('#btnOpenAppRelease').onclick = () => {
+            const rel = getAppReleaseInfo();
+            const ov = sheet(`<h3>📦 App Release &amp; Android APK</h3>
+              <p class="mut">Default APK Link: <a href="${esc(rel.apkUrl)}" download="bbcc-app.apk" style="color:var(--sky);word-break:break-all">${esc(rel.apkUrl)}</a></p>
+              <form>
+                ${fld('version', 'App Version (जैसे v1.0.0)', rel.version, 'text', 'required maxlength="40"')}
+                <label>Release Notes</label><textarea name="notes" rows="2" maxlength="500" placeholder="नए फ़ीचर्स या अपडेट की जानकारी">${esc(rel.notes)}</textarea>
+                ${fld('playStoreUrl', 'Play Store Link (Optional — खाली रहने पर APK डाउनलोड होगा)', rel.playStoreUrl, 'url', 'placeholder="https://play.google.com/store/apps/details?id=..." maxlength="400"')}
+                <button type="submit" class="btn block">💾 App Release Save करें</button>
+              </form>`);
+            const f = $('form', ov);
+            f.addEventListener('submit', async (e) => {
+              e.preventDefault();
+              const b = $('button[type=submit]', f); b.disabled = true;
+              try {
+                const body = Object.fromEntries(new FormData(f));
+                const r = await api('/app/release', { method: 'PUT', body });
+                if (S.cfg) S.cfg.appRelease = r.release;
+                ov.close();
+                toast('App Release सेव हो गया ✅', 'ok');
+                loadDash();
+              } catch (err) { toast(err.message, 'err'); }
+              finally { b.disabled = false; }
+            });
           };
           if ($('#btnSendAppUpdate')) $('#btnSendAppUpdate').onclick = async () => {
             if (!confirm('सभी Mobile App और Web App यूज़र्स को "Update Now" बटन व Push अलर्ट भेजें?')) return;
