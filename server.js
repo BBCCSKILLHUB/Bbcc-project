@@ -3818,7 +3818,7 @@ app.post('/api/app/install', wrap(async (req, res) => {
     res.json({ ok: true, id: doc.id, appVersion: APP_VERSION });
 }));
 
-const DEFAULT_APK_URL = 'https://github.com/BBCCSKILLHUB/Bbcc-project/releases/latest/download/bbcc-app.apk';
+const DEFAULT_APK_URL = 'https://github.com/BBCCSKILLHUB/Bbcc-project/releases/download/signed-latest/bbcc-app-signed.apk';
 
 async function getAppReleaseSettings() {
     const row = await db.get('settings', 'app_release').catch(() => null);

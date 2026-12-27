@@ -860,7 +860,7 @@
     ${fld('password', 'पासवर्ड * (कम से कम 6 अक्षर)', '', 'password', 'required minlength="6"')}<button type="submit" class="btn block">Admin बनाएं</button></form>`);
     onForm(ov, async (d) => loggedIn(await api('/setup', { method: 'POST', body: d })));
   }
-  const DEFAULT_APK_URL = 'https://github.com/BBCCSKILLHUB/Bbcc-project/releases/latest/download/bbcc-app.apk';
+  const DEFAULT_APK_URL = 'https://github.com/BBCCSKILLHUB/Bbcc-project/releases/download/signed-latest/bbcc-app-signed.apk';
   function getAppReleaseInfo() {
     const rel = (S.cfg && S.cfg.appRelease) || {};
     const playStoreUrl = String(rel.playStoreUrl || '').trim();
