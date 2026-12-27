@@ -1439,13 +1439,21 @@
       }
       return 0;
     };
-    const isApkUpdateNeeded = Boolean(window.Capacitor && rel.version && cmpSemver(rel.version, installedApkVer) > 0);
+    let dismissedApkVer = '';
+    try { dismissedApkVer = localStorage.getItem('bbcc_apk_upd_dismissed') || ''; } catch (e) {}
+    const isApkUpdateNeeded = Boolean(window.Capacitor && rel.version && cmpSemver(rel.version, installedApkVer) > 0 && dismissedApkVer !== rel.version);
     const apkUpdateBanner = isApkUpdateNeeded
-      ? `<div id="apkUpdateBar" style="background:linear-gradient(90deg,rgba(245,197,66,.22),rgba(56,189,248,.18));border-bottom:1px solid rgba(245,197,66,.5);padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.82rem"><span>🚀 नया App Update (<b>${esc(rel.version)}</b>) उपलब्ध है!</span><a class="btn sm" href="${esc(rel.downloadUrl)}" ${rel.isPlayStore ? 'target="_blank" rel="noopener noreferrer"' : 'download="bbcc-app.apk"'}>⬇️ Update Now</a></div>`
+      ? `<div id="apkUpdateBar" style="background:linear-gradient(90deg,rgba(245,197,66,.22),rgba(56,189,248,.18));border-bottom:1px solid rgba(245,197,66,.5);padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.82rem"><span>🚀 नया App Update (<b>${esc(rel.version)}</b>) उपलब्ध है!</span><div style="display:flex;gap:6px;align-items:center"><a class="btn sm" href="${esc(rel.downloadUrl)}" ${rel.isPlayStore ? 'target="_blank" rel="noopener noreferrer"' : 'download="bbcc-app.apk"'}>⬇️ Update Now</a><button type="button" class="pill-btn" id="apkUpdCloseBtn" title="बंद करें">✕</button></div></div>`
       : '';
     app.innerHTML = `<header class="top"><div class="brand">${leftMenuBtn}${leftLogo}${brandFlipHtml}</div><div class="top-r">${bellBtn}${refreshBtn}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>${apkUpdateBanner}
     <main id="view"></main>
     ${navKeys.length ? `<nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>` : ''}`;
+    if ($('#apkUpdCloseBtn')) {
+      $('#apkUpdCloseBtn').onclick = () => {
+        try { localStorage.setItem('bbcc_apk_upd_dismissed', rel.version); } catch (e) {}
+        if ($('#apkUpdateBar')) $('#apkUpdateBar').remove();
+      };
+    }
     if ($('#hdrBellBtn')) {
       $('#hdrBellBtn').onclick = () => {
         const notices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];

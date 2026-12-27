@@ -1,6 +1,7 @@
 package com.bbcc.skillhub;
 
 import android.Manifest;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -28,8 +29,14 @@ public class MainActivity extends BridgeActivity {
 
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
+            String vName = "1.0.0";
+            try {
+                PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+                if (pInfo != null && pInfo.versionName != null) {
+                    vName = pInfo.versionName.replaceFirst("^v", "");
+                }
+            } catch (Exception ignored) { }
             String ua = webView.getSettings().getUserAgentString();
-            String vName = BuildConfig.VERSION_NAME != null ? BuildConfig.VERSION_NAME.replaceFirst("^v", "") : "1.0.0";
             if (ua != null && !ua.contains("BBCCApp/")) {
                 webView.getSettings().setUserAgentString(ua + " BBCCApp/v" + vName);
             }
