@@ -216,4 +216,40 @@ function generateBillPngBuffer(rec = {}) {
   return { buffer, dataUrl: 'data:image/png;base64,' + buffer.toString('base64') };
 }
 
-module.exports = { generateBillPngBuffer };
+function generateFestivalPosterPngBuffer({ festivalName = 'HAPPY FESTIVAL', dateStr = '', subtitle = 'WARM WISHES FROM BAL BHARTI COACHING CENTRE' } = {}) {
+  const W = 800, H = 560;
+  const png = new PNG({ width: W, height: H });
+  // Deep festive royal gradient-like background
+  fillRect(png, 0, 0, W, H, [15, 23, 42, 255]);
+  fillRect(png, 14, 14, W - 28, H - 28, [22, 36, 71, 255]);
+  drawBorder(png, 14, 14, W - 28, H - 28, [245, 197, 66, 255], 5);
+  drawBorder(png, 26, 26, W - 52, H - 52, [56, 189, 248, 255], 2);
+
+  // Festive top gold ribbon
+  fillRect(png, 28, 28, W - 56, 108, [180, 83, 9, 255]);
+  drawLogo(png, 44, 38, 88);
+  drawText(png, 'BAL BHARTI COACHING CENTRE', 150, 52, 3, [254, 240, 138, 255], 34);
+  drawText(png, 'BBCC SKILL HUB  |  MADHUBANI (BIHAR)', 150, 92, 2, [255, 255, 255, 255], 44);
+
+  // Center festive card
+  fillRect(png, 50, 166, W - 100, 270, [11, 18, 36, 255]);
+  drawBorder(png, 50, 166, W - 100, 270, [245, 197, 66, 255], 3);
+  drawText(png, '*** FESTIVE GREETINGS ***', 220, 192, 2, [56, 189, 248, 255], 36);
+  const fTitle = sanitizeAscii(festivalName).slice(0, 24) || 'HAPPY FESTIVAL';
+  const titleX = Math.max(66, Math.round((W - fTitle.length * 24) / 2));
+  drawText(png, fTitle, titleX, 244, 4, [245, 197, 66, 255], 24);
+  drawText(png, subtitle || 'WISHING YOU JOY, SUCCESS & BRIGHT FUTURE!', 86, 318, 2, [226, 232, 240, 255], 50);
+  if (dateStr) {
+    drawText(png, `DATE: ${dateStr}`, 300, 364, 2, [52, 211, 153, 255], 28);
+  }
+  drawText(png, 'SANTOSH SIR & JAGANNATH SIR | HELPLINE: 9971095964', 86, 404, 2, [253, 224, 71, 255], 54);
+
+  // Footer
+  fillRect(png, 28, H - 84, W - 56, 56, [15, 39, 71, 255]);
+  drawText(png, 'PORTAL: BALBHARTICOACHINGCENTER.ONRENDER.COM', 120, H - 64, 2, [245, 197, 66, 255], 52);
+
+  const buffer = PNG.sync.write(png);
+  return { buffer, dataUrl: 'data:image/png;base64,' + buffer.toString('base64') };
+}
+
+module.exports = { generateBillPngBuffer, generateFestivalPosterPngBuffer };

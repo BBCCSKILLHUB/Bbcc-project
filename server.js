@@ -1114,6 +1114,16 @@ app.post('/api/setup', authLimit, wrap(async (req, res) => {
     res.json({ token: sign(u), user: pub(u) });
 }));
 
+async function sendStudentWelcomeWa(stu, rawPw = '') {
+    try {
+        const ph = digits(stu && stu.phone);
+        if (!/^\d{10}$/.test(ph)) return false;
+        const pwLine = rawPw ? `\n🔐 *पासवर्ड:* ${rawPw}` : '';
+        const msg = `🎉 *Bal Bharti Coaching Centre (BBCC)* में आपका स्वागत है!\n\n🙏 नमस्ते *${stu.name || 'Student'}* जी, आपका पोर्टल अकाउंट सफलतापूर्वक जुड़ गया है।\n\n🆔 *Student ID:* ${stu.roll || '-'}\n📚 *Class/Course:* ${stu.course || '-'}\n📅 *Session:* ${stu.sessionYear || '2026-2027'}${pwLine}\n🌐 *पोर्टल लिंक:* https://balbharticoachingcenter.onrender.com/\n\n👉 आप *WhatsApp OTP* या *Mobile/ID + Password* से लॉगिन करके अपने E-Library नोट्स, टेस्ट व फीस विवरण देख सकते हैं।`;
+        return await sendWaNotificationSafe(ph, msg);
+    } catch { return false; }
+}
+
 app.post('/api/register', authLimit, wrap(async (req, res) => {
     const pw = String(req.body.password || '');
     if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें');
@@ -1121,12 +1131,13 @@ app.post('/api/register', authLimit, wrap(async (req, res) => {
     if (r.error) return bad(res, r.error);
     const { seq, roll } = await nextRoll();
     const myRefCode = await makeUniqueReferralCode();
-    const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), status: 'active', unlockedLibrary: [], unlockedSeries: [], bbccCoins: 20, bbccGift20Given: true, referralCode: myRefCode, referredBy: '', createdAt: new Date().toISOString() }, r.data);
+    const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), plainPassword: pw, status: 'active', unlockedLibrary: [], unlockedSeries: [], bbccCoins: 20, bbccGift20Given: true, referralCode: myRefCode, referredBy: '', createdAt: new Date().toISOString() }, r.data);
     await db.insert('users', u);
     if (req.body.referralCode) await applyReferralBonus(u, req.body.referralCode);
     const freshU = await db.get('users', u.id);
     const site = await getSiteSettings();
     sendLoginAlertEmail(freshU, req, 'Student Registration', site.helpline);
+    sendStudentWelcomeWa(freshU, pw).catch(() => { });
     res.json({ token: sign(freshU), user: pub(freshU) });
 }));
 
@@ -1603,12 +1614,14 @@ app.post('/api/students', authStaffPerm('students_manage'), wrap(async (req, res
     const outStu = pub(u);
     outStu.admissionDate = u.admissionDate;
     outStu.plainPassword = u.plainPassword;
+    if (/^\d{10}$/.test(digits(u.phone))) sendStudentWelcomeWa(u, pw).catch(() => { });
     res.json({ student: outStu });
 }));
 
 app.put('/api/students/:id', authStaffPerm('students_manage'), wrap(async (req, res) => {
     const u = await db.get('users', req.params.id);
     if (!u || u.role !== 'student') return bad(res, 'Student नहीं मिला', 404);
+    const prevPhone = digits(u.phone);
     const r = await buildStudent(req.body, u, { allowOptionalPhone: true, allowSharedContact: true });
     if (r.error) return bad(res, r.error);
     const nextStatus = req.body.status === 'inactive' ? 'inactive' : (req.body.status === 'active' ? 'active' : (u.status || 'active'));
@@ -1620,6 +1633,9 @@ app.put('/api/students/:id', authStaffPerm('students_manage'), wrap(async (req, 
     if (pw) { if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें'); patch.passHash = await hash(pw); patch.plainPassword = pw; }
     await db.update('users', u.id, patch);
     const updated = await db.get('users', u.id);
+    if (/^\d{10}$/.test(digits(updated.phone)) && digits(updated.phone) !== prevPhone) {
+        sendStudentWelcomeWa(updated, updated.plainPassword || '').catch(() => { });
+    }
     const outStu = pub(updated);
     outStu.admissionDate = updated.admissionDate || String(updated.createdAt || '').slice(0, 10);
     outStu.plainPassword = updated.plainPassword || '';
@@ -4327,6 +4343,30 @@ const studentWaSessions = new Map(); // phone10 -> { state, items, updatedAt }
 
 openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => {
     try {
+        const cleanMsg = String(text || '').trim();
+        // 0. Enquiry Follow-Up Reminder Y/N reply from Admin or Director
+        if (/^[yn]$/i.test(cleanMsg) && /^\d{10}$/.test(phone)) {
+            const staffAccessRaw = await db.get('settings', 'openwa_staff_access').catch(() => null);
+            const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
+            const admPhones = waAdminBot.getAdminDirectorPhones(staffAccess);
+            const enqRem = await db.get('settings', 'openwa_enquiry_reminder').catch(() => null);
+            if (admPhones.includes(phone) && enqRem && enqRem.awaitingReply && Array.isArray(enqRem.pendingIds) && enqRem.pendingIds.length) {
+                const fb = await getOpenWaDbFallback();
+                if (/^y$/i.test(cleanMsg)) {
+                    for (const eid of enqRem.pendingIds) {
+                        await db.update('enquiries', eid, { contacted: true, followUpStopped: true, contactedAt: new Date().toISOString() }).catch(() => { });
+                    }
+                    await db.update('settings', 'openwa_enquiry_reminder', Object.assign({}, enqRem, { awaitingReply: false, resolvedAt: new Date().toISOString() })).catch(() => { });
+                    await openwa.sendOpenWaText({ to: jid, text: `✅ बहुत बढ़िया सर! मैंने इन ${enqRem.pendingIds.length} Enquiries को *Contacted* मार्क कर दिया है — अब इनका फॉलो-अप रिमाइंडर बंद हो गया है।` }, fb).catch(() => { });
+                    return;
+                } else if (/^n$/i.test(cleanMsg)) {
+                    await db.update('settings', 'openwa_enquiry_reminder', Object.assign({}, enqRem, { awaitingReply: false })).catch(() => { });
+                    await openwa.sendOpenWaText({ to: jid, text: `👍 ठीक है सर! मैं अगले स्लॉट (सुबह 09:30 / शाम 18:30) पर आपको फिर से याद दिला दूँगी।` }, fb).catch(() => { });
+                    return;
+                }
+            }
+        }
+
         // 1. Check if sender is an authorized Admin / Director / Staff WhatsApp Number
         const admHandled = await waAdminBot.handleAdminWaMessage({
             jid, phone, text, history, db, bharti, openwa, billGen,
@@ -4338,7 +4378,6 @@ openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => 
         if (admHandled && admHandled.handled) return;
 
         // 1b. Visitor Enquiry Quick Reply: 1 = Director Sir Number, 2 = Call Me Back
-        const cleanMsg = String(text || '').trim();
         if (/^[12]$/.test(cleanMsg) && /^\d{10}$/.test(phone) && !studentWaSessions.has(phone)) {
             const enqs = (await db.all('enquiries').catch(() => []))
                 .filter((e) => digits(e.phone) === phone)
@@ -4696,6 +4735,57 @@ async function runOpenWaAutomationTick() {
             const sentCount = await notifyStaffWa(msgTxt);
             if (sentCount > 0) await db.update('enquiries', eq.id, { waNotifiedAt: new Date().toISOString() }).catch(() => { });
         }
+
+        // Morning (09:30-10:15 IST) & Evening (18:30-19:15 IST) BHARTI Enquiry Follow-Up Reminder to Admin & Director
+        const [eh, emin] = ist.time.split(':').map(Number);
+        const eNowMin = eh * 60 + emin;
+        const enqSlot = (eNowMin >= 9 * 60 + 30 && eNowMin <= 10 * 60 + 15) ? 'morning'
+            : ((eNowMin >= 18 * 60 + 30 && eNowMin <= 19 * 60 + 15) ? 'evening' : '');
+        if (enqSlot) {
+            const enqSlotKey = `${ist.date}_${enqSlot}`;
+            const remState = await db.get('settings', 'openwa_enquiry_reminder').catch(() => null);
+            if (!remState || remState.lastSlotKey !== enqSlotKey) {
+                const pendingEnqs = (await db.all('enquiries').catch(() => []))
+                    .filter((e) => e && !e.contacted && !e.followUpStopped)
+                    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+                    .slice(0, 10);
+                if (pendingEnqs.length) {
+                    const listTxt = pendingEnqs.map((e, i) => `*${i + 1}. ${e.name}* — 📱 ${e.phone || '-'}\n   📚 ${e.studentClass || '-'} | 🏠 ${e.address || '-'}`).join('\n\n');
+                    const remMsg = `🔔 *BHARTI Enquiry Follow-Up Reminder (${enqSlot === 'morning' ? 'सुबह' : 'शाम'})*\n\nनमस्ते सर! नीचे दी गई *${pendingEnqs.length} Enquiries* अभी तक फॉलो-अप के लिए बाकी हैं:\n\n${listTxt}\n\n👉 क्या आपने इनसे बात कर ली?\n• *Y* लिखें — हाँ, बात हो गई (रिमाइंडर बंद करें)\n• *N* लिखें — अभी नहीं हुई (अगले समय फिर याद दिलाऊँगी)`;
+                    const sentCnt = await notifyStaffWa(remMsg);
+                    if (sentCnt > 0) {
+                        await db.update('settings', 'openwa_enquiry_reminder', {
+                            id: 'openwa_enquiry_reminder',
+                            lastSlotKey: enqSlotKey,
+                            awaitingReply: true,
+                            pendingIds: pendingEnqs.map((e) => e.id),
+                            sentAt: new Date().toISOString()
+                        }).catch(() => { });
+                    }
+                }
+            }
+        }
+
+        // Daily Festival Wishes Auto-Send (Poster PNG + Wish SMS after 08:00 IST)
+        if (eNowMin >= 8 * 60) {
+            const wishes = await ensureDefaultWishesSeeded();
+            const dueWishes = wishes.filter((w) => w && w.enabled !== false && w.date === ist.date && w.lastSentDate !== ist.date);
+            if (dueWishes.length) {
+                const allUsers = await db.all('users');
+                const targets = allUsers.filter((u) => u.status !== 'inactive' && /^\d{10}$/.test(digits(u.phone)));
+                for (const w of dueWishes) {
+                    await db.update('wa_wishes', w.id, { lastSentDate: ist.date });
+                    const poster = billGen.generateFestivalPosterPngBuffer({ festivalName: w.title, dateStr: w.date, subtitle: w.posterSub || 'WARM WISHES FROM BAL BHARTI COACHING CENTRE' });
+                    let sent = 0;
+                    for (const stu of targets) {
+                        const cap = String(w.template || '').replace(/\{name\}/gi, stu.name || 'Student').replace(/\{course\}/gi, stu.course || 'BBCC').replace(/\{roll\}/gi, stu.roll || '-');
+                        const r = await openwa.sendOpenWaImage({ to: digits(stu.phone), imageBuffer: poster.buffer, caption: cap }).catch(() => ({ ok: false }));
+                        if (r && r.ok) sent++;
+                    }
+                    await db.update('wa_wishes', w.id, { lastSentDate: ist.date, lastSentCount: sent }).catch(() => { });
+                }
+            }
+        }
     } catch (e) { }
     finally { __waSchedulerBusy = false; }
 }
@@ -5026,6 +5116,111 @@ app.delete('/api/openwa/campaigns/:id', auth('admin', 'director'), wrap(async (r
     const cp = await db.get('wa_campaigns', req.params.id);
     if (!cp) return bad(res, 'Campaign नहीं मिला', 404);
     await db.remove('wa_campaigns', cp.id);
+    res.json({ ok: true });
+}));
+
+// ---- Festival Wishes & Auto-Poster WhatsApp System (Admin, Director & Teacher)
+const DEFAULT_FESTIVAL_PRESETS = [
+    { key: 'newyear', title: 'Happy New Year', mmdd: '01-01', posterSub: 'WISHING YOU A BRIGHT & SUCCESSFUL NEW YEAR!' },
+    { key: 'makar', title: 'Makar Sankranti', mmdd: '01-14', posterSub: 'SHUBH MAKAR SANKRANTI & UTTARAYAN!' },
+    { key: 'republic', title: 'Republic Day', mmdd: '01-26', posterSub: 'HAPPY REPUBLIC DAY - JAI HIND!' },
+    { key: 'saraswati', title: 'Saraswati Puja', mmdd: '02-02', posterSub: 'MAA SARASWATI BLESS YOU WITH WISDOM!' },
+    { key: 'holi', title: 'Happy Holi', mmdd: '03-04', posterSub: 'FESTIVAL OF COLORS, JOY & HAPPINESS!' },
+    { key: 'independence', title: 'Independence Day', mmdd: '08-15', posterSub: 'HAPPY INDEPENDENCE DAY - JAI HIND!' },
+    { key: 'rakhi', title: 'Raksha Bandhan', mmdd: '08-28', posterSub: 'SHUBH RAKSHA BANDHAN FROM BBCC FAMILY!' },
+    { key: 'teachers', title: 'Teachers Day', mmdd: '09-05', posterSub: 'HAPPY TEACHERS DAY - RESPECT & GRATITUDE!' },
+    { key: 'gandhi', title: 'Gandhi Jayanti', mmdd: '10-02', posterSub: 'REMEMBERING BAPU - TRUTH & NON-VIOLENCE!' },
+    { key: 'dussehra', title: 'Happy Dussehra', mmdd: '10-20', posterSub: 'VICTORY OF GOOD OVER EVIL - SHUBH VIJAYADASHAMI!' },
+    { key: 'diwali', title: 'Happy Diwali', mmdd: '11-08', posterSub: 'FESTIVAL OF LIGHTS, PROSPERITY & SUCCESS!' },
+    { key: 'chhath', title: 'Chhath Puja', mmdd: '11-15', posterSub: 'CHHATH MAIYA BLESS YOUR FAMILY WITH HAPPINESS!' },
+    { key: 'children', title: 'Childrens Day', mmdd: '11-14', posterSub: 'HAPPY CHILDRENS DAY TO OUR DEAR STUDENTS!' },
+    { key: 'christmas', title: 'Merry Christmas', mmdd: '12-25', posterSub: 'MERRY CHRISTMAS & HAPPY HOLIDAYS!' }
+];
+
+function buildDefaultWishTemplate(title) {
+    return `🎉 *${title}* की हार्दिक शुभकामनाएँ!\n\n🙏 नमस्ते *{name}* जी (${'{course}'}),\n*Bal Bharti Coaching Centre (BBCC)* परिवार की ओर से आपको और आपके पूरे परिवार को *${title}* की ढेरों शुभकामनाएँ! ईश्वर आपको पढ़ाई और जीवन में अपार सफलता दें। ✨\n\n— *Santosh Sir & Jagannath Sir (BBCC Skill Hub)*\n🌐 https://balbharticoachingcenter.onrender.com/`;
+}
+
+async function ensureDefaultWishesSeeded() {
+    let list = await db.all('wa_wishes').catch(() => []);
+    if (!list.length) {
+        const yr = getIstNowParts().date.slice(0, 4);
+        for (const f of DEFAULT_FESTIVAL_PRESETS) {
+            const doc = {
+                id: 'wsh_' + f.key,
+                title: f.title,
+                date: `${yr}-${f.mmdd}`,
+                posterSub: f.posterSub,
+                template: buildDefaultWishTemplate(f.title),
+                enabled: true,
+                lastSentDate: '',
+                lastSentCount: 0,
+                byName: 'System Default',
+                createdAt: new Date().toISOString()
+            };
+            await db.insert('wa_wishes', doc).catch(() => { });
+        }
+        list = await db.all('wa_wishes').catch(() => []);
+    }
+    return list.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+}
+
+app.get('/api/wishes', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const wishes = await ensureDefaultWishesSeeded();
+    res.json({ ok: true, wishes, presets: DEFAULT_FESTIVAL_PRESETS });
+}));
+
+app.post('/api/wishes', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const title = str(req.body.title, 100);
+    const date = str(req.body.date, 15);
+    const posterSub = str(req.body.posterSub, 120) || 'WARM WISHES FROM BAL BHARTI COACHING CENTRE';
+    const template = str(req.body.template, 2000) || buildDefaultWishTemplate(title);
+    const enabled = req.body.enabled !== false;
+    if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad(res, 'कृपया त्योहार का नाम और सही तारीख (YYYY-MM-DD) चुनें');
+    const id = str(req.body.id, 80);
+    if (id) {
+        const ex = await db.get('wa_wishes', id).catch(() => null);
+        if (ex) {
+            await db.update('wa_wishes', id, { title, date, posterSub, template, enabled, updatedBy: req.user.name });
+            return res.json({ ok: true, wish: await db.get('wa_wishes', id) });
+        }
+    }
+    const doc = {
+        id: 'wsh_' + uid(), title, date, posterSub, template, enabled,
+        lastSentDate: '', lastSentCount: 0, byName: req.user.name, createdAt: new Date().toISOString()
+    };
+    await db.insert('wa_wishes', doc);
+    res.json({ ok: true, wish: doc });
+}));
+
+app.post('/api/wishes/poster-preview', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const title = str(req.body.title, 100) || 'HAPPY FESTIVAL';
+    const dateStr = str(req.body.date, 20) || getIstNowParts().date;
+    const posterSub = str(req.body.posterSub, 120) || 'WARM WISHES FROM BAL BHARTI COACHING CENTRE';
+    const png = billGen.generateFestivalPosterPngBuffer({ festivalName: title, dateStr, subtitle: posterSub });
+    res.json({ ok: true, dataUrl: png.dataUrl });
+}));
+
+app.post('/api/wishes/:id/send-now', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const w = await db.get('wa_wishes', req.params.id);
+    if (!w) return bad(res, 'Wish नहीं मिला', 404);
+    const allUsers = await db.all('users');
+    const targets = allUsers.filter((u) => u.status !== 'inactive' && /^\d{10}$/.test(digits(u.phone)));
+    if (!targets.length) return bad(res, 'किसी भी सक्रिय यूज़र का 10-अंक का WhatsApp नंबर दर्ज नहीं है');
+    const poster = billGen.generateFestivalPosterPngBuffer({ festivalName: w.title, dateStr: w.date, subtitle: w.posterSub });
+    let sent = 0, failed = 0;
+    for (const stu of targets) {
+        const cap = String(w.template || '').replace(/\{name\}/gi, stu.name || 'Student').replace(/\{course\}/gi, stu.course || 'BBCC').replace(/\{roll\}/gi, stu.roll || '-');
+        const r = await openwa.sendOpenWaImage({ to: digits(stu.phone), imageBuffer: poster.buffer, caption: cap }).catch(() => ({ ok: false }));
+        if (r && r.ok) sent++; else failed++;
+    }
+    const ist = getIstNowParts();
+    await db.update('wa_wishes', w.id, { lastSentDate: ist.date, lastSentCount: sent });
+    res.json({ ok: true, sent, failed });
+}));
+
+app.delete('/api/wishes/:id', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    await db.remove('wa_wishes', req.params.id);
     res.json({ ok: true });
 }));
 

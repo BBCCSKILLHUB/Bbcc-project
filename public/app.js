@@ -1479,6 +1479,7 @@
       { sec: '💬 WhatsApp (OpenWA) और ऑटोमेशन' },
       { ico: '💬', t: 'OpenWA WhatsApp Hub', d: 'QR स्कैन, चैट सिंक, Due Reminder और Bill Photo', act: () => { location.hash = '#/openwa'; go(); } },
       { ico: '🏫', t: 'Daily Class ON/OFF Alert', d: 'रोज़ क्लास से 30m/10m पहले ON/OFF पूछने की सेटिंग', act: () => { location.hash = '#/openwa'; go(); } },
+      { ico: '🎉', t: 'Festival Wish & Poster Auto', d: 'त्योहारों पर ऑटो-जेनरेटेड Poster + WhatsApp शुभकामनाएँ', act: () => { menuActiveTab = 'wishes'; location.hash = '#/menu'; go(); } },
       { sec: '🔗 पोर्टल, नौकरी और सेटिंग्स' },
       { ico: '🔗', t: 'Useful Links & Sarkari Jobs', d: 'छात्रों के लिए ज़रूरी लिंक और सरकारी नौकरी अपडेट', act: () => { location.hash = '#/links'; go(); } },
       { ico: '⚙️', t: 'System Menu & Settings', d: `${isAdm ? 'Director/Teacher अधिकार, Push Notice, ' : ''}वेबसाइट सेटिंग्स और Database`, act: () => { location.hash = '#/menu'; go(); } },
@@ -4805,6 +4806,7 @@ function openComplaintModal() {
     v = v || $('#view');
     const tabs = [];
     if (S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('push_send')) tabs.push(['push', '🔔 Notification']);
+    if (['admin', 'director', 'teacher'].includes(S.user.role)) tabs.push(['wishes', '🎉 Festival Wish']);
     if (hasPerm('settings_site')) tabs.push(['setting', '⚙️ Setting']);
     if (S.user.role === 'admin') tabs.push(['director', '👔 Director Setting']);
     if (hasPerm('teachers_manage')) tabs.push(['teacher', '👨‍🏫 Teacher Setting']);
@@ -4841,6 +4843,7 @@ function openComplaintModal() {
     async function renderMenuTab() {
       window.__reloadActiveView = null;
       if (menuActiveTab === 'push') return renderPushNotificationSection(body);
+      if (menuActiveTab === 'wishes') return renderWishesSection(body);
       if (menuActiveTab === 'setting') return renderSettingSection(body);
       if (menuActiveTab === 'director') return renderStaffSection(body, 'director');
       if (menuActiveTab === 'teacher') return renderStaffSection(body, 'teacher');
@@ -5559,6 +5562,106 @@ function openComplaintModal() {
       };
       window.__reloadActiveView = () => loadDbStats().catch(() => { });
       loadDbStats();
+    }
+
+    async function renderWishesSection(box) {
+      box.innerHTML = skel;
+      try {
+        const res = await api('/wishes');
+        const wishes = res.wishes || [];
+        const presets = res.presets || [];
+        const yr = new Date().toISOString().slice(0, 4);
+        const buildTpl = (t) => `🎉 *${t}* की हार्दिक शुभकामनाएँ!\n\n🙏 नमस्ते *{name}* जी ({course}),\n*Bal Bharti Coaching Centre (BBCC)* परिवार की ओर से आपको और आपके पूरे परिवार को *${t}* की ढेरों शुभकामनाएँ! ईश्वर आपको पढ़ाई और जीवन में अपार सफलता दें। ✨\n\n— *Santosh Sir & Jagannath Sir (BBCC Skill Hub)*\n🌐 https://balbharticoachingcenter.onrender.com/`;
+
+        box.innerHTML = `<div class="card" style="border-color:rgba(245,197,66,.45)">
+          <h3 style="margin:0 0 6px;color:var(--gold)">🎉 Festival Wish &amp; Auto-Poster (WhatsApp)</h3>
+          <p class="mut" style="font-size:.78rem;margin:0 0 10px">यहाँ किसी भी त्योहार की तारीख चुनें — Template और <b>BBCC Festival Poster</b> अपने-आप बन जाएगा। तय तारीख को सुबह 08:00 बजे सभी छात्रों के WhatsApp पर Poster + Wish SMS चला जाएगा!</p>
+          <form id="wishAddForm">
+            <label>1. Festival Preset चुनें (या नीचे नया लिखें)</label>
+            <select id="wishPresetSel" style="margin-bottom:8px">
+              <option value="">-- Festival चुनकर Auto-Fill करें --</option>
+              ${presets.map((p) => `<option value="${esc(p.title)}" data-mmdd="${esc(p.mmdd)}" data-sub="${esc(p.posterSub)}">${esc(p.title)} (${yr}-${p.mmdd})</option>`).join('')}
+            </select>
+            <div class="two">
+              ${fld('title', '2. त्योहार का नाम *', '', 'text', 'id="wishTitleInp" required maxlength="100" placeholder="जैसे: Happy Holi"')}
+              ${fld('date', '3. तारीख (Date) *', `${yr}-01-01`, 'date', 'id="wishDateInp" required')}
+            </div>
+            ${fld('posterSub', 'Poster Subtitle (English)', 'WARM WISHES FROM BAL BHARTI COACHING CENTRE', 'text', 'id="wishSubInp" maxlength="120"')}
+            <label>4. Auto-Generated Wish Template (<code>{name}</code>, <code>{course}</code>, <code>{roll}</code>)</label>
+            <textarea name="template" id="wishTplInp" rows="5" required maxlength="2000"></textarea>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="submit" class="btn">💾 Festival Wish Save करें</button>
+              <button type="button" class="btn ghost" id="btnWishPosterPrev">🖼️ Poster Preview देखें</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 8px">📅 Scheduled Festival Wishes (${wishes.length})</h3>
+          ${wishes.map((w) => `<div style="border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div style="min-width:0;flex:1">
+              <b>🎉 ${esc(w.title)}</b> <span class="tag ${w.lastSentDate === w.date ? 'open' : ''}">${esc(w.date)}</span>
+              ${w.lastSentDate ? `<small class="mut"> • Sent: ${w.lastSentCount || 0} (${esc(w.lastSentDate)})</small>` : ''}
+              <div class="mut" style="font-size:.74rem;margin-top:2px">${esc(String(w.template || '').slice(0, 110))}...</div>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <button type="button" class="btn ghost sm" data-wish-prev="${esc(w.id)}">🖼️</button>
+              <button type="button" class="btn sm owa-btn" data-wish-send="${esc(w.id)}">📤 Send Now</button>
+              <button type="button" class="btn red sm" data-wish-del="${esc(w.id)}">🗑️</button>
+            </div>
+          </div>`).join('')}
+        </div>`;
+
+        const tInp = $('#wishTitleInp', box), dInp = $('#wishDateInp', box), sInp = $('#wishSubInp', box), tplInp = $('#wishTplInp', box);
+        $('#wishPresetSel', box).onchange = (e) => {
+          const opt = e.target.selectedOptions[0];
+          if (!opt || !opt.value) return;
+          tInp.value = opt.value;
+          if (opt.dataset.mmdd) dInp.value = `${yr}-${opt.dataset.mmdd}`;
+          if (opt.dataset.sub) sInp.value = opt.dataset.sub;
+          tplInp.value = buildTpl(opt.value);
+        };
+        tInp.oninput = () => { if (!tplInp.dataset.edited) tplInp.value = buildTpl(tInp.value || 'Happy Festival'); };
+        tplInp.oninput = () => { tplInp.dataset.edited = '1'; };
+
+        const openPoster = async (title, date, posterSub) => {
+          const r = await api('/wishes/poster-preview', { method: 'POST', body: { title, date, posterSub } });
+          sheet(`<h3>🖼️ Festival Poster Preview</h3><img src="${r.dataUrl}" style="width:100%;border-radius:14px;border:2px solid var(--gold)">`);
+        };
+        $('#btnWishPosterPrev', box).onclick = () => openPoster(tInp.value || 'Happy Festival', dInp.value, sInp.value);
+        $('#wishAddForm', box).onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            await api('/wishes', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) });
+            toast('Festival Wish सेव हो गया ✅', 'ok');
+            renderWishesSection(box);
+          } catch (err) { toast(err.message, 'err'); }
+        };
+        box.querySelectorAll('[data-wish-prev]').forEach((b) => {
+          b.onclick = () => {
+            const w = wishes.find((x) => x.id === b.dataset.wishPrev);
+            if (w) openPoster(w.title, w.date, w.posterSub);
+          };
+        });
+        box.querySelectorAll('[data-wish-send]').forEach((b) => {
+          b.onclick = async () => {
+            if (!confirm('क्या इस Festival का Poster + Wish SMS अभी सभी सक्रिय WhatsApp यूज़र्स को भेजें?')) return;
+            b.disabled = true; b.textContent = '⏳...';
+            try {
+              const r = await api('/wishes/' + encodeURIComponent(b.dataset.wishSend) + '/send-now', { method: 'POST', body: {} });
+              toast(`Poster + Wish Sent: ${r.sent}, Failed: ${r.failed} ✅`, 'ok');
+              renderWishesSection(box);
+            } catch (err) { toast(err.message, 'err'); b.disabled = false; b.textContent = '📤 Send Now'; }
+          };
+        });
+        box.querySelectorAll('[data-wish-del]').forEach((b) => {
+          b.onclick = async () => {
+            if (!confirm('यह Festival Wish हटाएँ?')) return;
+            await api('/wishes/' + encodeURIComponent(b.dataset.wishDel), { method: 'DELETE' });
+            toast('हटाया गया', 'ok');
+            renderWishesSection(box);
+          };
+        });
+      } catch (er) { box.innerHTML = `<div class="empty">${esc(er.message)}</div>`; }
     }
 
     renderMenuTab();
