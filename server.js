@@ -5618,27 +5618,38 @@ app.get(['/about', '/about-us'], (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(renderPublicDocPage({
         title: 'About Us — BBCC SKILL HUB',
-        subtitle: 'Bal Bharti Coaching Centre (PTCC + BBCC), Madhubani',
+        subtitle: 'Bal Bharti Coaching Centre (PTCC + BBCC), Madhubani • Official Android App & Digital Learning Portal',
         canonicalPath: '/about',
         bodyHtml: `
-<h2>हमारे बारे में (About BBCC SKILL HUB)</h2>
-<p><b>Bal Bharti Coaching Centre (BBCC SKILL HUB)</b> बिहार के मधुबनी जिले का एक प्रमुख शैक्षणिक संस्थान एवं डिजिटल लर्निंग प्लेटफॉर्म है, जहाँ कक्षा 1st से 12th (Arts), B.A., BSEB/CBSE बोर्ड तथा कंप्यूटर व प्रतियोगी परीक्षाओं की तैयारी कराई जाती है।</p>
-<h2>संस्थान नेतृत्व व पता</h2>
+<h2>1. हमारे बारे में (About BBCC SKILL HUB)</h2>
+<p><b>Bal Bharti Coaching Centre (BBCC SKILL HUB)</b> बिहार के मधुबनी जिले का एक आधुनिक शैक्षणिक संस्थान एवं ऑल-इन-वन डिजिटल लर्निंग ऐप व वेब प्लेटफॉर्म है। यहाँ कक्षा 1st से 8th (Foundation), 9th, 10th (BSEB Matric), 12th Arts, B.A., तथा कंप्यूटर व प्रतियोगी परीक्षाओं की संपूर्ण तैयारी कराई जाती है।</p>
+
+<h2>2. संस्थान नेतृत्व व पता</h2>
 <ul>
-  <li><b>Founder &amp; Operator:</b> Santosh Kumar Yadav (Santosh Sir)</li>
+  <li><b>Founder &amp; Admin:</b> Santosh Kumar Yadav (Santosh Sir)</li>
   <li><b>Director:</b> Jagannath Sir</li>
-  <li><b>Udyam Registration:</b> BR-20-0073701</li>
-  <li><b>पता:</b> Chakdah Chowk, DNY College Road, Near Railway Station Overbridge, Madhubani - 847211</li>
+  <li><b>Udyam Registration No.:</b> BR-20-0073701</li>
+  <li><b>Android App Package:</b> <code>com.bbcc.skillhub</code> (Live Cloud Sync + Signed APK &amp; Indus Appstore)</li>
+  <li><b>संस्थान का पता:</b> Chakdah Chowk, D.N.Y. College Road, Near Railway Station Overbridge, Madhubani - 847211, Bihar</li>
 </ul>
-<h2>मुख्य डिजिटल सुविधाएँ</h2>
+
+<h2>3. BBCC Skill Hub की सभी प्रमुख डिजिटल सुविधाएँ</h2>
 <ul>
-  <li><b>Digital E-Library &amp; Series:</b> सुरक्षित इन-ऐप PDF रीडर, ऑफ़लाइन ऐप सेव और सीरीज़ वाइज डेली नोट्स।</li>
-  <li><b>Live Classes &amp; CBT MCQ Tests:</b> लाइव वीडियो क्लास, स्क्रीन शेयर और ऑनलाइन MCQ परीक्षा।</li>
-  <li><b>WhatsApp Student Self-Service &amp; BHARTI:</b> कनेक्टेड WhatsApp से छात्र अपनी प्रोफ़ाइल, बकाया फीस, अनलॉक की गई E-Books और क्लास सूचनाएँ प्राप्त कर सकते हैं।</li>
-  <li><b>Sarkari Jobs &amp; Useful Links:</b> सरकारी परीक्षाओं के अपडेट, एडमिट कार्ड, रिज़ल्ट और महत्वपूर्ण बोर्ड लिंक्स।</li>
+  <li><b>📱 Clean Student Mobile App (5-Tab Experience):</b> छात्रों के लिए साफ़ व तेज़ ऐप इंटरफ़ेस — <b>Home</b> (Subject-wise ब्राउज़िंग व Promo Slider), <b>E-Library</b>, <b>Transaction History</b>, <b>Useful Links &amp; Jobs</b>, और <b>SOS सहायता केंद्र</b>।</li>
+  <li><b>🔐 आसान व सुरक्षित लॉगिन:</b> डिफ़ॉल्ट <b>WhatsApp OTP Login</b>, Email OTP, Google One-Tap, ID/Password लॉगिन तथा एक ही मोबाइल/ईमेल से जुड़े Multiple Student Profiles के बीच तुरंत Profile Switch सुविधा।</li>
+  <li><b>📚 Digital E-Library &amp; Daily Series:</b> विषयवार PDF नोट्स, ई-बुक्स और Day-by-Day सीरीज़; इन-ऐप PDF/Image ज़ूम रीडर, वॉटरमार्क सुरक्षा, Day Lock/Unlock, तथा बिना इंटरनेट पढ़ने के लिए इन-ऐप ऑफ़लाइन सेव सुविधा।</li>
+  <li><b>🎥 Live Classes &amp; CBT MCQ Tests:</b> व्हाइटबोर्ड व स्क्रीन-शेयर के साथ लाइव क्लासेस (Live Push + WhatsApp अलर्ट सहित) और टाइमर व रीयल-टाइम स्कोर/Answer Key के साथ ऑनलाइन CBT MCQ परीक्षाएँ।</li>
+  <li><b>💳 Online Fee &amp; BBCC Coins:</b> Razorpay के ज़रिए UPI (PhonePe, GPay, Paytm), QR, Card व NetBanking से सुरक्षित भुगतान, ऑटो-रसीद, Refer &amp; Earn (10 BBCC Coins = ₹1), और बकाया फीस ट्रैकिंग।</li>
+  <li><b>🔔 Instant Push Notifications &amp; WhatsApp Sync:</b> ऐप बंद होने पर भी Firebase (FCM) पुश नोटिफ़िकेशन, Bell अलर्ट विंडो, तथा कनेक्टेड WhatsApp से Class ON/OFF अलर्ट, Due Reminders, Festival Wishes व BHARTI Help Desk सहायता।</li>
+  <li><b>🔗 Sarkari Jobs &amp; Board Links:</b> सभी राज्य व केंद्रीय सरकारी परीक्षाओं, एडमिट कार्ड, रिज़ल्ट और बोर्ड लिंक्स के सत्यापित अपडेट।</li>
 </ul>
-<h2>संपर्क करें</h2>
-<p>📞 हेल्पलाइन: <b>9971095964</b> • 📧 ईमेल: <a href="mailto:balbharticoaching.center@gmail.com">balbharticoaching.center@gmail.com</a></p>`
+
+<h2>4. सहायता एवं संपर्क (Help &amp; Support)</h2>
+<ul>
+  <li><b>Helpline / WhatsApp:</b> 9971095964</li>
+  <li><b>Email:</b> <a href="mailto:balbharticoaching.center@gmail.com">balbharticoaching.center@gmail.com</a></li>
+  <li><b>Website:</b> <a href="https://balbharticoachingcenter.onrender.com/">https://balbharticoachingcenter.onrender.com/</a></li>
+</ul>`
     }));
 });
 
