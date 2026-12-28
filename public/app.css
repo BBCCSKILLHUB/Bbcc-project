@@ -123,16 +123,39 @@ label{display:block;font-size:.78rem;color:var(--mut);margin:0 0 4px 4px}
 .search{display:flex;gap:8px;margin-bottom:12px}
 .search input{margin:0}
 
-/* bottom sheet & popups */
-.ov{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.72);display:flex;align-items:flex-end;justify-content:center;animation:fade .25s both}
-.ov.center{align-items:center;padding:16px}
+/* full-window solid white overlay & sheets (no transparent bleed-through) */
+.ov{position:fixed;inset:0;z-index:120;background:#ffffff;display:flex;align-items:stretch;justify-content:center;animation:fade .18s both}
+.ov.center{align-items:center;padding:16px;background:rgba(15,23,42,.58)}
 @keyframes fade{from{opacity:0}}
-.sheet{width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;background:#0b1428;border:1px solid var(--line);border-bottom:0;border-radius:26px 26px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom));animation:up .35s cubic-bezier(.2,.9,.2,1) both}
-.ov.center .sheet{border-radius:24px;border-bottom:1px solid var(--line);padding:18px}
-@keyframes up{from{transform:translateY(100%)}}
-.sheet .grab{width:44px;height:5px;border-radius:5px;background:var(--line);margin:0 auto 14px}
-.sheet.closing{animation:down .22s ease-in both}.ov.closing{animation:fade .22s reverse both}
-@keyframes down{to{transform:translateY(100%)}}
+.sheet{width:100%;max-width:100%;height:100dvh;max-height:100dvh;overflow-y:auto;background:#ffffff;color:#0f172a;border:0;border-radius:0;padding:calc(12px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));animation:up .24s cubic-bezier(.2,.9,.2,1) both}
+.sheet-inner{max-width:720px;margin:0 auto}
+.sheet-win-bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0 12px;margin-bottom:10px;background:#ffffff;border-bottom:1px solid #e2e8f0}
+.sheet-back-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#0f172a;font-weight:700;font-size:.84rem;cursor:pointer}
+.ov.center .sheet{max-width:520px;height:auto;max-height:90dvh;border-radius:22px;border:1px solid #e2e8f0;padding:18px;box-shadow:0 20px 50px rgba(15,23,42,.24)}
+@keyframes up{from{transform:translateY(24px);opacity:0}}
+.sheet .grab{display:none}
+.sheet.closing{animation:down .18s ease-in both}.ov.closing{animation:fade .18s reverse both}
+@keyframes down{to{transform:translateY(24px);opacity:0}}
+.sheet h1,.sheet h2,.sheet h3,.sheet h4,.sheet b,.sheet strong{color:#0f172a}
+.sheet .mut,.sheet small,.sheet label{color:#475569}
+.sheet .card,.sheet .row{background:#f8fafc;border:1px solid #e2e8f0;color:#0f172a;box-shadow:0 2px 8px rgba(15,23,42,.04)}
+.sheet input,.sheet select,.sheet textarea{background:#ffffff;border:1px solid #cbd5e1;color:#0f172a}
+.sheet .btn.ghost{background:#f1f5f9;border:1px solid #cbd5e1;color:#0f172a}
+.sheet .btn.red{background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5}
+.sheet .tag{background:#f1f5f9;border-color:#cbd5e1;color:#334155}
+.sheet .tag.open{background:#ecfdf5;border-color:#6ee7b7;color:#047857}
+.sheet .tag.lock{background:#fffbeb;border-color:#fcd34d;color:#b45309}
+.sheet .tag.off{background:#fef2f2;border-color:#fca5a5;color:#b91c1c}
+.sheet .file-card{background:#f8fafc;border-color:#e2e8f0;color:#0f172a}
+.sheet .file-card-meta b{color:#0f172a}
+.sheet .file-card-sub{color:#475569}
+.sheet .file-explorer-head{background:#f1f5f9;border-color:#e2e8f0;color:#0f172a}
+.sheet .auth-tabs{background:#f1f5f9;border-color:#e2e8f0}
+.sheet .auth-tabs button{color:#475569}
+.sheet .auth-tabs button.on{color:#1a1200}
+.sheet .verified-pill{background:#ecfdf5;border-color:#6ee7b7;color:#065f46}
+.sheet [style*="color:#e2e8f0"],.sheet [style*="color:#fef3c7"],.sheet [style*="color:#fef08a"],.sheet [style*="color:#cbd5e1"]{color:#1e293b!important}
+.sheet [style*="color:#fecaca"]{color:#991b1b!important}
 .kv{display:grid;grid-template-columns:110px 1fr;gap:8px 10px;margin:12px 0;font-size:.92rem}
 .kv span:nth-child(odd){color:var(--mut)}
 .kv span:nth-child(even){word-break:break-word}

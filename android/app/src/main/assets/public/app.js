@@ -193,12 +193,14 @@
   function sheet(html, center = false) {
     const ov = document.createElement('div');
     ov.className = 'ov' + (center ? ' center' : '');
-    ov.innerHTML = `<div class="sheet">${center ? '' : '<div class="grab"></div>'}${html}</div>`;
+    const winBar = center ? '' : '<div class="sheet-win-bar"><button type="button" class="sheet-back-btn" data-sheet-close>← वापस</button><button type="button" class="sheet-back-btn" data-sheet-close>✕ बंद करें</button></div>';
+    ov.innerHTML = `<div class="sheet"><div class="sheet-inner">${winBar}${html}</div></div>`;
     document.body.appendChild(ov);
     try { history.pushState({ bbccModal: 1 }, '', location.href); } catch { }
     bindPhotoFields(ov);
     bindCourseCombos(ov);
-    ov.close = () => { ov.classList.add('closing'); ov.firstChild.classList.add('closing'); setTimeout(() => ov.remove(), 220); };
+    ov.close = () => { ov.classList.add('closing'); ov.firstChild.classList.add('closing'); setTimeout(() => ov.remove(), 180); };
+    ov.querySelectorAll('[data-sheet-close]').forEach((b) => { b.onclick = () => ov.close(); });
     ov.addEventListener('click', (e) => { if (e.target === ov) ov.close(); });
     return ov;
   }
