@@ -1701,7 +1701,7 @@
       websiteHome(false);
       return;
     }
-    const rawHash = location.hash.replace('#/', '');
+    const rawHash = location.hash.replace(/^#\/?/, '');
     const qIdx = rawHash.indexOf('?');
     let k = (qIdx >= 0 ? rawHash.slice(0, qIdx) : rawHash) || 'dash';
     if (qIdx >= 0) {
@@ -1724,7 +1724,7 @@
     if (routeJobMatch) k = 'jobs';
     const navKeys = getNavKeys(S.user);
     const allowedExtra = ['library', 'payments', 'links', 'jobs', 'sos', 'openwa', 'menu', 'profile'];
-    if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
+    if (!navKeys.includes(k) && !allowedExtra.includes(k) && !(k === 'students' && S.user.role !== 'student')) k = 'dash';
     if (k === 'openwa' && (!S.user || !['admin', 'director'].includes(S.user.role))) k = 'dash';
     if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
     if (!$('#view')) shell();
@@ -4425,7 +4425,7 @@ function openMcqBuilderModal() {
               <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="course" value="${esc(s.course || '')}" style="${inpS};min-width:140px">` : esc(s.course || '-')}</td>
               <td><code>${esc(s.roll || '-')}</code></td>
               <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="password" placeholder="नया पासवर्ड" style="${inpS}">` : `<code>${esc(pwTxt)}</code>`}</td>
-              <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="offlineDueFee" type="number" min="0" value="${Number(s.offlineDueFee) || 0}" style="${inpS};min-width:75px">` : `<b style="color:${Number(s.offlineDueFee) > 0 ? '#fca5a5' : '#34d399'}">₹${Number(s.offlineDueFee) || 0}</b>`}</td>
+              <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="offlineDueFee" type="number" min="0" value="${Number(s.offlineDueFee) || 0}" style="${inpS};min-width:75px">` : `<b class="tabular-nums" style="color:${Number(s.offlineDueFee) > 0 ? '#b91c1c' : '#047857'}">₹${Number(s.offlineDueFee) || 0}</b>`}</td>
               <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="offlineDueNote" value="${esc(s.offlineDueNote || '')}" style="${inpS}">` : esc(s.offlineDueNote || '-')}</td>
               <td title="${esc(s.specialNotice || '')}" onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="specialNotice" value="${esc(s.specialNotice || '')}" style="${inpS}">` : esc(s.specialNotice || '-')}</td>
               <td class="act-cell" onclick="event.stopPropagation()">
@@ -4511,7 +4511,8 @@ function openMcqBuilderModal() {
       };
     }
     try {
-      all = (await api('/students')).students;
+      const stuRes = await api('/students');
+      all = Array.isArray(stuRes && stuRes.students) ? stuRes.students : [];
       populateFilters();
       draw();
       if (canGrant && $('#bulkLibSel')) {
@@ -4525,7 +4526,10 @@ function openMcqBuilderModal() {
           sel.innerHTML = `<option value="">🔓 E-Library / Series चुनें...</option>` + opts.join('');
         });
       }
-    } catch (e) { $('#list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    } catch (e) {
+      $('#list').innerHTML = `<div class="empty"><big>⚠️</big>${esc(e.message || 'Students लोड नहीं हो सके')}<br><button type="button" class="btn sm" id="btnRetryStuLoad" style="margin-top:8px">🔄 Retry</button></div>`;
+      if ($('#btnRetryStuLoad')) $('#btnRetryStuLoad').onclick = () => vStudents(v);
+    }
     $('#q').oninput = draw;
     if ($('#stuYearFilter')) $('#stuYearFilter').onchange = draw;
     if ($('#stuClassFilter')) $('#stuClassFilter').onchange = draw;
@@ -4575,7 +4579,7 @@ function openMcqBuilderModal() {
         finally { b.disabled = false; b.textContent = `🔓 Filtered (${lastFiltered.length}) को दें`; }
       };
     }
-    const reload = () => api('/students').then((r) => { all = r.students; populateFilters(); draw(); });
+    const reload = () => api('/students').then((r) => { all = Array.isArray(r && r.students) ? r.students : []; populateFilters(); draw(); });
     window.__reloadStudents = reload;
     window.__reloadActiveView = () => reload().catch(() => { });
     if (canManage) $('#add').onclick = () => {

@@ -769,6 +769,9 @@ body.stu-light-mode .dash-hub-card,body.stu-light-mode .chart-card,body.stu-ligh
 body.stu-light-mode .chart-leg-row,body.stu-light-mode .chart-bar-row,body.stu-light-mode .perm-chk{background:#f8fafc;border-color:#e2e8f0;color:#0f172a}
 body.stu-light-mode .hub-desc{color:#475569}
 body.stu-light-mode .dash-menu-trigger{background:#f1f5f9;border-color:#cbd5e1;color:#0f172a}
+body.stu-light-mode .excel-wrap{background:#ffffff;border-color:#cbd5e1;box-shadow:0 4px 14px rgba(15,23,42,.06)}
+body.stu-light-mode .excel-tbl .act-btn{background:#f1f5f9;border-color:#cbd5e1;color:#0f172a}
+body.stu-light-mode .excel-tbl .act-btn:hover{background:#fef3c7;border-color:#f59e0b;color:#78350f}
 body.stu-light-mode .excel-tbl th{background:#f1f5f9;color:#0f172a}
 body.stu-light-mode .excel-tbl td{background:#ffffff;color:#0f172a;border-color:#e2e8f0}
 body.stu-light-mode .excel-tbl .col-sn,body.stu-light-mode .excel-tbl .col-name{background:#f8fafc;color:#0f172a}
@@ -863,7 +866,7 @@ body.stu-light-mode .btn.red{background:#fef2f2;color:#b91c1c;border-color:#fca5
 .stu-live-meta{padding:10px}
 .stu-live-meta b{display:block;font-size:.82rem;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:4px}
 .stu-live-meta small{color:#64748b;font-size:.7rem;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-html.desk-app-mode #view{overflow-x:clip;max-width:100vw}
+html.desk-app-mode #view{overflow-x:hidden;max-width:100vw}
 .lib-pb-fab{padding-bottom:96px}
 .svg-ic{width:18px;height:18px;stroke-width:1.75;flex:none;display:inline-block;vertical-align:middle}
 .svg-ic.sm{width:15px;height:15px}
