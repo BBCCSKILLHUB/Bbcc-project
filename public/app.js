@@ -34,15 +34,16 @@
   const T = [
     ['dash', '🏠', 'Home'],
     ['students', '🎓', 'Students'],
-    ['library', '📚', 'Library'],
+    ['library', '📚', 'E-Library'],
+    ['payments', '💳', 'History'],
     ['links', '🔗', 'Links'],
-    ['payments', '💳', 'Payments'],
+    ['sos', '🆘', 'SOS'],
     ['menu', '☰', 'Menu'],
     ['profile', '👤', 'Profile']
   ];
   function getNavKeys(u) {
     if (!u) return [];
-    if (u.role === 'student') return []; // Student uses clean Dashboard + Top Bell + Quick Hub (no bottom tabs)
+    if (u.role === 'student') return ['dash', 'library', 'payments', 'links', 'sos'];
     if (u.role === 'admin') return ['dash', 'students', 'library'];
     if (u.role === 'director') {
       const keys = ['dash'];
@@ -740,20 +741,11 @@
     <p class="mut">${titleNote ? esc(titleNote) : 'अपनी Email डालते ही पहचान हो जाएगी कि आप Admin, Director, Teacher या Student हैं।'}</p>
     ${S.cfg.googleClientId ? '<div id="gbtn"></div><div class="divider">या</div>' : ''}
     <div class="auth-tabs">
-      <button type="button" class="on" id="tabPwBtn">🔑 ID / पासवर्ड</button>
-      <button type="button" id="tabWaOtpBtn">📱 WhatsApp OTP</button>
+      <button type="button" class="on" id="tabWaOtpBtn">📱 WhatsApp OTP</button>
+      <button type="button" id="tabPwBtn">🔑 ID / पासवर्ड</button>
       <button type="button" id="tabOtpBtn">📧 Email OTP</button>
     </div>
-    <div id="pwLoginPane">
-      <form id="pwLoginForm">
-        <label>Email / Mobile / Username</label><input name="id" id="pwIdInp" required autocomplete="username" placeholder="अपना Email, मोबाइल या Username">
-        <div class="role-detect-pill" id="pwRolePill"></div>
-        <label>पासवर्ड</label><input name="password" type="password" required autocomplete="current-password" placeholder="अपना पासवर्ड डालें">
-        ${fld('referralCode', '🎁 Referral Code (वैकल्पिक — ₹5 = 50 Coins)', getSavedRefCode(), 'text', 'maxlength="24" placeholder="अगर किसी ने शेयर किया हो"')}
-        <button type="submit" class="btn block">Login करें</button>
-      </form>
-    </div>
-    <div id="waOtpLoginPane" style="display:none">
+    <div id="waOtpLoginPane" style="display:block">
       <div id="waOtpStep1">
         <label>आपका Mobile Number (10 अंक) *</label>
         <input id="waOtpPhoneInp" type="tel" inputmode="numeric" maxlength="10" placeholder="9876543210">
@@ -767,6 +759,15 @@
         <button type="button" class="btn block" id="btnVerifyWaOtp">✅ WhatsApp OTP वेरीफाई करें</button>
         <button type="button" class="btn ghost block" style="margin-top:8px" id="btnWaOtpBack">Mobile बदलें</button>
       </div>
+    </div>
+    <div id="pwLoginPane" style="display:none">
+      <form id="pwLoginForm">
+        <label>Email / Mobile / Username</label><input name="id" id="pwIdInp" required autocomplete="username" placeholder="अपना Email, मोबाइल या Username">
+        <div class="role-detect-pill" id="pwRolePill"></div>
+        <label>पासवर्ड</label><input name="password" type="password" required autocomplete="current-password" placeholder="अपना पासवर्ड डालें">
+        ${fld('referralCode', '🎁 Referral Code (वैकल्पिक — ₹5 = 50 Coins)', getSavedRefCode(), 'text', 'maxlength="24" placeholder="अगर किसी ने शेयर किया हो"')}
+        <button type="submit" class="btn block">Login करें</button>
+      </form>
     </div>
     <div id="otpLoginPane" style="display:none">
       <div id="otpStep1">
@@ -1464,22 +1465,26 @@
     document.body.classList.remove('site-mode');
     const r = S.user.role;
     const isTopDesk = r === 'admin' || r === 'director';
+    const isStu = r === 'student';
     document.documentElement.classList.toggle('desk-app-mode', isTopDesk);
-    document.body.classList.toggle('no-tabs', r === 'student');
+    document.body.classList.toggle('stu-light-mode', isStu);
+    document.body.classList.remove('no-tabs');
     const site = S.cfg.site || {};
     const navKeys = getNavKeys(S.user);
     const leftMenuBtn = hasAnyMenuPerm() ? '<button class="dash-menu-trigger" id="adminMenuBtn" title="Menu" style="padding:6px 10px;font-size:.82rem">☰ Menu</button>' : '';
     const refreshBtn = '<button class="pill-btn" id="hdrRefreshBtn" title="App / Website Refresh करें">🔄</button>';
-    const bellCnt = (r === 'student' ? ((S.user.specialNotice ? 1 : 0) + (Array.isArray(S.user.autoNotices) ? Math.min(9, S.user.autoNotices.length) : 0) + (Number(S.user.offlineDueFee) > 0 ? 1 : 0)) : 0);
+    const bellCnt = (isStu ? ((S.user.specialNotice ? 1 : 0) + (Array.isArray(S.user.autoNotices) ? Math.min(9, S.user.autoNotices.length) : 0) + (Number(S.user.offlineDueFee) > 0 ? 1 : 0)) : 0);
     const bellBtn = `<button class="bell-btn" id="hdrBellBtn" title="Notifications &amp; Alerts">🔔${bellCnt > 0 ? `<span class="bell-dot">${bellCnt}</span>` : ''}</button>`;
-    const leftLogo = coinBadgeHtml(S.user.photoUrl || '', S.user.name || 'Student', init(S.user.name || 'BB'), 'coin-hdr');
+    const leftLogo = isStu ? '' : coinBadgeHtml(S.user.photoUrl || '', S.user.name || 'Student', init(S.user.name || 'BB'), 'coin-hdr');
     const teamSlides = [
       { photoUrl: site.logoUrl || '/icons/icon-192.png', name: site.boardTitle || 'BBCC Logo' },
       ...(Array.isArray(S.cfg.teamPhotos) ? S.cfg.teamPhotos : [])
     ].filter((x) => x && x.photoUrl);
-    const rightBbccLogo = coinBadgeHtml(teamSlides[0]?.photoUrl || '/icons/icon-192.png', teamSlides[0]?.name || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc');
-    const brandFlipHtml = r === 'student'
-      ? `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><b style="color:var(--gold);font-size:1rem;white-space:nowrap">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b></div>`
+    const rightBbccLogo = isStu
+      ? `<a href="#/profile" class="stu-prof-hdr-btn" title="My Profile"><span class="stu-prof-hdr-av">${S.user.photoUrl ? `<img src="${esc(S.user.photoUrl)}" alt="${esc(S.user.name)}">` : esc(init(S.user.name || 'P'))}</span><span>Profile</span></a>`
+      : `<span class="pill r-${r}">${ROLE[r] || r}</span>${coinBadgeHtml(teamSlides[0]?.photoUrl || '/icons/icon-192.png', teamSlides[0]?.name || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc')}`;
+    const brandFlipHtml = isStu
+      ? `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><b style="color:#0f172a;font-size:1.02rem;font-weight:800;white-space:nowrap">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b></div>`
       : `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><div class="brand-flip-3d"><b class="brand-face brand-front">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b><b class="brand-face brand-back">${esc(getThemeCelebrationText())}</b></div><span class="brand-sparkles" aria-hidden="true">🎉</span></div>`;
     const rel = getAppReleaseInfo();
     const uaVerMatch = (navigator.userAgent || '').match(/BBCCApp\/v?([0-9.]+)/i);
@@ -1500,7 +1505,7 @@
     const apkUpdateBanner = isApkUpdateNeeded
       ? `<div id="apkUpdateBar" style="background:linear-gradient(90deg,rgba(245,197,66,.22),rgba(56,189,248,.18));border-bottom:1px solid rgba(245,197,66,.5);padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.82rem"><span>🚀 नया App Update (<b>${esc(rel.version)}</b>) उपलब्ध है!</span><div style="display:flex;gap:6px;align-items:center"><a class="btn sm" href="${esc(rel.downloadUrl)}" ${rel.isPlayStore ? 'target="_blank" rel="noopener noreferrer"' : 'download="bbcc-app.apk"'}>⬇️ Update Now</a><button type="button" class="pill-btn" id="apkUpdCloseBtn" title="बंद करें">✕</button></div></div>`
       : '';
-    app.innerHTML = `<header class="top"><div class="brand">${leftMenuBtn}${leftLogo}${brandFlipHtml}</div><div class="top-r">${bellBtn}${refreshBtn}<span class="pill r-${r}">${ROLE[r] || r}</span>${rightBbccLogo}</div></header>${apkUpdateBanner}
+    app.innerHTML = `<header class="top"><div class="brand">${leftMenuBtn}${leftLogo}${brandFlipHtml}</div><div class="top-r">${bellBtn}${refreshBtn}${rightBbccLogo}</div></header>${apkUpdateBanner}
     <main id="view"></main>
     ${navKeys.length ? `<nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>` : ''}`;
     if ($('#apkUpdCloseBtn')) {
@@ -1683,7 +1688,7 @@
     const jobId = queryJobId || routeJobId;
     if (routeJobMatch) k = 'jobs';
     const navKeys = getNavKeys(S.user);
-    const allowedExtra = ['library', 'payments', 'links', 'jobs', 'openwa', 'menu', 'profile'];
+    const allowedExtra = ['library', 'payments', 'links', 'jobs', 'sos', 'openwa', 'menu', 'profile'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k)) k = 'dash';
     if (k === 'openwa' && (!S.user || !['admin', 'director'].includes(S.user.role))) k = 'dash';
     if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
@@ -1691,7 +1696,7 @@
     document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
     const v = $('#view'); v.scrollTop = 0;
     window.__reloadActiveView = null;
-    ({ dash: vDash, students: vStudents, library: vLibrary, links: vLinks, jobs: (el) => vLinks(el, jobId ? 'job-detail' : 'jobs', jobId), payments: vPayments, openwa: vOpenWa, menu: vMenu, profile: vProfile })[k](v);
+    ({ dash: vDash, students: vStudents, library: vLibrary, links: vLinks, jobs: (el) => vLinks(el, jobId ? 'job-detail' : 'jobs', jobId), payments: vPayments, sos: vSos, openwa: vOpenWa, menu: vMenu, profile: vProfile })[k](v);
   }
   async function renderPublicStudentUpdatePage() {
     clearInterval(sliderTimer);
@@ -3180,7 +3185,31 @@ function openMcqBuilderModal() {
   };
 }
 
-function openComplaintModal() {
+  function vSos(v) {
+    v.innerHTML = `<div class="page">
+      <h2>🆘 SOS / छात्र सहायता केंद्र</h2>
+      <div class="card">
+        <h3 style="margin-top:0">📞 तुरंत सहायता (Helpline)</h3>
+        <p class="mut">किसी भी क्लास, फीस, ऐप या इमरजेंसी सहायता के लिए सीधे कॉल या शिकायत भेजें:</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <a href="tel:9971095964" class="btn sm" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">📞 Call 9971095964</a>
+          <button type="button" class="btn ghost sm" id="sosOpenComplaint">📝 नई शिकायत / SOS भेजें</button>
+          <button type="button" class="btn ghost sm" id="sosOpenBharti">💬 BHARTI Help</button>
+        </div>
+      </div>
+      <div id="sosCmpList">${skel}</div>
+    </div>`;
+    $('#sosOpenComplaint').onclick = () => openComplaintModal();
+    $('#sosOpenBharti').onclick = () => openBhartiChat();
+    api('/complaints').then((r) => {
+      const list = r.complaints || [];
+      $('#sosCmpList').innerHTML = `<h3 style="margin:14px 0 8px">📋 मेरी पिछली शिकायतें (${list.length})</h3>` +
+        (list.length ? list.map(cmpRow).join('') : '<div class="empty"><big>✅</big>अभी कोई शिकायत दर्ज नहीं है।</div>');
+      bindRows(v, [], [], [], [], list);
+    }).catch(() => { $('#sosCmpList').innerHTML = ''; });
+  }
+
+  function openComplaintModal() {
     const ov = sheet(`<h3>🆘 मदद / शिकायत दर्ज करें</h3>
     <p class="mut">आपकी शिकायत सीधे Admin Dashboard व Admin Email पर जाएगी।</p>
     <form>${fld('subject', 'विषय * (जैसे: नोट्स / फीस / क्लास मदद)', '', 'text', 'required maxlength="120"')}
@@ -3306,48 +3335,69 @@ function openComplaintModal() {
           .filter((r) => r.item)
           .slice(0, 8);
 
+        const subjPalette = [
+          { name: 'English', ico: '🔤', bg: '#2dd4bf' },
+          { name: 'Science', ico: '🧪', bg: '#22c55e' },
+          { name: 'Maths', ico: '📐', bg: '#3b82f6' },
+          { name: 'Hindi', ico: 'क', bg: '#1e293b' },
+          { name: 'Social', ico: '🌍', bg: '#f59e0b' },
+          { name: 'Computer', ico: '💻', bg: '#8b5cf6' }
+        ];
+        const liveCards = [
+          ...(liveNow ? [{ kind: 'live', id: liveNow.id, title: liveNow.title, by: `${liveNow.hostName} (${liveNow.hostRole})`, cover: '', badge: '🔴 LIVE' }] : []),
+          ...allSeries.slice(0, 6).map((s) => ({ kind: 'series', id: s.id, title: s.title, by: s.subject || 'Series', cover: s.coverUrl || '', badge: '✨ SERIES' })),
+          ...allBooks.slice(0, 6).map((b) => ({ kind: 'book', id: b.id, title: b.title, by: b.byName || b.subject || 'BBCC', cover: b.coverUrl || '', badge: '📕 PDF' }))
+        ];
+
         v.innerHTML = `<div class="page">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
-          ${coinBadgeHtml(S.user.photoUrl || '', S.user.name, init(S.user.name), 'coin-md')}
-          <div style="flex:1;min-width:0"><h2 style="margin:0">${greetTxt}</h2><small class="mut">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</small></div>
+        <div class="stu-tpl-greet">
+          <small>Welcome back,</small>
+          <h1>${esc(S.user.name || 'Student')}</h1>
+          <div class="mut" style="font-size:.78rem;margin-top:2px">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</div>
         </div>
 
-        <div class="stu-hub-grid">
-          <a href="#/library" class="stu-hub-tile"><span>📚</span><b>E-Library &amp; Series</b><small>PDF व डेली नोट्स</small></a>
-          <a href="#/payments" class="stu-hub-tile"><span>💳</span><b>Payments &amp; Due</b><small>रसीद व बकाया फीस</small></a>
-          <a href="#/links" class="stu-hub-tile"><span>🔗</span><b>Links &amp; Jobs</b><small>बोर्ड लिंक व नौकरी</small></a>
-          <a href="#/profile" class="stu-hub-tile"><span>👤</span><b>My Profile</b><small>फ़ोटो, पासवर्ड व Coins</small></a>
-        </div>
-
-        ${allSeries.length ? `<div class="vip-live-banner" id="stuMagicBanner">
-          <div style="position:relative;z-index:1;min-width:0;flex:1">
-            <span class="vip-live-pill"><i class="vip-live-dot"></i> 👑 VIP LIVE SERIES चल रही है</span>
-            <h3 style="margin:7px 0 3px;color:#fef08a;font-size:1.05rem">${esc(allSeries.slice(0, 2).map((x) => x.title).join(' • '))}</h3>
-            <div class="mut" style="font-size:.8rem;color:#e2e8f0">✨ ${allSeries.length} सीरीज़ उपलब्ध • सभी Days खोलें</div>
+        <div class="stu-search-row">
+          <div class="stu-search-box">
+            <span>🔍</span>
+            <input id="stuHomeSearch" type="search" placeholder="Search here">
           </div>
-          <a href="#/library" class="btn sm vip-live-cta">VIP खोलें ➔</a>
-        </div>` : ''}
+          <button type="button" class="stu-filter-sq" id="stuHomeFilterBtn" title="Library खोलें">🎛️</button>
+        </div>
 
-        ${liveNow ? `<div class="card vip-live-banner" style="border-color:rgba(239,68,68,.85);background:linear-gradient(135deg,rgba(239,68,68,.26),rgba(11,20,40,.95));margin-bottom:14px;--i:0">
-          <div style="position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;width:100%">
-            <div>
-              <span class="live-badge on">🔴 LIVE CLASS चल रही है</span>
-              <h3 style="margin:6px 0 2px;color:#fef08a">${esc(liveNow.title)}</h3>
-              <div class="mut" style="font-size:.8rem">👨‍🏫 ${esc(liveNow.hostName)} (${esc(liveNow.hostRole)}) • ${liveNow.viewerCount || 0} छात्र देख रहे हैं</div>
+        <div class="stu-sec-head">
+          <h3>Choose Subjects</h3>
+          <a href="#/library" style="font-size:.78rem;font-weight:700;color:#0ea5e9;text-decoration:none">All ➔</a>
+        </div>
+        <div class="stu-subj-strip">
+          ${subjPalette.map((sj) => `<a href="#/library" class="stu-subj-tile" data-stu-subj="${esc(sj.name)}"><span class="stu-subj-ic" style="background:${sj.bg}">${sj.ico}</span><span>${esc(sj.name)}</span></a>`).join('')}
+        </div>
+
+        <div class="stu-sec-head" style="margin-top:14px">
+          <h3>Live Classes &amp; Series <span style="color:#ef4444">*</span></h3>
+          <a href="#/library" style="font-size:.78rem;font-weight:700;color:#0ea5e9;text-decoration:none">Explore ➔</a>
+        </div>
+        <div class="stu-live-strip" id="stuLiveCardsBox">
+          ${liveCards.length ? liveCards.map((c, idx) => `<div class="stu-live-card" data-stu-card="${esc(c.kind)}:${esc(c.id)}" data-stu-tx="${esc((c.title + ' ' + c.by).toLowerCase())}" style="cursor:pointer;--i:${idx}">
+            <div class="stu-live-thumb" style="${c.kind === 'live' ? 'background:linear-gradient(135deg,#ef4444,#dc2626)' : (c.kind === 'series' ? 'background:linear-gradient(135deg,#f59e0b,#d97706)' : 'background:linear-gradient(135deg,#0ea5e9,#2563eb)')}">
+              ${c.cover ? `<img src="${esc(c.cover)}" alt="">` : (c.kind === 'live' ? '📺' : (c.kind === 'series' ? '📁' : '📕'))}
+              <span style="position:absolute;top:6px;left:6px;font-size:.62rem;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(15,23,42,.78);color:#fff">${esc(c.badge)}</span>
             </div>
-            <button type="button" class="btn sm" id="btnViewLiveClass" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">📺 View Live ➔</button>
-          </div>
-        </div>` : ''}
+            <div class="stu-live-meta">
+              <b>${esc(c.title)}</b>
+              <small>by ${esc(c.by)}</small>
+            </div>
+          </div>`).join('') : '<div class="empty" style="width:100%"><big>📚</big>अभी कोई Live Class या Series उपलब्ध नहीं है।</div>'}
+        </div>
 
-        ${mcqTests.length ? `<div class="card" style="border-color:rgba(56,189,248,.55);background:linear-gradient(135deg,rgba(14,165,233,.16),rgba(11,20,40,.94));margin-bottom:14px;--i:0">
-          <h3 style="margin:0 0 8px;color:#7dd3fc">📝 Live CBT MCQ टेस्ट</h3>
-          ${mcqTests.slice(0, 6).map((t) => {
+        ${mcqTests.length ? `<div class="card" style="margin-top:8px;--i:0">
+          <h3 style="margin:0 0 8px">📝 Live CBT MCQ टेस्ट</h3>
+          ${mcqTests.slice(0, 4).map((t) => {
             const done = !!t.myResult;
             const showAns = done && t.resultsPublished;
-            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid rgba(148,163,184,.18)">
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #e2e8f0">
               <div style="min-width:0">
                 <b>${esc(t.title)}</b>
-                <div class="mut" style="font-size:.76rem">${esc(t.subject)} • ${t.total} प्रश्न • ${t.durationMin} मिनट ${showAns ? `• <b style="color:#6ee7b7">Score: ${t.myResult.score}/${t.myResult.total}</b>` : (done ? '• ⏳ Result प्रतीक्षित' : '')}</div>
+                <div class="mut" style="font-size:.76rem">${esc(t.subject)} • ${t.total} प्रश्न • ${t.durationMin} मिनट ${showAns ? `• <b style="color:#059669">Score: ${t.myResult.score}/${t.myResult.total}</b>` : (done ? '• ⏳ Result प्रतीक्षित' : '')}</div>
               </div>
               ${showAns
                 ? `<button type="button" class="btn ghost sm" data-ans-mcq="${esc(t.id)}">📊 Answer Key</button>`
@@ -3358,62 +3408,49 @@ function openComplaintModal() {
           }).join('')}
         </div>` : ''}
 
-        ${('Notification' in window && Notification.permission !== 'granted') ? `<div class="card" style="border-color:rgba(56,189,248,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;--i:0">
-          <div><b>🔔 नए Notes / PDF का Push Notification चालू करें</b><div class="mut" style="font-size:.78rem">जब भी Admin/Teacher नए नोट्स डालें, तुरंत अलर्ट पाएं</div></div>
-          <button type="button" class="btn sm" id="btnEnablePush">🔔 चालू करें</button>
-        </div>` : ''}
-
-        ${autoNotices.length ? `<div class="card" style="border-color:rgba(52,211,153,.55);background:linear-gradient(135deg,rgba(16,185,129,.16),rgba(11,20,40,.92));--i:0">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
-            <h3 style="color:#6ee7b7;margin:0">🧾 लेटेस्ट पेमेंट ऑटो-नोटिस</h3>
-            <a href="#/payments" class="btn ghost sm">💳 सभी देखें ➔</a>
-          </div>
-          <div style="padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.22);border:1px solid rgba(52,211,153,.28);font-size:.85rem">
-            <b>✅ ₹${esc(autoNotices[0].amount)} पेमेंट सफल — ${esc(autoNotices[0].title)}</b>
-            <div class="mut" style="font-size:.76rem">Payment ID: ${esc(autoNotices[0].paymentId || '-')} • ${fmt(autoNotices[0].createdAt)}</div>
-          </div>
-        </div>` : ''}
-
-        ${S.user.specialNotice ? `<div class="card" style="border-color:rgba(245,197,66,.55);background:linear-gradient(135deg,rgba(245,197,66,.15),rgba(11,20,40,.9));--i:0">
-          <h3 style="color:var(--gold);margin-bottom:6px">📢 Admin / Director का विशेष नोटिस</h3>
-          <p style="margin:0;line-height:1.55;color:#fef3c7">${esc(S.user.specialNotice)}</p>
-        </div>` : ''}
-
-        ${due > 0 ? `<div class="card" style="border-color:rgba(248,113,113,.5);--i:1">
+        ${due > 0 ? `<div class="card" style="border-color:#fca5a5;margin-top:8px;--i:1">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div>
-              <h3 style="margin:0 0 4px">💰 ऑफ़लाइन कोचिंग बकाया फीस</h3>
-              <div style="font-size:1.35rem;font-weight:800;color:#fca5a5">₹${due}</div>
+              <h3 style="margin:0 0 2px;color:#b91c1c">💰 बकाया कोचिंग फीस: ₹${due}</h3>
               ${S.user.offlineDueNote ? `<div class="mut">${esc(S.user.offlineDueNote)}</div>` : ''}
             </div>
-            <button type="button" class="btn sm" id="btnPayDueFee">💳 ₹${due} अभी जमा करें</button>
+            <button type="button" class="btn sm" id="btnPayDueFee">💳 ₹${due} जमा करें</button>
           </div>
         </div>` : ''}
 
-        ${missingPhone ? `<div class="card stu-red-box" style="--i:0">
-          <h3 style="margin:0 0 6px">🚨 मोबाइल नंबर दर्ज नहीं है (ज़रूरी)</h3>
-          <p class="mut" style="margin:0 0 8px;color:#fecaca;font-size:.82rem">कृपया अपना 10-अंकों का मोबाइल नंबर यहाँ डालें ताकि सभी अलर्ट मिल सकें:</p>
+        ${missingPhone ? `<div class="card" style="border-color:#fca5a5;background:#fef2f2;--i:0">
+          <h3 style="margin:0 0 6px;color:#b91c1c">🚨 मोबाइल नंबर दर्ज नहीं है (ज़रूरी)</h3>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <input id="stuQuickPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10 अंकों का मोबाइल नंबर" style="flex:1;min-width:170px;margin:0">
-            <button type="button" class="btn sm" id="btnSaveQuickPhone">📱 मोबाइल सेव करें</button>
+            <button type="button" class="btn sm" id="btnSaveQuickPhone">📱 सेव करें</button>
           </div>
         </div>` : ''}
 
-        ${missingEmail ? `<div class="card stu-red-box" style="--i:0">
-          <h3 style="margin:0 0 6px">🚨 Email ID दर्ज नहीं है (ज़रूरी)</h3>
-          <p class="mut" style="margin:0 0 8px;color:#fecaca;font-size:.82rem">कृपया अपनी सही Email ID यहाँ डालें:</p>
+        ${missingEmail ? `<div class="card" style="border-color:#fca5a5;background:#fef2f2;--i:0">
+          <h3 style="margin:0 0 6px;color:#b91c1c">🚨 Email ID दर्ज नहीं है (ज़रूरी)</h3>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <input id="stuQuickEmail" type="email" maxlength="120" placeholder="example@gmail.com" style="flex:1;min-width:190px;margin:0">
-            <button type="button" class="btn sm" id="btnSaveQuickEmail">📧 Email सेव करें</button>
+            <button type="button" class="btn sm" id="btnSaveQuickEmail">📧 सेव करें</button>
           </div>
         </div>` : ''}
-
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 8px">
-          <h3 style="margin:0">🕘 Recent Open Series &amp; E-Books</h3>
-          <a href="#/library" class="btn ghost sm">📚 Library ➔</a>
-        </div>
-        ${recentEntries.length ? recentEntries.map((r, i) => r.kind === 'series' ? seriesRow(r.item, i) : libRow(r.item, i)).join('') : '<div class="empty"><big>📖</big>अभी तक कोई Series या E-Book खोली नहीं गई है।<br>Library से कोई भी Series या E-Book खोलें — वह यहाँ दिखेगी।</div>'}
       </div>`;
+        if ($('#stuHomeFilterBtn')) $('#stuHomeFilterBtn').onclick = () => { location.hash = '#/library'; go(); };
+        if ($('#stuHomeSearch')) {
+          $('#stuHomeSearch').oninput = () => {
+            const q = $('#stuHomeSearch').value.trim().toLowerCase();
+            v.querySelectorAll('[data-stu-card]').forEach((el) => {
+              el.style.display = !q || (el.dataset.stuTx || '').includes(q) ? 'flex' : 'none';
+            });
+          };
+        }
+        v.querySelectorAll('[data-stu-card]').forEach((el) => {
+          el.onclick = () => {
+            const [kind, id] = String(el.dataset.stuCard || '').split(':');
+            if (kind === 'live' && liveNow) openLiveViewerSheet(liveNow);
+            else if (kind === 'series') seriesSheet(allSeries.find((x) => x.id === id));
+            else if (kind === 'book') libSheet(allBooks.find((x) => x.id === id));
+          };
+        });
         if ($('#btnViewLiveClass')) $('#btnViewLiveClass').onclick = () => openLiveViewerSheet(liveNow);
         if (pendingJoinLive) {
           pendingJoinLive = false;
@@ -6137,7 +6174,10 @@ function openComplaintModal() {
                     ${fld('batchName', '2. Class / Batch का नाम *', '', 'text', 'required maxlength="100" placeholder="जैसे: 10th Crash Course / 9th Foundation"')}
                     ${fld('classTime', '3. Daily Class Time (IST) *', '08:00', 'time', 'required')}
                   </div>
-                  ${fld('reminderMinutes', '⏰ Class से कितने मिनट पहले SMS जाए (कॉमा से अलग लिखें, जैसे 30, 10 या 45, 15, 5)', clsDefs.reminderMinutes || '30, 10', 'text', 'required maxlength="60" placeholder="30, 10"')}
+                  <div class="two">
+                    ${fld('askBeforeMinutes', '👑 Admin/Director से ON/OFF पूछने का समय (मिनट पहले)', String(clsDefs.askBeforeMinutes || 45), 'number', 'min="5" max="240" required')}
+                    ${fld('reminderMinutes', '⏰ Students को Reminder (कॉमा से, जैसे 30, 10)', clsDefs.reminderMinutes || '30, 10', 'text', 'required maxlength="60" placeholder="30, 10"')}
+                  </div>
                   <label>📢 कक्षा सूचना (ON Template)</label>
                   <textarea name="onTemplate" rows="4" required maxlength="2500">${esc(clsDefs.onTemplate || '')}</textarea>
                   <label>🚫 अवकाश सूचना (OFF Template)</label>
@@ -6526,6 +6566,7 @@ function openComplaintModal() {
                 groupName: String(groupName || '').trim(),
                 batchName: String(fd.get('batchName') || ''),
                 classTime: String(fd.get('classTime') || ''),
+                askBeforeMinutes: Number(fd.get('askBeforeMinutes') || 45),
                 reminderMinutes: String(fd.get('reminderMinutes') || '30, 10'),
                 onTemplate: String(fd.get('onTemplate') || ''),
                 offTemplate: String(fd.get('offTemplate') || ''),
@@ -6549,7 +6590,10 @@ function openComplaintModal() {
           const ov = sheet(`<h3>✏️ Class Alert Edit: ${esc(cs.batchName)}</h3><form>
             ${fld('batchName', 'Batch नाम', cs.batchName, 'text', 'required maxlength="100"')}
             ${fld('classTime', 'Daily Class Time (IST)', cs.classTime, 'time', 'required')}
-            ${fld('reminderMinutes', '⏰ कितने मिनट पहले SMS जाए (जैसे 30, 10)', remVal, 'text', 'required maxlength="60"')}
+            <div class="two">
+              ${fld('askBeforeMinutes', '👑 Admin/Director से ON/OFF पूछें (मिनट पहले)', String(cs.askBeforeMinutes || 45), 'number', 'min="5" max="240" required')}
+              ${fld('reminderMinutes', '⏰ Students Reminder (जैसे 30, 10)', remVal, 'text', 'required maxlength="60"')}
+            </div>
             <label>📢 कक्षा सूचना (ON Template)</label><textarea name="onTemplate" rows="4" required maxlength="2500">${esc(cs.onTemplate || clsDefs.onTemplate || '')}</textarea>
             <label>🚫 अवकाश सूचना (OFF Template)</label><textarea name="offTemplate" rows="3" required maxlength="2500">${esc(cs.offTemplate || clsDefs.offTemplate || '')}</textarea>
             <label>📵 जवाब न मिलने पर SMS Template (No-Reply Fallback)</label><textarea name="pendingTemplate" rows="4" required maxlength="2500">${esc(cs.pendingTemplate || clsDefs.pendingTemplate || '')}</textarea>
