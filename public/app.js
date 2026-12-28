@@ -3349,12 +3349,40 @@ function openMcqBuilderModal() {
           ...allBooks.slice(0, 6).map((b) => ({ kind: 'book', id: b.id, title: b.title, by: b.byName || b.subject || 'BBCC', cover: b.coverUrl || '', badge: '📕 PDF' }))
         ];
 
+        const site = S.cfg.site || {};
+        const slides = Array.isArray(site.slides) && site.slides.length ? site.slides : [];
+        const stuSliderHtml = slides.length ? `<div class="stu-home-slider">
+          <section class="promo-slider" id="stuPromotions">
+            <button class="slider-arrow prev" id="stuSlidePrev" aria-label="Previous slide">‹</button>
+            <button class="slider-arrow next" id="stuSlideNext" aria-label="Next slide">›</button>
+            <div class="promo-track" id="stuPromoTrack">
+              ${slides.map((sl, idx) => `<div class="promo-slide">
+                <div>
+                  ${sl.badge ? `<span class="slide-badge">${esc(sl.badge)}</span>` : ''}
+                  <h2>${esc(sl.title)}</h2>
+                  <p class="lead">${esc(sl.desc)}</p>
+                </div>
+                <div class="slide-dir-wrap">
+                  ${sl.personName
+                    ? `<img class="slide-dir-img" src="${esc(sl.imageUrl || '/santosh_sir.jpeg')}" alt="${esc(sl.personName)}" onerror="this.src='/icons/icon-192.png'"><h3 style="margin:8px 0 2px;font-size:.95rem">${esc(sl.personName)}</h3>${sl.personRole ? `<span class="mut" style="font-size:.72rem">${esc(sl.personRole)}</span>` : ''}`
+                    : `<img class="slide-banner-img" src="${esc(sl.imageUrl || '/data/banners/bbcc_special_offer_banner.svg')}" alt="${esc(sl.title)}" onerror="this.src='/santosh_sir.jpeg'">`}
+                </div>
+              </div>`).join('')}
+            </div>
+            <div class="slider-dots" id="stuSliderDots">
+              ${slides.map((_, idx) => `<button class="${idx === 0 ? 'on' : ''}" data-sidx="${idx}" aria-label="Slide ${idx + 1}"></button>`).join('')}
+            </div>
+          </section>
+        </div>` : '';
+
         v.innerHTML = `<div class="page">
         <div class="stu-tpl-greet">
           <small>Welcome back,</small>
           <h1>${esc(S.user.name || 'Student')}</h1>
           <div class="mut" style="font-size:.78rem;margin-top:2px">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</div>
         </div>
+
+        ${stuSliderHtml}
 
         <div class="stu-search-row">
           <div class="stu-search-box">
@@ -3435,6 +3463,21 @@ function openMcqBuilderModal() {
         </div>` : ''}
       </div>`;
         if ($('#stuHomeFilterBtn')) $('#stuHomeFilterBtn').onclick = () => { location.hash = '#/library'; go(); };
+        if (slides.length && $('#stuPromoTrack')) {
+          let curStuSlide = 0;
+          const totalStuSlides = slides.length;
+          const goStuSlide = (n) => {
+            curStuSlide = ((n % totalStuSlides) + totalStuSlides) % totalStuSlides;
+            const tr = $('#stuPromoTrack');
+            if (tr) tr.style.transform = `translateX(-${curStuSlide * 100}%)`;
+            v.querySelectorAll('#stuSliderDots button').forEach((d, idx) => d.classList.toggle('on', idx === curStuSlide));
+          };
+          if ($('#stuSlidePrev')) $('#stuSlidePrev').onclick = () => goStuSlide(curStuSlide - 1);
+          if ($('#stuSlideNext')) $('#stuSlideNext').onclick = () => goStuSlide(curStuSlide + 1);
+          v.querySelectorAll('#stuSliderDots button').forEach((d) => { d.onclick = () => goStuSlide(Number(d.dataset.sidx)); });
+          clearInterval(sliderTimer);
+          if (totalStuSlides > 1) sliderTimer = setInterval(() => goStuSlide(curStuSlide + 1), 4500);
+        }
         if ($('#stuHomeSearch')) {
           $('#stuHomeSearch').oninput = () => {
             const q = $('#stuHomeSearch').value.trim().toLowerCase();
@@ -8422,11 +8465,6 @@ Code: ${code}
       if (!wxOverride && !__liveWxState) {
         loadLiveWeatherState(th).then((wx) => {
           __liveWxState = wx;
-          const badge = document.getElementById('bbccThemePill');
-          if (badge) {
-            const lbl = wx.mode === 'rain' ? '🌧️ Barish' : (wx.mode === 'snow' ? '❄️ Barf' : (wx.mode === 'fire' ? '🔥 Dhoop' : '🍃 Patta'));
-            badge.textContent = `${th.label} • ${wx.temp !== null ? wx.temp + '°C ' : ''}${lbl}`;
-          }
           startLiveThemeCanvas(th, wx);
         }).catch(() => { });
       }
@@ -8453,7 +8491,13 @@ Code: ${code}
       cv.__rs = resize;
       window.addEventListener('resize', resize);
 
-      const modePalettes = {
+      const isLightBg = document.body.classList.contains('stu-light-mode');
+      const modePalettes = isLightBg ? {
+        snow: ['#0284c7', '#0ea5e9', '#38bdf8', '#6366f1'],
+        rain: ['#2563eb', '#0284c7', '#0ea5e9', '#3b82f6'],
+        fire: ['#ea580c', '#dc2626', '#d97706', '#f97316'],
+        leaf: ['#15803d', '#16a34a', '#d97706', '#65a30d', '#ea580c']
+      } : {
         snow: ['#ffffff', '#e0f2fe', '#bae6fd', '#f8fafc'],
         rain: ['#38bdf8', '#7dd3fc', '#bae6fd', '#60a5fa'],
         fire: ['#f97316', '#ef4444', '#facc15', '#fb923c'],
@@ -8589,15 +8633,26 @@ Code: ${code}
     try {
       const th = pickAutoTheme();
       document.documentElement.setAttribute('data-theme', th.id);
-      let badge = document.getElementById('bbccThemePill');
-      if (!badge) {
-        badge = document.createElement('div');
-        badge.id = 'bbccThemePill';
-        badge.className = 'theme-auto-pill';
-        document.body.appendChild(badge);
+      let pillClosed = false;
+      try { pillClosed = sessionStorage.getItem('bbcc_theme_pill_closed') === '1'; } catch { }
+      if (!pillClosed) {
+        let badge = document.getElementById('bbccThemePill');
+        if (!badge) {
+          badge = document.createElement('div');
+          badge.id = 'bbccThemePill';
+          badge.className = 'theme-auto-pill';
+          document.body.appendChild(badge);
+        }
+        badge.innerHTML = `<span>${esc(th.label)}</span><button type="button" class="theme-pill-x" id="bbccThemePillClose" aria-label="Close">✕</button>`;
+        badge.title = 'ऑटो फेस्टिवल थीम';
+        const clsBtn = document.getElementById('bbccThemePillClose');
+        if (clsBtn) {
+          clsBtn.onclick = () => {
+            try { sessionStorage.setItem('bbcc_theme_pill_closed', '1'); } catch { }
+            badge.remove();
+          };
+        }
       }
-      badge.textContent = th.label;
-      badge.title = 'ऑटो फेस्टिवल व मौसम थीम';
       startLiveThemeCanvas(th);
     } catch { }
   }

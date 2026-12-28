@@ -404,9 +404,10 @@ body:not(.site-mode) .bharti-fab{bottom:calc(var(--nav) + 12px + env(safe-area-i
 
 /* ---- Auto Pre-Festival & Weather/Season Themes ---- */
 .theme-fx-canvas{position:fixed;inset:0;width:100vw;height:100dvh;z-index:0;pointer-events:none;opacity:.65;mix-blend-mode:screen}
-.theme-auto-pill{position:fixed;left:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:40;padding:4px 10px;border-radius:999px;font-size:.66rem;font-weight:700;background:rgba(5,11,24,.72);border:1px solid var(--gold);color:var(--gold);backdrop-filter:blur(8px);pointer-events:none;opacity:.88}
+.theme-auto-pill{position:fixed;left:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:40;padding:4px 10px;border-radius:999px;font-size:.7rem;font-weight:700;background:rgba(5,11,24,.78);border:1px solid var(--gold);color:var(--gold);backdrop-filter:blur(8px);pointer-events:auto;display:inline-flex;align-items:center;gap:6px;opacity:.94}
+.theme-pill-x{background:none;border:0;color:inherit;font-size:.82rem;font-weight:800;cursor:pointer;padding:0 2px;line-height:1}
 body.site-mode .theme-auto-pill{bottom:12px}
-body.no-tabs .theme-auto-pill{display:none!important}
+body.stu-light-mode .theme-auto-pill{background:rgba(255,255,255,.92);border-color:#0ea5e9;color:#0f172a;box-shadow:0 4px 14px rgba(15,23,42,.12)}
 html[data-theme="xmas"]{--bg:#061410;--gold:#fbbf24;--gold2:#ef4444;--blue:#34d399}
 html[data-theme="xmas"] .bg{background:radial-gradient(1100px 680px at 50% -10%,#0f3d2e 0,transparent 60%),var(--bg)}
 html[data-theme="makar"]{--bg:#091426;--gold:#fb923c;--gold2:#facc15;--blue:#38bdf8}
@@ -712,26 +713,47 @@ html.desk-app-mode #view .page.dash-desktop{max-width:1340px;min-width:760px}
 /* Student Clean White App Theme (Template Style) */
 body.stu-light-mode{background:#f3f6fb;color:#0f172a}
 body.stu-light-mode .bg{display:none}
-body.stu-light-mode .theme-fx-canvas{display:none!important}
+body.stu-light-mode .theme-fx-canvas{opacity:.82}
 body.stu-light-mode header.top{background:#ffffff;border-bottom:1px solid #e2e8f0;box-shadow:0 2px 10px rgba(15,23,42,.04)}
 body.stu-light-mode .brand{color:#0f172a}
+body.stu-light-mode h1,body.stu-light-mode h2,body.stu-light-mode h3,body.stu-light-mode h4{color:#0f172a}
 body.stu-light-mode .pill-btn,body.stu-light-mode .bell-btn{background:#f1f5f9;border-color:#e2e8f0;color:#0f172a}
-body.stu-light-mode .stu-prof-hdr-btn{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 5px;border-radius:999px;background:#eef2ff;border:1px solid #c7d2fe;color:#1e293b;text-decoration:none;font-size:.76rem;font-weight:700}
+body.stu-light-mode .stu-prof-hdr-btn{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 5px;border-radius:999px;background:#eef2ff;border:1px solid #c7d2fe;color:#0f172a;text-decoration:none;font-size:.76rem;font-weight:700}
 body.stu-light-mode .stu-prof-hdr-av{width:26px;height:26px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff;font-size:.72rem;font-weight:800}
 body.stu-light-mode .stu-prof-hdr-av img{width:100%;height:100%;object-fit:cover;display:block}
 body.stu-light-mode .tabs{background:#ffffff;border-top:1px solid #e2e8f0;box-shadow:0 -4px 20px rgba(15,23,42,.06)}
-body.stu-light-mode .tabs a{color:#94a3b8}
-body.stu-light-mode .tabs a.on{color:#0f172a}
+body.stu-light-mode .tabs a{color:#64748b}
+body.stu-light-mode .tabs a.on{color:#0f172a;font-weight:800}
 body.stu-light-mode .tabs a.on::after{top:auto;bottom:4px;width:6px;height:6px;border-radius:50%;background:#0f172a}
 body.stu-light-mode .card,body.stu-light-mode .row{background:#ffffff;border-color:#e2e8f0;color:#0f172a;box-shadow:0 4px 14px rgba(15,23,42,.04)}
-body.stu-light-mode .mut{color:#64748b}
+body.stu-light-mode .row .tx b,body.stu-light-mode .card b{color:#0f172a}
+body.stu-light-mode .row .tx small,body.stu-light-mode .mut{color:#475569}
+body.stu-light-mode .tag{color:#334155;border-color:#cbd5e1;background:#f8fafc}
+body.stu-light-mode .tag.open{color:#047857;border-color:#6ee7b7;background:#ecfdf5}
+body.stu-light-mode .tag.lock{color:#b45309;border-color:#fcd34d;background:#fffbeb}
+body.stu-light-mode .tag.off{color:#b91c1c;border-color:#fca5a5;background:#fef2f2}
+body.stu-light-mode .stat b{color:#0f172a;-webkit-text-fill-color:#0f172a}
+body.stu-light-mode .stat{background:#ffffff;border-color:#e2e8f0}
+body.stu-light-mode .auth-tabs button{color:#475569;background:#f1f5f9;border-color:#e2e8f0}
+body.stu-light-mode .auth-tabs button.on{color:#0f172a;background:#fde047;border-color:#eab308}
 body.stu-light-mode input,body.stu-light-mode select,body.stu-light-mode textarea{background:#ffffff;border-color:#cbd5e1;color:#0f172a}
 body.stu-light-mode .btn.ghost{background:#ffffff;border-color:#cbd5e1;color:#0f172a}
-body.stu-light-mode .empty{color:#64748b}
+body.stu-light-mode .empty{color:#475569}
 body.stu-light-mode .sheet{background:#ffffff;color:#0f172a;border-color:#e2e8f0}
 body.stu-light-mode .sheet .grab{background:#cbd5e1}
 body.stu-light-mode .kv{background:#f8fafc;border-color:#e2e8f0}
 body.stu-light-mode .kv b{color:#0f172a}
+body.stu-light-mode .file-card{background:#f8fafc;border-color:#e2e8f0;color:#0f172a}
+body.stu-light-mode .file-card-meta b{color:#0f172a}
+body.stu-light-mode .file-card-sub{color:#475569}
+body.stu-light-mode .stu-home-slider .promo-slider{background:#ffffff;border:1px solid #e2e8f0;box-shadow:0 6px 20px rgba(15,23,42,.06);margin-bottom:14px;border-radius:20px}
+body.stu-light-mode .stu-home-slider .promo-slide{padding:16px 18px;gap:14px}
+body.stu-light-mode .stu-home-slider .promo-slide h1,body.stu-light-mode .stu-home-slider .promo-slide h2{color:#0f172a;font-size:1.12rem;margin:4px 0}
+body.stu-light-mode .stu-home-slider .promo-slide .lead{color:#475569;font-size:.82rem;margin:0 0 10px}
+body.stu-light-mode .stu-home-slider .slide-badge{background:#fef3c7;color:#92400e;border-color:#fcd34d}
+body.stu-light-mode .stu-home-slider .slider-arrow{background:rgba(15,23,42,.08);color:#0f172a}
+body.stu-light-mode .stu-home-slider .slider-dots button{background:#cbd5e1}
+body.stu-light-mode .stu-home-slider .slider-dots button.on{background:#0ea5e9}
 
 .stu-tpl-greet{margin:4px 0 14px}
 .stu-tpl-greet small{display:block;font-size:.95rem;color:#64748b;font-weight:500}
