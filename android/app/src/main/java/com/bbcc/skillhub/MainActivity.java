@@ -1,18 +1,51 @@
 package com.bbcc.skillhub;
 
 import android.Manifest;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
+
+    private boolean isUpiOrExternalPaymentUrl(String url) {
+        if (url == null) return false;
+        String lower = url.toLowerCase();
+        return lower.startsWith("upi://")
+                || lower.startsWith("tez://")
+                || lower.startsWith("gpay://")
+                || lower.startsWith("phonepe://")
+                || lower.startsWith("paytmmp://")
+                || lower.startsWith("bhim://")
+                || lower.startsWith("credpay://")
+                || lower.startsWith("intent://");
+    }
+
+    private boolean launchExternalPaymentUrl(String url) {
+        try {
+            Intent intent;
+            if (url.toLowerCase().startsWith("intent://")) {
+                intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+            } else {
+                intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+            return true;
+        } catch (Exception ignored) {
+            return true;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,6 +73,16 @@ public class MainActivity extends BridgeActivity {
             if (ua != null && !ua.contains("BBCCApp/")) {
                 webView.getSettings().setUserAgentString(ua + " BBCCApp/v" + vName);
             }
+            webView.setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    String url = (request != null && request.getUrl() != null) ? request.getUrl().toString() : "";
+                    if (isUpiOrExternalPaymentUrl(url)) {
+                        return launchExternalPaymentUrl(url);
+                    }
+                    return super.shouldOverrideUrlLoading(view, request);
+                }
+            });
         }
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

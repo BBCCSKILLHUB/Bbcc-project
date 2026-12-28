@@ -357,7 +357,7 @@
         config: {
           display: {
             blocks: {
-              upi: { name: 'UPI / QR (PhonePe, GPay, Paytm)', instruments: [{ method: 'upi' }] },
+              upi: { name: 'UPI / QR (PhonePe, GPay, Paytm)', instruments: [{ method: 'upi', flows: ['intent', 'collect', 'qr'] }] },
               other: { name: 'Card / NetBanking / Wallet', instruments: [{ method: 'card' }, { method: 'netbanking' }, { method: 'wallet' }] }
             },
             sequence: ['block.upi', 'block.other'],
