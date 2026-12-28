@@ -836,8 +836,9 @@ app.post('/api/push/send', authStaffPerm('push_send', true), wrap(async (req, re
     if (normalizeRole(req.user.role) === 'teacher' && req.user.canSendPush === false) {
         return bad(res, 'Admin / Director द्वारा आपकी Push Notification अनुमति बंद है', 403);
     }
-    const target = req.body.target === 'student' ? 'student' : 'all';
+    const target = ['student', 'teachers', 'directors', 'all'].includes(req.body.target) ? req.body.target : 'all';
     const studentId = str(req.body.studentId, 80);
+    const isHighAlert = Boolean(req.body.isHighAlert) && ['admin', 'director'].includes(normalizeRole(req.user.role));
     const title = str(req.body.title, 120);
     const body = str(req.body.body, 320);
     let url = str(req.body.url, 200) || '/#/dash';
@@ -853,7 +854,7 @@ app.post('/api/push/send', authStaffPerm('push_send', true), wrap(async (req, re
 
     const senderLabel = `${req.user.name} (${normalizeRole(req.user.role).toUpperCase()})`;
     const pushPayload = {
-        title,
+        title: isHighAlert && !title.includes('ALERT') ? `🚨 HIGH ALERT: ${title}` : title,
         body,
         icon: '/icons/icon-192.png?v=3',
         badge: '/icons/icon-192.png?v=3',
@@ -861,14 +862,19 @@ app.post('/api/push/send', authStaffPerm('push_send', true), wrap(async (req, re
     };
     const filterFn = target === 'student'
         ? (s) => s.userId === studentId
-        : (s) => s.role === 'student' || s.role === 'guest' || !s.userId;
+        : (target === 'teachers'
+            ? (s) => s.role === 'teacher'
+            : (target === 'directors'
+                ? (s) => s.role === 'director'
+                : (s) => s.role === 'student' || s.role === 'guest' || !s.userId));
 
     const stats = await dispatchPushToSubs(filterFn, pushPayload);
     await db.insert('app_notifications', {
         id: 'ntf_' + uid(),
         target,
         targetUserId: target === 'student' ? studentId : '',
-        title,
+        isHighAlert,
+        title: pushPayload.title,
         body,
         url,
         from: senderLabel,
@@ -877,20 +883,21 @@ app.post('/api/push/send', authStaffPerm('push_send', true), wrap(async (req, re
     emitDbChange('push_alert', {
         target,
         targetUserId: target === 'student' ? studentId : '',
-        title,
+        isHighAlert,
+        title: pushPayload.title,
         body,
         url,
         from: senderLabel
     });
     if (target === 'student' && targetStudent && /^\d{10}$/.test(digits(targetStudent.phone))) {
-        sendWaNotificationSafe(targetStudent.phone, `🔔 *${title}*\n\n${body}\n\n— BBCC Skill Hub`, { skipPush: true }).catch(() => { });
+        sendWaNotificationSafe(targetStudent.phone, `🔔 *${pushPayload.title}*\n\n${body}\n\n— BBCC Skill Hub`, { skipPush: true }).catch(() => { });
     } else if (target === 'all') {
         (async () => {
             const cfg = await getDueScheduleConfig().catch(() => ({ notifyOnEvents: true }));
             if (cfg.notifyOnEvents === false) return;
             const users = await db.all('users');
             const targets = users.filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive' && /^\d{10}$/.test(digits(u.phone)));
-            if (targets.length) await runWaBatchSend(targets, `🔔 *${title}*\n\n${body}\n\n— BBCC Skill Hub`, getIstNowParts().date, { skipPush: true }).catch(() => { });
+            if (targets.length) await runWaBatchSend(targets, `🔔 *${pushPayload.title}*\n\n${body}\n\n— BBCC Skill Hub`, getIstNowParts().date, { skipPush: true }).catch(() => { });
         })();
     }
 
@@ -900,16 +907,34 @@ app.post('/api/push/send', authStaffPerm('push_send', true), wrap(async (req, re
         totalTargeted: stats.totalTargeted,
         message: target === 'student'
             ? `${targetStudent.name} को Push Notification भेजा गया (${stats.sent}/${stats.totalTargeted} डिवाइस पर डिलीवर) 🔔`
-            : `सभी Students को Push Notification भेजा गया (${stats.sent}/${stats.totalTargeted} डिवाइस पर डिलीवर) 🔔`
+            : `${target === 'teachers' ? 'सभी Teachers' : (target === 'directors' ? 'सभी Directors' : 'सभी Students')} को Push Notification भेजा गया (${stats.sent}/${stats.totalTargeted} डिवाइस पर डिलीवर) 🔔`
     });
 }));
 
 app.get('/api/notifications/my', auth(), wrap(async (req, res) => {
+    const istToday = getIstNowParts().date;
+    const role = normalizeRole(req.user.role);
+    const toIstDate = (iso) => {
+        if (!iso) return '';
+        const d = new Date(new Date(iso).getTime() + (5.5 * 60 * 60 * 1000));
+        return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+    };
     const all = (await db.all('app_notifications').catch(() => []))
-        .filter((n) => n && (n.target === 'all' || n.targetUserId === req.user.id))
+        .filter((n) => {
+            if (!n) return false;
+            if (toIstDate(n.createdAt) !== istToday) return false;
+            if (n.target === 'all' && (role === 'student' || role === 'admin' || role === 'director')) return true;
+            if (n.target === 'teachers' && role === 'teacher') return true;
+            if (n.target === 'directors' && role === 'director') return true;
+            return n.targetUserId === req.user.id;
+        })
         .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
         .slice(0, 30);
-    res.json({ ok: true, notifications: all });
+    const schedules = await db.all('wa_class_schedules').catch(() => []);
+    const todayClassOff = schedules
+        .filter((cs) => cs && cs.todayStatusDate === istToday && cs.todayStatus === 'off')
+        .map((cs) => ({ id: cs.id, batchName: cs.batchName || cs.groupName || 'Class', classTime: format12hTime(cs.classTime || ''), confirmedBy: cs.confirmedBy || 'Admin/Director' }));
+    res.json({ ok: true, istDate: istToday, notifications: all, todayClassOff });
 }));
 
 app.get('/api/health', (req, res) => {
@@ -1819,6 +1844,20 @@ app.put('/api/students/:id/access', authStaffPerm('access_grant', true), wrap(as
     const unlockedSeries = Array.isArray(req.body.unlockedSeries) ? req.body.unlockedSeries.map((x) => String(x)) : (u.unlockedSeries || []);
     await db.update('users', u.id, { unlockedLibrary, unlockedSeries });
     res.json({ student: pub(await db.get('users', u.id)) });
+}));
+
+app.post('/api/students/bulk-notice', authStaffPerm('students_manage'), wrap(async (req, res) => {
+    const studentIds = Array.isArray(req.body.studentIds) ? req.body.studentIds.map((x) => String(x)) : [];
+    const specialNotice = str(req.body.specialNotice, 500);
+    if (!studentIds.length) return bad(res, 'कम से कम 1 Student चुनें');
+    let updated = 0;
+    for (const sid of studentIds) {
+        const u = await db.get('users', sid);
+        if (!u || u.role !== 'student') continue;
+        await db.update('users', u.id, { specialNotice });
+        updated++;
+    }
+    res.json({ ok: true, updated });
 }));
 
 app.post('/api/students/bulk-access', authStaffPerm('access_grant', true), wrap(async (req, res) => {

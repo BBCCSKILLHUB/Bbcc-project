@@ -70,25 +70,44 @@
   const T = [
     ['dash', ic('home'), 'Home'],
     ['students', ic('users'), 'Students'],
+    ['director', ic('shield'), 'Director'],
+    ['teacher', ic('user'), 'Teacher'],
     ['library', ic('book'), 'E-Library'],
+    ['push', ic('bell'), 'Notify'],
     ['payments', ic('creditCard'), 'History'],
     ['links', ic('link'), 'Links'],
     ['sos', ic('lifeBuoy'), 'SOS'],
+    ['setting', ic('settings'), 'Setting'],
     ['menu', ic('menu'), 'Menu'],
     ['profile', ic('user'), 'Profile']
   ];
+  function getIstTodayStr() {
+    const d = new Date(Date.now() + (5.5 * 60 * 60 * 1000));
+    return d.toISOString().slice(0, 10);
+  }
+  function isTodayIst(iso) {
+    if (!iso) return false;
+    const t = new Date(iso).getTime();
+    if (!Number.isFinite(t)) return false;
+    const d = new Date(t + (5.5 * 60 * 60 * 1000));
+    return d.toISOString().slice(0, 10) === getIstTodayStr();
+  }
   function getNavKeys(u) {
     if (!u) return [];
     if (u.role === 'student') return ['dash', 'library', 'payments', 'links', 'sos'];
-    if (u.role === 'admin') return ['dash', 'students', 'library', 'links', 'menu'];
+    if (u.role === 'admin') return ['dash', 'students', 'director', 'teacher', 'library', 'push', 'links', 'setting', 'menu'];
     if (u.role === 'director') {
       const keys = ['dash'];
       if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant')) keys.push('students');
-      keys.push('library', 'links');
+      if (hasPerm('teachers_manage')) keys.push('teacher');
+      keys.push('library');
+      if (hasPerm('push_send')) keys.push('push');
+      keys.push('links');
+      if (hasPerm('settings_site')) keys.push('setting');
       if (hasAnyMenuPerm()) keys.push('menu');
       return keys;
     }
-    if (u.role === 'teacher') return ['dash', 'students', 'library', 'links', 'profile'];
+    if (u.role === 'teacher') return ['dash', 'students', 'library', ...(u.canSendPush !== false ? ['push'] : []), 'links', 'profile'];
     return [];
   }
   const app = $('#app');
@@ -1512,7 +1531,8 @@
     const navKeys = getNavKeys(S.user);
     const leftMenuBtn = hasAnyMenuPerm() ? `<button class="dash-menu-trigger" id="adminMenuBtn" title="Menu" style="padding:6px 10px;font-size:.82rem">${ic('menu')} <span>Menu</span></button>` : '';
     const refreshBtn = `<button class="pill-btn" id="hdrRefreshBtn" title="App / Website Refresh करें">${ic('refresh')}</button>`;
-    const bellCnt = (isStu ? ((S.user.specialNotice ? 1 : 0) + (Array.isArray(S.user.autoNotices) ? Math.min(9, S.user.autoNotices.length) : 0) + (Number(S.user.offlineDueFee) > 0 ? 1 : 0)) : 0);
+    const bellNoticesToday = (isStu && Array.isArray(S.user.autoNotices)) ? S.user.autoNotices.filter((n) => isTodayIst(n.createdAt)) : [];
+    const bellCnt = (isStu ? ((S.user.specialNotice ? 1 : 0) + Math.min(9, bellNoticesToday.length) + (Number(S.user.offlineDueFee) > 0 ? 1 : 0)) : 0);
     const bellBtn = `<button class="bell-btn" id="hdrBellBtn" title="Notifications &amp; Alerts">${ic('bell')}${bellCnt > 0 ? `<span class="bell-dot">${bellCnt}</span>` : ''}</button>`;
     const leftLogo = '';
     const teamSlides = [
@@ -1543,7 +1563,7 @@
     const deskNavHtml = navKeys.length ? `<nav class="desk-nav-strip">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}">${t[1]}<span>${t[2]}</span></a>`; }).join('')}</nav>` : '';
     app.innerHTML = `<header class="top"><div class="brand">${leftMenuBtn}${leftLogo}${brandFlipHtml}</div><div class="top-r">${bellBtn}${refreshBtn}${rightBbccLogo}</div></header>${deskNavHtml}${apkUpdateBanner}
     <main id="view"></main>
-    ${navKeys.length ? `<nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>` : ''}`;
+    ${navKeys.length ? `<nav class="tabs">${navKeys.slice(0, 5).map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>` : ''}`;
     if ($('#apkUpdCloseBtn')) {
       $('#apkUpdCloseBtn').onclick = () => {
         try { localStorage.setItem('bbcc_apk_upd_dismissed', rel.version); } catch (e) {}
@@ -1552,12 +1572,12 @@
     }
     if ($('#hdrBellBtn')) {
       $('#hdrBellBtn').onclick = async () => {
-        const notices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
+        const notices = (Array.isArray(S.user.autoNotices) ? S.user.autoNotices : []).filter((n) => isTodayIst(n.createdAt));
         const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
-        const ov = sheet(`<h3>🔔 Notifications &amp; Alerts</h3>
+        const ov = sheet(`<h3>🔔 Notifications &amp; Alerts (आज)</h3>
         ${S.user.specialNotice ? `<div class="card" style="border-color:rgba(245,197,66,.55)"><b>📢 विशेष नोटिस:</b><div style="margin-top:4px;color:#fef3c7">${esc(S.user.specialNotice)}</div></div>` : ''}
-        ${due > 0 ? `<div class="card" style="border-color:rgba(248,113,113,.55)"><b>💰 बकाया फीस: ₹${due}</b><div class="mut">${esc(S.user.offlineDueNote || 'Coaching Fee')}</div></div>` : ''}
-        <div id="bellPushList"><div class="mut" style="font-size:.8rem;margin-bottom:8px">⏳ नवीनतम अलर्ट लोड हो रहे हैं...</div></div>
+        ${due > 0 ? `<div class="card" style="border-color:rgba(248,113,113,.55)"><b>💰 बकाया फीस: -₹${due}</b><div class="mut">${esc(S.user.offlineDueNote || 'Coaching Fee')}</div></div>` : ''}
+        <div id="bellPushList"><div class="mut" style="font-size:.8rem;margin-bottom:8px">⏳ आज के अलर्ट लोड हो रहे हैं...</div></div>
         ${notices.length ? notices.slice(0, 6).map((n) => `<div class="card" style="padding:10px"><b>✅ ₹${esc(n.amount)} — ${esc(n.title)}</b><div class="mut" style="font-size:.74rem">${fmt(n.createdAt)}</div></div>`).join('') : ''}
         ${('Notification' in window && Notification.permission !== 'granted' && !window.Capacitor) ? '<button type="button" class="btn block" id="bellEnablePushBtn">🔔 Push Notification चालू करें</button>' : ''}`);
         if ($('#bellEnablePushBtn', ov)) $('#bellEnablePushBtn', ov).onclick = async () => { await subscribePushIfPossible(true); ov.close(); };
@@ -1656,19 +1676,22 @@
     const items = [
       { sec: 'मुख्य डैशबोर्ड व पूछताछ' },
       { ico: ic('home'), t: 'Dashboard (Desktop View)', d: 'चार्ट, आँकड़े, Enquiries और शॉर्टकट एक जगह', act: () => { location.hash = '#/dash'; go(); } },
-      { sec: 'छात्र, फीस और लाइब्रेरी' },
+      { sec: 'छात्र, स्टाफ और लाइब्रेरी' },
       { ico: ic('users'), t: 'Students & Fee/Due', d: 'नया एडमिशन, Roll No., बकाया फीस और Block/Unblock', act: () => { location.hash = '#/students'; go(); } },
+      ...(isAdm ? [{ ico: ic('shield'), t: 'Director Setting', d: 'Director जोड़ें और उनके 12 अधिकार चुनें', act: () => { location.hash = '#/director'; go(); } }] : []),
+      ...(hasPerm('teachers_manage') ? [{ ico: ic('user'), t: 'Teacher Setting', d: 'Teacher जोड़ें, Contact Visibility व Push अनुमति', act: () => { location.hash = '#/teacher'; go(); } }] : []),
       { ico: ic('book'), t: 'E-Library & Series', d: 'PDF अपलोड, एडिट, लॉक/अनलॉक और डेली सीरीज़', act: () => { location.hash = '#/library'; go(); } },
+      { ico: ic('bell'), t: 'Notification & Festival Wish', d: 'All/Single Student, Teacher, Director Push & Festival Wishes', act: () => { location.hash = '#/push'; go(); } },
       { ico: ic('video'), t: 'Live Class Studio', d: 'व्हाइटबोर्ड और स्क्रीन शेयर से लाइव क्लास पढ़ाएँ', act: () => openLiveStudioSheet() },
       { ico: ic('clipboard'), t: 'CBT MCQ Test Builder', d: 'ऑनलाइन MCQ टेस्ट बनाएँ और रिज़ल्ट पब्लिश करें', act: () => openMcqBuilderModal() },
       { sec: 'WhatsApp (OpenWA) और ऑटोमेशन' },
       { ico: ic('message'), t: 'OpenWA WhatsApp Hub', d: 'QR स्कैन, चैट सिंक, Due Reminder और Bill Photo', act: () => { location.hash = '#/openwa'; go(); } },
       { ico: ic('calendar'), t: 'Daily Class ON/OFF Alert', d: 'रोज़ क्लास से 30m/10m पहले ON/OFF पूछने की सेटिंग', act: () => { location.hash = '#/openwa?tab=classalert'; go(); } },
-      { ico: ic('gift'), t: 'Festival Wish & Poster Auto', d: 'त्योहारों पर ऑटो-जेनरेटेड Poster + WhatsApp शुभकामनाएँ', act: () => { menuActiveTab = 'wishes'; location.hash = '#/menu'; go(); } },
-      { sec: 'पोर्टल, नौकरी और सेटिंग्स' },
-      { ico: ic('link'), t: 'Useful Links & Sarkari Jobs', d: 'छात्रों के लिए ज़रूरी लिंक और सरकारी नौकरी अपडेट', act: () => { location.hash = '#/links'; go(); } },
-      { ico: ic('settings'), t: 'System Menu & Settings', d: `${isAdm ? 'Director/Teacher अधिकार, Push Notice, ' : ''}वेबसाइट सेटिंग्स और Database`, act: () => { location.hash = '#/menu'; go(); } },
-      { ico: ic('user'), t: 'My Profile & Password', d: 'अपना प्रोफ़ाइल फोटो, मोबाइल और पासवर्ड बदलें', act: () => { location.hash = '#/profile'; go(); } }
+      { sec: 'लिंक, सेटिंग और प्रोफ़ाइल' },
+      { ico: ic('link'), t: 'Useful Links', d: 'छात्रों के लिए ज़रूरी बोर्ड व वेबसाइट लिंक', act: () => { location.hash = '#/links'; go(); } },
+      ...(hasPerm('settings_site') ? [{ ico: ic('settings'), t: 'Setting (BHARTI, Site, Slider, Showcase)', d: 'BHARTI Memory, Website, Slider और Showcase सेटिंग्स', act: () => { location.hash = '#/setting'; go(); } }] : []),
+      { ico: ic('menu'), t: 'Control Menu Hub', d: 'सभी प्रमुख टूल्स एक जगह', act: () => { location.hash = '#/menu'; go(); } },
+      { ico: ic('user'), t: 'My Profile & Database', d: 'अपना फोटो, पासवर्ड और Database Setting (Storage)', act: () => { location.hash = '#/profile'; go(); } }
     ];
     dr.innerHTML = `<div class="bbcc-drawer-hd">
       <div><b style="color:var(--gold);font-size:.98rem;display:inline-flex;align-items:center;gap:6px">${ic('shield')} BBCC Control Menu</b><small class="mut" style="display:block;font-size:.72rem">${esc(S.user.name)} (${esc(ROLE[S.user.role] || S.user.role)})</small></div>
@@ -1713,26 +1736,35 @@
         if (params.get('joinLive') === '1') pendingJoinLive = true;
       } catch (e) { }
     }
-    if (k === 'settings' || k === 'staff') {
-      if (k === 'staff') menuActiveTab = S.user.role === 'admin' ? 'director' : 'teacher';
-      else menuActiveTab = 'setting';
-      k = 'menu';
-    }
-    const queryJobId = qIdx >= 0 ? new URLSearchParams(rawHash.slice(qIdx + 1)).get('job') : '';
-    const routeJobMatch = rawHash.match(/^jobs\/([^?]+)$/);
-    const routeJobId = routeJobMatch ? decodeURIComponent(routeJobMatch[1]).split('--').pop() : '';
-    const jobId = queryJobId || routeJobId;
-    if (routeJobMatch) k = 'jobs';
+    if (k === 'settings') k = 'setting';
+    if (k === 'staff') k = S.user.role === 'admin' ? 'director' : 'teacher';
     const navKeys = getNavKeys(S.user);
-    const allowedExtra = ['library', 'payments', 'links', 'jobs', 'sos', 'openwa', 'menu', 'profile'];
+    const allowedExtra = ['library', 'push', 'director', 'teacher', 'setting', 'payments', 'links', 'sos', 'openwa', 'menu', 'profile'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k) && !(k === 'students' && S.user.role !== 'student')) k = 'dash';
     if (k === 'openwa' && (!S.user || !['admin', 'director'].includes(S.user.role))) k = 'dash';
+    if (k === 'director' && (!S.user || S.user.role !== 'admin')) k = 'dash';
+    if (k === 'teacher' && !hasPerm('teachers_manage')) k = 'dash';
+    if (k === 'setting' && !hasPerm('settings_site')) k = 'dash';
     if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
     if (!$('#view')) shell();
     document.querySelectorAll('.tabs a, .desk-nav-strip a').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
     const v = $('#view'); v.scrollTop = 0;
     window.__reloadActiveView = null;
-    ({ dash: vDash, students: vStudents, library: vLibrary, links: vLinks, jobs: (el) => vLinks(el, jobId ? 'job-detail' : 'jobs', jobId), payments: vPayments, sos: vSos, openwa: vOpenWa, menu: vMenu, profile: vProfile })[k](v);
+    ({
+      dash: vDash,
+      students: vStudents,
+      director: (el) => vStaffRole(el, 'director'),
+      teacher: (el) => vStaffRole(el, 'teacher'),
+      library: vLibrary,
+      push: vPush,
+      links: vLinks,
+      setting: vSetting,
+      payments: vPayments,
+      sos: vSos,
+      openwa: vOpenWa,
+      menu: vMenu,
+      profile: vProfile
+    })[k](v);
   }
   async function renderPublicStudentUpdatePage() {
     clearInterval(sliderTimer);
@@ -3360,13 +3392,15 @@ function openMcqBuilderModal() {
     v.innerHTML = `<div class="page"><h2>${greetTxt}</h2>${skel}</div>`;
     const loadDash = async () => {
       if (u.role === 'student') {
-        const [lib, ser, liveSt, mcqRes] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null })), api('/mcq/tests').catch(() => ({ tests: [] }))]);
+        const [lib, ser, liveSt, mcqRes, ntfRes] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null })), api('/mcq/tests').catch(() => ({ tests: [] })), api('/notifications/my').catch(() => ({ notifications: [], todayClassOff: [] }))]);
         const liveNow = liveSt && liveSt.live;
         const mcqTests = (mcqRes && mcqRes.tests) || [];
+        const todayClassOff = (ntfRes && Array.isArray(ntfRes.todayClassOff)) ? ntfRes.todayClassOff : [];
+        const todayHighAlerts = ((ntfRes && Array.isArray(ntfRes.notifications)) ? ntfRes.notifications : []).filter((n) => n.isHighAlert);
         const allSeries = ser.series || [];
         const allBooks = lib.items || [];
         const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
-        const autoNotices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
+        const autoNotices = (Array.isArray(S.user.autoNotices) ? S.user.autoNotices : []).filter((n) => isTodayIst(n.createdAt));
         const missingPhone = !/^\d{10}$/.test(String(S.user.phone || '').replace(/\D/g, ''));
         const missingEmail = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(S.user.email || '').trim());
         const recentEntries = getRecentOpens()
@@ -3392,12 +3426,33 @@ function openMcqBuilderModal() {
 
         const site = S.cfg.site || {};
         const slides = Array.isArray(site.slides) && site.slides.length ? site.slides : [];
-        const stuSliderHtml = slides.length ? `<div class="stu-home-slider">
+        const totalStuSliderCount = slides.length + 1 + (due > 0 ? 1 : 0);
+        const stuSliderHtml = `<div class="stu-home-slider">
           <section class="promo-slider" id="stuPromotions">
             <button class="slider-arrow prev" id="stuSlidePrev" aria-label="Previous slide">‹</button>
             <button class="slider-arrow next" id="stuSlideNext" aria-label="Next slide">›</button>
             <div class="promo-track" id="stuPromoTrack">
-              ${slides.map((sl, idx) => `<div class="promo-slide">
+              ${due > 0 ? `<div class="promo-slide stu-due-slide" style="cursor:pointer" id="stuSlideDueCard">
+                <div>
+                  <span class="slide-badge" style="background:#fee2e2;color:#991b1b;border-color:#fca5a5">💰 बकाया फीस अलर्ट</span>
+                  <h2 style="color:#b91c1c">-₹${due.toLocaleString('en-IN')} बकाया</h2>
+                  <p class="lead">${esc(S.user.offlineDueNote || 'कृपया अपनी कोचिंग फीस समय पर जमा करें — टैप कर अभी Pay करें')}</p>
+                </div>
+                <div class="slide-dir-wrap">
+                  <div class="rupee-3d-orb">₹</div>
+                </div>
+              </div>` : ''}
+              <div class="promo-slide stu-refer-slide" style="cursor:pointer" id="stuSlideReferCard">
+                <div>
+                  <span class="slide-badge" style="background:#fef3c7;color:#78350f;border-color:#f59e0b">🎁 Refer &amp; Earn</span>
+                  <h2 style="color:#78350f">दोस्त जोड़ें, 100 Coins (₹10) पाएं!</h2>
+                  <p class="lead">अपने लिंक से दोस्त को ऐप इंस्टॉल कराएं — आपको ₹10 व दोस्त को ₹5 (50 Coins) मिलेंगे।</p>
+                </div>
+                <div class="slide-dir-wrap">
+                  <div style="font-size:2.6rem;line-height:1">🎁</div>
+                </div>
+              </div>
+              ${slides.map((sl) => `<div class="promo-slide">
                 <div>
                   ${sl.badge ? `<span class="slide-badge">${esc(sl.badge)}</span>` : ''}
                   <h2>${esc(sl.title)}</h2>
@@ -3411,10 +3466,29 @@ function openMcqBuilderModal() {
               </div>`).join('')}
             </div>
             <div class="slider-dots" id="stuSliderDots">
-              ${slides.map((_, idx) => `<button class="${idx === 0 ? 'on' : ''}" data-sidx="${idx}" aria-label="Slide ${idx + 1}"></button>`).join('')}
+              ${Array.from({ length: totalStuSliderCount }, (_, idx) => `<button class="${idx === 0 ? 'on' : ''}" data-sidx="${idx}" aria-label="Slide ${idx + 1}"></button>`).join('')}
             </div>
           </section>
-        </div>` : '';
+        </div>`;
+
+        const topNoticesHtml = `
+          ${S.user.specialNotice ? `<div class="card" style="border-color:#f59e0b;background:#fffbeb;margin-bottom:10px;--i:0">
+            <b style="color:#92400e;display:block;margin-bottom:3px">📢 विशेष नोटिस (Admin / Director):</b>
+            <div style="color:#78350f;font-size:.86rem;line-height:1.45">${esc(S.user.specialNotice)}</div>
+          </div>` : ''}
+          ${todayClassOff.length ? todayClassOff.map((co) => `<div class="card" style="border-color:#fca5a5;background:#fef2f2;margin-bottom:10px;--i:0">
+            <b style="color:#b91c1c;display:block;margin-bottom:2px">🚫 आज की क्लास बंद (OFF) — ${esc(co.batchName)}</b>
+            <div style="color:#991b1b;font-size:.82rem">समय: ${esc(co.classTime || '-')} • आज यह क्लास बंद रहेगी (${esc(co.confirmedBy)})।</div>
+          </div>`).join('') : ''}
+          ${todayHighAlerts.length ? todayHighAlerts.slice(0, 2).map((ha) => `<div class="card" style="border-color:#ef4444;background:#fef2f2;margin-bottom:10px;--i:0">
+            <b style="color:#b91c1c;display:block;margin-bottom:2px">${esc(ha.title)}</b>
+            <div style="color:#991b1b;font-size:.82rem">${esc(ha.body)}</div>
+          </div>`).join('') : ''}
+          ${liveNow ? `<div class="card" style="border-color:#ef4444;background:linear-gradient(135deg,#fef2f2,#ffffff);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;--i:0">
+            <div><b style="color:#b91c1c"><span class="live-dot">● LIVE</span> ${esc(liveNow.title)}</b><div class="mut" style="font-size:.76rem">${esc(liveNow.hostName)} (${esc(liveNow.hostRole)}) अभी लाइव पढ़ा रहे हैं</div></div>
+            <button type="button" class="btn sm" id="btnViewLiveClass" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">▶ जुड़ें</button>
+          </div>` : ''}
+        `;
 
         v.innerHTML = `<div class="page">
         <div class="stu-tpl-greet">
@@ -3424,6 +3498,7 @@ function openMcqBuilderModal() {
         </div>
 
         ${stuSliderHtml}
+        ${topNoticesHtml}
 
         <div class="stu-search-row">
           <div class="stu-search-box">
@@ -3504,9 +3579,11 @@ function openMcqBuilderModal() {
         </div>` : ''}
       </div>`;
         if ($('#stuHomeFilterBtn')) $('#stuHomeFilterBtn').onclick = () => { location.hash = '#/library'; go(); };
-        if (slides.length && $('#stuPromoTrack')) {
+        if ($('#stuSlideDueCard')) $('#stuSlideDueCard').onclick = () => payAndUnlock('due_fee', null, () => go());
+        if ($('#stuSlideReferCard')) $('#stuSlideReferCard').onclick = () => openReferGiftPopup();
+        if (totalStuSliderCount && $('#stuPromoTrack')) {
           let curStuSlide = 0;
-          const totalStuSlides = slides.length;
+          const totalStuSlides = totalStuSliderCount;
           const goStuSlide = (n) => {
             curStuSlide = ((n % totalStuSlides) + totalStuSlides) % totalStuSlides;
             const tr = $('#stuPromoTrack');
@@ -4051,111 +4128,26 @@ function openMcqBuilderModal() {
     paintWinList();
   }
 
-  async function vLinks(v, initialTab = 'links', jobId = '') {
+  async function vLinks(v) {
     v = v || $('#view');
     const isStaff = S.user && ['admin', 'director', 'teacher'].includes(S.user.role);
-    let activeTab = initialTab === 'jobs' ? 'jobs' : 'links';
-    v.innerHTML = `<div class="page"><h2>🔗 Useful Links &amp; 💼 Jobs <span class="live-dot">● Live</span></h2>${skel}</div>`;
+    v.innerHTML = `<div class="page"><h2>🔗 Useful Links <span class="live-dot">● Live</span></h2>${skel}</div>`;
     const loadLinks = async () => {
-      const [res, jobRes] = await Promise.all([
-        api('/links').catch(() => ({ links: [] })),
-        api('/jobs').catch(() => ({ jobs: [] }))
-      ]);
+      const res = await api('/links').catch(() => ({ links: [] }));
       const list = res.links || [];
-      const jobs = jobRes.jobs || [];
-      const jobHref = (j) => `#/jobs/${String(j.title || 'job').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'job'}--${encodeURIComponent(j.id)}`;
-      if (initialTab === 'job-detail') {
-        const resolvedId = String(jobId || '').split('--').pop();
-        const j = jobs.find((item) => String(item.id) === resolvedId);
-        if (!j) { v.innerHTML = `<div class="page"><div class="card"><h2>Job nahi mila</h2><a class="btn" href="#/jobs">Jobs par wapas jayein</a></div></div>`; return; }
-        const safeText = (value, fallback = 'Official notice mein dekhein') => esc(String(value || fallback));
-        const published = j.createdAt ? new Date(j.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Date available nahi';
-        const summary = String(j.description || `${j.org || 'Related department'} ki ${j.title} update. Apply dates, eligibility aur baaki rules official notification ke according honge. Apply karne se pehle official portal par details verify karein.`).trim();
-        const listBlock = (value, fallback) => `<ul>${String(value || fallback).split(/\n|•/).map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x.replace(/^[-*\d.)\s]+/, ''))}</li>`).join('')}</ul>`;
-        const verifiedOfficialUrl = j.officialUrl || (j.source === 'auto_bharti' ? '' : j.url);
-        const officialLink = `${verifiedOfficialUrl ? `<a href="${esc(verifiedOfficialUrl)}" target="_blank" rel="noopener noreferrer">Official Government Website ↗</a>` : '<span>Official portal link abhi add nahi hua hai.</span>'}${isStaff ? ` <button type="button" class="btn sm" id="jpSetOfficial">${verifiedOfficialUrl ? 'Official URL edit karein' : 'Official URL add karein'}</button>` : ''}`;
-        const faqText = String(j.faq || '').trim();
-        const faqItems = faqText ? faqText.split(/\n+/).filter(Boolean).map((line) => { const pos = line.indexOf('|'); return pos > 0 ? [line.slice(0, pos), line.slice(pos + 1)] : [line, 'Official notification mein check karein.']; }) : [['Apply kahan karna hai?', 'Neeche diye gaye Official Website link par jakar department portal par apply karein.'], ['Kya yahan di gayi jankari final hai?', 'Form bharne se pehle official notification zaroor verify karein.']];
-        const shareUrl = encodeURIComponent(location.href);
-        const shareTitle = encodeURIComponent(j.title || 'BBCC Job Update');
-        v.innerHTML = `<div class="page job-post-page">
-          <header class="jp-brand"><a href="#/jobs" class="jp-brand-name">BBCC Skill Hub</a><div class="jp-brand-sub">Sarkari Naukri, Exam, Admit Card &amp; Result Updates</div></header>
-          <nav class="jp-nav" aria-label="Job categories"><a href="#/jobs">Home</a><a href="#/jobs">Latest Job</a><a href="#/jobs">Admit Card</a><a href="#/jobs">Result</a><a href="#/jobs">Admission</a><a href="#/jobs">Syllabus</a><a href="#/jobs">Answer Key</a><a href="#/jobs">More</a><button type="button" id="jpSearch" aria-label="Search jobs">🔍</button></nav>
-          <article class="jp-article"><div class="jp-meta">${esc(j.org || 'BBCC Update')}${j.state ? ' · ' + esc(j.state) : ''} · ${esc(published)} · ${j.source === 'gemini_bharti' ? 'BHARTI Verified' : (j.source === 'auto_bharti' ? 'Auto update' : 'Staff update')}</div>
-            <h1>${esc(j.title)}</h1><p class="jp-summary">${esc(summary)}</p>
-            <div class="jp-actions"><button type="button" id="jpInstall">📲 App Download</button><a target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${shareTitle}%20${shareUrl}">WhatsApp</a><a target="_blank" rel="noopener noreferrer" href="https://t.me/share/url?url=${shareUrl}&text=${shareTitle}">Telegram</a></div>
-            <div class="jp-summary-grid"><section><h2>Important Dates (Zaroori Tareekhein)</h2><p>Apply Start: <b>${safeText(j.startDate, 'Nahi di gayi')}</b></p><p>Last Date: <b>${safeText(j.lastDate, 'Nahi di gayi')}</b></p></section><section><h2>Application Fee (Form Fees)</h2><p>${safeText(j.fee)}</p></section><section><h2>Age Limit (Umar Seema)</h2><p>${safeText(j.ageLimit)}</p><small>As On: ${safeText(j.asOn, j.lastDate || 'Notice mein dekhein')}</small></section><section><h2>Total Posts / Beneficiaries (Kul Pad)</h2><p>${safeText(j.vacancy)}</p></section></div>
-            <section class="jp-box"><h2>Eligibility Criteria (Yogyata)</h2><p>${safeText(j.eligibility)}</p></section>
-            <section class="jp-box"><h2>Required Documents (Zaroori Documents)</h2>${listBlock(j.documents, 'Zaroori documents ki list official notice mein dekhein.')}</section>
-            <section class="jp-box"><h2>How to Apply / Form Kaise Bharein</h2>${listBlock(j.howToApply, 'Official website kholein aur department ke instructions ke mutabik form bharein.')}</section>
-            <section class="jp-box"><h2>Some Useful Important Links (Zaroori Links)</h2><div class="jp-table-wrap"><table class="jp-table"><thead><tr><th>Particular</th><th>Action Link</th></tr></thead><tbody><tr><td>Official Website / Apply Online</td><td>${officialLink}</td></tr>${j.notificationPdf ? `<tr><td>Official Notification PDF</td><td><a href="${esc(j.notificationPdf)}" target="_blank" rel="noopener noreferrer">Download / View Notification PDF ↗</a></td></tr>` : ''}<tr><td>BBCC Jobs List</td><td><a href="#/jobs">All Latest Jobs</a></td></tr></tbody></table></div></section>
-            <section class="jp-box jp-faq"><h2>FAQ (Aksar Pooche Jane Wale Sawal)</h2>${faqItems.map(([q,a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>
-          </article></div>`;
-        const installBtn = $('#jpInstall');
-        if (installBtn) installBtn.onclick = async () => { if (window.__bbccInstall && window.__bbccInstall.promptInstall) { const ok = await window.__bbccInstall.promptInstall(); if (!ok) toast('Is browser mein install prompt available nahi hai.', 'err'); } else toast('Browser menu se Install App chunein.', 'info'); };
-        $('#jpSearch').onclick = () => { const term = prompt('Job / exam search karein:'); if (term) { location.hash = '#/jobs'; setTimeout(() => { const input = document.querySelector('#jobSearch'); if (input) { input.value = term; input.dispatchEvent(new Event('input')); } }, 250); } };
-        const setOfficial = $('#jpSetOfficial');
-        if (setOfficial) setOfficial.onclick = async () => {
-          const value = prompt('Is job ka verified government portal / application URL paste karein:');
-          if (!value) return;
-          try { await api('/jobs/' + encodeURIComponent(j.id), { method: 'PUT', body: { officialUrl: value.trim() } }); toast('Official URL save ho gaya ✅', 'ok'); loadLinks(); }
-          catch (err) { toast(err.message, 'err'); }
-        };
-        return;
-      }
-      const catMeta = [
-        { k: 'latest_job', label: '🔥 Latest Jobs', bg: 'rgba(239,68,68,.16)', bd: 'rgba(239,68,68,.45)' },
-        { k: 'admit_card', label: '🎫 Admit Card', bg: 'rgba(56,189,248,.14)', bd: 'rgba(56,189,248,.45)' },
-        { k: 'result', label: '📊 Results', bg: 'rgba(52,211,153,.14)', bd: 'rgba(52,211,153,.45)' },
-        { k: 'scholarship', label: '🎓 Scholarships', bg: 'rgba(245,197,66,.14)', bd: 'rgba(245,197,66,.45)' }
-      ];
-      const jobsHtml = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-          <div class="mut" style="font-size:.78rem">✨ BHARTI हर घंटे Gemini Search से सभी States व Central की Verified Jobs और Results अपडेट करता है</div>
-          <input id="jobSearch" type="search" placeholder="🔍 Job / Exam khojein..." style="max-width:230px;margin:0;padding:7px 10px;font-size:.82rem">
-          ${isStaff ? `<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost sm" id="btnSyncJobs">🔄 Sync Now</button><button type="button" class="btn sm" id="btnAddJob">➕ Job जोड़ें</button></div>` : ''}
-        </div>
-        ${jobs.length ? catMeta.map((cm) => {
-          const items = jobs.filter((j) => (j.category || 'latest_job') === cm.k);
-          if (!items.length) return '';
-          return `<div class="card" style="margin-bottom:12px;border-color:${cm.bd};background:linear-gradient(180deg,${cm.bg},rgba(11,20,40,.94))">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-              <h3 style="margin:0">${cm.label}</h3><span class="tag">${items.length}</span>
-            </div>
-            ${items.map((j) => `<div class="job-row-item" data-jtitle="${esc((j.title + ' ' + (j.org || '')).toLowerCase())}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid rgba(148,163,184,.18)">
-              <div style="min-width:0;flex:1">
-                <a href="${jobHref(j)}" style="font-size:.9rem;font-weight:700;display:block;color:inherit;text-decoration:none">${esc(j.title)} → विवरण देखें</a>
-                <div class="mut" style="font-size:.72rem;margin-top:2px">
-                  📅 Start: ${esc(j.startDate || '-')} • ⏳ Last: <b style="color:#fde68a">${esc(j.lastDate || '-')}</b> ${j.state ? `• 🏛️ ${esc(j.state)}` : ''}
-                </div>
-              </div>
-              <div style="display:flex;gap:5px;flex:none;align-items:center">
-                <a class="btn sm" href="${jobHref(j)}">पूरा विवरण ↗</a>
-                ${isStaff ? `<button type="button" class="btn red sm" data-djob="${esc(j.id)}">🗑️</button>` : ''}
-              </div>
-            </div>`).join('')}
-          </div>`;
-        }).join('') : '<div class="empty"><big>💼</big>अभी कोई सक्रिय Sarkari Job नहीं है।<br>BHARTI ऑटोमेशन हर घंटे नई अपडेट जोड़ेगी।</div>'}
-      `;
-
       const desk = isDeskAdmin();
       v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
-        ${staffTopbarHtml('🔗 Useful Links &amp; 💼 Sarkari Jobs', 'सरकारी बोर्ड लिंक्स, नई नौकरी व रिज़ल्ट अपडेट — किस काम के लिए कौन-सा लिंक है', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
-        <div class="auth-tabs" style="max-width:420px;margin-bottom:12px">
-          <button type="button" class="${activeTab === 'links' ? 'on' : ''}" id="tabUlinks">🔗 Useful Links (${list.length})</button>
-          <button type="button" class="${activeTab === 'jobs' ? 'on' : ''}" id="tabSjobs">💼 Sarkari Jobs (${jobs.length})</button>
-        </div>
-        <div id="paneUlinks" style="display:${activeTab === 'links' ? 'block' : 'none'}">
-          <div class="card" style="border-color:rgba(56,189,248,.5);background:linear-gradient(135deg,rgba(56,189,248,.14),rgba(11,20,40,.95));display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;--i:0">
+        ${staffTopbarHtml('🔗 Useful Links', 'सरकारी बोर्ड, एडमिट कार्ड, रिज़ल्ट और पढ़ाई से जुड़े ज़रूरी लिंक्स', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
+        <div id="paneUlinks">
+          <div class="card" style="border-color:rgba(56,189,248,.5);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;--i:0">
             <div>
-              <b style="color:#7dd3fc">🌐 BBCC Official Website</b>
+              <b>🌐 BBCC Official Website</b>
               <div class="mut" style="font-size:.76rem">संस्थान के मुख्य वेबसाइट होम पेज पर जाएं</div>
             </div>
             <button type="button" class="btn sm" id="btnGoToWebsite">🌐 Go to Website ➔</button>
           </div>
-          <p class="mut" style="margin:0 0 12px;font-size:.82rem">सरकारी बोर्ड, एडमिट कार्ड, रिज़ल्ट, स्कॉलरशिप और पढ़ाई से जुड़े महत्वपूर्ण लिंक्स</p>
-          ${isStaff ? `<div class="card" style="border-color:rgba(245,197,66,.5);background:linear-gradient(135deg,rgba(245,197,66,.1),rgba(56,189,248,.08),rgba(11,20,40,.95));margin-bottom:14px;--i:0">
-            <h3 style="margin:0 0 10px;color:var(--gold)">➕ नया Useful Link जोड़ें</h3>
+          ${isStaff ? `<div class="card" style="border-color:rgba(245,197,66,.5);margin-bottom:14px;--i:0">
+            <h3 style="margin:0 0 10px">➕ नया Useful Link जोड़ें</h3>
             <form id="inlineLinkForm">
               ${fld('title', 'लिंक का नाम *', '', 'text', 'required maxlength="120" placeholder="जैसे: Bihar Board Result Portal"')}
               ${fld('url', 'Website / Link URL यहाँ पेस्ट करें *', '', 'text', 'required maxlength="500" placeholder="https://biharboardonline.bihar.gov.in"')}
@@ -4163,125 +4155,47 @@ function openMcqBuilderModal() {
                 ${fld('category', 'Category', 'Board / Exam', 'text', 'maxlength="60" placeholder="Result / Scholarship / Notes"')}
                 ${fld('description', 'छोटी जानकारी (वैकल्पिक)', '', 'text', 'maxlength="300" placeholder="यह लिंक किस काम आता है..."')}
               </div>
-              <label style="display:flex;align-items:center;gap:6px;font-size:.84rem;margin:6px 0 12px"><input type="checkbox" name="notify" value="1"> 🔔 सभी छात्रों को Push Notification भी भेजें</label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:.84rem;margin:6px 0 12px"><input type="checkbox" name="notify" value="1" style="width:17px;height:17px;margin:0;flex:none"> <span>🔔 सभी छात्रों को Push Notification भी भेजें</span></label>
               <button type="submit" class="btn block" id="btnSaveInlineLink">💾 Link Save &amp; Publish करें</button>
             </form>
           </div>` : ''}
           ${list.length ? list.map((lk, i) => {
-            const canDel = S.user && (S.user.role === 'admin' || S.user.role === 'director' || lk.byId === S.user.id);
-            return `<div class="card" style="--i:${i};display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">
-              <div style="min-width:0;flex:1">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                  <b>${esc(lk.title)}</b>
-                  <span class="tag">${esc(lk.category || 'General')}</span>
-                </div>
-                ${lk.description ? `<div class="mut" style="font-size:.8rem;margin:3px 0">${esc(lk.description)}</div>` : ''}
-                <div class="mut" style="font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(lk.url)} • By: ${esc(lk.byName || 'Staff')}</div>
-              </div>
-              <div style="display:flex;gap:6px;flex:none;align-items:center">
-                <a class="btn sm" href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer">खोलें ↗</a>
-                ${canDel ? `<button type="button" class="btn red sm" data-dlnk="${esc(lk.id)}">🗑️</button>` : ''}
+            const safeHref = /^https?:\/\//i.test(String(lk.url || '').trim()) ? lk.url.trim() : ('https://' + String(lk.url || '').trim());
+            return `<div class="row" style="cursor:default;flex-wrap:wrap;--i:${i}">
+              <div class="av" style="background:rgba(56,189,248,.16);color:#0369a1">${ic('link')}</div>
+              <div class="tx"><b>${esc(lk.title)}</b><small>${esc(lk.category || 'Link')}${lk.description ? ' • ' + esc(lk.description) : ''}</small><small style="color:#0369a1">${esc(lk.url)}</small></div>
+              <div style="display:flex;gap:6px;align-items:center">
+                <a class="btn sm" href="${esc(safeHref)}" target="_blank" rel="noopener noreferrer" data-ext-browser="1">खोलें ↗</a>
+                ${isStaff ? `<button type="button" class="btn red sm" data-dlk="${esc(lk.id)}">🗑️</button>` : ''}
               </div>
             </div>`;
-          }).join('') : '<div class="empty"><big>🔗</big>अभी कोई Useful Link नहीं जोड़ा गया है।</div>'}
+          }).join('') : '<div class="empty"><big>🔗</big>अभी कोई Useful Link नहीं जुड़ा है।</div>'}
         </div>
-        <div id="paneSjobs" style="display:${activeTab === 'jobs' ? 'block' : 'none'}">${jobsHtml}</div>
       </div>`;
-
       bindLeftDrawerBtns(v);
-      $('#tabUlinks').onclick = () => { activeTab = 'links'; $('#tabUlinks').classList.add('on'); $('#tabSjobs').classList.remove('on'); $('#paneUlinks').style.display = 'block'; $('#paneSjobs').style.display = 'none'; };
       if ($('#btnGoToWebsite')) $('#btnGoToWebsite').onclick = () => { window.__bbccShowSite = true; location.hash = ''; websiteHome(false); };
-      $('#tabSjobs').onclick = () => { activeTab = 'jobs'; $('#tabSjobs').classList.add('on'); $('#tabUlinks').classList.remove('on'); $('#paneSjobs').style.display = 'block'; $('#paneUlinks').style.display = 'none'; };
-      if ($('#jobSearch')) {
-        $('#jobSearch').oninput = () => {
-          const q = $('#jobSearch').value.trim().toLowerCase();
-          v.querySelectorAll('.job-row-item').forEach((row) => {
-            row.style.display = !q || (row.dataset.jtitle || '').includes(q) ? 'flex' : 'none';
-          });
-        };
-      }
-
-      if (isStaff && $('#btnSyncJobs')) {
-        $('#btnSyncJobs').onclick = async () => {
-          const btn = $('#btnSyncJobs'); btn.disabled = true; btn.textContent = '⏳ Sync...';
-          try {
-            const r = await api('/jobs/sync', { method: 'POST', body: {} });
-            toast(`Jobs Sync पूरा: +${r.added || 0} नए, -${r.removed || 0} Expired हटाए ✅`, 'ok');
-            loadLinks();
-          } catch (e) { toast(e.message, 'err'); btn.disabled = false; btn.textContent = '🔄 Sync Now'; }
-        };
-      }
-      if (isStaff && $('#btnAddJob')) {
-        $('#btnAddJob').onclick = () => {
-          const ov = sheet(`<h3>💼 नई Sarkari Job / Exam जोड़ें</h3><form id="addJobF">
-            ${fld('title', 'पद / परीक्षा का नाम *', '', 'text', 'required maxlength="160" placeholder="जैसे: Bihar Police Constable Online Form 2027"')}
-            <label>Category</label>
-            <select name="category">
-              <option value="latest_job">🔥 Latest Job</option>
-              <option value="admit_card">🎫 Admit Card</option>
-              <option value="result">📊 Result</option>
-              <option value="scholarship">🎓 Scholarship</option>
-            </select>
-            <div class="two">${fld('org', 'विभाग / बोर्ड', '', 'text', 'maxlength="80" placeholder="जैसे: CSBC / BPSC / SSC"')}${fld('state', 'State / Level', 'Central / Bihar', 'text', 'maxlength="40" placeholder="Central / Bihar / UP"')}</div>
-            <div class="two">${fld('startDate', 'Start Date', new Date().toISOString().slice(0, 10), 'date')}${fld('lastDate', 'Last Date (Expiry) *', '', 'date', 'required')}</div>
-            ${fld('url', 'Official Website / Notice URL *', '', 'text', 'required placeholder="https://official-recruitment-site..."')}
-            ${fld('notificationPdf', 'Official Notification PDF Link (वैकल्पिक)', '', 'text', 'placeholder="https://.../notification.pdf"')}
-            <label>Job की पूरी जानकारी / नोटिस विवरण</label><textarea name="description" maxlength="3000" placeholder="पद, आवेदन प्रक्रिया, चयन प्रक्रिया आदि"></textarea>
-            <div class="two">${fld('fee', 'आवेदन शुल्क', '', 'text', 'maxlength="300"')}${fld('ageLimit', 'आयु सीमा', '', 'text', 'maxlength="300"')}</div>
-            <div class="two">${fld('eligibility', 'योग्यता', '', 'text', 'maxlength="500"')}${fld('vacancy', 'कुल पद / रिक्तियाँ', '', 'text', 'maxlength="300"')}</div>
-            ${fld('asOn', 'Age Limit As On', '', 'date')}
-            <label>Required Documents (हर item नई लाइन में)</label><textarea name="documents" maxlength="2000"></textarea>
-            <label>How to Apply (हर step नई लाइन में)</label><textarea name="howToApply" maxlength="3000"></textarea>
-            <label>FAQ (हर लाइन: प्रश्न | उत्तर)</label><textarea name="faq" maxlength="2000" placeholder="आवेदन कब तक? | अंतिम तिथि देखें"></textarea>
-            <button type="submit" class="btn block">💾 Job Publish करें</button>
-          </form>`);
-          onForm(ov, async (d) => {
-            await api('/jobs', { method: 'POST', body: d });
-            ov.close(); toast('Job जोड़ दी गई ✅', 'ok'); activeTab = 'jobs'; loadLinks();
-          });
-        };
-      }
-      v.querySelectorAll('[data-djob]').forEach((b) => {
-        b.onclick = async () => {
-          if (!confirm('यह Job पोस्ट हटाएं?')) return;
-          try { await api('/jobs/' + encodeURIComponent(b.dataset.djob), { method: 'DELETE' }); toast('Job हटाई गई', 'ok'); loadLinks(); }
-          catch (e) { toast(e.message, 'err'); }
-        };
-      });
-      if (isStaff && $('#inlineLinkForm')) {
-        $('#inlineLinkForm').onsubmit = async (e) => {
+      if ($('#inlineLinkForm')) {
+        $('#inlineLinkForm').addEventListener('submit', async (e) => {
           e.preventDefault();
-          const btn = $('#btnSaveInlineLink');
-          const fd = new FormData(e.target);
-          const payload = {
-            title: String(fd.get('title') || '').trim(),
-            url: String(fd.get('url') || '').trim(),
-            category: String(fd.get('category') || '').trim() || 'General',
-            description: String(fd.get('description') || '').trim(),
-            notify: !!fd.get('notify')
-          };
-          if (!payload.title || !payload.url) return toast('लिंक का नाम और URL दोनों भरें', 'err');
-          if (btn) { btn.disabled = true; btn.textContent = '⏳ Save हो रहा है...'; }
+          const f = e.target;
+          const b = $('#btnSaveInlineLink'); b.disabled = true;
           try {
-            await api('/links', { method: 'POST', body: payload });
-            toast('Useful Link जोड़ दिया गया — सभी छात्रों को दिखेगा ✅', 'ok');
+            const d = Object.fromEntries(new FormData(f));
+            d.notify = Boolean($('input[name="notify"]', f)?.checked);
+            await api('/links', { method: 'POST', body: d });
+            toast('Useful Link सेव हो गया ✅', 'ok');
             loadLinks();
-          } catch (err) {
-            toast(err.message, 'err');
-            if (btn) { btn.disabled = false; btn.textContent = '💾 Link Save & Publish करें'; }
-          }
-        };
+          } catch (err) { toast(err.message, 'err'); } finally { b.disabled = false; }
+        });
       }
-      v.querySelectorAll('[data-dlnk]').forEach((b) => {
+      v.querySelectorAll('[data-dlk]').forEach((b) => {
         b.onclick = async () => {
-          if (!confirm('यह Useful Link हटाएं?')) return;
-          try { await api('/links/' + encodeURIComponent(b.dataset.dlnk), { method: 'DELETE' }); toast('लिंक हटाया गया 🗑️', 'ok'); loadLinks(); }
-          catch (e) { toast(e.message, 'err'); }
+          if (!confirm('यह Link हटाएं?')) return;
+          try { await api('/links/' + encodeURIComponent(b.dataset.dlk), { method: 'DELETE' }); toast('हटा दिया गया', 'ok'); loadLinks(); } catch (err) { toast(err.message, 'err'); }
         };
       });
     };
-    try { await loadLinks(); window.__reloadActiveView = () => loadLinks().catch(() => { }); }
-    catch (e) { v.innerHTML = `<div class="empty"><big>😕</big>${esc(e.message)}</div>`; }
+    try { await loadLinks(); window.__reloadActiveView = () => loadLinks().catch(() => { }); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   }
 
   async function vPayments(v) {
@@ -4362,6 +4276,11 @@ function openMcqBuilderModal() {
         <input id="bulkCourseInp" style="margin:0;width:230px;padding:7px 10px" placeholder="नया Class / Course चुनें या लिखें *" list="bbccCourseDl">
         <datalist id="bbccCourseDl"><option value="BSEB Class 10th (Matric)"><option value="BSEB Class 9th"><option value="BSEB Class 12th Arts"><option value="Class 1st to 8th"><option value="B.A."></datalist>
         <button type="button" class="btn sm" id="btnBulkYearUpdate">🔄 Filtered को अपडेट करें</button>
+      </div>
+      <div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:rgba(245,197,66,.45);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <b style="font-size:.8rem;color:#b45309">📢 Bulk विशेष नोटिस (सभी Filtered छात्रों के Dashboard पर ऊपर दिखेगा):</b>
+        <input id="bulkSpecialNoticeInp" style="margin:0;flex:1;min-width:220px;padding:7px 10px" placeholder="यहाँ विशेष नोटिस लिखें (खाली छोड़कर सेव करने पर हट जाएगा)...">
+        <button type="button" class="btn sm" id="btnBulkNoticeUpdate">📢 Filtered पर डालें</button>
       </div>` : ''}
       <div id="list" class="${canManage ? 'lib-pb-fab' : ''}">${skel}</div>
     </div>${canManage ? '<button class="btn fab" id="add">＋</button>' : ''}`;
@@ -4549,6 +4468,20 @@ function openMcqBuilderModal() {
           <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${msg}">💬 WhatsApp पर भेजें</a>
           <a class="btn ghost" href="#/student-update">👁️ पेज खोलें</a>
         </div>`);
+      };
+    }
+    if ($('#btnBulkNoticeUpdate')) {
+      $('#btnBulkNoticeUpdate').onclick = async () => {
+        const specialNotice = ($('#bulkSpecialNoticeInp') && $('#bulkSpecialNoticeInp').value.trim()) || '';
+        if (!lastFiltered.length) return toast('कोई फ़िल्टर किया हुआ Student नहीं है', 'err');
+        if (!confirm(`क्या सभी ${lastFiltered.length} फ़िल्टर किए गए छात्रों के Dashboard पर यह विशेष नोटिस अपडेट करें?`)) return;
+        const b = $('#btnBulkNoticeUpdate'); b.disabled = true;
+        try {
+          const r = await api('/students/bulk-notice', { method: 'POST', body: { studentIds: lastFiltered.map((x) => x.id), specialNotice } });
+          toast(`${r.updated} छात्रों का विशेष नोटिस अपडेट हो गया ✅`, 'ok');
+          reload();
+        } catch (err) { toast(err.message, 'err'); }
+        finally { b.disabled = false; }
       };
     }
     if ($('#btnBulkYearUpdate')) {
@@ -5161,62 +5094,114 @@ function openMcqBuilderModal() {
     }
   }
 
-  // ------------------------------------------------------------ Unified System Menu (#/menu)
-  // Sections: Setting (Site + BHARTI Prompt/Memory), Director Setting (Role + Permissions), Teacher Setting, Student Setting, Database Setting
-  async function vMenu(v) {
+  // ------------------------------------------------------------ Unified System Menu & Top-Level Views
+  async function vPush(v) {
     v = v || $('#view');
-    const tabs = [];
-    if (S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('push_send')) tabs.push(['push', '🔔 Notification']);
-    if (['admin', 'director', 'teacher'].includes(S.user.role)) tabs.push(['wishes', '🎉 Festival Wish']);
-    if (hasPerm('settings_site')) tabs.push(['setting', '⚙️ Setting']);
-    if (S.user.role === 'admin') tabs.push(['director', '👔 Director Setting']);
-    if (hasPerm('teachers_manage')) tabs.push(['teacher', '👨‍🏫 Teacher Setting']);
-    if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant') || hasPerm('complaints')) {
-      tabs.push(['student', '🎓 Student Setting']);
-    }
-    if (hasPerm('database_manage')) tabs.push(['database', '🗄️ Database Setting']);
-    if (!tabs.length) {
-      v.innerHTML = `<div class="page"><div class="empty"><big>🔒</big>इस Menu का कोई अनुभाग आपके लिए चालू नहीं है।</div></div>`;
+    const canSend = S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('push_send');
+    if (!canSend && !['admin', 'director', 'teacher'].includes(S.user.role)) {
+      v.innerHTML = `<div class="page"><div class="empty"><big>🔒</big>इस अनुभाग की अनुमति नहीं है।</div></div>`;
       return;
     }
-    if (!tabs.some((t) => t[0] === menuActiveTab)) menuActiveTab = tabs[0][0];
-
     const desk = isDeskAdmin();
-    v.innerHTML = `
-    <div class="page${desk ? ' dash-desktop' : ''}">
-      ${staffTopbarHtml('⚙️ System Menu &amp; Settings', 'Push Notification, Website सेटिंग, Director/Teacher अधिकार और Database', '<a href="#/dash" class="btn ghost sm">← Dashboard</a>')}
-      <div class="menu-subtabs" id="menuSubTabs">
-        ${tabs.map((t) => `<button type="button" class="menu-tab${menuActiveTab === t[0] ? ' on' : ''}" data-mtab="${esc(t[0])}">${t[1]}</button>`).join('')}
+    let pTab = canSend ? 'push' : 'wishes';
+    v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
+      ${staffTopbarHtml('🔔 Notifications &amp; 🎉 Festival Wishes', 'All/Single Student, Teacher, Director Push Notification और Festival Poster Wishes', '<a href="#/dash" class="btn ghost sm">← Dashboard</a>')}
+      <div class="menu-subtabs">
+        ${canSend ? `<button type="button" class="menu-tab${pTab === 'push' ? ' on' : ''}" data-pt="push">🔔 Push Notification</button>` : ''}
+        <button type="button" class="menu-tab${pTab === 'wishes' ? ' on' : ''}" data-pt="wishes">🎉 Festival Wish</button>
       </div>
-      <div id="menuBody">${skel}</div>
+      <div id="pushViewBody">${skel}</div>
     </div>`;
     bindLeftDrawerBtns(v);
-
-    const body = $('#menuBody', v);
-    v.querySelectorAll('[data-mtab]').forEach((b) => {
+    const body = $('#pushViewBody', v);
+    const paint = () => {
+      if (pTab === 'push' && canSend) return renderPushNotificationSection(body);
+      return renderWishesSection(body);
+    };
+    v.querySelectorAll('[data-pt]').forEach((b) => {
       b.onclick = () => {
-        menuActiveTab = b.dataset.mtab;
-        v.querySelectorAll('[data-mtab]').forEach((x) => x.classList.toggle('on', x.dataset.mtab === menuActiveTab));
-        renderMenuTab();
+        pTab = b.dataset.pt;
+        v.querySelectorAll('[data-pt]').forEach((x) => x.classList.toggle('on', x.dataset.pt === pTab));
+        paint();
       };
     });
+    paint();
+  }
 
-    async function renderMenuTab() {
-      window.__reloadActiveView = null;
-      if (menuActiveTab === 'push') return renderPushNotificationSection(body);
-      if (menuActiveTab === 'wishes') return renderWishesSection(body);
-      if (menuActiveTab === 'setting') return renderSettingSection(body);
-      if (menuActiveTab === 'director') return renderStaffSection(body, 'director');
-      if (menuActiveTab === 'teacher') return renderStaffSection(body, 'teacher');
-      if (menuActiveTab === 'student') return renderStudentMenuSection(body);
-      if (menuActiveTab === 'database') return renderDatabaseSection(body);
+  async function vSetting(v) {
+    v = v || $('#view');
+    if (!hasPerm('settings_site')) {
+      v.innerHTML = `<div class="page"><div class="empty"><big>🔒</big>Setting की अनुमति नहीं है।</div></div>`;
+      return;
     }
+    const desk = isDeskAdmin();
+    v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
+      ${staffTopbarHtml('⚙️ System Settings', 'BHARTI Memory, Website, Slider और Index Showcase सेटिंग्स', '<a href="#/dash" class="btn ghost sm">← Dashboard</a>')}
+      <div id="settingViewBody">${skel}</div>
+    </div>`;
+    bindLeftDrawerBtns(v);
+    return renderSettingSection($('#settingViewBody', v));
+  }
+
+  async function vStaffRole(v, targetRole) {
+    v = v || $('#view');
+    const isDir = targetRole === 'director';
+    if (isDir && S.user.role !== 'admin') {
+      v.innerHTML = `<div class="page"><div class="empty"><big>🔒</big>सिर्फ Admin ही Director मैनेज कर सकते हैं।</div></div>`;
+      return;
+    }
+    if (!isDir && !hasPerm('teachers_manage')) {
+      v.innerHTML = `<div class="page"><div class="empty"><big>🔒</big>Teacher Setting की अनुमति नहीं है।</div></div>`;
+      return;
+    }
+    const desk = isDeskAdmin();
+    v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
+      ${staffTopbarHtml(isDir ? '👔 Director Setting' : '👨‍🏫 Teacher Setting', isDir ? 'Director जोड़ें व उनके अधिकार चुनें' : 'Teacher जोड़ें, Contact Visibility व Push Notification अनुमति सेट करें', '<a href="#/dash" class="btn ghost sm">← Dashboard</a>')}
+      <div id="staffRoleBody">${skel}</div>
+    </div>`;
+    bindLeftDrawerBtns(v);
+    return renderStaffSection($('#staffRoleBody', v), targetRole);
+  }
+
+  async function vMenu(v) {
+    v = v || $('#view');
+    const desk = isDeskAdmin();
+    const isAdm = S.user && S.user.role === 'admin';
+    const cards = [
+      { ico: '🎓', t: 'Students & Excel Sheet', d: 'एडमिशन, फीस, नोटिस, ब्लॉक व बल्क अपडेट', href: '#/students', ok: S.user.role === 'admin' || S.user.role === 'teacher' || hasPerm('students_view') || hasPerm('students_manage') },
+      { ico: '👔', t: 'Director Setting', d: 'Director जोड़ें व 12 अधिकार कंट्रोल करें', href: '#/director', ok: isAdm },
+      { ico: '👨‍🏫', t: 'Teacher Setting', d: 'Teacher जोड़ें, Contact & Push ON/OFF करें', href: '#/teacher', ok: hasPerm('teachers_manage') },
+      { ico: '📚', t: 'E-Library & Series', d: 'PDF, नोट्स, सीरीज़ अपलोड व लॉक/अनलॉक', href: '#/library', ok: true },
+      { ico: '🔔', t: 'Notification & Festival Wish', d: 'Push Notification, High Alert व त्योहार शुभकामनाएँ', href: '#/push', ok: isAdm || S.user.role === 'teacher' || hasPerm('push_send') },
+      { ico: '💬', t: 'OpenWA & Class Alert', d: 'WhatsApp चैट, Due Reminder व Class ON/OFF', href: '#/openwa', ok: isAdm || S.user.role === 'director' },
+      { ico: '⚙️', t: 'Setting (4 Tabs)', d: 'BHARTI Memory, Website, Slider व Index Showcase', href: '#/setting', ok: hasPerm('settings_site') },
+      { ico: '🔗', t: 'Useful Links', d: 'छात्रों के लिए ज़रूरी बोर्ड व वेबसाइट लिंक', href: '#/links', ok: true },
+      { ico: '🗄️', t: 'Profile & Database Setting', d: 'अपना प्रोफ़ाइल व Database Storage/Cleanup', href: '#/profile', ok: true }
+    ].filter((c) => c.ok);
+
+    v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
+      ${staffTopbarHtml('☰ Control Menu Hub', 'सभी मॉड्यूल व सेटिंग्स यहाँ श्रेणी के अनुसार उपलब्ध हैं', '<a href="#/dash" class="btn ghost sm">← Dashboard</a>')}
+      <div class="dash-hub-grid">
+        ${cards.map((c) => `<a href="${c.href}" class="dash-hub-card" style="text-decoration:none">
+          <div>
+            <h3><span>${c.ico}</span> ${esc(c.t)}</h3>
+            <p class="hub-desc">${esc(c.d)}</p>
+          </div>
+          <span class="tag open" style="align-self:flex-start">खोलें ➔</span>
+        </a>`).join('')}
+      </div>
+    </div>`;
+    bindLeftDrawerBtns(v);
+  }
 
     // ---- 0. PUSH NOTIFICATION & PROMOTIONAL TEMPLATES (Admin, Director & Teacher)
     async function renderPushNotificationSection(box) {
       box.innerHTML = skel;
       let students = [];
       try { students = (await api('/students')).students || []; } catch (e) { }
+      const years = [...new Set(students.map((s) => String(s.sessionYear || '').trim()).filter(Boolean))].sort();
+      const classes = [...new Set(students.map((s) => String(s.course || '').trim()).filter(Boolean))].sort();
+      const isTopStaff = S.user && ['admin', 'director'].includes(S.user.role);
 
       const PROMO_TEMPLATES = [
         {
@@ -5258,22 +5243,32 @@ function openMcqBuilderModal() {
 
       box.innerHTML = `
       <div class="set-box" style="border-color:rgba(245,197,66,.5)">
-        <h3>🔔 Push Notification भेजें (Promotional &amp; Student Alert)</h3>
-        <p class="mut" style="margin:0 0 10px">Admin, Director या Teacher यहाँ से किसी एक Student या सभी Students के ऐप पर तुरंत Push Notification भेज सकते हैं।</p>
+        <h3>🔔 Push Notification भेजें (Promotional, High Alert &amp; Role Target)</h3>
+        <p class="mut" style="margin:0 0 10px">सभी Students, किसी एक Student (Session/Class/Roll फ़िल्टर से), Teachers या Directors के ऐप पर तुरंत Push Notification भेजें।</p>
 
         <label>🎯 किसे भेजना है? (Target)</label>
-        <div class="auth-tabs" style="margin-bottom:10px">
-          <button type="button" class="on" id="pnTargetAll">🎓 सभी Students</button>
-          <button type="button" id="pnTargetOne">👤 किसी एक Student को</button>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-bottom:10px" id="pnTargetBtns">
+          <button type="button" class="btn sm" data-pnt="all">🎓 सभी Students</button>
+          <button type="button" class="btn ghost sm" data-pnt="student">👤 एक Student</button>
+          ${isTopStaff ? '<button type="button" class="btn ghost sm" data-pnt="teachers">👨‍🏫 Teachers</button><button type="button" class="btn ghost sm" data-pnt="directors">👔 Directors</button>' : ''}
         </div>
 
-        <div id="pnStudentWrap" style="display:none;margin-bottom:10px">
-          <label>Student चुनें (नाम / Roll No. खोजें)</label>
-          <input id="pnStuSearch" placeholder="🔍 Student का नाम या Roll No. लिखें..." style="margin-bottom:6px">
-          <select id="pnStuSelect">
+        <div id="pnStudentWrap" style="display:none;margin-bottom:10px;padding:10px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0">
+          <label>Student फ़िल्टर व चयन (Session / Class / Roll No. / नाम)</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+            <select id="pnStuYear" style="margin:0"><option value="">📅 सभी Session Year</option>${years.map((y) => `<option value="${esc(y)}">${esc(y)}</option>`).join('')}</select>
+            <select id="pnStuClass" style="margin:0"><option value="">📚 सभी Class</option>${classes.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
+          </div>
+          <input id="pnStuSearch" placeholder="🔍 Roll No., नाम या मोबाइल लिखें..." style="margin-bottom:6px">
+          <select id="pnStuSelect" style="margin:0">
             ${students.length ? students.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.roll || s.phone || '-')}) — ${esc(s.course || 'BBCC')}</option>`).join('') : '<option value="">कोई Student उपलब्ध नहीं</option>'}
           </select>
         </div>
+
+        ${isTopStaff ? `<label style="display:flex;align-items:center;gap:8px;font-size:.84rem;margin:6px 0 10px;padding:8px 10px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;cursor:pointer">
+          <input type="checkbox" id="pnHighAlert" style="width:17px;height:17px;margin:0;flex:none">
+          <span>🚨 <b>HIGH ALERT</b> के रूप में भेजें (सभी के Student Dashboard पर सबसे ऊपर लाल अलर्ट दिखेगा)</span>
+        </label>` : ''}
 
         <label>✨ Promotional Notification Templates (1-टैप में भरें)</label>
         <div class="bh-quick" style="padding:4px 0 10px;border:0;background:transparent">
@@ -5284,10 +5279,10 @@ function openMcqBuilderModal() {
           <label>नोटिफिकेशन Title *</label>
           <input id="pnTitle" required maxlength="120" value="${esc(PROMO_TEMPLATES[0].title)}" placeholder="जैसे: 🔥 नया बैच / महत्वपूर्ण सूचना">
           <label>संदेश (Message) *</label>
-          <textarea id="pnBody" rows="3" required maxlength="320" placeholder="जो संदेश Student के मोबाइल पर दिखाना है...">${esc(PROMO_TEMPLATES[0].body)}</textarea>
+          <textarea id="pnBody" rows="3" required maxlength="320" placeholder="जो संदेश मोबाइल पर दिखाना है...">${esc(PROMO_TEMPLATES[0].body)}</textarea>
           <label>क्लिक करने पर कहाँ खुले? (Target Page)</label>
           <select id="pnUrl">
-            <option value="/#/dash">🏠 Student Dashboard</option>
+            <option value="/#/dash">🏠 Dashboard</option>
             <option value="/#/library">📚 E-Library / Series</option>
             <option value="/#/payments">💳 Payments / Fee</option>
             <option value="/">🌐 Coaching Website Home</option>
@@ -5298,18 +5293,32 @@ function openMcqBuilderModal() {
       </div>`;
 
       let targetMode = 'all';
-      const tAll = $('#pnTargetAll', box), tOne = $('#pnTargetOne', box), sWrap = $('#pnStudentWrap', box);
-      tAll.onclick = () => { targetMode = 'all'; tAll.classList.add('on'); tOne.classList.remove('on'); sWrap.style.display = 'none'; };
-      tOne.onclick = () => { targetMode = 'student'; tOne.classList.add('on'); tAll.classList.remove('on'); sWrap.style.display = 'block'; };
-
-      const sInp = $('#pnStuSearch', box), sSel = $('#pnStuSelect', box);
-      if (sInp && sSel) {
-        sInp.oninput = () => {
-          const q = sInp.value.trim().toLowerCase();
-          const list = students.filter((s) => !q || [s.name, s.roll, s.phone, s.course].join(' ').toLowerCase().includes(q));
-          sSel.innerHTML = list.length ? list.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.roll || s.phone || '-')}) — ${esc(s.course || 'BBCC')}</option>`).join('') : '<option value="">कोई Student नहीं मिला</option>';
+      const sWrap = $('#pnStudentWrap', box);
+      box.querySelectorAll('[data-pnt]').forEach((b) => {
+        b.onclick = () => {
+          targetMode = b.dataset.pnt;
+          box.querySelectorAll('[data-pnt]').forEach((x) => x.classList.toggle('ghost', x.dataset.pnt !== targetMode));
+          sWrap.style.display = targetMode === 'student' ? 'block' : 'none';
         };
-      }
+      });
+
+      const sInp = $('#pnStuSearch', box), sSel = $('#pnStuSelect', box), sYr = $('#pnStuYear', box), sCls = $('#pnStuClass', box);
+      const filterPnStudents = () => {
+        if (!sSel) return;
+        const q = (sInp?.value || '').trim().toLowerCase();
+        const yr = (sYr?.value || '').trim();
+        const cl = (sCls?.value || '').trim();
+        const list = students.filter((s) => {
+          if (yr && String(s.sessionYear || '').trim() !== yr) return false;
+          if (cl && String(s.course || '').trim() !== cl) return false;
+          if (q && ![s.name, s.roll, s.phone, s.course].join(' ').toLowerCase().includes(q)) return false;
+          return true;
+        });
+        sSel.innerHTML = list.length ? list.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.roll || s.phone || '-')}) — ${esc(s.course || 'BBCC')}</option>`).join('') : '<option value="">कोई Student नहीं मिला</option>';
+      };
+      if (sInp) sInp.oninput = filterPnStudents;
+      if (sYr) sYr.onchange = filterPnStudents;
+      if (sCls) sCls.onchange = filterPnStudents;
 
       box.querySelectorAll('[data-ptpl]').forEach((b) => {
         b.onclick = () => {
@@ -5335,6 +5344,7 @@ function openMcqBuilderModal() {
             body: {
               target: targetMode,
               studentId,
+              isHighAlert: Boolean($('#pnHighAlert', box)?.checked),
               title: $('#pnTitle', box).value,
               body: $('#pnBody', box).value,
               url: $('#pnUrl', box).value
@@ -5358,10 +5368,17 @@ function openMcqBuilderModal() {
         const [res, memRes] = await Promise.all([api('/settings'), api('/bharti/memory').catch(() => ({ items: [] }))]);
         let st = JSON.parse(JSON.stringify(res.settings));
         let memories = memRes.items || [];
+        let setSubTab = 'bharti';
 
         function paintSettings() {
           box.innerHTML = `
-          <div class="set-box" style="border-color:rgba(245,197,66,.5)">
+          <div class="menu-subtabs" style="margin-bottom:10px">
+            <button type="button" class="menu-tab${setSubTab === 'bharti' ? ' on' : ''}" data-stab="bharti">🤖 BHARTI Memory Setting</button>
+            <button type="button" class="menu-tab${setSubTab === 'site' ? ' on' : ''}" data-stab="site">🌐 Website Setting</button>
+            <button type="button" class="menu-tab${setSubTab === 'slider' ? ' on' : ''}" data-stab="slider">🖼️ Slider Setting</button>
+            <button type="button" class="menu-tab${setSubTab === 'showcase' ? ' on' : ''}" data-stab="showcase">🏛️ Index Showcase Setting</button>
+          </div>
+          <div class="set-box" style="border-color:rgba(245,197,66,.5);display:${setSubTab === 'bharti' ? 'block' : 'none'}">
             <h3>💬 BHARTI Prompt, Custom Knowledge व Memory</h3>
             <p class="mut" style="margin:0 0 8px">यहाँ संस्थान की जितनी भी जानकारी, फीस, बैच टाइमिंग, नियम या खास बातें लिखेंगे — BHARTI सीधे अपनी मेमोरी में याद रखकर वही जवाब देगी!</p>
             <label>🧠 BHARTI Custom Prompt / Knowledge Base (अधिकतम 8000 अक्षर)</label>
@@ -5387,7 +5404,7 @@ function openMcqBuilderModal() {
             </div>
           </div>
 
-          <div class="set-box">
+          <div class="set-box" style="display:${setSubTab === 'site' ? 'block' : 'none'}">
             <h3>🎨 Logo, हेडर व आँकड़े (Stats Override)</h3>
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
               <img id="setLogoPrev" src="${esc(st.logoUrl || '/logo.png')}" style="width:58px;height:58px;border-radius:14px;object-fit:cover;border:1px solid var(--gold)" onerror="this.src='/icons/icon-192.png'">
@@ -5406,7 +5423,7 @@ function openMcqBuilderModal() {
             <label>📚 E-Library Materials (खाली = Auto)</label><input id="setStatLib" value="${esc(st.statLibraryOverride || '')}" placeholder="जैसे 100+ या खाली">
           </div>
 
-          <div class="set-box">
+          <div class="set-box" style="display:${setSubTab === 'slider' ? 'block' : 'none'}">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
               <h3 style="margin:0">🖼️ Index Page Slider</h3>
               <button type="button" class="btn sm" id="btnAddSlide">＋ नई Slide</button>
@@ -5433,7 +5450,7 @@ function openMcqBuilderModal() {
             `).join('')}
           </div>
 
-          <div class="set-box">
+          <div class="set-box" style="display:${setSubTab === 'site' ? 'block' : 'none'}">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
               <h3 style="margin:0">📘 हमारे प्रमुख बैच एवं कोर्सेस</h3>
               <button type="button" class="btn sm" id="btnAddCourse">＋ नया Course</button>
@@ -5450,7 +5467,7 @@ function openMcqBuilderModal() {
             `).join('')}
           </div>
 
-          <div class="set-box">
+          <div class="set-box" style="display:${setSubTab === 'showcase' ? 'block' : 'none'}">
             <h3>🏛️ Founder &amp; Public Director Showcase</h3>
             <label>सेक्शन Heading</label><input id="setDeskTitle" value="${esc(st.deskTitle || '🏛️ Founder, Director & Admin Desk — bbcc skill hub.com')}">
             <label>सेक्शन Subtitle</label><input id="setDeskSub" value="${esc(st.deskSubTitle || 'संस्थान के Director एवं Admin के नेतृत्व व मार्गदर्शन में डिजिटल शिक्षा')}">
@@ -5544,6 +5561,13 @@ function openMcqBuilderModal() {
             }
           }
 
+          box.querySelectorAll('[data-stab]').forEach((b) => {
+            b.onclick = async () => {
+              await collectDraft();
+              setSubTab = b.dataset.stab;
+              paintSettings();
+            };
+          });
           $('#btnSaveBhartiOnly', box).onclick = async () => {
             const btn = $('#btnSaveBhartiOnly', box); btn.disabled = true;
             try {
@@ -6069,9 +6093,6 @@ function openMcqBuilderModal() {
         });
       } catch (er) { box.innerHTML = `<div class="empty">${esc(er.message)}</div>`; }
     }
-
-    renderMenuTab();
-  }
 
   async function vOpenWa(v) {
     v = v || $('#view');
@@ -6865,8 +6886,12 @@ function openMcqBuilderModal() {
         <a class="btn ghost sm" href="${esc(location.origin + '/privacy-policy')}" target="_blank" rel="noopener noreferrer" data-ext-browser="1">🔒 Privacy Policy ↗</a>
       </div>
     </div>
+    ${hasPerm('database_manage') ? '<div class="card" id="profDbWrap" style="--i:2"><h3>🗄️ Database Setting (Storage, Files व Cleanup)</h3><div id="profDbBody"><div class="skel"></div></div></div>' : ''}
     <button class="btn red block" id="po">🚪 Logout</button></div>`;
     bindLeftDrawerBtns(v);
+    if (hasPerm('database_manage') && $('#profDbBody')) {
+      renderDatabaseSection($('#profDbBody'));
+    }
     v.querySelectorAll('[data-sw-prof]').forEach((el) => {
       el.onclick = async () => {
         const tid = el.dataset.swProf;

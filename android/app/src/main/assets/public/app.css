@@ -712,6 +712,10 @@ body.stu-light-mode .lib-card{background:#ffffff;border-color:#e2e8f0;box-shadow
 .sr-file-acts{display:flex;gap:3px;justify-content:center;width:100%;margin-top:2px;padding-top:4px;border-top:1px solid #f1f5f9}
 .sr-file-acts button{border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:6px;padding:2px 5px;font-size:.66rem;line-height:1.1;cursor:pointer}
 .sr-file-acts button.del{background:#fef2f2;border-color:#fca5a5;color:#b91c1c}
+.rupee-3d-orb{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;font-size:1.75rem;font-weight:900;color:#fff;background:radial-gradient(circle at 30% 25%,#fca5a5 0%,#ef4444 55%,#991b1b 100%);box-shadow:0 8px 20px rgba(220,38,38,.38),inset 0 3px 5px rgba(255,255,255,.65);margin:0 auto;position:relative}
+.rupee-3d-orb::before{content:"";position:absolute;top:5px;left:12px;width:22px;height:10px;border-radius:50%;background:rgba(255,255,255,.55);transform:rotate(-18deg)}
+.stu-due-slide{background:linear-gradient(135deg,#fef2f2,#fff1f2)!important}
+.stu-refer-slide{background:linear-gradient(135deg,#fffbeb,#fef3c7)!important}
 @media(min-width:860px){.owa-tabs{flex-wrap:wrap}.owa-tabs button{flex:1 1 auto;min-width:130px}.owa-split{grid-template-columns:340px 1fr}}
 
 /* Excel-Style Student Sheet Table */
@@ -793,6 +797,8 @@ body.stu-light-mode .excel-tbl th{background:#f1f5f9;color:#0f172a}
 body.stu-light-mode .excel-tbl td{background:#ffffff;color:#0f172a;border-color:#e2e8f0}
 body.stu-light-mode .excel-tbl .col-sn,body.stu-light-mode .excel-tbl .col-name{background:#f8fafc;color:#0f172a}
 body.stu-light-mode .excel-tbl thead th.col-sn,body.stu-light-mode .excel-tbl thead th.col-name{background:#e2e8f0;color:#0f172a}
+body.stu-light-mode .excel-tbl tbody tr:hover td{background:#e0f2fe!important;color:#0f172a!important}
+body.stu-light-mode .excel-tbl tbody tr:hover td.col-sn,body.stu-light-mode .excel-tbl tbody tr:hover td.col-name{background:#bae6fd!important;color:#0f172a!important;font-weight:800}
 body.stu-light-mode .excel-kv th{background:#f1f5f9;color:#0f172a}
 body.stu-light-mode .excel-kv td{background:#ffffff;color:#0f172a}
 
