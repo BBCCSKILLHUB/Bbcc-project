@@ -736,10 +736,26 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
   .lib-row-actions .btn.sm{padding:4px 8px;font-size:.72rem}
 }
 body.no-tabs #view,html.app-mode body.no-tabs #view{padding-bottom:calc(22px + env(safe-area-inset-bottom))}
-html.desk-app-mode .dash-hub-grid{grid-template-columns:repeat(2,minmax(260px,1fr))}
-html.desk-app-mode .dash-charts-grid{grid-template-columns:.95fr 1.25fr}
-html.desk-app-mode .dash-split-grid{grid-template-columns:1.1fr .9fr}
-html.desk-app-mode #view .page.dash-desktop{max-width:1340px;min-width:760px}
+html.desk-app-mode .dash-hub-grid{display:grid;grid-template-columns:1fr;gap:12px}
+html.desk-app-mode .dash-charts-grid{display:grid;grid-template-columns:1fr;gap:12px}
+html.desk-app-mode .dash-split-grid{display:grid;grid-template-columns:1fr;gap:12px}
+html.desk-app-mode #view .page.dash-desktop{max-width:100%;min-width:0}
+@media(min-width:780px){
+  html.desk-app-mode .dash-hub-grid{grid-template-columns:repeat(2,minmax(260px,1fr))}
+  html.desk-app-mode .dash-charts-grid{grid-template-columns:.95fr 1.25fr}
+  html.desk-app-mode .dash-split-grid{grid-template-columns:1.1fr .9fr}
+  html.desk-app-mode #view .page.dash-desktop{max-width:1340px}
+}
+body.stu-light-mode .dash-hub-card,body.stu-light-mode .chart-card,body.stu-light-mode .dash-panel,body.stu-light-mode .set-box{background:#ffffff;border-color:#e2e8f0;color:#0f172a;box-shadow:0 4px 14px rgba(15,23,42,.05)}
+body.stu-light-mode .chart-leg-row,body.stu-light-mode .chart-bar-row,body.stu-light-mode .perm-chk{background:#f8fafc;border-color:#e2e8f0;color:#0f172a}
+body.stu-light-mode .hub-desc{color:#475569}
+body.stu-light-mode .dash-menu-trigger{background:#f1f5f9;border-color:#cbd5e1;color:#0f172a}
+body.stu-light-mode .excel-tbl th{background:#f1f5f9;color:#0f172a}
+body.stu-light-mode .excel-tbl td{background:#ffffff;color:#0f172a;border-color:#e2e8f0}
+body.stu-light-mode .excel-tbl .col-sn,body.stu-light-mode .excel-tbl .col-name{background:#f8fafc;color:#0f172a}
+body.stu-light-mode .excel-tbl thead th.col-sn,body.stu-light-mode .excel-tbl thead th.col-name{background:#e2e8f0;color:#0f172a}
+body.stu-light-mode .excel-kv th{background:#f1f5f9;color:#0f172a}
+body.stu-light-mode .excel-kv td{background:#ffffff;color:#0f172a}
 
 /* Student Clean White App Theme (Template Style) */
 body.stu-light-mode{--bg:#f3f6fb;--text:#0f172a;--mut:#475569;--card:#ffffff;--line:#e2e8f0;background:#f3f6fb;color:#0f172a}

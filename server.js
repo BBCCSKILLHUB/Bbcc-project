@@ -451,6 +451,7 @@ const pub = (u) => {
         bbccCoins: Math.max(0, Math.round(Number(u.bbccCoins) || 0)),
         referralCode: u.referralCode || '',
         referredBy: u.referredBy || '',
+        ...(role === 'teacher' ? { canViewStudentContacts: Boolean(u.canViewStudentContacts), canSendPush: u.canSendPush !== false } : {}),
         ...(role === 'director' ? { permissions: normalizeDirectorPerms(u.permissions) } : {}),
         createdAt: u.createdAt
     };
@@ -765,6 +766,7 @@ app.post('/api/push/subscribe', wrap(async (req, res) => {
         endpoint: String(sub.endpoint).slice(0, 1000),
         keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
         userId: user ? user.id : '',
+        phone: user ? digits(user.phone) : '',
         role: user ? normalizeRole(user.role) : 'guest',
         updatedAt: new Date().toISOString()
     };
@@ -786,6 +788,7 @@ app.post('/api/fcm/register', wrap(async (req, res) => {
         token,
         platform,
         userId: user ? user.id : '',
+        phone: user ? digits(user.phone) : '',
         role: user ? normalizeRole(user.role) : 'guest',
         deviceInfo: str(req.body.deviceInfo || req.headers['user-agent'] || '', 160),
         updatedAt: new Date().toISOString()
@@ -811,6 +814,7 @@ app.post('/api/fcm/refresh', wrap(async (req, res) => {
         token,
         platform,
         userId: user ? user.id : '',
+        phone: user ? digits(user.phone) : '',
         role: user ? normalizeRole(user.role) : 'guest',
         updatedAt: new Date().toISOString()
     };
@@ -829,6 +833,9 @@ app.post('/api/fcm/unregister', wrap(async (req, res) => {
 
 // ---- Admin, Permitted Director & Teacher: Send Promotional / Student Push Notification
 app.post('/api/push/send', authStaffPerm('push_send', true), wrap(async (req, res) => {
+    if (normalizeRole(req.user.role) === 'teacher' && req.user.canSendPush === false) {
+        return bad(res, 'Admin / Director द्वारा आपकी Push Notification अनुमति बंद है', 403);
+    }
     const target = req.body.target === 'student' ? 'student' : 'all';
     const studentId = str(req.body.studentId, 80);
     const title = str(req.body.title, 120);
@@ -1615,11 +1622,16 @@ app.get('/api/students', auth(), wrap(async (req, res) => {
     const list = (await db.all('users')).filter((u) => u.role === 'student').sort((a, b) => (b.seq || 0) - (a.seq || 0));
     const role = normalizeRole(req.user.role);
     const isTeacher = role === 'teacher';
+    const teacherCanSeeContacts = isTeacher && Boolean(req.user.canViewStudentContacts);
     const isTopStaff = role === 'admin' || role === 'director';
     res.json({
         students: list.map((u) => {
             const p = pub(u);
-            if (isTeacher) p.phone = '';
+            if (isTeacher && !teacherCanSeeContacts) {
+                p.phone = u.phone ? '🔒 Hidden' : '';
+                p.email = u.email ? '🔒 Hidden' : '';
+                p.contactHidden = true;
+            }
             p.admissionDate = u.admissionDate || String(u.createdAt || '').slice(0, 10);
             if (isTopStaff) p.plainPassword = u.plainPassword || '';
             return p;
@@ -1878,6 +1890,7 @@ app.post('/api/staff', authStaffPerm('teachers_manage'), wrap(async (req, res) =
         id: uid(), role, name, username, email, phone, photoUrl,
         passHash: pw ? await hash(pw) : '',
         status: 'active', unlockedLibrary: [], unlockedSeries: [],
+        ...(role === 'teacher' ? { canViewStudentContacts: Boolean(req.body.canViewStudentContacts), canSendPush: req.body.canSendPush !== false } : {}),
         ...(role === 'director' ? { permissions: normalizeDirectorPerms(req.body.permissions) } : {}),
         createdAt: new Date().toISOString()
     };
@@ -1895,6 +1908,10 @@ app.put('/api/staff/:id', authStaffPerm('teachers_manage'), wrap(async (req, res
     const patch = { status: req.body.status === 'inactive' ? 'inactive' : (req.body.status === 'active' ? 'active' : (u.status || 'active')), role: curRole };
     const name = str(req.body.name, 80);
     if (name.length >= 2) patch.name = name;
+    if (curRole === 'teacher') {
+        if (req.body.canViewStudentContacts !== undefined) patch.canViewStudentContacts = Boolean(req.body.canViewStudentContacts);
+        if (req.body.canSendPush !== undefined) patch.canSendPush = Boolean(req.body.canSendPush);
+    }
     if (curRole === 'director' && req.body.permissions && typeof req.body.permissions === 'object') {
         patch.permissions = normalizeDirectorPerms(req.body.permissions);
     }
@@ -3745,6 +3762,7 @@ app.post('/api/mcq/generate', auth('admin', 'director', 'teacher'), wrap(async (
         (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
         { title: `📝 Live CBT Test: ${title}`, body: `${doc.questions.length} प्रश्न • ${durationMin} मिनट — अभी Dashboard से टेस्ट दें!`, icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }
     ).catch(() => { });
+    db.insert('app_notifications', { id: 'ntf_' + uid(), target: 'all', targetUserId: '', title: `📝 Live CBT Test: ${title}`, body: `${doc.questions.length} प्रश्न • ${durationMin} मिनट`, url: '/#/dash', from: req.user.name, createdAt: new Date().toISOString() }).catch(() => { });
     res.json({ ok: true, test: doc, provider: gen.provider });
 }));
 
@@ -3843,6 +3861,7 @@ app.post('/api/mcq/tests', auth('admin', 'director', 'teacher'), wrap(async (req
             (s) => s.role === 'student' || s.role === 'guest' || !s.userId,
             { title: `📝 Live CBT Test: ${title}`, body: `${cleanQs.length} प्रश्न • ${durationMin} मिनट — अभी Dashboard से टेस्ट दें!`, icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/dash' }
         ).catch(() => { });
+        db.insert('app_notifications', { id: 'ntf_' + uid(), target: 'all', targetUserId: '', title: `📝 Live CBT Test: ${title}`, body: `${cleanQs.length} प्रश्न • ${durationMin} मिनट`, url: '/#/dash', from: req.user.name, createdAt: new Date().toISOString() }).catch(() => { });
     }
     res.json({ ok: true, test: doc });
 }));
@@ -4851,28 +4870,69 @@ openwa.setIncomingMessageHandler(async ({ jid, phone, name, text, history }) => 
 async function runWaBatchSend(recipients, template, istDate, opts = {}) {
     const fb = await getOpenWaDbFallback();
     if (!opts.skipPush && Array.isArray(recipients) && recipients.length) {
-        const cleanBody = renderWaTemplate(template, recipients[0] || {}, istDate).replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
-        const ids = new Set(recipients.map((r) => r && r.id).filter(Boolean));
-        const filterFn = ids.size
-            ? (s) => s.userId && ids.has(s.userId)
-            : (s) => s.role === 'student' || !s.userId;
-        dispatchPushToSubs(filterFn, {
-            title: opts.pushTitle || '📢 BBCC Notification',
-            body: cleanBody,
-            icon: '/icons/icon-192.png?v=3',
-            badge: '/icons/icon-192.png?v=3',
-            url: opts.pushUrl || '/#/dash'
-        }).catch(() => { });
-        db.insert('app_notifications', {
-            id: 'ntf_' + uid(),
-            target: 'all',
-            targetUserId: '',
-            title: opts.pushTitle || '📢 BBCC Notification',
-            body: cleanBody,
-            url: opts.pushUrl || '/#/dash',
-            from: 'BBCC Alert',
-            createdAt: new Date().toISOString()
-        }).catch(() => { });
+        if (opts.strictUserTarget) {
+            const allUsers = await db.all('users').catch(() => []);
+            for (const r of recipients) {
+                const ph = digits(r && r.phone);
+                const matchedUsers = [];
+                if (r && r.id) {
+                    const byId = allUsers.find((u) => u.id === r.id);
+                    if (byId) matchedUsers.push(byId);
+                }
+                if (!matchedUsers.length && /^\d{10}$/.test(ph)) {
+                    allUsers.filter((u) => u.status !== 'inactive' && digits(u.phone) === ph).forEach((u) => matchedUsers.push(u));
+                }
+                if (!matchedUsers.length) continue;
+                const cleanBody = renderWaTemplate(template, r, istDate).replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
+                const idSet = new Set(matchedUsers.map((u) => u.id));
+                const phoneSet = new Set(matchedUsers.map((u) => digits(u.phone)).filter((x) => /^\d{10}$/.test(x)));
+                dispatchPushToSubs(
+                    (s) => (s.userId && idSet.has(s.userId)) || (s.phone && phoneSet.has(digits(s.phone))),
+                    {
+                        title: opts.pushTitle || '💰 बकाया फीस रिमाइंडर',
+                        body: cleanBody,
+                        icon: '/icons/icon-192.png?v=3',
+                        badge: '/icons/icon-192.png?v=3',
+                        url: opts.pushUrl || '/#/payments'
+                    }
+                ).catch(() => { });
+                for (const mu of matchedUsers) {
+                    db.insert('app_notifications', {
+                        id: 'ntf_' + uid(),
+                        target: 'student',
+                        targetUserId: mu.id,
+                        title: opts.pushTitle || '💰 बकाया फीस रिमाइंडर',
+                        body: cleanBody,
+                        url: opts.pushUrl || '/#/payments',
+                        from: 'BBCC Fee Reminder',
+                        createdAt: new Date().toISOString()
+                    }).catch(() => { });
+                }
+            }
+        } else {
+            const cleanBody = renderWaTemplate(template, recipients[0] || {}, istDate).replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
+            const ids = new Set(recipients.map((r) => r && r.id).filter(Boolean));
+            const filterFn = ids.size
+                ? (s) => s.userId && ids.has(s.userId)
+                : (s) => s.role === 'student' || !s.userId;
+            dispatchPushToSubs(filterFn, {
+                title: opts.pushTitle || '📢 BBCC Notification',
+                body: cleanBody,
+                icon: '/icons/icon-192.png?v=3',
+                badge: '/icons/icon-192.png?v=3',
+                url: opts.pushUrl || '/#/dash'
+            }).catch(() => { });
+            db.insert('app_notifications', {
+                id: 'ntf_' + uid(),
+                target: 'all',
+                targetUserId: '',
+                title: opts.pushTitle || '📢 BBCC Notification',
+                body: cleanBody,
+                url: opts.pushUrl || '/#/dash',
+                from: 'BBCC Alert',
+                createdAt: new Date().toISOString()
+            }).catch(() => { });
+        }
     }
     let sent = 0, failed = 0, lastErr = '';
     for (let i = 0; i < recipients.length; i++) {
@@ -4915,7 +4975,7 @@ async function runOpenWaAutomationTick() {
                 const users = await db.all('users');
                 const targets = users.filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive' && (Number(u.offlineDueFee) || 0) > 0 && /^\d{10}$/.test(digits(u.phone)));
                 if (targets.length) {
-                    const res = await runWaBatchSend(targets, dueCfg.template, ist.date);
+                    const res = await runWaBatchSend(targets, dueCfg.template, ist.date, { strictUserTarget: true, pushTitle: '💰 बकाया फीस रिमाइंडर', pushUrl: '/#/payments' });
                     await db.update('settings', 'openwa_due_schedule', Object.assign({}, dueCfg, {
                         lastSentSlot: slotKey,
                         lastSentDate: ist.date,
@@ -5207,7 +5267,7 @@ app.post('/api/openwa/due-send-now', auth('admin', 'director'), wrap(async (req,
     });
     if (!targets.length) return bad(res, 'कोई बकाया फीस वाला Student (वैध मोबाइल के साथ) नहीं मिला');
     const ist = getIstNowParts();
-    const out = await runWaBatchSend(targets, template, ist.date);
+    const out = await runWaBatchSend(targets, template, ist.date, { strictUserTarget: true, pushTitle: '💰 बकाया फीस रिमाइंडर', pushUrl: '/#/payments' });
     await db.update('settings', 'openwa_due_schedule', Object.assign({}, dueCfg, {
         lastRunAt: new Date().toISOString(),
         lastSummary: `Manual Sent: ${out.sent}, Failed: ${out.failed}${out.lastErr ? ' (' + out.lastErr + ')' : ''}`
@@ -5406,6 +5466,10 @@ app.post('/api/openwa/class-schedules/:id/status', auth('admin', 'director'), wr
             ? renderClassTemplate(cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE, cs, ist.date)
             : renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
         await openwa.sendOpenWaText({ to: cs.groupJid, text: txt }, fb).catch(() => { });
+        const pushTitle = st === 'off' ? `🚫 Class OFF: ${cs.batchName}` : `📢 Class ON: ${cs.batchName}`;
+        const cleanBody = txt.replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+        dispatchPushToSubs((s) => s.role === 'student' || !s.userId, { title: pushTitle, body: cleanBody, icon: '/icons/icon-192.png?v=3', url: '/#/dash' }).catch(() => { });
+        db.insert('app_notifications', { id: 'ntf_' + uid(), target: 'all', targetUserId: '', title: pushTitle, body: cleanBody, url: '/#/dash', from: req.user.name, createdAt: new Date().toISOString() }).catch(() => { });
     }
     const staffAccessRaw = await db.get('settings', 'openwa_staff_access').catch(() => null);
     const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});

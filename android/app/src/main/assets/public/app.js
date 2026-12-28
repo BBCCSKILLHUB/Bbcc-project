@@ -44,14 +44,15 @@
   function getNavKeys(u) {
     if (!u) return [];
     if (u.role === 'student') return ['dash', 'library', 'payments', 'links', 'sos'];
-    if (u.role === 'admin') return ['dash', 'students', 'library'];
+    if (u.role === 'admin') return ['dash', 'students', 'library', 'links', 'menu'];
     if (u.role === 'director') {
       const keys = ['dash'];
       if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant')) keys.push('students');
-      keys.push('library');
+      keys.push('library', 'links');
+      if (hasAnyMenuPerm()) keys.push('menu');
       return keys;
     }
-    if (u.role === 'teacher') return ['dash', 'students', 'library', 'links', 'menu', 'profile'];
+    if (u.role === 'teacher') return ['dash', 'students', 'library', 'links', 'profile'];
     return [];
   }
   const app = $('#app');
@@ -1469,7 +1470,7 @@
     const isTopDesk = r === 'admin' || r === 'director';
     const isStu = r === 'student';
     document.documentElement.classList.toggle('desk-app-mode', isTopDesk);
-    document.body.classList.toggle('stu-light-mode', isStu);
+    document.body.classList.add('stu-light-mode');
     document.body.classList.remove('no-tabs');
     const site = S.cfg.site || {};
     const navKeys = getNavKeys(S.user);
@@ -1477,17 +1478,13 @@
     const refreshBtn = '<button class="pill-btn" id="hdrRefreshBtn" title="App / Website Refresh करें">🔄</button>';
     const bellCnt = (isStu ? ((S.user.specialNotice ? 1 : 0) + (Array.isArray(S.user.autoNotices) ? Math.min(9, S.user.autoNotices.length) : 0) + (Number(S.user.offlineDueFee) > 0 ? 1 : 0)) : 0);
     const bellBtn = `<button class="bell-btn" id="hdrBellBtn" title="Notifications &amp; Alerts">🔔${bellCnt > 0 ? `<span class="bell-dot">${bellCnt}</span>` : ''}</button>`;
-    const leftLogo = isStu ? '' : coinBadgeHtml(S.user.photoUrl || '', S.user.name || 'Student', init(S.user.name || 'BB'), 'coin-hdr');
+    const leftLogo = '';
     const teamSlides = [
       { photoUrl: site.logoUrl || '/icons/icon-192.png', name: site.boardTitle || 'BBCC Logo' },
       ...(Array.isArray(S.cfg.teamPhotos) ? S.cfg.teamPhotos : [])
     ].filter((x) => x && x.photoUrl);
-    const rightBbccLogo = isStu
-      ? `<a href="#/profile" class="stu-prof-hdr-btn" title="My Profile"><span class="stu-prof-hdr-av">${S.user.photoUrl ? `<img src="${esc(S.user.photoUrl)}" alt="${esc(S.user.name)}">` : esc(init(S.user.name || 'P'))}</span><span>Profile</span></a>`
-      : `<span class="pill r-${r}">${ROLE[r] || r}</span>${coinBadgeHtml(teamSlides[0]?.photoUrl || '/icons/icon-192.png', teamSlides[0]?.name || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc')}`;
-    const brandFlipHtml = isStu
-      ? `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><b style="color:#0f172a;font-size:1.02rem;font-weight:800;white-space:nowrap">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b></div>`
-      : `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><div class="brand-flip-3d"><b class="brand-face brand-front">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b><b class="brand-face brand-back">${esc(getThemeCelebrationText())}</b></div><span class="brand-sparkles" aria-hidden="true">🎉</span></div>`;
+    const rightBbccLogo = `<a href="#/profile" class="stu-prof-hdr-btn" title="My Profile"><span class="stu-prof-hdr-av">${S.user.photoUrl ? `<img src="${esc(S.user.photoUrl)}" alt="${esc(S.user.name)}">` : esc(init(S.user.name || 'P'))}</span><span>${isStu ? 'Profile' : esc(ROLE[r] || 'Profile')}</span></a>`;
+    const brandFlipHtml = `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><b style="color:#0f172a;font-size:1.02rem;font-weight:800;white-space:nowrap">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b></div>`;
     const rel = getAppReleaseInfo();
     const uaVerMatch = (navigator.userAgent || '').match(/BBCCApp\/v?([0-9.]+)/i);
     const installedApkVer = uaVerMatch ? uaVerMatch[1] : '1.0.0';
@@ -1793,8 +1790,8 @@
 
   // ------------------------------------------------------------ views
   const stuRow = (s, i) => {
-    const hidePhone = S.user && S.user.role === 'teacher';
-    const sub = hidePhone ? esc(s.course || 'Course नहीं भरा') : `${esc(s.course || 'Course नहीं भरा')} • ${esc(s.phone || '-')}`;
+    const canSeeContact = S.user && (S.user.role === 'admin' || S.user.role === 'director' || (S.user.role === 'teacher' && S.user.canViewStudentContacts === true));
+    const sub = canSeeContact ? `${esc(s.course || 'Course नहीं भरा')} • ${esc(s.phone || '-')}` : `${esc(s.course || 'Course नहीं भरा')} • 🔒 Contact Hidden`;
     return `<div class="row" data-s="${esc(s.id)}" style="--i:${i}"><div class="av ${s.photoUrl ? 'ring-av' : ''}">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div><div class="tx"><b>${esc(s.name)}</b><small>${sub}</small></div>${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : `<span class="tag">${esc(s.roll)}</span>`}</div>`;
   };
   const libIcon = (it) => it.kind === 'link' ? '🔗' : it.mime === 'application/pdf' ? '📕' : /^image/.test(it.mime || '') ? '🖼️' : '📄';
@@ -3747,29 +3744,85 @@ function openMcqBuilderModal() {
           </div>
           </div>`;
         } else {
-        const liveClassCard = `<div class="card" style="border-color:rgba(239,68,68,.55);background:linear-gradient(135deg,rgba(239,68,68,.16),rgba(11,20,40,.94));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;--i:0">
-        <div>
-          <b style="color:#fca5a5">🔴 Live Class Studio (Whiteboard + Screen Share + Record)</b>
-          <div class="mut" style="font-size:.78rem">Pen/Marker Whiteboard या Screen Share से लाइव पढ़ाएं व लोकल फ़ाइल में रिकॉर्ड करें (No DB Load)</div>
+        const subjPalette = [
+          { name: 'English', ico: '🔤', bg: '#2dd4bf' },
+          { name: 'Science', ico: '🧪', bg: '#22c55e' },
+          { name: 'Maths', ico: '📐', bg: '#3b82f6' },
+          { name: 'Hindi', ico: 'क', bg: '#1e293b' },
+          { name: 'Social', ico: '🌍', bg: '#f59e0b' },
+          { name: 'Computer', ico: '💻', bg: '#8b5cf6' }
+        ];
+        const allSeries = ser.series || [];
+        const allBooks = lib.items || [];
+        const liveCards = [
+          ...allSeries.slice(0, 6).map((s) => ({ kind: 'series', id: s.id, title: s.title, by: s.subject || 'Series', cover: s.coverUrl || '', badge: '✨ SERIES' })),
+          ...allBooks.slice(0, 6).map((b) => ({ kind: 'book', id: b.id, title: b.title, by: b.byName || b.subject || 'BBCC', cover: b.coverUrl || '', badge: '📕 PDF' }))
+        ];
+        const canPush = u.canSendPush !== false;
+        v.innerHTML = `<div class="page">
+        <div class="stu-tpl-greet">
+          <small>Welcome back, Teacher</small>
+          <h1>${esc(u.name || 'Teacher')}</h1>
+          <div class="mut" style="font-size:.78rem;margin-top:2px">🎓 ${st.students || 0} Students • 📚 ${st.library || 0} E-Library Materials</div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
+
+        <div class="stu-search-row">
+          <div class="stu-search-box">
+            <span>🔍</span>
+            <input id="teaHomeSearch" type="search" placeholder="Search study material">
+          </div>
+          <a href="#/library" class="stu-filter-sq" title="E-Library खोलें">📚</a>
+        </div>
+
+        <div class="card" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+          <button type="button" class="btn sm" id="btnOpenLiveStudio" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🎥 Live Class</button>
           <button type="button" class="btn sm" id="btnOpenMcqBuilder" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">📝 CBT MCQ Test</button>
-          <button type="button" class="btn sm" id="btnOpenLiveStudio" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">🎥 Live Class शुरू करें</button>
+          ${canPush ? '<a href="#/menu" class="btn sm" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff">🔔 Push Notice</a>' : ''}
+          <a href="#/library" class="btn ghost sm">📤 Upload Material</a>
+          <a href="#/students" class="btn ghost sm">👥 Students (${st.students || 0})</a>
         </div>
-      </div>`;
-        const menuCard = hasAnyMenuPerm() ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;--i:0"><div><b>☰ System Menu</b><div class="mut">सभी सेटिंग्स यहाँ खोलें</div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost sm" id="btnOpenUsefulLinks">🔗 Useful Links</button><a href="#/menu" class="btn sm">☰ Menu</a></div></div>` : '';
-        v.innerHTML = `<div class="page"><h2>Dashboard <span class="live-dot">● Live Sync</span></h2>
-        ${('Notification' in window && Notification.permission !== 'granted') ? `<div class="card" style="border-color:rgba(56,189,248,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;--i:0">
-          <div><b>🔔 Live Chat &amp; App Alerts चालू करें</b><div class="mut" style="font-size:.78rem">कोई Student चैट करे तो तुरंत Push Notification पाएं</div></div>
-          <button type="button" class="btn sm" id="btnEnableStaffPush">🔔 चालू करें</button>
-        </div>` : ''}
-        ${liveClassCard}${menuCard}
-        <div class="grid g4"><div class="stat" style="--i:1"><b data-n="${st.students}">0</b><small>🎓 Students</small></div><div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
-        <div class="stat" style="--i:3"><b data-n="${st.directors || 0}">0</b><small>👔 Directors</small></div><div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library</small></div></div>
-        ${canCmp ? `<h3 style="margin-top:18px">🆘 छात्र शिकायतें (${cmps.filter((x) => x.status !== 'resolved').length} Open)</h3>${cmps.slice(0, 6).map(cmpRow).join('') || '<div class="empty"><big>✅</big>कोई नई शिकायत नहीं है</div>'}` : ''}
-        ${canEnq ? `<h3 style="margin-top:18px">📩 नई Enquiries (${eq.enquiries.length})</h3>${eq.enquiries.slice(0, 6).map(enqRow).join('') || '<div class="empty"><big>📩</big>अभी कोई नई Enquiry नहीं</div>'}` : ''}
-        ${canStu ? `<h3 style="margin-top:18px">नए Students</h3>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}` : ''}
-        <h3 style="margin-top:18px">Library व Series</h3>${(ser.series || []).slice(0, 2).map(seriesRow).join('')}${(lib.items || []).slice(0, 4).map(libRow).join('') || '<div class="empty"><big>📚</big>अभी कुछ नहीं</div>'}</div>`;
+
+        <div class="stu-sec-head">
+          <h3>Choose Subjects</h3>
+          <a href="#/library" style="font-size:.78rem;font-weight:700;color:#0ea5e9;text-decoration:none">All ➔</a>
+        </div>
+        <div class="stu-subj-strip">
+          ${subjPalette.map((sj) => `<a href="#/library" class="stu-subj-tile"><span class="stu-subj-ic" style="background:${sj.bg}">${sj.ico}</span><span>${esc(sj.name)}</span></a>`).join('')}
+        </div>
+
+        <div class="stu-sec-head" style="margin-top:14px">
+          <h3>Study Material &amp; Series <span style="color:#ef4444">*</span></h3>
+          <a href="#/library" style="font-size:.78rem;font-weight:700;color:#0ea5e9;text-decoration:none">Manage ➔</a>
+        </div>
+        <div class="stu-live-strip" id="teaLiveCardsBox">
+          ${liveCards.length ? liveCards.map((c, idx) => `<div class="stu-live-card" data-tea-card="${esc(c.kind)}:${esc(c.id)}" data-tea-tx="${esc((c.title + ' ' + c.by).toLowerCase())}" style="cursor:pointer;--i:${idx}">
+            <div class="stu-live-thumb" style="${c.kind === 'series' ? 'background:linear-gradient(135deg,#f59e0b,#d97706)' : 'background:linear-gradient(135deg,#0ea5e9,#2563eb)'}">
+              ${c.cover ? `<img src="${esc(c.cover)}" alt="">` : (c.kind === 'series' ? '📁' : '📕')}
+              <span style="position:absolute;top:6px;left:6px;font-size:.62rem;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(15,23,42,.78);color:#fff">${esc(c.badge)}</span>
+            </div>
+            <div class="stu-live-meta">
+              <b>${esc(c.title)}</b>
+              <small>by ${esc(c.by)}</small>
+            </div>
+          </div>`).join('') : '<div class="empty" style="width:100%"><big>📚</big>अभी कोई E-Book या Series नहीं जुड़ी है।</div>'}
+        </div>
+        ${canStu ? `<div class="stu-sec-head" style="margin-top:10px"><h3>🎓 Students (${sl.students.length})</h3><a href="#/students" style="font-size:.78rem;font-weight:700;color:#0ea5e9;text-decoration:none">View All ➔</a></div>${sl.students.slice(0, 5).map(stuRow).join('') || '<div class="empty"><big>🎓</big>अभी कोई Student नहीं</div>'}` : ''}
+        </div>`;
+        if ($('#teaHomeSearch')) {
+          $('#teaHomeSearch').oninput = () => {
+            const q = $('#teaHomeSearch').value.trim().toLowerCase();
+            v.querySelectorAll('[data-tea-card]').forEach((el) => {
+              el.style.display = !q || (el.dataset.teaTx || '').includes(q) ? 'flex' : 'none';
+            });
+          };
+        }
+        v.querySelectorAll('[data-tea-card]').forEach((el) => {
+          el.onclick = () => {
+            const [kind, id] = String(el.dataset.teaCard || '').split(':');
+            if (kind === 'series') seriesSheet(allSeries.find((x) => x.id === id));
+            else if (kind === 'book') libSheet(allBooks.find((x) => x.id === id));
+          };
+        });
         }
         if ($('#dashLeftMenuBtn')) $('#dashLeftMenuBtn').onclick = openLeftMenuDrawer;
         if ($('#btnDashBharti')) $('#btnDashBharti').onclick = () => openBhartiChat();
@@ -4494,8 +4547,7 @@ function openMcqBuilderModal() {
     const adm = hasPerm('students_manage');
     const canGrant = hasPerm('access_grant') || S.user.role === 'teacher';
     const canPayView = hasPerm('payments_view');
-    const isTeacherViewer = S.user.role === 'teacher';
-    const canContact = S.user.role === 'admin' || S.user.role === 'director';
+    const canContact = S.user.role === 'admin' || S.user.role === 'director' || (S.user.role === 'teacher' && S.user.canViewStudentContacts === true);
     const cleanPhone = canContact ? String(s.phone || '').replace(/\D/g, '').slice(-10) : '';
     const smsTxt = encodeURIComponent(`नमस्ते ${s.name || 'Student'} (${s.roll || 'BBCC'}), BBCC Skill Hub की तरफ से सूचना।`);
     const isBlk = s.status === 'inactive';
@@ -4512,9 +4564,9 @@ function openMcqBuilderModal() {
     const excelRows = [
       ['Student Name', `${s.name || '-'} (${s.roll || '-'})`],
       ["Father's Name", s.fatherName || '-'],
-      ...(isTeacherViewer ? [] : [['Mobile', s.phone || '-']]),
+      ['Mobile', canContact ? (s.phone || '-') : '🔒 Hidden (Admin Permission Required)'],
       ['Account Status', isBlk ? 'Blocked (बंद)' : 'Active (चालू)'],
-      ['Email id', s.email || '-'],
+      ['Email id', canContact ? (s.email || '-') : '🔒 Hidden (Admin Permission Required)'],
       ['Admission Date', admDate],
       ['Addresh', s.address || '-'],
       ['setion year', s.sessionYear || '-'],
@@ -5536,19 +5588,42 @@ function openMcqBuilderModal() {
           </div>
           ${filtered.length ? filtered.map((s, i) => {
           const pCount = isDir ? Object.values(s.permissions || {}).filter(Boolean).length : 0;
+          const teaInfo = !isDir ? ` • ${s.canViewStudentContacts ? '🔓 Contact Visible' : '🔒 Contact Hidden'} • ${s.canSendPush !== false ? '🔔 Push ON' : '🔕 Push OFF'}` : '';
           return `<div class="row" data-st="${esc(s.id)}" style="--i:${i}">
               <div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div>
-              <div class="tx"><b>${esc(s.name)}</b><small>${s.phone ? '📱 ' + esc(s.phone) + ' • ' : ''}${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}${isDir ? ` • ${pCount} Features Allowed` : ''}</small></div>
+              <div class="tx"><b>${esc(s.name)}</b><small>${s.phone ? '📱 ' + esc(s.phone) + ' • ' : ''}${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}${isDir ? ` • ${pCount} Features Allowed` : teaInfo}</small></div>
+              ${!isDir ? `<div style="display:flex;gap:4px;flex-wrap:wrap" onclick="event.stopPropagation()">
+                <button type="button" class="btn sm ${s.canViewStudentContacts ? '' : 'ghost'}" data-tea-tog="${esc(s.id)}:canViewStudentContacts:${s.canViewStudentContacts ? '0' : '1'}" title="Student Mobile/Email दिखाने की अनुमति">${s.canViewStudentContacts ? '📱 Contact ON' : '🔒 Contact OFF'}</button>
+                <button type="button" class="btn sm ${s.canSendPush !== false ? '' : 'ghost'}" data-tea-tog="${esc(s.id)}:canSendPush:${s.canSendPush !== false ? '0' : '1'}" title="Push Notification भेजने की अनुमति">${s.canSendPush !== false ? '🔔 Push ON' : '🔕 Push OFF'}</button>
+              </div>` : ''}
               ${s.status === 'inactive' ? '<span class="tag off">बंद</span>' : ''}<span class="pill r-${s.role}">${ROLE[s.role] || s.role}</span>
             </div>`;
         }).join('') : `<div class="empty"><big>${isDir ? '👔' : '👨‍🏫'}</big>अभी कोई ${isDir ? 'Director' : 'Teacher'} नहीं जुड़ा है।</div>`}
         </div>`;
 
+        box.querySelectorAll('[data-tea-tog]').forEach((b) => {
+          b.onclick = async (e) => {
+            e.stopPropagation();
+            const [tid, field, val] = String(b.dataset.teaTog || '').split(':');
+            b.disabled = true;
+            try {
+              await api('/staff/' + encodeURIComponent(tid), { method: 'PUT', body: { [field]: val === '1' } });
+              toast(field === 'canViewStudentContacts'
+                ? (val === '1' ? 'Teacher के लिए Student Contact Visibility चालू हो गई ✅' : 'Teacher के लिए Student Contact Visibility बंद कर दी गई 🔒')
+                : (val === '1' ? 'Teacher के लिए Push Notification अनुमति चालू हो गई 🔔' : 'Teacher के लिए Push Notification अनुमति बंद कर दी गई 🔕'), 'ok');
+              await loadList();
+            } catch (er) { toast(er.message, 'err'); b.disabled = false; }
+          };
+        });
         box.querySelectorAll('[data-st]').forEach((r) => {
           r.onclick = () => openStaffEditModal(filtered.find((x) => x.id === r.dataset.st));
         });
         $('#btnAddStaffRole', box).onclick = () => {
           const defPerms = { students_view: true, students_manage: true, library_manage: true, access_grant: true, enquiries: true, complaints: true, bharti_chat: true };
+          const teaPermHtml = (vContacts = false, vPush = true) => `
+            <label style="margin-top:6px;font-weight:700">🔐 Teacher Privacy व Notification अनुमति</label>
+            <label class="chk-row"><input type="checkbox" name="canViewStudentContacts" value="1" ${vContacts ? 'checked' : ''}><span>📱 Student Mobile &amp; Email दिखाएँ (Contact Visibility)</span></label>
+            <label class="chk-row"><input type="checkbox" name="canSendPush" value="1" ${vPush ? 'checked' : ''}><span>🔔 Push Notification भेजने की अनुमति</span></label>`;
           const ov = sheet(`<h3>＋ नया ${isDir ? 'Director' : 'Teacher'} जोड़ें</h3><form>
           ${photoFieldHtml('', `📸 ${isDir ? 'Director' : 'Teacher'} फोटो (Auto Compress)`)}
           ${fld('name', 'पूरा नाम *', '', 'text', 'required')}
@@ -5556,11 +5631,15 @@ function openMcqBuilderModal() {
           ${fld('email', 'Email * (Google One-Tap व OTP लॉगिन के लिए)', '', 'email', 'required placeholder="email@gmail.com"')}
           ${fld('username', 'Username (वैकल्पिक — खाली = Auto)', '', 'text', 'pattern="[A-Za-z0-9_.]{3,40}" autocapitalize="none"')}
           ${fld('password', 'पासवर्ड (वैकल्पिक — कम से कम 6 अक्षर)', '', 'password', 'minlength="6"')}
-          ${isDir ? permFields(defPerms) : ''}
+          ${isDir ? permFields(defPerms) : teaPermHtml(false, true)}
           <button type="submit" class="btn block">💾 Save करें</button></form>`);
-          onForm(ov, async (d) => {
+          onForm(ov, async (d, f) => {
             d.role = targetRole;
             if (isDir) d.permissions = collectPerms(ov);
+            else {
+              d.canViewStudentContacts = Boolean($('input[name="canViewStudentContacts"]', f)?.checked);
+              d.canSendPush = Boolean($('input[name="canSendPush"]', f)?.checked);
+            }
             await api('/staff', { method: 'POST', body: d });
             ov.close(); toast(`${isDir ? 'Director' : 'Teacher'} जुड़ गया ✅`, 'ok');
             await loadList();
@@ -5570,6 +5649,10 @@ function openMcqBuilderModal() {
 
       function openStaffEditModal(s) {
         if (!s) return;
+        const teaPermEdit = `
+          <label style="margin-top:6px;font-weight:700">🔐 Teacher Privacy व Notification अनुमति</label>
+          <label class="chk-row"><input type="checkbox" name="canViewStudentContacts" value="1" ${s.canViewStudentContacts ? 'checked' : ''}><span>📱 Student Mobile &amp; Email दिखाएँ (Contact Visibility)</span></label>
+          <label class="chk-row"><input type="checkbox" name="canSendPush" value="1" ${s.canSendPush !== false ? 'checked' : ''}><span>🔔 Push Notification भेजने की अनुमति</span></label>`;
         const ov = sheet(`<h3>${esc(s.name)} <span class="pill r-${s.role}">${ROLE[s.role] || s.role}</span></h3><form>
         ${photoFieldHtml(s.photoUrl || '', `📸 ${isDir ? 'Director' : 'Teacher'} फोटो`)}
         ${fld('name', 'नाम', s.name, 'text', 'required')}
@@ -5577,10 +5660,14 @@ function openMcqBuilderModal() {
         ${fld('email', 'Email (Google One-Tap व OTP के लिए)', s.email || '', 'email')}
         ${fld('password', 'नया पासवर्ड (सिर्फ बदलना हो तो)', '', 'password', 'minlength="6"')}
         <label>Status</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Inactive (बंद)</option></select>
-        ${isDir ? permFields(s.permissions || {}) : ''}
+        ${isDir ? permFields(s.permissions || {}) : teaPermEdit}
         <div class="two"><button type="submit" class="btn">💾 Save</button><button type="button" class="btn red" data-d>🗑️ हटाएं</button></div></form>`);
-        onForm(ov, async (d) => {
+        onForm(ov, async (d, f) => {
           if (isDir) d.permissions = collectPerms(ov);
+          else {
+            d.canViewStudentContacts = Boolean($('input[name="canViewStudentContacts"]', f)?.checked);
+            d.canSendPush = Boolean($('input[name="canSendPush"]', f)?.checked);
+          }
           await api('/staff/' + s.id, { method: 'PUT', body: d });
           ov.close(); toast('अपडेट हो गया ✅', 'ok');
           await loadList();
