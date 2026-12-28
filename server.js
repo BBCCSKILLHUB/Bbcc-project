@@ -5562,10 +5562,6 @@ app.use((req, res, next) => {
 });
 
 // ---------------------------------------------------------------- static site (installable web app)
-app.use(express.static(path.join(__dirname, 'public'), {
-    extensions: ['html'],
-    setHeaders: (res, p) => { if (/\.(html|js|css|json)$/.test(p)) res.setHeader('Cache-Control', 'no-cache'); else res.setHeader('Cache-Control', 'public, max-age=86400'); }
-}));
 function renderPublicDocPage({ title, subtitle, canonicalPath, bodyHtml }) {
     return `<!doctype html>
 <html lang="hi">
@@ -5614,7 +5610,7 @@ a{color:#2563eb}
 </html>`;
 }
 
-app.get(['/about', '/about-us'], (req, res) => {
+app.get(['/about', '/about-us', '/about.html'], (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(renderPublicDocPage({
         title: 'About Us — BBCC SKILL HUB',
@@ -5653,7 +5649,7 @@ app.get(['/about', '/about-us'], (req, res) => {
     }));
 });
 
-app.get(['/terms', '/terms-and-conditions'], (req, res) => {
+app.get(['/terms', '/terms-and-conditions', '/terms.html'], (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(renderPublicDocPage({
         title: 'Terms & Conditions',
@@ -5681,7 +5677,7 @@ app.get(['/terms', '/terms-and-conditions'], (req, res) => {
     }));
 });
 
-app.get(['/privacy-policy', '/privacy'], (req, res) => {
+app.get(['/privacy-policy', '/privacy', '/privacy-policy.html'], (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(renderPublicDocPage({
         title: 'Privacy Policy',
@@ -5726,6 +5722,11 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
 </ul>`
     }));
 });
+
+app.use(express.static(path.join(__dirname, 'public'), {
+    extensions: ['html'],
+    setHeaders: (res, p) => { if (/\.(html|js|css|json)$/.test(p)) res.setHeader('Cache-Control', 'no-cache'); else res.setHeader('Cache-Control', 'public, max-age=86400'); }
+}));
 
 app.get('/app', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
