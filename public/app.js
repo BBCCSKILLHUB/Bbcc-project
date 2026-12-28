@@ -1540,7 +1540,8 @@
     const apkUpdateBanner = isApkUpdateNeeded
       ? `<div id="apkUpdateBar" style="background:linear-gradient(90deg,rgba(245,197,66,.22),rgba(56,189,248,.18));border-bottom:1px solid rgba(245,197,66,.5);padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.82rem"><span>🚀 नया App Update (<b>${esc(rel.version)}</b>) उपलब्ध है!</span><div style="display:flex;gap:6px;align-items:center"><a class="btn sm" href="${esc(rel.downloadUrl)}" ${rel.isPlayStore ? 'target="_blank" rel="noopener noreferrer"' : 'download="bbcc-app.apk"'}>⬇️ Update Now</a><button type="button" class="pill-btn" id="apkUpdCloseBtn" title="बंद करें">✕</button></div></div>`
       : '';
-    app.innerHTML = `<header class="top"><div class="brand">${leftMenuBtn}${leftLogo}${brandFlipHtml}</div><div class="top-r">${bellBtn}${refreshBtn}${rightBbccLogo}</div></header>${apkUpdateBanner}
+    const deskNavHtml = navKeys.length ? `<nav class="desk-nav-strip">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}">${t[1]}<span>${t[2]}</span></a>`; }).join('')}</nav>` : '';
+    app.innerHTML = `<header class="top"><div class="brand">${leftMenuBtn}${leftLogo}${brandFlipHtml}</div><div class="top-r">${bellBtn}${refreshBtn}${rightBbccLogo}</div></header>${deskNavHtml}${apkUpdateBanner}
     <main id="view"></main>
     ${navKeys.length ? `<nav class="tabs">${navKeys.map((k) => { const t = T.find((x) => x[0] === k); return `<a href="#/${k}" data-k="${k}"><span>${t[1]}</span>${t[2]}</a>`; }).join('')}</nav>` : ''}`;
     if ($('#apkUpdCloseBtn')) {
@@ -1728,7 +1729,7 @@
     if (k === 'openwa' && (!S.user || !['admin', 'director'].includes(S.user.role))) k = 'dash';
     if (k === 'menu' && !hasAnyMenuPerm()) k = 'dash';
     if (!$('#view')) shell();
-    document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
+    document.querySelectorAll('.tabs a, .desk-nav-strip a').forEach((a) => a.classList.toggle('on', a.dataset.k === k));
     const v = $('#view'); v.scrollTop = 0;
     window.__reloadActiveView = null;
     ({ dash: vDash, students: vStudents, library: vLibrary, links: vLinks, jobs: (el) => vLinks(el, jobId ? 'job-detail' : 'jobs', jobId), payments: vPayments, sos: vSos, openwa: vOpenWa, menu: vMenu, profile: vProfile })[k](v);
@@ -4980,28 +4981,22 @@ function openMcqBuilderModal() {
     ${canDelSeries ? '<button class="btn ghost block" style="margin-bottom:12px" data-edit-sr>✏️ Series Edit व Download Setting</button>' : ''}
     <h4>📂 Series File Explorer (${days.length} फ़ाइलें / Days)</h4>
     <div class="file-explorer-head"><span>📁 / ${esc(sr.title)}</span><span>${days.length} Items</span></div>
-    <div id="srDaysList">${days.length ? days.map((d) => {
-      const fIcon = d.kind === 'link' ? '🔗' : (d.mime === 'application/pdf' || /\.pdf$/i.test(d.fileName || '') ? '📕' : (/^image/.test(d.mime || '') ? '🖼️' : '📄'));
-      const ext = d.kind === 'link' ? 'LINK' : ((d.fileName && d.fileName.includes('.')) ? d.fileName.split('.').pop().slice(0, 6) : 'PDF');
+    <div id="srDaysList" class="${days.length ? 'sr-file-grid' : ''}">${days.length ? days.map((d) => {
+      const fIcon = d.kind === 'link' ? ic('link') : (d.mime === 'application/pdf' || /\.pdf$/i.test(d.fileName || '') ? ic('fileText') : (/^image/.test(d.mime || '') ? ic('book') : ic('fileText')));
+      const ext = d.kind === 'link' ? 'LINK' : ((d.fileName && d.fileName.includes('.')) ? d.fileName.split('.').pop().slice(0, 5).toUpperCase() : 'PDF');
       const dayLocked = Boolean(d.locked);
       const isPayOrLockedDay = !sr.unlocked || dayLocked;
       const canOpenDay = sr.unlocked && (canDelSeries || canEdit || !dayLocked);
       return `
-      <div class="file-card ${isPayOrLockedDay ? 'day-fire-lock' : ''}">
-        <div class="file-card-ic">${isPayOrLockedDay ? '🔥' : fIcon}</div>
-        <div class="file-card-meta">
-          <b>${esc(d.title)} ${dayLocked ? '<span class="tag off" style="font-size:.64rem">Locked</span>' : ''}</b>
-          <div class="file-card-sub">
-            <span class="file-ext">Day ${esc(d.dayNo || 1)} • ${esc(ext)}</span>
-            ${d.size ? `<span>${fmtBytes(d.size)}</span>` : ''}
-            ${d.date ? `<span>📅 ${esc(d.date)}</span>` : ''}
-            ${d.canDownload ? '<span style="color:#6ee7b7">⬇️ DL On</span>' : ''}
-          </div>
-        </div>
-        <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
-          ${canOpenDay ? `<button class="btn sm" data-open-day="${esc(d.id)}">📖 खोलें</button>` : '<span class="tag lock">🔒</span>'}
-          ${canDelSeries ? `<button class="btn ghost sm" data-lock-day="${esc(d.id)}" title="${dayLocked ? 'Unlock करें' : 'Lock करें'}">${dayLocked ? '🔓' : '🔒'}</button><button class="btn ghost sm" data-edit-day="${esc(d.id)}">✏️</button><button class="btn red sm" data-del-day="${esc(d.id)}">🗑️</button>` : ''}
-        </div>
+      <div class="sr-file-tile ${isPayOrLockedDay ? 'day-fire-lock' : ''}" ${canOpenDay ? `data-open-day="${esc(d.id)}"` : ''} title="${esc(d.title)}">
+        <div class="sr-file-ic">${isPayOrLockedDay ? ic('lock') : fIcon}</div>
+        <div class="sr-file-name">${esc(d.title)}</div>
+        <div class="sr-file-meta">Day ${esc(d.dayNo || 1)} • ${esc(ext)}${dayLocked ? ' • 🔒' : ''}</div>
+        ${canDelSeries ? `<div class="sr-file-acts" onclick="event.stopPropagation()">
+          <button type="button" data-lock-day="${esc(d.id)}" title="${dayLocked ? 'Unlock करें' : 'Lock करें'}">${dayLocked ? '🔓' : '🔒'}</button>
+          <button type="button" data-edit-day="${esc(d.id)}" title="Edit">✏️</button>
+          <button type="button" class="del" data-del-day="${esc(d.id)}" title="Delete">🗑️</button>
+        </div>` : ''}
       </div>`;
     }).join('') : '<div class="empty"><big>📂</big>इस फोल्डर में अभी कोई फ़ाइल / Day नहीं जुड़ा है।</div>'}
     </div>
