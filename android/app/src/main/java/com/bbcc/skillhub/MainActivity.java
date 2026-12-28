@@ -77,7 +77,7 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception ignored) { }
             String ua = webView.getSettings().getUserAgentString();
             if (ua != null) {
-                ua = ua.replace("; wv)", ")").replace(" wv)", ")");
+                ua = ua.replace("; wv)", ")").replace(" wv)", ")").replaceAll("Version/\\d+\\.\\d+\\s+", "");
                 if (!ua.contains("BBCCApp/")) {
                     ua = ua + " BBCCApp/v" + vName;
                 }
