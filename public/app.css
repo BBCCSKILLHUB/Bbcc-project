@@ -746,14 +746,26 @@ body.stu-light-mode .kv b{color:#0f172a}
 body.stu-light-mode .file-card{background:#f8fafc;border-color:#e2e8f0;color:#0f172a}
 body.stu-light-mode .file-card-meta b{color:#0f172a}
 body.stu-light-mode .file-card-sub{color:#475569}
-body.stu-light-mode .stu-home-slider .promo-slider{background:#ffffff;border:1px solid #e2e8f0;box-shadow:0 6px 20px rgba(15,23,42,.06);margin-bottom:14px;border-radius:20px}
-body.stu-light-mode .stu-home-slider .promo-slide{padding:16px 18px;gap:14px}
-body.stu-light-mode .stu-home-slider .promo-slide h1,body.stu-light-mode .stu-home-slider .promo-slide h2{color:#0f172a;font-size:1.12rem;margin:4px 0}
-body.stu-light-mode .stu-home-slider .promo-slide .lead{color:#475569;font-size:.82rem;margin:0 0 10px}
-body.stu-light-mode .stu-home-slider .slide-badge{background:#fef3c7;color:#92400e;border-color:#fcd34d}
-body.stu-light-mode .stu-home-slider .slider-arrow{background:rgba(15,23,42,.08);color:#0f172a}
-body.stu-light-mode .stu-home-slider .slider-dots button{background:#cbd5e1}
-body.stu-light-mode .stu-home-slider .slider-dots button.on{background:#0ea5e9}
+body.stu-light-mode .stu-home-slider .promo-slider{background:#ffffff;border:1px solid #e2e8f0;box-shadow:0 4px 14px rgba(15,23,42,.06);margin-bottom:12px;border-radius:16px;overflow:hidden}
+body.stu-light-mode .stu-home-slider .promo-slide{display:grid!important;grid-template-columns:1fr 84px!important;align-items:center;padding:10px 14px;gap:10px;min-height:112px}
+body.stu-light-mode .stu-home-slider .promo-slide h1,body.stu-light-mode .stu-home-slider .promo-slide h2{color:#0f172a;font-size:.92rem;line-height:1.25;margin:2px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+body.stu-light-mode .stu-home-slider .promo-slide .lead{color:#475569;font-size:.73rem;line-height:1.3;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+body.stu-light-mode .stu-home-slider .slide-badge{background:#fef3c7;color:#92400e;border-color:#fcd34d;font-size:.62rem;padding:2px 7px;margin-bottom:3px}
+body.stu-light-mode .stu-home-slider .slide-dir-wrap{padding:0;text-align:center}
+body.stu-light-mode .stu-home-slider .slide-dir-img{width:64px;height:64px;border-radius:14px;border-width:2px;margin:0 auto}
+body.stu-light-mode .stu-home-slider .slide-banner-img{width:80px;height:64px;object-fit:cover;border-radius:12px;margin:0 auto}
+body.stu-light-mode .stu-home-slider .slide-dir-wrap h3,body.stu-light-mode .stu-home-slider .slide-dir-wrap span{display:none}
+body.stu-light-mode .stu-home-slider .slider-arrow{width:26px;height:26px;font-size:1rem;background:rgba(15,23,42,.08);color:#0f172a}
+body.stu-light-mode .stu-home-slider .slider-dots{margin:0 0 6px}
+body.stu-light-mode .stu-home-slider .slider-dots button{width:6px;height:6px;background:#cbd5e1}
+body.stu-light-mode .stu-home-slider .slider-dots button.on{width:16px;background:#0ea5e9}
+body.stu-light-mode .magic-series{background:linear-gradient(135deg,#fffbeb,#ffffff)!important;border-color:#fcd34d!important}
+body.stu-light-mode .ice-locked{background:linear-gradient(135deg,#f0f9ff,#ffffff)!important;border-color:#bae6fd!important}
+body.stu-light-mode .card [style*="color:#e2e8f0"],body.stu-light-mode .card [style*="color:#fef3c7"],body.stu-light-mode .card [style*="color:#fef08a"],body.stu-light-mode .sheet [style*="color:#e2e8f0"]{color:#1e293b!important}
+body.stu-light-mode .card [style*="color:#cbd5e1"]{color:#475569!important}
+body.stu-light-mode .pill{background:#f1f5f9;color:#0f172a;border-color:#cbd5e1}
+body.stu-light-mode .file-explorer-head{background:#f1f5f9;color:#0f172a;border-color:#e2e8f0}
+body.stu-light-mode .btn.red{background:#fef2f2;color:#b91c1c;border-color:#fca5a5}
 
 .stu-tpl-greet{margin:4px 0 14px}
 .stu-tpl-greet small{display:block;font-size:.95rem;color:#64748b;font-weight:500}
