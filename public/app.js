@@ -1662,7 +1662,7 @@
       { ico: ic('clipboard'), t: 'CBT MCQ Test Builder', d: 'ऑनलाइन MCQ टेस्ट बनाएँ और रिज़ल्ट पब्लिश करें', act: () => openMcqBuilderModal() },
       { sec: 'WhatsApp (OpenWA) और ऑटोमेशन' },
       { ico: ic('message'), t: 'OpenWA WhatsApp Hub', d: 'QR स्कैन, चैट सिंक, Due Reminder और Bill Photo', act: () => { location.hash = '#/openwa'; go(); } },
-      { ico: ic('calendar'), t: 'Daily Class ON/OFF Alert', d: 'रोज़ क्लास से 30m/10m पहले ON/OFF पूछने की सेटिंग', act: () => { location.hash = '#/openwa'; go(); } },
+      { ico: ic('calendar'), t: 'Daily Class ON/OFF Alert', d: 'रोज़ क्लास से 30m/10m पहले ON/OFF पूछने की सेटिंग', act: () => { location.hash = '#/openwa?tab=classalert'; go(); } },
       { ico: ic('gift'), t: 'Festival Wish & Poster Auto', d: 'त्योहारों पर ऑटो-जेनरेटेड Poster + WhatsApp शुभकामनाएँ', act: () => { menuActiveTab = 'wishes'; location.hash = '#/menu'; go(); } },
       { sec: 'पोर्टल, नौकरी और सेटिंग्स' },
       { ico: ic('link'), t: 'Useful Links & Sarkari Jobs', d: 'छात्रों के लिए ज़रूरी लिंक और सरकारी नौकरी अपडेट', act: () => { location.hash = '#/links'; go(); } },
@@ -3085,7 +3085,7 @@ function openMcqBuilderModal() {
             ${fld('count', 'कितने प्रश्न?', '10', 'number', 'min="3" max="30"')}
             ${fld('durationMin', 'समय (मिनट)', '15', 'number', 'min="2" max="180"')}
           </div>
-          <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;margin:6px 0"><input type="checkbox" id="aiNeverExp" checked> ♾️ Never Expire (कभी डिलीट न हो)</label>
+          <label style="display:flex;align-items:center;gap:10px;font-size:.82rem;margin:8px 0;cursor:pointer"><input type="checkbox" id="aiNeverExp" checked style="width:18px;height:18px;margin:0;flex:none"> <span>♾️ Never Expire (कभी डिलीट न हो)</span></label>
           <div id="aiExpWrap" style="display:none;margin-bottom:8px">${fld('expiresAt', 'Expiry Date & Time', '', 'datetime-local')}</div>
           <button type="submit" class="btn block" id="btnAiGenMcq" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">✨ BHARTI से बनाओ व Live Publish करो</button>
         </form>
@@ -3098,7 +3098,7 @@ function openMcqBuilderModal() {
             ${fld('subject', 'विषय', 'General', 'text', 'placeholder="Geography / Economics"')}
             ${fld('durationMin', 'समय (मिनट)', '15', 'number', 'min="2" max="180"')}
           </div>
-          <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;margin:6px 0"><input type="checkbox" id="rawNeverExp" checked> ♾️ Never Expire</label>
+          <label style="display:flex;align-items:center;gap:10px;font-size:.82rem;margin:8px 0;cursor:pointer"><input type="checkbox" id="rawNeverExp" checked style="width:18px;height:18px;margin:0;flex:none"> <span>♾️ Never Expire</span></label>
           <div id="rawExpWrap" style="display:none;margin-bottom:8px">${fld('expiresAt', 'Expiry Date & Time', '', 'datetime-local')}</div>
           <div class="f"><label>कच्चे प्रश्न और उत्तर *</label>
             <textarea name="rawText" rows="6" required placeholder="1. भारत की राजधानी क्या है?\nA) मुंबई B) नई दिल्ली C) पटना D) कोलकाता\nAns: B"></textarea>
@@ -3688,8 +3688,8 @@ function openMcqBuilderModal() {
                   <circle cx="66" cy="66" r="50" fill="none" stroke="rgba(248,113,113,.35)" stroke-width="18" />
                   <circle cx="66" cy="66" r="50" fill="none" stroke="#f87171" stroke-width="18" stroke-dasharray="${totalDue > 0 ? circ : 0} ${circ}" transform="rotate(-90 66 66)" />
                   <circle cx="66" cy="66" r="50" fill="none" stroke="#34d399" stroke-width="18" stroke-dasharray="${paidLen} ${circ}" transform="rotate(-90 66 66)" />
-                  <text x="66" y="62" text-anchor="middle" fill="#eef2ff" font-size="14" font-weight="800">${paidPct}%</text>
-                  <text x="66" y="79" text-anchor="middle" fill="#94a3b8" font-size="10">Paid</text>
+                  <text x="66" y="62" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="800">${paidPct}%</text>
+                  <text x="66" y="79" text-anchor="middle" fill="#475569" font-size="10" font-weight="600">Paid</text>
                 </svg>
                 <div class="chart-legend">
                   <a href="#/students" class="chart-leg-row">
@@ -4347,9 +4347,9 @@ function openMcqBuilderModal() {
         <div class="search" style="margin:0"><input id="q" style="margin:0" placeholder="🔍 नाम, मोबाइल, Roll No., पिता, पता या Course खोजें"></div>
         <select id="stuYearFilter" style="margin:0"><option value="">📅 सभी Session Year</option></select>
         <select id="stuClassFilter" style="margin:0"><option value="">📚 सभी Class / Course</option></select>
-        ${canGrant ? `<div style="display:flex;gap:6px;align-items:center">
-          <select id="bulkLibSel" style="margin:0;flex:1"><option value="">🔓 E-Library / Series चुनें...</option></select>
-          <button type="button" class="btn sm" id="btnBulkGrant" style="white-space:nowrap">🔓 सबको Access दें</button>
+        ${canGrant ? `<div style="display:flex;gap:6px;align-items:center;min-width:0;flex-wrap:wrap">
+          <select id="bulkLibSel" title="E-Library / Series चुनें..." style="margin:0;flex:1;min-width:0;text-overflow:ellipsis"><option value="">🔓 E-Library / Series चुनें...</option></select>
+          <button type="button" class="btn sm" id="btnBulkGrant" style="white-space:nowrap;flex:none">🔓 सबको Access दें</button>
         </div>` : ''}
       </div>
       ${canManage && desk ? `<div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:rgba(56,189,248,.35);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -4359,7 +4359,7 @@ function openMcqBuilderModal() {
         <datalist id="bbccCourseDl"><option value="BSEB Class 10th (Matric)"><option value="BSEB Class 9th"><option value="BSEB Class 12th Arts"><option value="Class 1st to 8th"><option value="B.A."></datalist>
         <button type="button" class="btn sm" id="btnBulkYearUpdate">🔄 Filtered को अपडेट करें</button>
       </div>` : ''}
-      <div id="list">${skel}</div>
+      <div id="list" class="${canUpload ? 'lib-pb-fab' : ''}">${skel}</div>
     </div>${canManage ? '<button class="btn fab" id="add">＋</button>' : ''}`;
     bindLeftDrawerBtns(v);
     let all = [];
@@ -4730,7 +4730,7 @@ function openMcqBuilderModal() {
         <button type="button" id="libTabSeries">🗂️ E-Book Series</button>
       </div>
       <div class="search"><input id="q" placeholder="🔍 नाम, विषय या लेखक खोजें"></div>
-      <div id="list">${skel}</div>
+      <div id="list" class="${canUpload ? 'lib-pb-fab' : ''}">${skel}</div>
     </div>${canUpload ? '<button class="btn fab" id="add">＋</button>' : ''}`;
     bindLeftDrawerBtns(v);
 
@@ -5912,6 +5912,11 @@ function openMcqBuilderModal() {
           const data = await api('/admin/db-stats');
           const dbs = data.databases || [];
           const colNames = ['enquiries', 'complaints', 'payments', 'otps', 'library', 'series', 'files', 'bharti_chats', 'bharti_memory', 'users', 'settings'];
+          if (!dbs.length) {
+            sBox.innerHTML = `<div class="empty"><big>🗄️</big>कोई Database डेटा नहीं मिला।<br><button type="button" class="btn sm" id="btnDbRetryEmpty" style="margin-top:8px">🔄 Retry</button></div>`;
+            if ($('#btnDbRetryEmpty', sBox)) $('#btnDbRetryEmpty', sBox).onclick = loadDbStats;
+            return;
+          }
           sBox.innerHTML = dbs.map((dbItem) => `
           <div class="db-box">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -5950,7 +5955,10 @@ function openMcqBuilderModal() {
             } catch (er) { toast(er.message, 'err'); }
             finally { if ($('#btnRunDbClear', sBox)) { $('#btnRunDbClear', sBox).disabled = false; $('#btnRunDbClear', sBox).textContent = '🗑️ चयनित डेटाबेस डेटा खाली करें'; } }
           };
-        } catch (er) { sBox.innerHTML = `<div class="mut">${esc(er.message)}</div>`; }
+        } catch (er) {
+          sBox.innerHTML = `<div class="empty"><big>⚠️</big>${esc(er.message || 'Database stats लोड नहीं हो सके')}<br><button type="button" class="btn sm" id="btnDbRetryErr" style="margin-top:8px">🔄 Retry</button></div>`;
+          if ($('#btnDbRetryErr', sBox)) $('#btnDbRetryErr', sBox).onclick = loadDbStats;
+        }
       }
       $('#btnRefreshDbStats', box).onclick = loadDbStats;
       $('#btnPurge24h', box).onclick = async () => {
@@ -6070,7 +6078,9 @@ function openMcqBuilderModal() {
       return;
     }
     const isAdm = S.user.role === 'admin';
-    let owaTab = 'chat'; // 'chat' | 'due' | 'bulk'
+    const hashQ = (location.hash.split('?')[1] || '');
+    const reqTab = new URLSearchParams(hashQ).get('tab');
+    let owaTab = ['chat', 'due', 'classalert', 'adminwa'].includes(reqTab) ? reqTab : 'chat';
     let activeJid = '';
     v.innerHTML = `<div class="page"><h2>💬 OpenWA WhatsApp Business <span class="live-dot">● 24×7 Auto</span></h2>${skel}</div>`;
     let pollTimer = null;
