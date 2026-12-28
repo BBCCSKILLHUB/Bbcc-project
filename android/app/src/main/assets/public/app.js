@@ -3662,7 +3662,8 @@ function openMcqBuilderModal() {
               </div>
             </div>
             <div style="display:flex;gap:7px;flex-wrap:wrap">
-              <a class="btn sm owa-btn" href="#/openwa">💬 OpenWA Hub</a>
+              <a class="btn sm" href="#/students" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">${ic('users', 'sm')} Students (Excel)</a>
+              <a class="btn sm owa-btn" href="#/openwa">${ic('message', 'sm')} OpenWA Hub</a>
             </div>
           </div>
 
@@ -3672,10 +3673,10 @@ function openMcqBuilderModal() {
           </div>` : ''}
 
           <div class="grid g4">
-            <div class="stat" style="--i:1"><b data-n="${st.students}">0</b><small>🎓 कुल Students</small></div>
-            <div class="stat" style="--i:2"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
-            <div class="stat" style="--i:3"><b data-n="${st.directors || 0}">0</b><small>👔 Directors</small></div>
-            <div class="stat" style="--i:4"><b data-n="${st.library}">0</b><small>📚 E-Library PDFs</small></div>
+            <div class="stat" style="--i:1;cursor:pointer" data-stat-go="students"><b data-n="${st.students}">0</b><small>🎓 कुल Students ↗</small></div>
+            <div class="stat" style="--i:2;cursor:pointer" data-stat-menu="teacher"><b data-n="${st.teachers}">0</b><small>👨‍🏫 Teachers</small></div>
+            <div class="stat" style="--i:3;cursor:pointer" data-stat-menu="director"><b data-n="${st.directors || 0}">0</b><small>👔 Directors</small></div>
+            <div class="stat" style="--i:4;cursor:pointer" data-stat-go="library"><b data-n="${st.library}">0</b><small>📚 E-Library PDFs ↗</small></div>
           </div>
 
           <div class="dash-charts-grid">
@@ -3954,6 +3955,8 @@ function openMcqBuilderModal() {
           });
         }
         if ($('#dashOpenDirMenu')) $('#dashOpenDirMenu').onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
+        v.querySelectorAll('[data-stat-go]').forEach((el) => { el.onclick = () => { location.hash = '#/' + el.dataset.statGo; go(); }; });
+        v.querySelectorAll('[data-stat-menu]').forEach((el) => { el.onclick = () => { menuActiveTab = el.dataset.statMenu; location.hash = '#/menu'; go(); }; });
         v.querySelectorAll('[data-dash-dir]').forEach((el) => {
           el.onclick = () => { menuActiveTab = 'director'; location.hash = '#/menu'; go(); };
         });
