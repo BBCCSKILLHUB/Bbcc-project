@@ -74,7 +74,7 @@
     ['teacher', ic('user'), 'Teacher'],
     ['library', ic('book'), 'E-Library'],
     ['push', ic('bell'), 'Notify'],
-    ['payments', ic('creditCard'), 'History'],
+    ['payments', ic('creditCard'), 'Bill'],
     ['links', ic('link'), 'Links'],
     ['sos', ic('lifeBuoy'), 'SOS'],
     ['setting', ic('settings'), 'Setting'],
@@ -1525,7 +1525,10 @@
     const isTopDesk = r === 'admin' || r === 'director';
     const isStu = r === 'student';
     document.documentElement.classList.toggle('desk-app-mode', isTopDesk);
+    document.documentElement.classList.add('stu-light-mode');
     document.body.classList.add('stu-light-mode');
+    const tcMeta = document.querySelector('meta[name="theme-color"]');
+    if (tcMeta) tcMeta.setAttribute('content', '#ffffff');
     document.body.classList.remove('no-tabs');
     const site = S.cfg.site || {};
     const navKeys = getNavKeys(S.user);
@@ -1540,7 +1543,15 @@
       ...(Array.isArray(S.cfg.teamPhotos) ? S.cfg.teamPhotos : [])
     ].filter((x) => x && x.photoUrl);
     const rightBbccLogo = `<a href="#/profile" class="stu-prof-hdr-btn" title="My Profile"><span class="stu-prof-hdr-av">${S.user.photoUrl ? `<img src="${esc(S.user.photoUrl)}" alt="${esc(S.user.name)}">` : esc(init(S.user.name || 'P'))}</span><span>${isStu ? 'Profile' : esc(ROLE[r] || 'Profile')}</span></a>`;
-    const brandFlipHtml = `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><b style="color:#0f172a;font-size:1.02rem;font-weight:800;white-space:nowrap">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b></div>`;
+    const brandTitleTxt = site.boardTitle || 'BBCC SKILL HUB';
+    const wishLabelTxt = getThemeCelebrationText();
+    const brandFlipHtml = `<div class="brand-celebrate" title="${esc(brandTitleTxt)}">
+      <div class="brand-flip-3d">
+        <div class="brand-face brand-front">${esc(brandTitleTxt)}</div>
+        <div class="brand-face brand-back">${esc(wishLabelTxt)}</div>
+      </div>
+      <span class="brand-sparkles" aria-hidden="true">✨</span>
+    </div>`;
     const rel = getAppReleaseInfo();
     const uaVerMatch = (navigator.userAgent || '').match(/BBCCApp\/v?([0-9.]+)/i);
     const installedApkVer = uaVerMatch ? uaVerMatch[1] : '1.0.0';
@@ -1911,9 +1922,8 @@
     }
   }
   const libRow = (it, i) => {
-    const saved = it.unlocked && isSavedInApp('book', it.id);
     const statusTag = it.unlocked
-      ? `<span class="tag open">${ic('unlock', 'sm')} Open</span>${it.kind !== 'link' ? `<button type="button" class="btn sm ${saved ? 'ghost' : ''}" style="padding:4px 8px;font-size:.7rem;min-height:30px" data-app-dl="book:${esc(it.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? 'Saved' : ic('download', 'sm')}</button>` : ''}`
+      ? `<span class="tag open">${ic('unlock', 'sm')} Open</span>`
       : `<span class="tag lock tabular-nums">${ic('lock', 'sm')} ₹${Number(it.price) || 0}</span>`;
     const iconSvg = it.kind === 'video' ? ic('video', 'lg') : (it.kind === 'link' ? ic('link', 'lg') : ic('fileText', 'lg'));
     return `<div class="lib-card ${it.unlocked ? '' : 'ice-locked'}" data-l="${esc(it.id)}" style="--i:${i}">
@@ -1924,9 +1934,8 @@
     </div>`;
   };
   const seriesRow = (sr, i) => {
-    const saved = sr.unlocked && isSavedInApp('series', sr.id);
     const statusTag = sr.unlocked
-      ? `<span class="tag open">${ic('unlock', 'sm')} Open</span><button type="button" class="btn sm ${saved ? 'ghost' : ''}" style="padding:4px 8px;font-size:.7rem;min-height:30px" data-app-dl="series:${esc(sr.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? 'Saved' : ic('download', 'sm')}</button>`
+      ? `<span class="tag open">${ic('unlock', 'sm')} Open</span>`
       : `<span class="tag lock tabular-nums">${ic('lock', 'sm')} ₹${Number(sr.price) || 0}</span>`;
     return `<div class="lib-card magic-series ${sr.unlocked ? '' : 'ice-locked'}" data-sr="${esc(sr.id)}" style="--i:${i}">
       <div class="lib-card-ic">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : ic('folder', 'lg')}</div>
@@ -3491,10 +3500,13 @@ function openMcqBuilderModal() {
         `;
 
         v.innerHTML = `<div class="page">
-        <div class="stu-tpl-greet">
-          <small>Welcome back,</small>
-          <h1>${esc(S.user.name || 'Student')}</h1>
-          <div class="mut" style="font-size:.78rem;margin-top:2px">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</div>
+        <div class="stu-tpl-greet" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <div style="min-width:0">
+            <small>Welcome back,</small>
+            <h1 class="stu-name-anim">${esc(S.user.name || 'Student')}</h1>
+            <div class="mut" style="font-size:.78rem;margin-top:2px">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</div>
+          </div>
+          <img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="BBCC Logo" style="width:52px;height:52px;border-radius:14px;object-fit:cover;border:2px solid #f59e0b;box-shadow:0 4px 12px rgba(245,158,11,.25);flex:none" onerror="this.src='/icons/icon-192.png'">
         </div>
 
         ${stuSliderHtml}
@@ -3555,10 +3567,10 @@ function openMcqBuilderModal() {
         ${due > 0 ? `<div class="card" style="border-color:#fca5a5;margin-top:8px;--i:1">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div>
-              <h3 style="margin:0 0 2px;color:#b91c1c">💰 बकाया कोचिंग फीस: ₹${due}</h3>
+              <h3 style="margin:0 0 2px;color:#b91c1c">₹ बकाया फीस (${esc(S.user.name || 'Student')}): <span class="tabular-nums">-₹${due}</span></h3>
               ${S.user.offlineDueNote ? `<div class="mut">${esc(S.user.offlineDueNote)}</div>` : ''}
             </div>
-            <button type="button" class="btn sm" id="btnPayDueFee">💳 ₹${due} जमा करें</button>
+            <button type="button" class="btn sm" id="btnPayDueFee">💳 Pay ₹${due}</button>
           </div>
         </div>` : ''}
 
@@ -4137,7 +4149,10 @@ function openMcqBuilderModal() {
       const list = res.links || [];
       const desk = isDeskAdmin();
       v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
-        ${staffTopbarHtml('🔗 Useful Links', 'सरकारी बोर्ड, एडमिट कार्ड, रिज़ल्ट और पढ़ाई से जुड़े ज़रूरी लिंक्स', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+          <h2 style="margin:0">🔗 Useful Links <span class="live-dot">● Live</span></h2>
+          <a class="btn ghost sm" href="#/dash">← Back</a>
+        </div>
         <div id="paneUlinks">
           <div class="card" style="border-color:rgba(56,189,248,.5);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;--i:0">
             <div>
@@ -4665,7 +4680,10 @@ function openMcqBuilderModal() {
       ? 'PDF नोट्स, ई-बुक और डेली सीरीज़ अपलोड, एडिट व लॉक/अनलॉक करें'
       : 'अपनी क्लास की E-Books, PDF नोट्स और सीरीज़ पढ़ें व ऐप में ऑफ़लाइन सेव करें';
     v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
-      ${staffTopbarHtml('📚 Digital E-Library &amp; Series', libSub, '<a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+        <h2 style="margin:0">📚 Digital E-Library &amp; Series <span class="live-dot">● Live</span></h2>
+        <a class="btn ghost sm" href="#/dash">← Back</a>
+      </div>
       <div class="auth-tabs" style="max-width:420px">
         <button type="button" class="on" id="libTabBooks">📕 E-Books &amp; PDFs</button>
         <button type="button" id="libTabSeries">🗂️ E-Book Series</button>
@@ -6864,8 +6882,11 @@ function openMcqBuilderModal() {
     v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
     ${desk ? staffTopbarHtml('👤 My Profile &amp; Account', 'प्रोफ़ाइल फोटो, मोबाइल, पासवर्ड, Refer &amp; Earn और Legal Pages', '<a class="btn ghost sm" href="#/dash">← Dashboard</a>') : ''}
     ${switchCard}
-    <div class="card" style="text-align:center;--i:0">${coinBadgeHtml(u.photoUrl || '', u.name, init(u.name), 'coin-lg')}
-    <h3 style="margin:0">${esc(u.name)}</h3><span class="pill r-${u.role}">${ROLE[u.role] || u.role}</span></div>
+    <div class="card" style="text-align:center;--i:0">
+      <div id="profPhotoZoom" style="display:inline-block;cursor:${u.photoUrl ? 'zoom-in' : 'default'}" title="${u.photoUrl ? 'बड़ा देखने के लिए टैप करें' : ''}">${coinBadgeHtml(u.photoUrl || '', u.name, init(u.name), 'coin-lg')}</div>
+      ${u.photoUrl ? '<div class="mut" style="font-size:.72rem;margin:-4px 0 6px">🔍 फोटो पर टैप करें बड़ा देखने के लिए</div>' : ''}
+      <h3 style="margin:0">${esc(u.name)}</h3><span class="pill r-${u.role}">${ROLE[u.role] || u.role}</span>
+    </div>
     <div class="card" style="--i:1">${kv([['Roll No.', u.roll], ['Username', u.username], ['Mobile', u.phone], ['Email', u.email], ['Session Year', u.sessionYear], ['Course', u.course], ['पिता', u.fatherName], ['पता', u.address]])}</div>
     <div class="card" style="border-color:rgba(245,197,66,.55);background:linear-gradient(135deg,rgba(245,197,66,.14),rgba(56,189,248,.08),rgba(11,20,40,.95));--i:1">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
@@ -6889,6 +6910,11 @@ function openMcqBuilderModal() {
     ${hasPerm('database_manage') ? '<div class="card" id="profDbWrap" style="--i:2"><h3>🗄️ Database Setting (Storage, Files व Cleanup)</h3><div id="profDbBody"><div class="skel"></div></div></div>' : ''}
     <button class="btn red block" id="po">🚪 Logout</button></div>`;
     bindLeftDrawerBtns(v);
+    if (u.photoUrl && $('#profPhotoZoom')) {
+      $('#profPhotoZoom').onclick = () => {
+        sheet(`<div style="text-align:center"><h3 style="margin:0 0 10px">📸 ${esc(u.name)}</h3><img src="${esc(u.photoUrl)}" alt="${esc(u.name)}" style="max-width:100%;max-height:72dvh;border-radius:16px;border:2px solid var(--gold);object-fit:contain"></div>`);
+      };
+    }
     if (hasPerm('database_manage') && $('#profDbBody')) {
       renderDatabaseSection($('#profDbBody'));
     }
