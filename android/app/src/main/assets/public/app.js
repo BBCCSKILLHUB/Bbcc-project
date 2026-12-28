@@ -1880,22 +1880,27 @@
   const libRow = (it, i) => {
     const saved = it.unlocked && isSavedInApp('book', it.id);
     const statusTag = it.unlocked
-      ? `<div class="lib-row-actions"><span class="tag open">🔓 अनलॉक</span>${it.kind !== 'link' ? `<button type="button" class="btn sm ${saved ? 'ghost' : ''}" data-app-dl="book:${esc(it.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? '✅ App Saved' : '📥 Download'}</button>` : ''}</div>`
-      : `<span class="tag lock">🔒 ₹${Number(it.price) || 0}</span>`;
-    const titleHtml = String(it.title || '').length > 26
-      ? `<div class="title-marquee-wrap"><b class="title-marquee">${esc(it.title)} &nbsp;&nbsp;•&nbsp;&nbsp; ${esc(it.title)}</b></div>`
-      : `<b>${esc(it.title)}</b>`;
-    return `<div class="row ${it.unlocked ? '' : 'ice-locked'}" data-l="${esc(it.id)}" style="--i:${i}"><div class="av" style="background:var(--card);color:inherit;font-size:1.4rem">${it.coverUrl ? `<img src="${esc(it.coverUrl)}" alt="">` : libIcon(it)}</div><div class="tx">${titleHtml}<small>${esc(it.subject || 'General')} • ${esc(it.byName)} • ${fmt(it.createdAt)}</small></div>${statusTag}</div>`;
+      ? `<span class="tag open">${ic('unlock', 'sm')} Open</span>${it.kind !== 'link' ? `<button type="button" class="btn sm ${saved ? 'ghost' : ''}" style="padding:4px 8px;font-size:.7rem;min-height:30px" data-app-dl="book:${esc(it.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? 'Saved' : ic('download', 'sm')}</button>` : ''}`
+      : `<span class="tag lock tabular-nums">${ic('lock', 'sm')} ₹${Number(it.price) || 0}</span>`;
+    const iconSvg = it.kind === 'video' ? ic('video', 'lg') : (it.kind === 'link' ? ic('link', 'lg') : ic('fileText', 'lg'));
+    return `<div class="lib-card ${it.unlocked ? '' : 'ice-locked'}" data-l="${esc(it.id)}" style="--i:${i}">
+      <div class="lib-card-ic">${it.coverUrl ? `<img src="${esc(it.coverUrl)}" alt="">` : iconSvg}</div>
+      <div class="lib-card-title">${esc(it.title)}</div>
+      <div class="lib-card-sub">${esc(it.subject || 'General')}</div>
+      <div class="lib-card-foot">${statusTag}</div>
+    </div>`;
   };
   const seriesRow = (sr, i) => {
     const saved = sr.unlocked && isSavedInApp('series', sr.id);
     const statusTag = sr.unlocked
-      ? `<div class="lib-row-actions"><span class="tag open">🔓 अनलॉक</span><button type="button" class="btn sm ${saved ? 'ghost' : ''}" data-app-dl="series:${esc(sr.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? '✅ App Saved' : '📥 Download'}</button></div>`
-      : `<span class="tag lock">🔒 ₹${Number(sr.price) || 0}</span>`;
-    const srTitleHtml = String(sr.title || '').length > 24
-      ? `<div class="title-marquee-wrap"><b class="title-marquee">✨ ${esc(sr.title)} &nbsp;&nbsp;•&nbsp;&nbsp; ✨ ${esc(sr.title)}</b></div>`
-      : `<b>✨ ${esc(sr.title)}</b>`;
-    return `<div class="row magic-series ${sr.unlocked ? '' : 'ice-locked'}" data-sr="${esc(sr.id)}" style="--i:${i}"><div class="av" style="background:rgba(245,197,66,.18);color:var(--gold);font-size:1.4rem">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : '📁'}</div><div class="tx">${srTitleHtml}<small>${esc(sr.subject || 'Series')} • 📂 ${(sr.days || []).length} फ़ाइलें / Days</small></div>${statusTag}</div>`;
+      ? `<span class="tag open">${ic('unlock', 'sm')} Open</span><button type="button" class="btn sm ${saved ? 'ghost' : ''}" style="padding:4px 8px;font-size:.7rem;min-height:30px" data-app-dl="series:${esc(sr.id)}" title="ऐप के अंदर ऑफ़लाइन सेव करें">${saved ? 'Saved' : ic('download', 'sm')}</button>`
+      : `<span class="tag lock tabular-nums">${ic('lock', 'sm')} ₹${Number(sr.price) || 0}</span>`;
+    return `<div class="lib-card magic-series ${sr.unlocked ? '' : 'ice-locked'}" data-sr="${esc(sr.id)}" style="--i:${i}">
+      <div class="lib-card-ic">${sr.coverUrl ? `<img src="${esc(sr.coverUrl)}" alt="">` : ic('folder', 'lg')}</div>
+      <div class="lib-card-title">${esc(sr.title)}</div>
+      <div class="lib-card-sub tabular-nums">${esc(sr.subject || 'Series')} • ${(sr.days || []).length} Files</div>
+      <div class="lib-card-foot">${statusTag}</div>
+    </div>`;
   };
   const enqRow = (e, i) => `<div class="row" data-eq="${esc(e.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.18);color:var(--blue)">📩</div><div class="tx"><b>${esc(e.name)} • ${esc(e.phone)}</b><small>${esc(e.studentClass)} • ${esc(e.message)} • ${fmt(e.createdAt)}</small></div><span class="tag">SMS</span></div>`;
   const cmpRow = (c, i) => `<div class="row" data-cmp="${esc(c.id)}" style="--i:${i}"><div class="av" style="background:rgba(248,113,113,.16);color:#fca5a5">🆘</div><div class="tx"><b>${esc(c.subject)}</b><small>${esc(c.studentName)} ${c.roll ? '(' + esc(c.roll) + ')' : ''} • ${esc(c.message)}</small></div>${c.status === 'resolved' ? '<span class="tag open">✅ हल</span>' : '<span class="tag lock">Open</span>'}</div>`;
@@ -4734,11 +4739,11 @@ function openMcqBuilderModal() {
       const q = $('#q').value.trim().toLowerCase();
       if (activeTab === 'books') {
         const l = books.filter((i) => !q || (i.title + ' ' + i.subject + ' ' + i.byName).toLowerCase().includes(q));
-        $('#list').innerHTML = l.length ? `<div class="${desk ? 'desk-grid-list' : ''}">${l.map(libRow).join('')}</div>` : `<div class="empty"><big>📕</big>अभी कोई बुक नहीं है।${canUpload ? '<br>＋ दबाकर नई E-Book / PDF डालें।' : ''}</div>`;
+        $('#list').innerHTML = l.length ? `<div class="lib-card-grid">${l.map(libRow).join('')}</div>` : `<div class="empty"><big>📕</big>अभी कोई बुक नहीं है।${canUpload ? '<br>＋ दबाकर नई E-Book / PDF डालें।' : ''}</div>`;
         bindRows($('#list'), [], books, [], []);
       } else {
         const l = seriesList.filter((i) => !q || (i.title + ' ' + i.subject).toLowerCase().includes(q));
-        $('#list').innerHTML = l.length ? `<div class="${desk ? 'desk-grid-list' : ''}">${l.map(seriesRow).join('')}</div>` : `<div class="empty"><big>🗂️</big>अभी कोई E-Book Series नहीं है।${canUpload ? '<br>＋ दबाकर नई Series बनाएं।' : ''}</div>`;
+        $('#list').innerHTML = l.length ? `<div class="lib-card-grid">${l.map(seriesRow).join('')}</div>` : `<div class="empty"><big>🗂️</big>अभी कोई E-Book Series नहीं है।${canUpload ? '<br>＋ दबाकर नई Series बनाएं।' : ''}</div>`;
         bindRows($('#list'), [], [], [], seriesList);
       }
     };
