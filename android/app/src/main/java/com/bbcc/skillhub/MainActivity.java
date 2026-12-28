@@ -76,8 +76,12 @@ public class MainActivity extends BridgeActivity {
                 }
             } catch (Exception ignored) { }
             String ua = webView.getSettings().getUserAgentString();
-            if (ua != null && !ua.contains("BBCCApp/")) {
-                webView.getSettings().setUserAgentString(ua + " BBCCApp/v" + vName);
+            if (ua != null) {
+                ua = ua.replace("; wv)", ")").replace(" wv)", ")");
+                if (!ua.contains("BBCCApp/")) {
+                    ua = ua + " BBCCApp/v" + vName;
+                }
+                webView.getSettings().setUserAgentString(ua);
             }
             webView.setWebViewClient(new BridgeWebViewClient(getBridge()) {
                 @Override
