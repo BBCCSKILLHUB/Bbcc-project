@@ -5522,8 +5522,10 @@ app.get(['/privacy-policy', '/privacy'], (req, res) => {
 
 <h2>3. App Permissions (ऐप परमिशन)</h2>
 <ul>
-  <li><code>INTERNET</code>: Required to sync live classes, E-Library notes, notices, and student records with <code>https://balbharticoachingcenter.onrender.com/</code>.</li>
+  <li><code>INTERNET</code> &amp; <code>ACCESS_NETWORK_STATE</code>: Required to sync live classes, E-Library notes, notices, and student records with <code>https://balbharticoachingcenter.onrender.com/</code>.</li>
   <li><code>POST_NOTIFICATIONS</code>: Optional runtime permission (Android 13+) used only to display class, exam, and institute alerts.</li>
+  <li><code>CAMERA</code> &amp; <code>RECORD_AUDIO</code>: Optional runtime permissions used only when a user joins a live class, voice/video session, CBT exam proctoring photo, or uploads a profile/document photo.</li>
+  <li><code>ACCESS_COARSE_LOCATION</code> / <code>ACCESS_FINE_LOCATION</code>: Optional runtime permission used only if the user chooses to share location in chat or check local weather.</li>
 </ul>
 
 <h2>4. Data Security &amp; Retention (डेटा सुरक्षा)</h2>

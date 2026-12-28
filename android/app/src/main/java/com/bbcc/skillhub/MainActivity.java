@@ -18,7 +18,7 @@ import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
 
-    private boolean isUpiOrExternalPaymentUrl(String url) {
+    private boolean isExternalAppOrDownloadUrl(String url) {
         if (url == null) return false;
         String lower = url.toLowerCase();
         return lower.startsWith("upi://")
@@ -28,10 +28,16 @@ public class MainActivity extends BridgeActivity {
                 || lower.startsWith("paytmmp://")
                 || lower.startsWith("bhim://")
                 || lower.startsWith("credpay://")
-                || lower.startsWith("intent://");
+                || lower.startsWith("intent://")
+                || lower.startsWith("tel:")
+                || lower.startsWith("mailto:")
+                || lower.startsWith("whatsapp://")
+                || lower.startsWith("https://wa.me/")
+                || lower.startsWith("https://api.whatsapp.com/")
+                || lower.contains(".apk");
     }
 
-    private boolean launchExternalPaymentUrl(String url) {
+    private boolean launchExternalUrl(String url) {
         try {
             Intent intent;
             if (url.toLowerCase().startsWith("intent://")) {
@@ -62,7 +68,7 @@ public class MainActivity extends BridgeActivity {
 
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
-            String vName = "1.0.1";
+            String vName = "1.0.2";
             try {
                 PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
                 if (pInfo != null && pInfo.versionName != null) {
@@ -77,8 +83,8 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                     String url = (request != null && request.getUrl() != null) ? request.getUrl().toString() : "";
-                    if (isUpiOrExternalPaymentUrl(url)) {
-                        return launchExternalPaymentUrl(url);
+                    if (isExternalAppOrDownloadUrl(url)) {
+                        return launchExternalUrl(url);
                     }
                     return super.shouldOverrideUrlLoading(view, request);
                 }
