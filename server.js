@@ -2912,6 +2912,161 @@ app.post('/api/pay/cancel', auth(), wrap(async (req, res) => {
     res.json({ ok: true, status: 'cancelled' });
 }));
 
+async function completePaymentUnlock(pay, paymentId) {
+    const u = await db.get('users', pay.userId);
+    if (!u) return { msg: 'भुगतान सफल ✅' };
+    const prevNotices = Array.isArray(u.autoNotices) ? u.autoNotices : [];
+    const newNotice = {
+        id: 'pn_' + uid(),
+        title: pay.title || 'Online Payment',
+        amount: Number(pay.amount) || 0,
+        paymentId,
+        orderId: pay.id,
+        kind: pay.kind,
+        createdAt: new Date().toISOString()
+    };
+    const autoNotices = [newNotice, ...prevNotices].slice(0, 25);
+
+    let msg = 'भुगतान सफल! सामग्री अनलॉक हो गई है 🎉';
+    if (pay.kind === 'due_fee') {
+        const rem = Math.max(0, (Number(u.offlineDueFee) || 0) - (Number(pay.amount) || 0));
+        await db.update('users', u.id, { offlineDueFee: rem, autoNotices, ...(rem === 0 ? { offlineDueNote: '' } : {}) });
+        msg = `बकाया फीस ₹${pay.amount} सफलतापूर्वक जमा हो गई है ✅`;
+        if (u.phone && /^\d{10}$/.test(digits(u.phone))) {
+            sendWaNotificationSafe(u.phone, `✅ *फीस रसीद — BBCC Skill Hub*\nनमस्ते ${u.name}, आपकी ₹${pay.amount} फीस सफलतापूर्वक जमा हो गई है।\nPayment ID: ${paymentId}`).catch(() => { });
+        }
+        notifyStaffWa(`💰 *Due Fee Paid*: ${u.name} (${u.roll || '-'}) ने ₹${pay.amount} जमा किया (${paymentId})`).catch(() => { });
+        const recipients = await getAdminAndDirectorEmails();
+        for (const toMail of recipients) {
+            sendBrevoEmail({
+                to: toMail,
+                subject: `💰 Offline Due Fee Paid: ${u.name} (₹${pay.amount})`,
+                html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px"><h2 style="color:#34d399;margin-top:0">💰 Coaching Due Fee Paid Online</h2><p><b>Student:</b> ${escHtml(u.name)} (${escHtml(u.roll || '-')})</p><p><b>Amount Paid:</b> ₹${escHtml(pay.amount)}</p><p><b>Payment ID:</b> ${escHtml(paymentId)}</p></div>`
+            }).catch(() => { });
+        }
+    } else if (pay.kind === 'series') {
+        const list = Array.isArray(u.unlockedSeries) ? u.unlockedSeries.slice() : [];
+        if (!list.includes(pay.targetId)) list.push(pay.targetId);
+        const coinSpent = Math.max(0, Number(pay.coinsToUse) || 0);
+        const nextCoins = Math.max(0, (Number(u.bbccCoins) || 0) - coinSpent);
+        await db.update('users', u.id, { unlockedSeries: list, autoNotices, bbccCoins: nextCoins });
+    } else {
+        const list = Array.isArray(u.unlockedLibrary) ? u.unlockedLibrary.slice() : [];
+        if (!list.includes(pay.targetId)) list.push(pay.targetId);
+        const coinSpent = Math.max(0, Number(pay.coinsToUse) || 0);
+        const nextCoins = Math.max(0, (Number(u.bbccCoins) || 0) - coinSpent);
+        await db.update('users', u.id, { unlockedLibrary: list, autoNotices, bbccCoins: nextCoins });
+    }
+    return { user: pub(await db.get('users', u.id)), msg };
+}
+
+app.post('/api/pay/upi-link', auth(), wrap(async (req, res) => {
+    const kind = req.body.kind === 'series' ? 'series' : (req.body.kind === 'due_fee' ? 'due_fee' : 'library');
+    let targetId = str(req.body.targetId, 80);
+    let title = '';
+    let price = 0;
+
+    if (kind === 'due_fee') {
+        targetId = req.user.id;
+        price = Math.max(0, Math.round(Number(req.user.offlineDueFee) || 0));
+        if (price <= 0) return bad(res, 'आपकी कोई बकाया फीस नहीं है');
+        title = req.user.offlineDueNote ? `Coaching Due Fee (${req.user.offlineDueNote})` : 'Offline Coaching Due Fee';
+    } else {
+        const doc = await db.get(kind, targetId);
+        if (!doc) return bad(res, 'बुक या सीरीज़ नहीं मिली', 404);
+        if (hasContentAccess(req.user, kind, doc)) return res.json({ alreadyUnlocked: true, user: pub(req.user) });
+        price = Math.max(0, Math.round(Number(doc.price) || 0));
+        if (price === 0) return res.json({ alreadyUnlocked: true, user: pub(req.user) });
+        title = doc.title;
+    }
+
+    let coinsToUse = 0;
+    let finalPrice = price;
+    if (kind !== 'due_fee' && req.body.useCoins && price > 1) {
+        const userCoins = Math.max(0, Math.round(Number(req.user.bbccCoins) || 0));
+        const maxDiscountRs = Math.min(price - 1, Math.floor(userCoins / 10));
+        if (maxDiscountRs >= 1) {
+            coinsToUse = maxDiscountRs * 10;
+            finalPrice = price - maxDiscountRs;
+        }
+    }
+
+    const { keyId, keySecret } = await getRazorpayCreds();
+    if (!keyId || !keySecret) {
+        return bad(res, 'ऑनलाइन पेमेंट गेटवे अभी उपलब्ध नहीं है। कृपया ऑफिस/Admin से संपर्क करें।', 503);
+    }
+
+    const refId = ('bbcc_' + Date.now() + '_' + crypto.randomInt(100, 999)).slice(0, 40);
+    const origin = (req.headers['x-forwarded-proto'] ? `${req.headers['x-forwarded-proto']}://${req.headers.host}` : `${req.protocol}://${req.get('host')}`);
+    const authHeader = 'Basic ' + Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+    const bodyObj = {
+        amount: finalPrice * 100,
+        currency: 'INR',
+        reference_id: refId,
+        description: (kind === 'due_fee' ? title : `Unlock: ${title}`).slice(0, 120),
+        customer: {
+            name: (req.user.name || 'Student').slice(0, 60),
+            ...(req.user.email ? { email: req.user.email } : {}),
+            ...(digits(req.user.phone).length === 10 ? { contact: '+91' + digits(req.user.phone) } : {})
+        },
+        callback_url: `${origin}/api/pay/upi-callback`,
+        callback_method: 'get'
+    };
+    const r = await fetch('https://api.razorpay.com/v1/payment_links', {
+        method: 'POST',
+        headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyObj)
+    });
+    const link = await r.json().catch(() => ({}));
+    if (!r.ok || !link.id || !link.short_url) {
+        return bad(res, (link.error && link.error.description) || 'UPI Payment Link बनाने में समस्या आई', 502);
+    }
+
+    await db.insert('payments', {
+        id: link.id,
+        referenceId: refId,
+        userId: req.user.id,
+        userName: req.user.name,
+        kind,
+        targetId,
+        title,
+        amount: finalPrice,
+        originalPrice: price,
+        coinsToUse,
+        status: 'created',
+        createdAt: new Date().toISOString()
+    });
+    res.json({ ok: true, linkId: link.id, shortUrl: link.short_url, amount: finalPrice, title });
+}));
+
+app.get('/api/pay/upi-callback', wrap(async (req, res) => {
+    const paymentId = str(req.query.razorpay_payment_id, 100);
+    const linkId = str(req.query.razorpay_payment_link_id, 100);
+    const refId = str(req.query.razorpay_payment_link_reference_id, 100);
+    const status = str(req.query.razorpay_payment_link_status, 40);
+    const sig = str(req.query.razorpay_signature, 200);
+    const { keySecret } = await getRazorpayCreds();
+    if (keySecret && linkId && refId && status && paymentId && sig) {
+        const expected = crypto.createHmac('sha256', keySecret).update(`${linkId}|${refId}|${status}|${paymentId}`).digest('hex');
+        const sigBuf = Buffer.from(String(sig), 'utf8');
+        const expBuf = Buffer.from(expected, 'utf8');
+        if (sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf)) {
+            const pay = await db.get('payments', linkId).catch(() => null);
+            if (pay) {
+                if (status === 'paid' && pay.status !== 'paid') {
+                    await db.update('payments', linkId, { status: 'paid', paymentId, paidAt: new Date().toISOString() });
+                    await completePaymentUnlock(pay, paymentId);
+                } else if (status === 'cancelled' || status === 'expired') {
+                    await db.update('payments', linkId, { status: 'cancelled', cancelledAt: new Date().toISOString() });
+                }
+                const targetHash = pay.kind === 'due_fee' ? '/#/payments' : '/#/library';
+                return res.redirect(`${targetHash}?pay_status=${encodeURIComponent(status)}`);
+            }
+        }
+    }
+    res.redirect('/#/payments');
+}));
+
 app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
     const orderId = str(req.body.razorpay_order_id, 100);
     const paymentId = str(req.body.razorpay_payment_id, 100);
@@ -2933,56 +3088,8 @@ app.post('/api/pay/verify', auth(), wrap(async (req, res) => {
     }
 
     await db.update('payments', orderId, { status: 'paid', paymentId, paidAt: new Date().toISOString() });
-
-    const u = await db.get('users', req.user.id);
-    const prevNotices = Array.isArray(u.autoNotices) ? u.autoNotices : [];
-    const newNotice = {
-        id: 'pn_' + uid(),
-        title: pay.title || 'Online Payment',
-        amount: Number(pay.amount) || 0,
-        paymentId,
-        orderId,
-        kind: pay.kind,
-        createdAt: new Date().toISOString()
-    };
-    const autoNotices = [newNotice, ...prevNotices].slice(0, 25);
-
-    let msg = 'भुगतान सफल! सामग्री अनलॉक हो गई है 🎉';
-    if (pay.kind === 'due_fee') {
-        const rem = Math.max(0, (Number(u.offlineDueFee) || 0) - (Number(pay.amount) || 0));
-        await db.update('users', u.id, { offlineDueFee: rem, autoNotices, ...(rem === 0 ? { offlineDueNote: '' } : {}) });
-        msg = `बकाया फीस ₹${pay.amount} सफलतापूर्वक जमा हो गई है ✅`;
-        if (u.phone && /^\d{10}$/.test(digits(u.phone))) {
-            sendWaNotificationSafe(u.phone, `✅ *फीस रसीद — BBCC Skill Hub*\nनमस्ते ${u.name}, आपकी ₹${pay.amount} फीस सफलतापूर्वक जमा हो गई है।\nPayment ID: ${paymentId}`).catch(() => { });
-        }
-        notifyStaffWa(`💰 *Due Fee Paid*: ${u.name} (${u.roll || '-'}) ने ₹${pay.amount} जमा किया (${paymentId})`).catch(() => { });
-        const ist = getIstNowParts();
-    const recipients = await getAdminAndDirectorEmails();
-    notifyStaffWa(`📩 *नई Admission Enquiry (${ist.date} ${ist.time} IST)*\n\n👤 *नाम:* ${name}\n📱 *मोबाइल:* ${phone}\n📚 *Class/Course:* ${enq.studentClass}\n💬 *संदेश:* ${enq.message}`).then((sentCount) => {
-        if (sentCount > 0) db.update('enquiries', enq.id, { waNotifiedAt: new Date().toISOString() }).catch(() => { });
-    }).catch(() => { });
-    sendWaNotificationSafe(phone, `🙏 नमस्ते *${name}* जी! Bal Bharti Coaching Centre में आपकी Enquiry मिल गई है। हमारी टीम जल्द आपसे संपर्क करेगी।`).catch(() => { });
-        for (const toMail of recipients) {
-            sendBrevoEmail({
-                to: toMail,
-                subject: `💰 Offline Due Fee Paid: ${u.name} (₹${pay.amount})`,
-                html: `<div style="font-family:system-ui,sans-serif;padding:18px;background:#0b1220;color:#f8fafc;border-radius:12px"><h2 style="color:#34d399;margin-top:0">💰 Coaching Due Fee Paid Online</h2><p><b>Student:</b> ${escHtml(u.name)} (${escHtml(u.roll || '-')})</p><p><b>Amount Paid:</b> ₹${escHtml(pay.amount)}</p><p><b>Payment ID:</b> ${escHtml(paymentId)}</p></div>`
-            }).catch(() => { });
-        }
-    } else if (pay.kind === 'series') {
-        const list = Array.isArray(u.unlockedSeries) ? u.unlockedSeries.slice() : [];
-        if (!list.includes(pay.targetId)) list.push(pay.targetId);
-        const coinSpent = Math.max(0, Number(pay.coinsToUse) || 0);
-        const nextCoins = Math.max(0, (Number(u.bbccCoins) || 0) - coinSpent);
-        await db.update('users', u.id, { unlockedSeries: list, autoNotices, bbccCoins: nextCoins });
-    } else {
-        const list = Array.isArray(u.unlockedLibrary) ? u.unlockedLibrary.slice() : [];
-        if (!list.includes(pay.targetId)) list.push(pay.targetId);
-        const coinSpent = Math.max(0, Number(pay.coinsToUse) || 0);
-        const nextCoins = Math.max(0, (Number(u.bbccCoins) || 0) - coinSpent);
-        await db.update('users', u.id, { unlockedLibrary: list, autoNotices, bbccCoins: nextCoins });
-    }
-    res.json({ ok: true, user: pub(await db.get('users', u.id)), message: msg });
+    const out = await completePaymentUnlock(pay, paymentId);
+    res.json({ ok: true, user: out.user, message: out.msg });
 }));
 
 // ---- BHARTI AI Assistant (Index Director Persona + Student Study PDF Reader + Live Teacher/Admin Chat)

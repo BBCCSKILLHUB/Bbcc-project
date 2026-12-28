@@ -331,70 +331,94 @@
     } catch (e) { toast(e.message, 'err'); }
   }
   async function payAndUnlock(kind, item, onDone, opts = {}) {
-    try {
-      const ord = await api('/pay/order', { method: 'POST', body: { kind, targetId: item ? item.id : '', useCoins: Boolean(opts.useCoins) } });
-      if (ord.alreadyUnlocked) {
-        S.user = ord.user || S.user;
-        toast('यह पहले से अनलॉक है ✅', 'ok');
-        if (onDone) onDone();
-        return;
-      }
-      await loadRazorpaySdk();
-      let paymentHandled = false;
-      const rz = new window.Razorpay({
-        key: ord.keyId,
-        amount: ord.amount,
-        currency: ord.currency || 'INR',
-        name: (S.cfg.site && S.cfg.site.boardTitle) || 'BBCC SKILL HUB',
-        description: kind === 'due_fee' ? ord.title : `Unlock: ${ord.title}`,
-        order_id: ord.orderId,
-        prefill: {
-          name: S.user.name || '',
-          email: S.user.email || '',
-          contact: S.user.phone || ''
-        },
-        config: {
-          display: {
-            blocks: {
-              upi: { name: 'UPI / QR (PhonePe, GPay, Paytm)', instruments: [{ method: 'upi' }] },
-              other: { name: 'Card / NetBanking / Wallet', instruments: [{ method: 'card' }, { method: 'netbanking' }, { method: 'wallet' }] }
-            },
-            sequence: ['block.upi', 'block.other'],
-            preferences: { show_default_blocks: true }
-          }
-        },
-        theme: { color: '#f5c542' },
-        modal: {
-          ondismiss: async function () {
-            if (paymentHandled) return;
-            await api('/pay/cancel', { method: 'POST', body: { orderId: ord.orderId } }).catch(() => { });
-            toast('भुगतान रद्द (Cancelled) कर दिया गया ❌', 'err');
-            if (onDone) onDone();
-          }
-        },
-        handler: async function (resp) {
-          paymentHandled = true;
-          try {
-            const ver = await api('/pay/verify', { method: 'POST', body: resp });
-            if (ver.user) S.user = ver.user;
-            toast(ver.message || 'भुगतान सफल ✅', 'ok');
-            if (onDone) onDone();
-          } catch (er) {
-            toast(er.message, 'err');
-          }
+    const ov = sheet(`<h3>💳 भुगतान का तरीका चुनें</h3>
+      <p class="mut">PhonePe, Google Pay, Paytm या QR से पेमेंट करने के लिए <b>Direct UPI</b> चुनें:</p>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+        <button type="button" class="btn block" id="payViaUpiLink" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff">📱 Direct UPI / PhonePe / GPay / QR से Pay करें</button>
+        <button type="button" class="btn ghost block" id="payViaStdModal">💳 Card / NetBanking / Wallet से Pay करें</button>
+      </div>`);
+
+    $('#payViaUpiLink', ov).onclick = async () => {
+      const b = $('#payViaUpiLink', ov); b.disabled = true; b.textContent = '⏳ UPI पेमेंट लिंक खुल रहा है...';
+      try {
+        const r = await api('/pay/upi-link', { method: 'POST', body: { kind, targetId: item ? item.id : '', useCoins: Boolean(opts.useCoins) } });
+        if (r.alreadyUnlocked) {
+          S.user = r.user || S.user;
+          ov.close();
+          toast('यह पहले से अनलॉक है ✅', 'ok');
+          if (onDone) onDone();
+          return;
         }
-      });
-      rz.on('payment.failed', async function () {
-        if (paymentHandled) return;
-        paymentHandled = true;
-        await api('/pay/cancel', { method: 'POST', body: { orderId: ord.orderId } }).catch(() => { });
-        toast('भुगतान असफल/रद्द हो गया ❌', 'err');
-        if (onDone) onDone();
-      });
-      rz.open();
-    } catch (e) {
-      toast(e.message, 'err');
-    }
+        if (r.shortUrl) {
+          ov.close();
+          location.href = r.shortUrl;
+        }
+      } catch (e) {
+        toast(e.message, 'err');
+        b.disabled = false; b.textContent = '📱 Direct UPI / PhonePe / GPay / QR से Pay करें';
+      }
+    };
+
+    $('#payViaStdModal', ov).onclick = async () => {
+      const b = $('#payViaStdModal', ov); b.disabled = true;
+      try {
+        const ord = await api('/pay/order', { method: 'POST', body: { kind, targetId: item ? item.id : '', useCoins: Boolean(opts.useCoins) } });
+        if (ord.alreadyUnlocked) {
+          S.user = ord.user || S.user;
+          ov.close();
+          toast('यह पहले से अनलॉक है ✅', 'ok');
+          if (onDone) onDone();
+          return;
+        }
+        await loadRazorpaySdk();
+        ov.close();
+        let paymentHandled = false;
+        const rz = new window.Razorpay({
+          key: ord.keyId,
+          amount: ord.amount,
+          currency: ord.currency || 'INR',
+          name: (S.cfg.site && S.cfg.site.boardTitle) || 'BBCC SKILL HUB',
+          description: kind === 'due_fee' ? ord.title : `Unlock: ${ord.title}`,
+          order_id: ord.orderId,
+          prefill: {
+            name: S.user.name || '',
+            email: S.user.email || '',
+            contact: S.user.phone || ''
+          },
+          theme: { color: '#f5c542' },
+          modal: {
+            ondismiss: async function () {
+              if (paymentHandled) return;
+              await api('/pay/cancel', { method: 'POST', body: { orderId: ord.orderId } }).catch(() => { });
+              toast('भुगतान रद्द (Cancelled) कर दिया गया ❌', 'err');
+              if (onDone) onDone();
+            }
+          },
+          handler: async function (resp) {
+            paymentHandled = true;
+            try {
+              const ver = await api('/pay/verify', { method: 'POST', body: resp });
+              if (ver.user) S.user = ver.user;
+              toast(ver.message || 'भुगतान सफल ✅', 'ok');
+              if (onDone) onDone();
+            } catch (er) {
+              toast(er.message, 'err');
+            }
+          }
+        });
+        rz.on('payment.failed', async function () {
+          if (paymentHandled) return;
+          paymentHandled = true;
+          await api('/pay/cancel', { method: 'POST', body: { orderId: ord.orderId } }).catch(() => { });
+          toast('भुगतान असफल/रद्द हो गया ❌', 'err');
+          if (onDone) onDone();
+        });
+        rz.open();
+      } catch (e) {
+        toast(e.message, 'err');
+        b.disabled = false;
+      }
+    };
   }
 
   // ------------------------------------------------------------ In-App Document & PDF Viewer (opens inside App, never jumps out)
