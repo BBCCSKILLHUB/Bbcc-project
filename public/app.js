@@ -171,11 +171,30 @@
     });
   }
 
+  window.__bbccCloseTopModal = function () {
+    const dvClose = document.getElementById('dvClose');
+    if (dvClose) { dvClose.click(); return true; }
+    const ovs = document.querySelectorAll('.ov:not(.closing)');
+    if (ovs.length) {
+      const top = ovs[ovs.length - 1];
+      if (typeof top.close === 'function') top.close();
+      else top.remove();
+      return true;
+    }
+    return false;
+  };
+  window.addEventListener('popstate', () => {
+    if (window.__bbccCloseTopModal && window.__bbccCloseTopModal()) {
+      try { history.pushState({ bbccModalGuard: 1 }, '', location.href); } catch { }
+    }
+  });
+
   function sheet(html, center = false) {
     const ov = document.createElement('div');
     ov.className = 'ov' + (center ? ' center' : '');
     ov.innerHTML = `<div class="sheet">${center ? '' : '<div class="grab"></div>'}${html}</div>`;
     document.body.appendChild(ov);
+    try { history.pushState({ bbccModal: 1 }, '', location.href); } catch { }
     bindPhotoFields(ov);
     bindCourseCombos(ov);
     ov.close = () => { ov.classList.add('closing'); ov.firstChild.classList.add('closing'); setTimeout(() => ov.remove(), 220); };
@@ -321,6 +340,7 @@
         return;
       }
       await loadRazorpaySdk();
+      let paymentHandled = false;
       const rz = new window.Razorpay({
         key: ord.keyId,
         amount: ord.amount,
@@ -333,8 +353,28 @@
           email: S.user.email || '',
           contact: S.user.phone || ''
         },
+        method: { upi: true, card: true, netbanking: true, wallet: true },
+        config: {
+          display: {
+            blocks: {
+              upi: { name: 'UPI / QR (PhonePe, GPay, Paytm)', instruments: [{ method: 'upi' }] },
+              other: { name: 'Card / NetBanking / Wallet', instruments: [{ method: 'card' }, { method: 'netbanking' }, { method: 'wallet' }] }
+            },
+            sequence: ['block.upi', 'block.other'],
+            preferences: { show_default_blocks: true }
+          }
+        },
         theme: { color: '#f5c542' },
+        modal: {
+          ondismiss: async function () {
+            if (paymentHandled) return;
+            await api('/pay/cancel', { method: 'POST', body: { orderId: ord.orderId } }).catch(() => { });
+            toast('भुगतान रद्द (Cancelled) कर दिया गया ❌', 'err');
+            if (onDone) onDone();
+          }
+        },
         handler: async function (resp) {
+          paymentHandled = true;
           try {
             const ver = await api('/pay/verify', { method: 'POST', body: resp });
             if (ver.user) S.user = ver.user;
@@ -344,6 +384,13 @@
             toast(er.message, 'err');
           }
         }
+      });
+      rz.on('payment.failed', async function () {
+        if (paymentHandled) return;
+        paymentHandled = true;
+        await api('/pay/cancel', { method: 'POST', body: { orderId: ord.orderId } }).catch(() => { });
+        toast('भुगतान असफल/रद्द हो गया ❌', 'err');
+        if (onDone) onDone();
       });
       rz.open();
     } catch (e) {
@@ -405,7 +452,7 @@
     <div class="doc-viewer-bar">
       <div class="doc-viewer-title">📖 ${esc(title || fileName || 'Document')}</div>
       <div class="doc-viewer-acts">
-        ${isPdf ? '<button type="button" class="pill-btn" id="dvZoomOut">－</button><button type="button" class="pill-btn" id="dvZoomIn">＋</button>' : ''}
+        ${(isPdf || isImg) ? '<button type="button" class="pill-btn" id="dvZoomOut">－</button><button type="button" class="pill-btn" id="dvZoomIn">＋</button>' : ''}
         ${isStudent
         ? '<span class="tag lock">🔒 View-Only (No Download)</span>'
         : `<a href="${esc(url)}" download="${esc(fileName || 'document')}" class="pill-btn" style="text-decoration:none">⬇️ Save</a>`}
@@ -439,7 +486,18 @@
     }
 
     if (isImg) {
-      body.innerHTML = `<img src="${esc(url)}" alt="${esc(title)}" draggable="false" style="max-width:100%;max-height:85dvh;object-fit:contain;border-radius:12px">`;
+      let imgScale = 1;
+      body.innerHTML = `<img id="dvImgEl" src="${esc(url)}" alt="${esc(title)}" draggable="false" style="max-width:100%;max-height:85dvh;object-fit:contain;border-radius:12px;transition:transform .15s ease">`;
+      const imgEl = $('#dvImgEl', ov);
+      const applyImgZoom = () => {
+        if (!imgEl) return;
+        body.classList.toggle('is-zoomed', imgScale > 1.05);
+        imgEl.style.maxWidth = imgScale > 1.05 ? 'none' : '100%';
+        imgEl.style.maxHeight = imgScale > 1.05 ? 'none' : '85dvh';
+        imgEl.style.width = imgScale > 1.05 ? Math.round(imgScale * 100) + '%' : '';
+      };
+      if ($('#dvZoomIn', ov)) $('#dvZoomIn', ov).onclick = () => { imgScale = Math.min(3.0, imgScale + 0.35); applyImgZoom(); };
+      if ($('#dvZoomOut', ov)) $('#dvZoomOut', ov).onclick = () => { imgScale = Math.max(1.0, imgScale - 0.35); applyImgZoom(); };
       return;
     }
 
@@ -457,9 +515,11 @@
       async function renderPdfPages() {
         const myVer = ++renderVersion;
         if (!pdfDoc) return;
-        body.innerHTML = `<div class="mut" style="font-size:.78rem">कुल पेज: ${pdfDoc.numPages} • Zoom: ${Math.round(scale * 100)}% ${isStudent ? '• 🔒 View Only' : ''}</div>`;
+        body.classList.toggle('is-zoomed', scale > 1.08);
+        body.innerHTML = `<div class="mut" style="font-size:.78rem;align-self:center">कुल पेज: ${pdfDoc.numPages} • Zoom: ${Math.round(scale * 100)}% ${isStudent ? '• 🔒 View Only' : ''}</div>`;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const fitScale = Math.max(0.6, ((body.clientWidth - 28) / 600) * scale);
+        const baseW = Math.max(280, (body.clientWidth || window.innerWidth) - 28);
+        const fitScale = Math.max(0.55, (baseW / 600) * scale);
         for (let i = 1; i <= pdfDoc.numPages; i++) {
           if (myVer !== renderVersion) return;
           const page = await pdfDoc.getPage(i);
@@ -1374,6 +1434,7 @@
     const th = typeof pickAutoTheme === 'function' ? pickAutoTheme() : { id: 'xmas', label: '🎄 Christmas Day' };
     const map = {
       xmas: '🎄 Merry Christmas! ✨',
+      newyear: '🎉 Happy New Year!',
       makar: '🪁 Happy Makar Sankranti!',
       republic: '🇮🇳 Happy Republic Day!',
       saraswati: '🌼 Happy Saraswati Puja!',
@@ -1428,7 +1489,9 @@
       ...(Array.isArray(S.cfg.teamPhotos) ? S.cfg.teamPhotos : [])
     ].filter((x) => x && x.photoUrl);
     const rightBbccLogo = coinBadgeHtml(teamSlides[0]?.photoUrl || '/icons/icon-192.png', teamSlides[0]?.name || 'BBCC Logo', 'BBCC', 'coin-hdr coin-bbcc');
-    const brandFlipHtml = `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><div class="brand-flip-3d"><b class="brand-face brand-front">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b><b class="brand-face brand-back">${esc(getThemeCelebrationText())}</b></div><span class="brand-sparkles" aria-hidden="true">🎉</span></div>`;
+    const brandFlipHtml = r === 'student'
+      ? `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><b style="color:var(--gold);font-size:1rem;white-space:nowrap">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b></div>`
+      : `<div class="brand-celebrate" title="${esc(site.boardTitle || 'BBCC SKILL HUB')}"><div class="brand-flip-3d"><b class="brand-face brand-front">${esc(site.boardTitle || 'BBCC SKILL HUB')}</b><b class="brand-face brand-back">${esc(getThemeCelebrationText())}</b></div><span class="brand-sparkles" aria-hidden="true">🎉</span></div>`;
     const rel = getAppReleaseInfo();
     const uaVerMatch = (navigator.userAgent || '').match(/BBCCApp\/v?([0-9.]+)/i);
     const installedApkVer = uaVerMatch ? uaVerMatch[1] : '1.0.0';
@@ -1458,16 +1521,39 @@
       };
     }
     if ($('#hdrBellBtn')) {
-      $('#hdrBellBtn').onclick = () => {
+      $('#hdrBellBtn').onclick = async () => {
         const notices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
         const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
         const ov = sheet(`<h3>🔔 Notifications &amp; Alerts</h3>
         ${S.user.specialNotice ? `<div class="card" style="border-color:rgba(245,197,66,.55)"><b>📢 विशेष नोटिस:</b><div style="margin-top:4px;color:#fef3c7">${esc(S.user.specialNotice)}</div></div>` : ''}
         ${due > 0 ? `<div class="card" style="border-color:rgba(248,113,113,.55)"><b>💰 बकाया फीस: ₹${due}</b><div class="mut">${esc(S.user.offlineDueNote || 'Coaching Fee')}</div></div>` : ''}
+        <div id="bellPushList"><div class="mut" style="font-size:.8rem;margin-bottom:8px">⏳ नवीनतम अलर्ट लोड हो रहे हैं...</div></div>
         ${notices.length ? notices.slice(0, 6).map((n) => `<div class="card" style="padding:10px"><b>✅ ₹${esc(n.amount)} — ${esc(n.title)}</b><div class="mut" style="font-size:.74rem">${fmt(n.createdAt)}</div></div>`).join('') : ''}
-        ${!S.user.specialNotice && due === 0 && !notices.length ? '<div class="empty"><big>🔔</big>अभी कोई नया अलर्ट नहीं है</div>' : ''}
-        ${('Notification' in window && Notification.permission !== 'granted') ? '<button type="button" class="btn block" id="bellEnablePushBtn">🔔 Push Notification चालू करें</button>' : ''}`);
+        ${('Notification' in window && Notification.permission !== 'granted' && !window.Capacitor) ? '<button type="button" class="btn block" id="bellEnablePushBtn">🔔 Push Notification चालू करें</button>' : ''}`);
         if ($('#bellEnablePushBtn', ov)) $('#bellEnablePushBtn', ov).onclick = async () => { await subscribePushIfPossible(true); ov.close(); };
+        try {
+          const nr = await api('/notifications/my');
+          const pushList = Array.isArray(nr.notifications) ? nr.notifications : [];
+          const box = $('#bellPushList', ov);
+          if (box) {
+            box.innerHTML = pushList.length
+              ? pushList.map((n, idx) => `<div class="card" data-bell-go="${idx}" style="padding:10px;cursor:pointer;border-color:rgba(56,189,248,.42)"><b>🔔 ${esc(n.title)}</b><div style="font-size:.82rem;margin-top:3px;color:#e2e8f0">${esc(n.body)}</div><div class="mut" style="font-size:.72rem;margin-top:4px">${esc(n.from || 'BBCC')} • ${fmt(n.createdAt)} ${n.url ? '• <span style="color:var(--sky)">खोलें ➔</span>' : ''}</div></div>`).join('')
+              : (!S.user.specialNotice && due === 0 && !notices.length ? '<div class="empty"><big>🔔</big>अभी कोई नया अलर्ट नहीं है</div>' : '');
+            box.querySelectorAll('[data-bell-go]').forEach((el) => {
+              el.onclick = () => {
+                const n = pushList[Number(el.dataset.bellGo)];
+                if (n && n.url) {
+                  ov.close();
+                  const h = n.url.includes('#/') ? ('#/' + n.url.split('#/')[1]) : (n.url.startsWith('#/') ? n.url : '');
+                  if (h) { location.hash = h; go(); }
+                }
+              };
+            });
+          }
+        } catch {
+          const box = $('#bellPushList', ov);
+          if (box) box.innerHTML = '';
+        }
       };
     }
     if ($('#hdrRefreshBtn')) {
@@ -1784,7 +1870,15 @@
   };
   const enqRow = (e, i) => `<div class="row" data-eq="${esc(e.id)}" style="--i:${i}"><div class="av" style="background:rgba(56,189,248,.18);color:var(--blue)">📩</div><div class="tx"><b>${esc(e.name)} • ${esc(e.phone)}</b><small>${esc(e.studentClass)} • ${esc(e.message)} • ${fmt(e.createdAt)}</small></div><span class="tag">SMS</span></div>`;
   const cmpRow = (c, i) => `<div class="row" data-cmp="${esc(c.id)}" style="--i:${i}"><div class="av" style="background:rgba(248,113,113,.16);color:#fca5a5">🆘</div><div class="tx"><b>${esc(c.subject)}</b><small>${esc(c.studentName)} ${c.roll ? '(' + esc(c.roll) + ')' : ''} • ${esc(c.message)}</small></div>${c.status === 'resolved' ? '<span class="tag open">✅ हल</span>' : '<span class="tag lock">Open</span>'}</div>`;
-  const payRow = (p, i) => `<div class="row" style="cursor:default;--i:${i}"><div class="av" style="background:${p.status === 'paid' ? 'rgba(52,211,153,.18);color:var(--ok)' : 'rgba(245,197,66,.16);color:var(--gold)'}">${p.status === 'paid' ? '✅' : '⏳'}</div><div class="tx"><b>${esc(p.userName || 'Student')} • ₹${esc(p.amount)}</b><small>${esc(p.title || p.kind)}${p.paymentId ? ' • ' + esc(p.paymentId) : ''} • ${fmt(p.paidAt || p.createdAt)}</small></div><span class="tag ${p.status === 'paid' ? 'open' : 'lock'}">${p.status === 'paid' ? 'Paid' : 'Pending'}</span></div>`;
+  const payRow = (p, i) => {
+    const isPaid = p.status === 'paid';
+    const isCanc = p.status === 'cancelled' || p.status === 'failed';
+    const bg = isPaid ? 'rgba(52,211,153,.18);color:var(--ok)' : (isCanc ? 'rgba(248,113,113,.18);color:var(--bad)' : 'rgba(245,197,66,.16);color:var(--gold)');
+    const ico = isPaid ? '✅' : (isCanc ? '❌' : '⏳');
+    const tagCls = isPaid ? 'open' : (isCanc ? 'off' : 'lock');
+    const tagLbl = isPaid ? 'Paid' : (isCanc ? 'Cancelled' : 'Pending');
+    return `<div class="row" style="cursor:default;--i:${i}"><div class="av" style="background:${bg}">${ico}</div><div class="tx"><b>${esc(p.userName || 'Student')} • ₹${esc(p.amount)}</b><small>${esc(p.title || p.kind)}${p.paymentId ? ' • ' + esc(p.paymentId) : ''} • ${fmt(p.paidAt || p.cancelledAt || p.createdAt)}</small></div><span class="tag ${tagCls}">${tagLbl}</span></div>`;
+  };
 
   function openStudentHelpSheet() {
     openBhartiChat();
@@ -3626,10 +3720,11 @@ function openComplaintModal() {
             const sum = $('#instUsersSum');
             const box = $('#instUsersList');
             const list = ir.installs || [];
-            if (sum) sum.textContent = `App Installed: ${ir.appCount || 0} • कुल Active डिवाइस: ${ir.total || 0} (Latest: ${ir.appVersion || 'v30'})`;
+            const apkUsers = list.filter((x) => x.isApk || x.platform === 'Android APK');
+            if (sum) sum.textContent = `📱 APK Installed: ${apkUsers.length} • App Mode: ${ir.appCount || 0} • कुल Active: ${ir.total || 0}`;
             if (box) {
               box.innerHTML = list.length ? list.map((x) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(148,163,184,.16);font-size:.82rem">
-                <div style="min-width:0"><b>${esc(x.name || 'Guest')}</b> <small class="mut">(${esc(x.roll || x.role || 'guest')})</small><div class="mut" style="font-size:.72rem">${esc(x.platform || '')} • ${x.mode === 'app' ? '📱 Installed App' : '🌐 Web'} • ${esc(x.appVersion || '')}</div></div>
+                <div style="min-width:0"><b>${esc(x.name || 'Guest')}</b> <small class="mut">(${esc(x.roll || x.role || 'guest')})</small> ${x.isApk || x.platform === 'Android APK' ? `<span class="tag open" style="font-size:.64rem">📱 APK ${esc(x.apkVersion || '')}</span>` : ''}<div class="mut" style="font-size:.72rem">${esc(x.platform || '')} • ${x.mode === 'app' ? '📱 Installed App' : '🌐 Web'} • ${esc(x.appVersion || '')}</div></div>
                 <span class="mut" style="font-size:.68rem;flex:none">${fmt(x.lastSeenAt || x.installedAt)}</span>
               </div>`).join('') : '<div class="mut" style="font-size:.8rem">अभी कोई डिवाइस रिकॉर्ड नहीं हुआ है।</div>';
             }
@@ -6053,10 +6148,13 @@ function openComplaintModal() {
                     ${fld('batchName', '2. Class / Batch का नाम *', '', 'text', 'required maxlength="100" placeholder="जैसे: 10th Crash Course / 9th Foundation"')}
                     ${fld('classTime', '3. Daily Class Time (IST) *', '08:00', 'time', 'required')}
                   </div>
+                  ${fld('reminderMinutes', '⏰ Class से कितने मिनट पहले SMS जाए (कॉमा से अलग लिखें, जैसे 30, 10 या 45, 15, 5)', clsDefs.reminderMinutes || '30, 10', 'text', 'required maxlength="60" placeholder="30, 10"')}
                   <label>📢 कक्षा सूचना (ON Template)</label>
-                  <textarea name="onTemplate" rows="5" required maxlength="2500">${esc(clsDefs.onTemplate || '')}</textarea>
+                  <textarea name="onTemplate" rows="4" required maxlength="2500">${esc(clsDefs.onTemplate || '')}</textarea>
                   <label>🚫 अवकाश सूचना (OFF Template)</label>
-                  <textarea name="offTemplate" rows="4" required maxlength="2500">${esc(clsDefs.offTemplate || '')}</textarea>
+                  <textarea name="offTemplate" rows="3" required maxlength="2500">${esc(clsDefs.offTemplate || '')}</textarea>
+                  <label>📵 जवाब न मिलने पर SMS Template (No-Reply Fallback)</label>
+                  <textarea name="pendingTemplate" rows="4" required maxlength="2500">${esc(clsDefs.pendingTemplate || '')}</textarea>
                   <button type="submit" class="btn block owa-btn" id="btnSaveClsSched">💾 Daily Class Schedule Set &amp; Test SMS भेजें</button>
                 </form>
               </div>
@@ -6065,14 +6163,16 @@ function openComplaintModal() {
                 <h3 style="margin:0 0 8px">📋 Active Class Schedules (${classSchedules.length})</h3>
                 ${classSchedules.length ? classSchedules.map((cs) => {
                   const stToday = cs.todayStatusDate === (auto.istNow && auto.istNow.date) ? (cs.todayStatus || 'pending') : 'pending';
+                  const remTxt = (Array.isArray(cs.reminderMinutes) && cs.reminderMinutes.length ? cs.reminderMinutes : [30, 10]).map((m) => m + 'm').join(', ');
                   return `<div style="border-top:1px solid #2a3942;padding:10px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                     <div style="min-width:0;flex:1">
                       <b>${esc(cs.batchName)}</b> <span class="tag ${stToday === 'on' ? 'open' : (stToday === 'off' ? 'off' : '')}">${stToday.toUpperCase()}</span>
-                      <div class="mut" style="font-size:.74rem">👥 ${esc(cs.groupName)} • 🕒 रोज़ ${esc(cs.classTime)} IST (30m व 10m पहले)</div>
+                      <div class="mut" style="font-size:.74rem">👥 ${esc(cs.groupName)} • 🕒 रोज़ ${esc(cs.classTime)} IST (${esc(remTxt)} पहले)</div>
                     </div>
                     <div style="display:flex;gap:5px;flex-wrap:wrap">
-                      <button type="button" class="btn sm owa-btn" data-cls-act="${esc(cs.id)}:on">✅ ON भेजें</button>
-                      <button type="button" class="btn ghost sm" data-cls-act="${esc(cs.id)}:off">🚫 OFF भेजें</button>
+                      <button type="button" class="btn sm owa-btn" data-cls-act="${esc(cs.id)}:on">✅ ON</button>
+                      <button type="button" class="btn ghost sm" data-cls-act="${esc(cs.id)}:off">🚫 OFF</button>
+                      <button type="button" class="btn ghost sm" data-cls-edit="${esc(cs.id)}">✏️ Edit</button>
                       <button type="button" class="btn red sm" data-cls-del="${esc(cs.id)}">🗑️</button>
                     </div>
                   </div>`;
@@ -6437,8 +6537,10 @@ function openComplaintModal() {
                 groupName: String(groupName || '').trim(),
                 batchName: String(fd.get('batchName') || ''),
                 classTime: String(fd.get('classTime') || ''),
+                reminderMinutes: String(fd.get('reminderMinutes') || '30, 10'),
                 onTemplate: String(fd.get('onTemplate') || ''),
-                offTemplate: String(fd.get('offTemplate') || '')
+                offTemplate: String(fd.get('offTemplate') || ''),
+                pendingTemplate: String(fd.get('pendingTemplate') || '')
               }
             });
             toast(`Class Schedule सेट हो गया ✅ (Test SMS Sent: ${out.testSent || 0})`, 'ok');
@@ -6450,6 +6552,29 @@ function openComplaintModal() {
           }
         };
       }
+      v.querySelectorAll('[data-cls-edit]').forEach((b) => {
+        b.onclick = () => {
+          const cs = classSchedules.find((x) => x.id === b.dataset.clsEdit);
+          if (!cs) return;
+          const remVal = (Array.isArray(cs.reminderMinutes) && cs.reminderMinutes.length ? cs.reminderMinutes : [30, 10]).join(', ');
+          const ov = sheet(`<h3>✏️ Class Alert Edit: ${esc(cs.batchName)}</h3><form>
+            ${fld('batchName', 'Batch नाम', cs.batchName, 'text', 'required maxlength="100"')}
+            ${fld('classTime', 'Daily Class Time (IST)', cs.classTime, 'time', 'required')}
+            ${fld('reminderMinutes', '⏰ कितने मिनट पहले SMS जाए (जैसे 30, 10)', remVal, 'text', 'required maxlength="60"')}
+            <label>📢 कक्षा सूचना (ON Template)</label><textarea name="onTemplate" rows="4" required maxlength="2500">${esc(cs.onTemplate || clsDefs.onTemplate || '')}</textarea>
+            <label>🚫 अवकाश सूचना (OFF Template)</label><textarea name="offTemplate" rows="3" required maxlength="2500">${esc(cs.offTemplate || clsDefs.offTemplate || '')}</textarea>
+            <label>📵 जवाब न मिलने पर SMS Template (No-Reply Fallback)</label><textarea name="pendingTemplate" rows="4" required maxlength="2500">${esc(cs.pendingTemplate || clsDefs.pendingTemplate || '')}</textarea>
+            <button type="submit" class="btn block">💾 अपडेट Save करें</button>
+          </form>`);
+          onForm(ov, async (d) => {
+            await api('/openwa/class-schedules/' + encodeURIComponent(cs.id), { method: 'PUT', body: d });
+            ov.close();
+            toast('Class Alert अपडेट हो गया ✅', 'ok');
+            owaTab = 'classalert';
+            loadOpenWa();
+          });
+        };
+      });
       v.querySelectorAll('[data-cls-act]').forEach((b) => {
         b.onclick = async () => {
           const [id, status] = String(b.dataset.clsAct || '').split(':');
@@ -6605,10 +6730,13 @@ Code: ${code}
           toast(`🔔 ${ttl}${bdy}`, 'ok');
         });
         capPush.addListener('pushNotificationActionPerformed', (act) => {
-          const u = act && act.notification && act.notification.data && act.notification.data.url;
-          if (u && typeof u === 'string' && u.startsWith('#/')) {
-            location.hash = u;
-            go();
+          const rawUrl = act && act.notification && act.notification.data && act.notification.data.url;
+          if (rawUrl && typeof rawUrl === 'string') {
+            const h = rawUrl.includes('#/') ? ('#/' + rawUrl.split('#/')[1]) : (rawUrl.startsWith('#/') ? rawUrl : (rawUrl.startsWith('/') ? ('#' + rawUrl) : ''));
+            if (h) {
+              location.hash = h;
+              go();
+            }
           }
         });
       }
@@ -8152,11 +8280,14 @@ Code: ${code}
   function reportAppInstall(forceMode) {
     try {
       const ua = navigator.userAgent || '';
-      const plat = /android/i.test(ua) ? 'Android' : (/iphone|ipad/i.test(ua) ? 'iOS' : 'Desktop/Web');
+      const isApk = Boolean(window.Capacitor) || /BBCCApp/i.test(ua);
+      const apkVerMatch = ua.match(/BBCCApp\/v?([0-9.]+)/i);
+      const apkVersion = apkVerMatch ? apkVerMatch[1] : (isApk ? '1.0.1' : '');
+      const plat = isApk ? 'Android APK' : (/android/i.test(ua) ? 'Android' : (/iphone|ipad/i.test(ua) ? 'iOS' : 'Desktop/Web'));
       const mode = forceMode || (isAppMode() ? 'app' : 'web');
       api('/app/install', {
         method: 'POST',
-        body: { deviceId: getDeviceId(), mode, platform: plat, appVersion: (S.cfg && S.cfg.appVersion) || 'v30' }
+        body: { deviceId: getDeviceId(), mode, isApk, apkVersion, platform: plat, appVersion: (S.cfg && S.cfg.appVersion) || 'v30' }
       }).catch(() => { });
     } catch { }
   }
@@ -8200,8 +8331,9 @@ Code: ${code}
     const d = now.getDate();      // 1-31
     const y = now.getFullYear();
     const md = m * 100 + d;
-    // Upcoming festival windows start 5–7 days BEFORE the festival date
-    if (md >= 1220 || md <= 102) return { id: 'xmas', label: '🎄 Christmas & New Year Theme' };
+    // Festival windows end 1 day after the festival date and automatically move to the next theme
+    if (md >= 1220 && md <= 1226) return { id: 'xmas', label: '🎄 Christmas Theme' };
+    if (md >= 1227 || md <= 103) return { id: 'newyear', label: '🎉 Happy New Year Theme' };
     if (md >= 108 && md <= 115) return { id: 'makar', label: '🪁 Makar Sankranti Theme' };
     if (md >= 120 && md <= 126) return { id: 'republic', label: '🇮🇳 Republic Day Theme' };
     if (md >= 128 && md <= 205) return { id: 'saraswati', label: '🌼 Saraswati Puja Theme' };

@@ -239,9 +239,10 @@ label{display:block;font-size:.78rem;color:var(--mut);margin:0 0 4px 4px}
 .doc-viewer-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:#0b1428;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .doc-viewer-title{font-weight:700;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw;color:var(--gold)}
 .doc-viewer-acts{display:flex;align-items:center;gap:6px}
-.doc-viewer-body{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:12px;gap:12px;background:#030712;-webkit-overflow-scrolling:touch}
+.doc-viewer-body{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:12px;gap:12px;background:#030712;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom}
+.doc-viewer-body.is-zoomed{align-items:flex-start}
 .doc-viewer-body.no-save-doc,.doc-viewer-body.no-save-doc *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.doc-viewer-body canvas{max-width:100%;height:auto;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.55);background:#fff;-webkit-user-drag:none}
+.doc-viewer-body canvas{max-width:none;flex:none;margin:0 auto;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.55);background:#fff;-webkit-user-drag:none}
 .doc-viewer-body iframe{width:100%;height:100%;min-height:78dvh;border:0;border-radius:12px;background:#fff}
 
 /* Magical Sparkling Animation for Running E-Book Series */
@@ -405,6 +406,7 @@ body:not(.site-mode) .bharti-fab{bottom:calc(var(--nav) + 12px + env(safe-area-i
 .theme-fx-canvas{position:fixed;inset:0;width:100vw;height:100dvh;z-index:0;pointer-events:none;opacity:.65;mix-blend-mode:screen}
 .theme-auto-pill{position:fixed;left:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:40;padding:4px 10px;border-radius:999px;font-size:.66rem;font-weight:700;background:rgba(5,11,24,.72);border:1px solid var(--gold);color:var(--gold);backdrop-filter:blur(8px);pointer-events:none;opacity:.88}
 body.site-mode .theme-auto-pill{bottom:12px}
+body.no-tabs .theme-auto-pill{display:none!important}
 html[data-theme="xmas"]{--bg:#061410;--gold:#fbbf24;--gold2:#ef4444;--blue:#34d399}
 html[data-theme="xmas"] .bg{background:radial-gradient(1100px 680px at 50% -10%,#0f3d2e 0,transparent 60%),var(--bg)}
 html[data-theme="makar"]{--bg:#091426;--gold:#fb923c;--gold2:#facc15;--blue:#38bdf8}

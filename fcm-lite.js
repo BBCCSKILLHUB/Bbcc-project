@@ -97,8 +97,7 @@ function buildFcmMessage(token, payloadObj) {
           sound: 'default',
           notification_priority: 'PRIORITY_MAX',
           default_vibrate_timings: true,
-          tag,
-          click_action: 'OPEN_BBCC_TARGET'
+          tag
         }
       },
       apns: {

@@ -29,7 +29,7 @@ public class MainActivity extends BridgeActivity {
 
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
-            String vName = "1.0.0";
+            String vName = "1.0.1";
             try {
                 PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
                 if (pInfo != null && pInfo.versionName != null) {
@@ -46,13 +46,22 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void handleOnBackPressed() {
                 WebView wv = getBridge() != null ? getBridge().getWebView() : null;
-                if (wv != null && wv.canGoBack()) {
-                    wv.goBack();
+                if (wv == null) {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
                     return;
                 }
-                setEnabled(false);
-                getOnBackPressedDispatcher().onBackPressed();
-                setEnabled(true);
+                wv.evaluateJavascript("(function(){return Boolean(window.__bbccCloseTopModal&&window.__bbccCloseTopModal())})()", res -> {
+                    if ("true".equals(res)) return;
+                    if (wv.canGoBack()) {
+                        wv.goBack();
+                        return;
+                    }
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                });
             }
         });
     }
