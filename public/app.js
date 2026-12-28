@@ -4363,7 +4363,7 @@ function openMcqBuilderModal() {
         <datalist id="bbccCourseDl"><option value="BSEB Class 10th (Matric)"><option value="BSEB Class 9th"><option value="BSEB Class 12th Arts"><option value="Class 1st to 8th"><option value="B.A."></datalist>
         <button type="button" class="btn sm" id="btnBulkYearUpdate">🔄 Filtered को अपडेट करें</button>
       </div>` : ''}
-      <div id="list" class="${canUpload ? 'lib-pb-fab' : ''}">${skel}</div>
+      <div id="list" class="${canManage ? 'lib-pb-fab' : ''}">${skel}</div>
     </div>${canManage ? '<button class="btn fab" id="add">＋</button>' : ''}`;
     bindLeftDrawerBtns(v);
     let all = [];
@@ -8469,7 +8469,7 @@ Code: ${code}
       if (S.token) { try { S.user = (await api('/me')).user; } catch { } }
       if (typeof window.__reloadActiveView === 'function') window.__reloadActiveView();
     });
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && navigator.serviceWorker) {
       navigator.serviceWorker.addEventListener('message', (ev) => {
         if (ev.data && ev.data.type === 'PUSH_NAV' && ev.data.url && S.user) {
           const u = String(ev.data.url);
