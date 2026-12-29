@@ -6046,10 +6046,44 @@ function openMcqBuilderModal() {
           </div>
           <p class="mut" style="font-size:.76rem;margin-bottom:10px">🛡️ सुरक्षा: आपका वर्तमान Admin लॉगिन अकाउंट कभी डिलीट नहीं होगा।</p>
           <button type="button" class="btn red block" id="btnRunDbClear">🗑️ चयनित डेटाबेस डेटा खाली करें</button>
+          <div class="divider" style="margin-top:14px">🧹 Unused / फालतू Data Cleanup (Preview → Confirm)</div>
+          <p class="mut" style="font-size:.76rem;margin:0 0 8px">यह पहले सिर्फ <b>Preview</b> दिखाएगा (कोई live data delete नहीं होगा): active collections के अलावा extra/पुरानी collections (जैसे <code>jobs</code>) और किसी भी record से न जुड़ी orphan files.</p>
+          <button type="button" class="btn ghost block" id="btnPreviewUnusedDb">🔍 Unused / Junk Data Preview देखें</button>
+          <div id="dbUnusedPreviewBox" style="margin-top:8px"></div>
         `;
           sBox.querySelectorAll('[data-open-col]').forEach((btn) => {
             btn.onclick = () => openDbFolderModal(btn.dataset.openDb, btn.dataset.openLbl, btn.dataset.openCol);
           });
+          if ($('#btnPreviewUnusedDb', sBox)) $('#btnPreviewUnusedDb', sBox).onclick = async () => {
+            const pBox = $('#dbUnusedPreviewBox', sBox);
+            const btn = $('#btnPreviewUnusedDb', sBox);
+            btn.disabled = true; btn.textContent = 'स्कैन हो रहा है...';
+            try {
+              const r = await api('/admin/db-cleanup-unused', { method: 'POST', body: { dryRun: true } });
+              const totCols = (r.unusedMongoCols?.length || 0) + (r.unusedJsonCols?.length || 0);
+              const totOrph = (r.mongoOrphanFiles?.length || 0) + (r.jsonOrphanFiles?.length || 0);
+              if (!totCols && !totOrph) {
+                pBox.innerHTML = `<div class="tag open" style="display:inline-block">✅ दोनों Database एकदम साफ हैं — कोई extra collection या orphan file नहीं मिली!</div>`;
+                return;
+              }
+              pBox.innerHTML = `<div class="card" style="margin:6px 0 0;border-color:rgba(245,158,11,.5);font-size:.8rem">
+                <div><b>MongoDB Unused Collections:</b> ${r.unusedMongoCols?.length ? r.unusedMongoCols.map((c) => `${esc(c.name)} (${c.count})`).join(', ') : 'None ✅'}</div>
+                <div><b>JSON DB Unused Collections:</b> ${r.unusedJsonCols?.length ? r.unusedJsonCols.map((c) => `${esc(c.name)} (${c.count})`).join(', ') : 'None ✅'}</div>
+                <div><b>MongoDB Orphan Files:</b> ${r.mongoOrphanFiles?.length || 0} • <b>JSON Orphan Files:</b> ${r.jsonOrphanFiles?.length || 0}</div>
+                <button type="button" class="btn red block" id="btnConfirmUnusedDb" style="margin-top:8px">🧹 हाँ, सिर्फ यही Unused / Orphan Data Delete करें</button>
+              </div>`;
+              $('#btnConfirmUnusedDb', pBox).onclick = async () => {
+                if (!confirm('Confirm करें: सिर्फ ऊपर दिख रही unused collections और orphan files ही delete होंगी। Live data सुरक्षित रहेगा।')) return;
+                const cb = $('#btnConfirmUnusedDb', pBox); cb.disabled = true; cb.textContent = 'साफ किया जा रहा है...';
+                try {
+                  const dr = await api('/admin/db-cleanup-unused', { method: 'POST', body: { dryRun: false } });
+                  toast(dr.message || 'Cleanup पूरा हुआ ✅', 'ok');
+                  await loadDbStats();
+                } catch (e2) { toast(e2.message, 'err'); cb.disabled = false; cb.textContent = '🧹 हाँ, सिर्फ यही Unused / Orphan Data Delete करें'; }
+              };
+            } catch (er) { toast(er.message, 'err'); }
+            finally { btn.disabled = false; btn.textContent = '🔍 Unused / Junk Data Preview देखें'; }
+          };
           $('#btnRunDbClear', sBox).onclick = async () => {
             const dbTarget = $('#dbClearTarget', sBox).value;
             const collections = Array.from(sBox.querySelectorAll('.db-chk-col:checked')).map((c) => c.value);

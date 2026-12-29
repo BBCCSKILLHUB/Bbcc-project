@@ -152,7 +152,7 @@ function envRoleForEmail(email) {
 // ---------------------------------------------------------------- realtime SSE sync & storage
 const sseClients = new Set();
 const ssePeers = new Map();
-const SSE_BROADCAST_COLS = new Set(['library', 'series', 'settings', 'useful_links', 'jobs', 'mcq_test', 'mcq_tests', 'live_class', 'live_sig', 'app_update', 'push_alert', 'bharti_live_req', 'bharti_chats', 'complaints', 'enquiries', 'payments', 'users']);
+const SSE_BROADCAST_COLS = new Set(['library', 'series', 'settings', 'useful_links', 'mcq_test', 'mcq_tests', 'live_class', 'live_sig', 'app_update', 'push_alert', 'bharti_live_req', 'bharti_chats', 'complaints', 'enquiries', 'payments', 'users']);
 function emitToUser(userId, obj) {
     let delivered = 0;
     const target = String(userId || '');
@@ -195,8 +195,8 @@ const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
 const APP_VERSION = 'v42';
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'app_notifications', 'useful_links', 'jobs', 'wa_messages', 'wa_campaigns', 'wa_student_records', 'wa_class_schedules', 'referrals'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], app_notifications: [], useful_links: [], jobs: [], wa_messages: [], wa_campaigns: [], wa_student_records: [], wa_class_schedules: [], referrals: [] };
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'app_notifications', 'useful_links', 'wa_messages', 'wa_campaigns', 'wa_student_records', 'wa_class_schedules', 'referrals'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], app_notifications: [], useful_links: [], wa_messages: [], wa_campaigns: [], wa_student_records: [], wa_class_schedules: [], referrals: [] };
 let __cfgCache = { data: null, exp: 0 };
 let mongo = null;
 let saveTimer = null;
@@ -2742,6 +2742,92 @@ app.post('/api/admin/db-clear', authStaffPerm('database_manage'), wrap(async (re
     res.json({ ok: true, cleared, message: `चयनित डेटाबेस साफ कर दिया गया (${cleared} रिकॉर्ड हटाए गए)` });
 }));
 
+// ---- Safe Unused Collections & Orphan Files Cleanup (Preview dryRun -> Confirm)
+app.post('/api/admin/db-cleanup-unused', authStaffPerm('database_manage'), wrap(async (req, res) => {
+    const dryRun = req.body.dryRun !== false;
+    const activeSet = new Set([...COLS, 'wa_wishes']);
+    const refCols = ['users', 'library', 'series', 'settings', 'useful_links', 'wa_wishes', 'wa_campaigns', 'mcq_tests', 'complaints', 'bharti_chats'];
+    const refChunks = [];
+    for (const rc of refCols) {
+        try {
+            const rows = await db.all(rc);
+            if (rows && rows.length) refChunks.push(JSON.stringify(rows));
+        } catch { }
+    }
+    const refBlob = refChunks.join('\n');
+
+    const unusedMongoCols = [];
+    let mongoOrphanFiles = [];
+    let mongoDropped = 0;
+    let mongoOrphansDeleted = 0;
+    if (mongo) {
+        try {
+            const list = await mongo.listCollections().toArray();
+            for (const c of list) {
+                const nm = String(c.name || '');
+                if (!nm || nm.startsWith('system.') || activeSet.has(nm)) continue;
+                const cnt = await mongo.collection(nm).countDocuments().catch(() => 0);
+                unusedMongoCols.push({ name: nm, count: cnt });
+                if (!dryRun) {
+                    await mongo.collection(nm).drop().catch(() => { });
+                    mongoDropped++;
+                }
+            }
+            const fDocs = await mongo.collection('files').find({}, { projection: { id: 1, name: 1, isPublicAsset: 1, size: 1 } }).toArray().catch(() => []);
+            mongoOrphanFiles = fDocs.filter((f) => f && f.id && !f.isPublicAsset && !refBlob.includes(String(f.id)));
+            if (!dryRun && mongoOrphanFiles.length) {
+                const ids = mongoOrphanFiles.map((f) => f.id);
+                const r = await mongo.collection('files').deleteMany({ id: { $in: ids } }).catch(() => ({ deletedCount: 0 }));
+                mongoOrphansDeleted = r.deletedCount || 0;
+            }
+        } catch (e) { /* ignore */ }
+    }
+
+    const unusedJsonCols = [];
+    let jsonDropped = 0;
+    let jsonOrphanFiles = [];
+    let jsonOrphansDeleted = 0;
+    for (const k of Object.keys(mem || {})) {
+        if (activeSet.has(k)) continue;
+        const cnt = Array.isArray(mem[k]) ? mem[k].length : 0;
+        unusedJsonCols.push({ name: k, count: cnt });
+        if (!dryRun) {
+            delete mem[k];
+            jsonDropped++;
+        }
+    }
+    if (Array.isArray(mem.files)) {
+        jsonOrphanFiles = mem.files.filter((f) => f && f.id && !f.isPublicAsset && !refBlob.includes(String(f.id)));
+        if (!dryRun && jsonOrphanFiles.length) {
+            const dropIds = new Set(jsonOrphanFiles.map((f) => f.id));
+            const before = mem.files.length;
+            mem.files = mem.files.filter((f) => !dropIds.has(f.id));
+            jsonOrphansDeleted = before - mem.files.length;
+        }
+    }
+    if (!dryRun && (jsonDropped > 0 || jsonOrphansDeleted > 0)) {
+        save();
+    }
+    res.json({
+        ok: true,
+        dryRun,
+        activeCollections: [...activeSet],
+        unusedMongoCols,
+        unusedJsonCols,
+        mongoOrphanFiles: mongoOrphanFiles.map((f) => ({ id: f.id, name: f.name || 'file', size: f.size || 0 })),
+        jsonOrphanFiles: jsonOrphanFiles.map((f) => ({ id: f.id, name: f.name || 'file', size: f.size || 0 })),
+        summary: {
+            mongoDropped,
+            mongoOrphansDeleted,
+            jsonDropped,
+            jsonOrphansDeleted
+        },
+        message: dryRun
+            ? 'Preview तैयार है — अभी कोई डेटा Delete नहीं हुआ है।'
+            : `Cleanup पूरा हुआ ✅ (Mongo: ${mongoDropped} unused cols, ${mongoOrphansDeleted} orphan files | JSON: ${jsonDropped} unused cols, ${jsonOrphansDeleted} orphan files)`
+    });
+}));
+
 function sanitizeDbDocForView(doc) {
     if (!doc || typeof doc !== 'object') return doc;
     const copy = Object.assign({}, doc);
@@ -4242,170 +4328,6 @@ app.delete('/api/links/:id', auth('admin', 'director', 'teacher'), wrap(async (r
     }
     await db.remove('useful_links', doc.id);
     emitDbChange('useful_links', { id: doc.id, deleted: true });
-    res.json({ ok: true });
-}));
-
-// ---- Sarkari Result-Style Jobs Tab + Hourly BHARTI Automation (Zero Paid Tokens!)
-function todayYmd() { return new Date().toISOString().slice(0, 10); }
-function addDaysYmd(baseYmd, days) {
-    const d = new Date(baseYmd ? baseYmd + 'T00:00:00Z' : Date.now());
-    if (Number.isNaN(d.getTime())) return todayYmd();
-    d.setUTCDate(d.getUTCDate() + days);
-    return d.toISOString().slice(0, 10);
-}
-function decodeXmlText(s) {
-    return String(s || '')
-        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-        .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-        .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-}
-function parseRssItems(xml) {
-    const out = [];
-    const re = /<item>([\s\S]*?)<\/item>/gi;
-    let m;
-    while ((m = re.exec(String(xml || ''))) !== null && out.length < 15) {
-        const blk = m[1];
-        const t = (blk.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '';
-        const l = (blk.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '';
-        const p = (blk.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '';
-        const title = decodeXmlText(t).replace(/\s+-\s+[^-]{2,40}$/, '').trim();
-        const url = decodeXmlText(l).trim();
-        let pubYmd = todayYmd();
-        if (p) {
-            const pd = new Date(p);
-            if (!Number.isNaN(pd.getTime())) pubYmd = pd.toISOString().slice(0, 10);
-        }
-        if (title.length >= 6 && /^https?:\/\//i.test(url)) out.push({ title: title.slice(0, 140), url: url.slice(0, 500), pubYmd });
-    }
-    return out;
-}
-
-async function purgeExpiredJobs() {
-    const today = todayYmd();
-    const all = await db.all('jobs');
-    let removed = 0;
-    for (const j of all) {
-        if (j.lastDate && /^\d{4}-\d{2}-\d{2}$/.test(j.lastDate) && j.lastDate < today) {
-            await db.remove('jobs', j.id).catch(() => { });
-            removed++;
-        }
-    }
-    return removed;
-}
-
-let __jobsSyncRunning = false;
-async function syncSarkariJobsAuto() {
-    if (__jobsSyncRunning) return { ok: true, added: 0, removed: 0, skipped: true };
-    __jobsSyncRunning = true;
-    try {
-        let removed = await purgeExpiredJobs();
-        const today = todayYmd();
-        const gem = await bharti.fetchVerifiedJobsAndResultsWithGemini(today);
-        if (!gem.ok || !gem.items.length) {
-            return { ok: false, added: 0, removed, err: gem.err || 'Gemini API se verified jobs fetch nahi ho sake' };
-        }
-        const existing = await db.all('jobs');
-        // Remove old unverified Google News RSS entries once Gemini verified items are ready
-        for (const j of existing) {
-            if (j.source === 'auto_bharti' && !j.officialUrl) {
-                await db.remove('jobs', j.id).catch(() => { });
-                removed++;
-            }
-        }
-        const freshExisting = await db.all('jobs');
-        const seen = new Set(freshExisting.map((j) => String(j.title || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, '').slice(0, 45)));
-        let added = 0;
-        for (const it of gem.items) {
-            const key = it.title.toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, '').slice(0, 45);
-            if (!key || seen.has(key)) continue;
-            if (it.lastDate && it.lastDate < today) continue;
-            seen.add(key);
-            await db.insert('jobs', {
-                id: 'job_' + uid(),
-                title: it.title,
-                category: it.category,
-                org: it.org,
-                state: it.state || 'Central / State',
-                startDate: it.startDate || today,
-                lastDate: it.lastDate || '',
-                vacancy: it.vacancy || '',
-                fee: it.fee || '',
-                ageLimit: it.ageLimit || '',
-                eligibility: it.eligibility || '',
-                documents: it.documents || '',
-                howToApply: it.howToApply || '',
-                description: it.description || '',
-                url: it.officialUrl,
-                officialUrl: it.officialUrl,
-                notificationPdf: it.notificationPdf || '',
-                source: 'gemini_bharti',
-                createdAt: new Date().toISOString()
-            });
-            added++;
-        }
-        if (added > 0 || removed > 0) emitDbChange('jobs', { added, removed });
-        return { ok: true, added, removed, model: gem.model || 'gemini' };
-    } finally {
-        __jobsSyncRunning = false;
-    }
-}
-
-app.get('/api/jobs', auth(), wrap(async (req, res) => {
-    await purgeExpiredJobs();
-    const list = (await db.all('jobs'))
-        .sort((a, b) => String(b.startDate || b.createdAt || '').localeCompare(String(a.startDate || a.createdAt || '')));
-    res.json({ ok: true, jobs: list });
-}));
-
-app.post('/api/jobs', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
-    const title = str(req.body.title, 160);
-    let url = str(req.body.url, 500);
-    const category = ['latest_job', 'admit_card', 'result', 'scholarship'].includes(req.body.category) ? req.body.category : 'latest_job';
-    const org = str(req.body.org, 80) || 'Official Notice';
-    const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.startDate || '')) ? String(req.body.startDate) : todayYmd();
-    const lastDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.lastDate || '')) ? String(req.body.lastDate) : addDaysYmd(startDate, 30);
-    if (!title) return bad(res, 'Job / Form का नाम लिखें');
-    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
-    if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url)) return bad(res, 'सही Official Link डालें');
-    let notificationPdf = str(req.body.notificationPdf, 500);
-    if (notificationPdf && !/^https?:\/\//i.test(notificationPdf)) notificationPdf = 'https://' + notificationPdf;
-    if (notificationPdf && !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(notificationPdf)) notificationPdf = '';
-    const doc = {
-        id: 'job_' + uid(), title, category, org, state: str(req.body.state, 40) || 'Central / State', startDate, lastDate, url, officialUrl: url, notificationPdf,
-        description: str(req.body.description, 3000), fee: str(req.body.fee, 300),
-        ageLimit: str(req.body.ageLimit, 300), eligibility: str(req.body.eligibility, 500),
-        vacancy: str(req.body.vacancy, 300), asOn: /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.asOn || '')) ? String(req.body.asOn) : '',
-        documents: str(req.body.documents, 2000), howToApply: str(req.body.howToApply, 3000), faq: str(req.body.faq, 2000),
-        source: 'manual', byId: req.user.id, byName: req.user.name,
-        createdAt: new Date().toISOString()
-    };
-    await db.insert('jobs', doc);
-    emitDbChange('jobs', { id: doc.id });
-    res.json({ ok: true, job: doc });
-}));
-
-app.post('/api/jobs/sync', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
-    const r = await syncSarkariJobsAuto();
-    res.json(r);
-}));
-
-app.put('/api/jobs/:id', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
-    const doc = await db.get('jobs', req.params.id);
-    if (!doc) return bad(res, 'Job नहीं मिला', 404);
-    let officialUrl = str(req.body.officialUrl, 500);
-    if (officialUrl && !/^https?:\/\//i.test(officialUrl)) officialUrl = 'https://' + officialUrl;
-    if (officialUrl && !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(officialUrl)) return bad(res, 'सही Official Website URL डालें');
-    await db.update('jobs', doc.id, { officialUrl, ...(doc.source !== 'auto_bharti' ? { url: officialUrl } : {}) });
-    emitDbChange('jobs', { id: doc.id, officialUrlUpdated: true });
-    res.json({ ok: true, officialUrl });
-}));
-
-app.delete('/api/jobs/:id', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
-    const doc = await db.get('jobs', req.params.id);
-    if (!doc) return bad(res, 'Job नहीं मिला', 404);
-    await db.remove('jobs', doc.id);
-    emitDbChange('jobs', { id: doc.id, deleted: true });
     res.json({ ok: true });
 }));
 
@@ -5943,8 +5865,6 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
         console.log('[setup] Admin created from ADMIN_USERNAME / ADMIN_PASSWORD + ADMIN_EMAIL');
     }
     setInterval(purgeExpiredChats, 10 * 60 * 1000);
-    setInterval(syncSarkariJobsAuto, 60 * 60 * 1000); // Hourly BHARTI Sarkari Jobs auto-sync & expiry cleanup
-    setTimeout(() => { syncSarkariJobsAuto().catch(() => { }); }, 15000);
     setInterval(runOpenWaAutomationTick, 45 * 1000); // 24/7 Background Due-Fee & Bulk WhatsApp Scheduler (IST)
     openwa.setAuthBackupAdapter({
         save: async (files) => {
