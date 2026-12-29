@@ -94,6 +94,52 @@ function hasPerm(user, perm) {
     return normalizeDirectorPerms(user.permissions)[perm] === true;
 }
 
+function normCourseKey(c) {
+    return String(c || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function coursesMatch(a, b) {
+    const ka = normCourseKey(a);
+    const kb = normCourseKey(b);
+    if (!ka || !kb) return false;
+    if (ka === kb) return true;
+    if (ka.length >= 4 && kb.length >= 4 && (ka.includes(kb) || kb.includes(ka))) return true;
+    return false;
+}
+
+function normalizeDirectorCourseScope(body = {}, existing = null) {
+    const rawScope = body.courseScope !== undefined ? String(body.courseScope) : (existing && existing.courseScope ? String(existing.courseScope) : 'all');
+    const rawArr = Array.isArray(body.assignedCourses)
+        ? body.assignedCourses
+        : (typeof body.assignedCourses === 'string' && body.assignedCourses.trim()
+            ? body.assignedCourses.split(',').map((x) => x.trim()).filter(Boolean)
+            : (existing && Array.isArray(existing.assignedCourses) ? existing.assignedCourses : []));
+    const assignedCourses = [...new Set(rawArr.map((x) => str(String(x || ''), 120)).filter((x) => x && normCourseKey(x) !== 'all'))];
+    const courseScope = (rawScope === 'selected' && assignedCourses.length > 0) ? 'selected' : 'all';
+    return { courseScope, assignedCourses: courseScope === 'selected' ? assignedCourses : [] };
+}
+
+function userHasCourseAccess(user, targetCourse) {
+    if (!user) return false;
+    const role = normalizeRole(user.role);
+    if (role !== 'director') return true;
+    if (user.courseScope !== 'selected') return true;
+    const list = Array.isArray(user.assignedCourses) ? user.assignedCourses : [];
+    if (!list.length) return true;
+    if (!targetCourse) return false;
+    return list.some((c) => coursesMatch(c, targetCourse));
+}
+
+function studentMatchesCourseForLib(user, item, isUnlocked) {
+    if (!user || normalizeRole(user.role) !== 'student') return true;
+    const price = Math.max(0, Number(item && item.price) || 0);
+    if (price <= 0) return true; // Free e-books/series are visible to all students
+    if (isUnlocked) return true; // Already unlocked/purchased content stays visible
+    const tc = str(item && (item.targetCourse || item.course || ''), 120);
+    if (!tc || normCourseKey(tc) === 'all' || normCourseKey(tc) === 'all classes') return true;
+    return coursesMatch(tc, user.course || '');
+}
+
 function envRoleForEmail(email) {
     const em = String(email || '').trim().toLowerCase();
     if (!em) return '';
@@ -452,7 +498,11 @@ const pub = (u) => {
         referralCode: u.referralCode || '',
         referredBy: u.referredBy || '',
         ...(role === 'teacher' ? { canViewStudentContacts: Boolean(u.canViewStudentContacts), canSendPush: u.canSendPush !== false } : {}),
-        ...(role === 'director' ? { permissions: normalizeDirectorPerms(u.permissions) } : {}),
+        ...(role === 'director' ? {
+            permissions: normalizeDirectorPerms(u.permissions),
+            courseScope: u.courseScope === 'selected' && Array.isArray(u.assignedCourses) && u.assignedCourses.length ? 'selected' : 'all',
+            assignedCourses: Array.isArray(u.assignedCourses) ? u.assignedCourses : []
+        } : {}),
         createdAt: u.createdAt
     };
 };
@@ -1189,6 +1239,8 @@ app.post('/api/register', authLimit, wrap(async (req, res) => {
     const site = await getSiteSettings();
     sendLoginAlertEmail(freshU, req, 'Student Registration', site.helpline);
     sendStudentWelcomeWa(freshU, pw).catch(() => { });
+    const istReg = getIstNowParts();
+    notifyStaffWa(`🎓 *नया Student Registration (${istReg.date} ${istReg.time} IST)*\n\n👤 *नाम:* ${freshU.name}\n🆔 *Roll:* ${freshU.roll || '-'}\n📱 *मोबाइल:* ${freshU.phone || '-'}\n📚 *Class/Course:* ${freshU.course || '-'}\n📅 *Session:* ${freshU.sessionYear || '-'}`, freshU.course || '').catch(() => { });
     res.json({ token: sign(freshU), user: pub(freshU) });
 }));
 
@@ -1472,6 +1524,8 @@ app.post('/api/register/verified', authLimit, wrap(async (req, res) => {
     const freshU = await db.get('users', u.id);
     const site = await getSiteSettings();
     sendLoginAlertEmail(freshU, req, (payload.authType === 'otp' ? 'Email OTP' : 'Google One-Tap') + ' (New Registration)', site.helpline);
+    const istVReg = getIstNowParts();
+    notifyStaffWa(`🎓 *नया Verified Registration (${istVReg.date} ${istVReg.time} IST)*\n\n👤 *नाम:* ${freshU.name}\n🆔 *Roll:* ${freshU.roll || '-'}\n📱 *मोबाइल:* ${freshU.phone || '-'}\n📚 *Class/Course:* ${freshU.course || '-'}\n📅 *Session:* ${freshU.sessionYear || '-'}`, freshU.course || '').catch(() => { });
     res.json({ token: sign(freshU), user: pub(freshU) });
 }));
 
@@ -1644,8 +1698,10 @@ app.get('/api/students', auth(), wrap(async (req, res) => {
         || req.user.role === 'teacher'
         || (req.user.role === 'director' && (hasPerm(req.user, 'students_view') || hasPerm(req.user, 'students_manage') || hasPerm(req.user, 'access_grant') || hasPerm(req.user, 'push_send')));
     if (!ok) return bad(res, 'आपको Students देखने की अनुमति नहीं है', 403);
-    const list = (await db.all('users')).filter((u) => u.role === 'student').sort((a, b) => (b.seq || 0) - (a.seq || 0));
     const role = normalizeRole(req.user.role);
+    const list = (await db.all('users'))
+        .filter((u) => u.role === 'student' && (role !== 'director' || userHasCourseAccess(req.user, u.course)))
+        .sort((a, b) => (b.seq || 0) - (a.seq || 0));
     const isTeacher = role === 'teacher';
     const teacherCanSeeContacts = isTeacher && Boolean(req.user.canViewStudentContacts);
     const isTopStaff = role === 'admin' || role === 'director';
@@ -1683,6 +1739,8 @@ app.post('/api/students', authStaffPerm('students_manage'), wrap(async (req, res
     outStu.admissionDate = u.admissionDate;
     outStu.plainPassword = u.plainPassword;
     if (/^\d{10}$/.test(digits(u.phone))) sendStudentWelcomeWa(u, pw).catch(() => { });
+    const istAdd = getIstNowParts();
+    notifyStaffWa(`🎓 *नया Student Add (${istAdd.date} ${istAdd.time} IST)*\n\n👤 *नाम:* ${u.name}\n🆔 *Roll:* ${u.roll || '-'}\n📱 *मोबाइल:* ${u.phone || '-'}\n📚 *Class/Course:* ${u.course || '-'}\n📅 *Session:* ${u.sessionYear || '-'}\n✍️ *Added By:* ${req.user.name} (${req.user.role})`, u.course || '').catch(() => { });
     res.json({ student: outStu });
 }));
 
@@ -1925,12 +1983,13 @@ app.post('/api/staff', authStaffPerm('teachers_manage'), wrap(async (req, res) =
     if (email && envRoleForEmail(email) && envRoleForEmail(email) !== role) return bad(res, 'यह Email किसी दूसरे Role के लिए आरक्षित है');
     if (email && await db.findOne('users', { email })) return bad(res, 'यह Email पहले से किसी अकाउंट में रजिस्टर है');
     const photoUrl = (req.body.photoData || req.body.photoUrl) ? await saveImageAsset(req.body.photoData || req.body.photoUrl, '') : '';
+    const dirScope = role === 'director' ? normalizeDirectorCourseScope(req.body) : null;
     const u = {
         id: uid(), role, name, username, email, phone, photoUrl,
         passHash: pw ? await hash(pw) : '',
         status: 'active', unlockedLibrary: [], unlockedSeries: [],
         ...(role === 'teacher' ? { canViewStudentContacts: Boolean(req.body.canViewStudentContacts), canSendPush: req.body.canSendPush !== false } : {}),
-        ...(role === 'director' ? { permissions: normalizeDirectorPerms(req.body.permissions) } : {}),
+        ...(role === 'director' ? { permissions: normalizeDirectorPerms(req.body.permissions), courseScope: dirScope.courseScope, assignedCourses: dirScope.assignedCourses } : {}),
         createdAt: new Date().toISOString()
     };
     await db.insert('users', u);
@@ -1951,8 +2010,15 @@ app.put('/api/staff/:id', authStaffPerm('teachers_manage'), wrap(async (req, res
         if (req.body.canViewStudentContacts !== undefined) patch.canViewStudentContacts = Boolean(req.body.canViewStudentContacts);
         if (req.body.canSendPush !== undefined) patch.canSendPush = Boolean(req.body.canSendPush);
     }
-    if (curRole === 'director' && req.body.permissions && typeof req.body.permissions === 'object') {
-        patch.permissions = normalizeDirectorPerms(req.body.permissions);
+    if (curRole === 'director') {
+        if (req.body.permissions && typeof req.body.permissions === 'object') {
+            patch.permissions = normalizeDirectorPerms(req.body.permissions);
+        }
+        if (req.body.courseScope !== undefined || req.body.assignedCourses !== undefined) {
+            const ds = normalizeDirectorCourseScope(req.body, u);
+            patch.courseScope = ds.courseScope;
+            patch.assignedCourses = ds.assignedCourses;
+        }
     }
     if (req.body.photoData !== undefined || req.body.photoUrl !== undefined) {
         patch.photoUrl = await saveImageAsset(req.body.photoData || req.body.photoUrl, u.photoUrl || '');
@@ -1999,25 +2065,32 @@ app.get('/api/stats', auth('admin', 'teacher', 'director'), wrap(async (req, res
         db.all('payments').catch(() => [])
     ]);
     const n = (r) => users.filter((u) => normalizeRole(u.role) === r).length;
-    const stuList = users.filter((u) => normalizeRole(u.role) === 'student');
+    const isDir = normalizeRole(req.user.role) === 'director';
+    const allStu = users.filter((u) => normalizeRole(u.role) === 'student');
+    const stuList = isDir ? allStu.filter((s) => userHasCourseAccess(req.user, s.course)) : allStu;
+    const stuIdSet = new Set(stuList.map((s) => s.id));
+    const scopedEnqs = isDir ? enqs.filter((e) => userHasCourseAccess(req.user, e.studentClass || e.course)) : enqs;
+    const scopedPays = isDir ? pays.filter((p) => stuIdSet.has(p.userId)) : pays;
     const totalDue = stuList.reduce((acc, s) => acc + Math.max(0, Math.round(Number(s.offlineDueFee) || 0)), 0);
     const dueStudentsCount = stuList.filter((s) => (Number(s.offlineDueFee) || 0) > 0).length;
     const activeStudents = stuList.filter((s) => s.status !== 'inactive').length;
     const blockedStudents = stuList.filter((s) => s.status === 'inactive').length;
     const missingPhoneCount = stuList.filter((s) => s.status !== 'inactive' && !/^\d{10}$/.test(digits(s.phone))).length;
-    const totalPaid = pays.filter((p) => p.status === 'paid').reduce((acc, p) => acc + Math.max(0, Math.round(Number(p.amount) || 0)), 0);
+    const totalPaid = scopedPays.filter((p) => p.status === 'paid').reduce((acc, p) => acc + Math.max(0, Math.round(Number(p.amount) || 0)), 0);
     res.json({
-        students: n('student'),
+        students: stuList.length,
         teachers: n('teacher'),
         directors: n('director'),
         library: books.length + seriesList.length,
-        enquiries: enqs.length,
+        enquiries: scopedEnqs.length,
         totalPaid,
         totalDue,
         dueStudentsCount,
         activeStudents,
         blockedStudents,
-        missingPhoneCount
+        missingPhoneCount,
+        courseScope: isDir ? (req.user.courseScope === 'selected' ? 'selected' : 'all') : 'all',
+        assignedCourses: isDir && Array.isArray(req.user.assignedCourses) ? req.user.assignedCourses : []
     });
 }));
 
@@ -2041,7 +2114,7 @@ app.post('/api/enquiry', authLimit, wrap(async (req, res) => {
 
     const ist = getIstNowParts();
     const recipients = await getAdminAndDirectorEmails();
-    notifyStaffWa(`📩 *नई Admission Enquiry (${ist.date} ${ist.time} IST)*\n\n👤 *नाम:* ${name}\n📱 *मोबाइल:* ${phone}\n📚 *Class/Course:* ${enq.studentClass}\n📅 *Session:* ${sessionYear}\n🏠 *पता:* ${address || '-'}\n💬 *संदेश:* ${enq.message}`).then((sentCount) => {
+    notifyStaffWa(`📩 *नई Admission Enquiry (${ist.date} ${ist.time} IST)*\n\n👤 *नाम:* ${name}\n📱 *मोबाइल:* ${phone}\n📚 *Class/Course:* ${enq.studentClass}\n📅 *Session:* ${sessionYear}\n🏠 *पता:* ${address || '-'}\n💬 *संदेश:* ${enq.message}`, enq.studentClass).then((sentCount) => {
         if (sentCount > 0) db.update('enquiries', enq.id, { waNotifiedAt: new Date().toISOString() }).catch(() => { });
     }).catch(() => { });
     const visitorWaMsg = `🙏 नमस्ते *${name}* जी!\nBal Bharti Coaching Centre (BBCC) में आपकी Enquiry सफलतापूर्वक दर्ज हो गई है। आपकी Enquiry डिटेल की जानकारी जल्द ही आपको अपडेट की जाएगी।\n\nअगर आपको अभी तुरंत जानकारी चाहिए तो रिप्लाई में नंबर लिखें:\n*1* — Director Sir का नंबर पाएं\n*2* — Call Back (आपको कॉल किया जाएगा)`;
@@ -2065,7 +2138,10 @@ app.post('/api/enquiry', authLimit, wrap(async (req, res) => {
 }));
 
 app.get('/api/enquiries', authStaffPerm('enquiries', true), wrap(async (req, res) => {
-    const list = (await db.all('enquiries')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const isDir = normalizeRole(req.user.role) === 'director';
+    const list = (await db.all('enquiries'))
+        .filter((e) => !isDir || userHasCourseAccess(req.user, e.studentClass || e.course))
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     res.json({ enquiries: list });
 }));
 
@@ -2147,11 +2223,14 @@ app.delete('/api/complaints/:id', authStaffPerm('complaints'), wrap(async (req, 
 // ---- library (ONLY admin/permitted director/teacher can upload/edit; students CANNOT upload)
 app.get('/api/library', auth(), wrap(async (req, res) => {
     const all = (await db.all('library')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    const items = all.map((it) => {
+    const items = [];
+    for (const it of all) {
         const unlocked = hasContentAccess(req.user, 'library', it);
+        if (!studentMatchesCourseForLib(req.user, it, unlocked)) continue;
         const canDownload = unlocked && canUserDownload(req.user, it);
         const safe = {
             id: it.id, title: it.title, subject: it.subject || 'General', description: it.description || '',
+            targetCourse: it.targetCourse || '',
             price: Math.max(0, Number(it.price) || 0), coverUrl: it.coverUrl || '',
             kind: it.kind, fileName: it.fileName || '', mime: it.mime || '', size: it.size || 0,
             downloadRoles: Array.isArray(it.downloadRoles) ? it.downloadRoles : ['admin', 'director', 'teacher'],
@@ -2162,8 +2241,8 @@ app.get('/api/library', auth(), wrap(async (req, res) => {
             if (it.fileId) safe.fileId = it.fileId;
             if (it.url) safe.url = it.url;
         }
-        return safe;
-    });
+        items.push(safe);
+    }
     res.json({ items });
 }));
 
@@ -2182,8 +2261,9 @@ app.post('/api/library', authStaffPerm('library_manage', true), wrap(async (req,
     const coverUrl = await saveImageAsset(req.body.coverData || req.body.coverUrl, '');
     const dlPerms = normDownloadPerms(req.body);
 
+    const targetCourse = str(req.body.targetCourse || req.body.course || '', 120);
     const item = {
-        id: uid(), title, subject, description, price, coverUrl,
+        id: uid(), title, subject, description, targetCourse, price, coverUrl,
         downloadRoles: dlPerms.downloadRoles, downloadUsers: dlPerms.downloadUsers,
         byId: req.user.id, byName: req.user.name, byRole: req.user.role,
         createdAt: new Date().toISOString()
@@ -2213,6 +2293,7 @@ app.put('/api/library/:id', authStaffPerm('library_manage', true), wrap(async (r
     if (req.body.title !== undefined && str(req.body.title, 120).length >= 2) patch.title = str(req.body.title, 120);
     if (req.body.subject !== undefined) patch.subject = str(req.body.subject, 60) || 'General';
     if (req.body.description !== undefined) patch.description = str(req.body.description, 350);
+    if (req.body.targetCourse !== undefined || req.body.course !== undefined) patch.targetCourse = str(req.body.targetCourse !== undefined ? req.body.targetCourse : req.body.course, 120);
     if (req.body.price !== undefined) patch.price = Math.max(0, Math.round(Number(req.body.price) || 0));
     if (req.body.coverData || req.body.coverUrl) {
         patch.coverUrl = await saveImageAsset(req.body.coverData || req.body.coverUrl, it.coverUrl || '');
@@ -2257,8 +2338,10 @@ app.delete('/api/library/:id', authStaffPerm('library_manage', true), wrap(async
 app.get('/api/series', auth(), wrap(async (req, res) => {
     const isStaff = req.user.role === 'admin' || req.user.role === 'director' || req.user.role === 'teacher';
     const all = (await db.all('series')).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    const list = all.map((s) => {
+    const list = [];
+    for (const s of all) {
         const unlocked = hasContentAccess(req.user, 'series', s);
+        if (!studentMatchesCourseForLib(req.user, s, unlocked)) continue;
         const days = (Array.isArray(s.days) ? s.days : []).map((d) => {
             const isDayLocked = Boolean(d.locked);
             const dayUnlocked = isStaff || (unlocked && !isDayLocked);
@@ -2276,15 +2359,16 @@ app.get('/api/series', auth(), wrap(async (req, res) => {
             }
             return out;
         });
-        return {
+        list.push({
             id: s.id, title: s.title, subject: s.subject || 'Series', description: s.description || '',
+            targetCourse: s.targetCourse || '',
             price: Math.max(0, Number(s.price) || 0), coverUrl: s.coverUrl || '',
             downloadRoles: Array.isArray(s.downloadRoles) ? s.downloadRoles : ['admin', 'director', 'teacher'],
             downloadUsers: Array.isArray(s.downloadUsers) ? s.downloadUsers : [],
             byId: s.byId, byName: s.byName, byRole: s.byRole, createdAt: s.createdAt,
             days, unlocked, canDownload: unlocked && canUserDownload(req.user, s)
-        };
-    });
+        });
+    }
     res.json({ series: list });
 }));
 
@@ -2294,8 +2378,9 @@ app.post('/api/series', authStaffPerm('library_manage', true), wrap(async (req, 
     const price = Math.max(0, Math.round(Number(req.body.price) || 0));
     const coverUrl = await saveImageAsset(req.body.coverData || req.body.coverUrl, '');
     const dl = normDownloadPerms(req.body);
+    const targetCourse = str(req.body.targetCourse || req.body.course || '', 120);
     const s = {
-        id: 'ser_' + uid(), title, subject: subject || 'E-Book Series', description, price, coverUrl,
+        id: 'ser_' + uid(), title, subject: subject || 'E-Book Series', description, targetCourse, price, coverUrl,
         downloadRoles: dl.downloadRoles, downloadUsers: dl.downloadUsers,
         days: [], byId: req.user.id, byName: req.user.name, byRole: req.user.role,
         createdAt: new Date().toISOString()
@@ -2313,6 +2398,7 @@ app.put('/api/series/:id', authStaffPerm('library_manage', true), wrap(async (re
     if (req.body.title !== undefined && str(req.body.title, 120).length >= 2) patch.title = str(req.body.title, 120);
     if (req.body.subject !== undefined) patch.subject = str(req.body.subject, 60) || 'E-Book Series';
     if (req.body.description !== undefined) patch.description = str(req.body.description, 350);
+    if (req.body.targetCourse !== undefined || req.body.course !== undefined) patch.targetCourse = str(req.body.targetCourse !== undefined ? req.body.targetCourse : req.body.course, 120);
     if (req.body.price !== undefined) patch.price = Math.max(0, Math.round(Number(req.body.price) || 0));
     if (req.body.downloadRoles !== undefined || req.body.downloadUsers !== undefined) {
         const dl = normDownloadPerms(req.body, s);
@@ -2485,6 +2571,11 @@ app.get('/api/payments/my', auth(), wrap(async (req, res) => {
 app.get('/api/payments', authStaffPerm('payments_view'), wrap(async (req, res) => {
     const filterUid = str(req.query.userId, 80);
     let list = (await db.all('payments')).sort((a, b) => String(b.paidAt || b.createdAt).localeCompare(String(a.paidAt || a.createdAt)));
+    if (normalizeRole(req.user.role) === 'director' && req.user.courseScope === 'selected') {
+        const users = await db.all('users');
+        const allowedStuIds = new Set(users.filter((u) => normalizeRole(u.role) === 'student' && userHasCourseAccess(req.user, u.course)).map((u) => u.id));
+        list = list.filter((p) => allowedStuIds.has(p.userId));
+    }
     if (filterUid) list = list.filter((p) => p.userId === filterUid);
     res.json({ payments: list });
 }));
@@ -4639,18 +4730,28 @@ async function sendWaNotificationSafe(phoneOrJid, text, opts = {}) {
     } catch { return false; }
 }
 
-async function notifyStaffWa(text) {
+async function notifyStaffWa(text, targetCourse = '') {
     try {
         const [users, staffAccessRaw] = await Promise.all([
             db.all('users').catch(() => []),
             db.get('settings', 'openwa_staff_access').catch(() => null)
         ]);
         const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
+        const matchingAdminsAndDirs = users
+            .filter((u) => {
+                const r = normalizeRole(u.role);
+                if (u.status === 'inactive' || !/^\d{10}$/.test(digits(u.phone))) return false;
+                if (r === 'admin') return true;
+                if (r === 'director') {
+                    return targetCourse ? userHasCourseAccess(u, targetCourse) : true;
+                }
+                return false;
+            })
+            .map((u) => digits(u.phone));
         const staffPhones = [...new Set([
-            ...waAdminBot.getAdminDirectorPhones(staffAccess),
-            ...users
-                .filter((u) => ['admin', 'director'].includes(normalizeRole(u.role)) && u.status !== 'inactive' && /^\d{10}$/.test(digits(u.phone)))
-                .map((u) => digits(u.phone))
+            ...(targetCourse ? [] : waAdminBot.getAdminDirectorPhones(staffAccess)),
+            ...users.filter((u) => normalizeRole(u.role) === 'admin' && u.status !== 'inactive' && /^\d{10}$/.test(digits(u.phone))).map((u) => digits(u.phone)),
+            ...matchingAdminsAndDirs
         ].filter((p) => /^\d{10}$/.test(p)))];
         let sentCount = 0;
         for (const ph of staffPhones) {

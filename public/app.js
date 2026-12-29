@@ -284,6 +284,7 @@
     (function f(t) { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(Number(to) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);
   }
   const COURSE_LIST = [
+    'EXAM POWER HUB COURSE',
     'BSEB Class 1st', 'BSEB Class 2nd', 'BSEB Class 3rd', 'BSEB Class 4th', 'BSEB Class 5th',
     'BSEB Class 6th', 'BSEB Class 7th', 'BSEB Class 8', 'BSEB Class 9th', 'BSEB Class 10th (Matric)',
     'BSEB Class 11th - Arts / Humanities', 'BSEB Class 12th (Inter) - Arts / Humanities',
@@ -1020,6 +1021,7 @@
         <div>
           <label>Class / Course चुनें *</label>
           <select name="studentClass" required>
+            <option value="EXAM POWER HUB COURSE">EXAM POWER HUB COURSE</option>
             <option value="BSEB Class 10th (Matric)">BSEB Class 10th (Matric)</option>
             <option value="BSEB Class 9th">BSEB Class 9th</option>
             <option value="BSEB Class 12th Arts">BSEB Class 12th Arts</option>
@@ -3742,12 +3744,16 @@ function openMcqBuilderModal() {
             { lbl: '📩 Enquiries', val: st.enquiries || 0, max: Math.max(1, st.students, st.enquiries || 1), col: '#38bdf8', href: '#/dash', tag: 'Enquiries ↓' },
             { lbl: '📚 E-Library & Series', val: st.library || 0, max: Math.max(1, st.students, st.library || 1), col: '#c084fc', href: '#/library', tag: 'Library Tab ↗' }
           ];
+          const dueStudentsList = ((sl && sl.students) || []).filter((s) => (Number(s.offlineDueFee) || 0) > 0).sort((a, b) => (Number(b.offlineDueFee) || 0) - (Number(a.offlineDueFee) || 0));
+          const dirScopeLabel = (u.role === 'director' && st.courseScope === 'selected' && Array.isArray(st.assignedCourses) && st.assignedCourses.length)
+            ? `🎯 Course Scope: ${st.assignedCourses.join(', ')}`
+            : (u.role === 'director' ? '🌐 All Classes / Courses' : '');
           v.innerHTML = `<div class="page dash-desktop">
           <div class="dash-topbar">
             <div class="dash-topbar-l">
               <div>
                 <h2 style="margin:0;font-size:1.18rem">${u.role === 'director' ? '👔 Director' : '👑 Admin'} Desktop Dashboard <span class="live-dot">● Live</span></h2>
-                <div class="mut" style="font-size:.75rem">सभी टूल्स ऊपर बाईं तरफ ☰ Menu में श्रेणी के अनुसार उपलब्ध हैं</div>
+                <div class="mut" style="font-size:.75rem">${dirScopeLabel ? esc(dirScopeLabel) + ' • ' : ''}सभी टूल्स ऊपर बाईं तरफ ☰ Menu में श्रेणी के अनुसार उपलब्ध हैं</div>
               </div>
             </div>
             <div style="display:flex;gap:7px;flex-wrap:wrap">
@@ -3817,6 +3823,18 @@ function openMcqBuilderModal() {
           </div>
 
           <div class="dash-hub-grid">
+            ${u.role === 'director' ? `<div class="dash-hub-card" style="border-color:rgba(248,113,113,.45);grid-column:1 / -1">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                <h3 style="margin:0;color:#fca5a5">💰 मेरे कोर्स की Due List (${dueStudentsList.length} Students • बकाया ₹${totalDue.toLocaleString('en-IN')} • आया ₹${totalPaid.toLocaleString('en-IN')})</h3>
+                <a href="#/students" class="btn sm ghost">Students Sheet ↗</a>
+              </div>
+              ${dueStudentsList.length ? `<div style="display:grid;gap:6px;max-height:260px;overflow-y:auto">
+                ${dueStudentsList.slice(0, 25).map((ds) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:rgba(15,23,42,.04);border:1px solid rgba(148,163,184,.25)">
+                  <div style="min-width:0"><b style="font-size:.86rem">${esc(ds.name)}</b><div class="mut" style="font-size:.73rem">${esc(ds.roll || '-')} • ${esc(ds.course || '-')}${ds.phone ? ' • 📱 ' + esc(ds.phone) : ''}</div></div>
+                  <span class="tag off" style="flex:none;font-variant-numeric:tabular-nums">Due ₹${Math.round(Number(ds.offlineDueFee) || 0).toLocaleString('en-IN')}</span>
+                </div>`).join('')}
+              </div>` : '<div class="mut" style="font-size:.82rem">आपके कोर्स में अभी कोई बकाया फीस नहीं है ✅</div>'}
+            </div>` : ''}
             <div class="dash-hub-card" style="border-color:rgba(239,68,68,.42)">
               <div>
                 <h3><span style="color:#ef4444;display:inline-flex">${ic('video')}</span> Live Class &amp; CBT MCQ Test</h3>
@@ -4289,7 +4307,7 @@ function openMcqBuilderModal() {
         <b style="font-size:.8rem;color:var(--blue)">📅 Bulk Session Year + Class Update (दोनों चुनें):</b>
         <input id="bulkYearInp" style="margin:0;width:130px;padding:7px 10px" placeholder="2026-2027" value="2026-2027">
         <input id="bulkCourseInp" style="margin:0;width:230px;padding:7px 10px" placeholder="नया Class / Course चुनें या लिखें *" list="bbccCourseDl">
-        <datalist id="bbccCourseDl"><option value="BSEB Class 10th (Matric)"><option value="BSEB Class 9th"><option value="BSEB Class 12th Arts"><option value="Class 1st to 8th"><option value="B.A."></datalist>
+        <datalist id="bbccCourseDl"><option value="EXAM POWER HUB COURSE"><option value="BSEB Class 10th (Matric)"><option value="BSEB Class 9th"><option value="BSEB Class 12th Arts"><option value="Class 1st to 8th"><option value="B.A."></datalist>
         <button type="button" class="btn sm" id="btnBulkYearUpdate">🔄 Filtered को अपडेट करें</button>
       </div>
       <div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:rgba(245,197,66,.45);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -4728,6 +4746,8 @@ function openMcqBuilderModal() {
         <form id="upBookForm">
           ${fld('title', 'बुक / नोट्स का नाम *', '', 'text', 'required maxlength="120"')}
           ${fld('subject', 'विषय (जैसे Maths, Science)', '', 'text', 'maxlength="60"')}
+          <label>📚 किस Class/Course के लिए? (Paid होने पर सिर्फ इसी क्लास को दिखेगा)</label>
+          <input name="targetCourse" list="bbccCourseDl" placeholder="खाली = सभी क्लास (Free सभी को दिखेगा)" maxlength="120">
           ${fld('price', 'कीमत (₹) — 0 मतलब Free', '0', 'number', 'min="0" required')}
           <label>संक्षिप्त विवरण (Description)</label><textarea name="description" rows="2" maxlength="350"></textarea>
           <label>कवर फोटो (Cover Image - वैकल्पिक)</label><input name="cover" type="file" accept="image/png,image/jpeg,image/webp">
@@ -4742,6 +4762,8 @@ function openMcqBuilderModal() {
         <form id="upSeriesForm">
           ${fld('title', 'सीरीज़ का नाम * (जैसे 10th Crash Course Series)', '', 'text', 'required maxlength="120"')}
           ${fld('subject', 'विषय / कैटेगरी', 'Board Special Series', 'text', 'maxlength="60"')}
+          <label>📚 किस Class/Course के लिए? (Paid होने पर सिर्फ इसी क्लास को दिखेगा)</label>
+          <input name="targetCourse" list="bbccCourseDl" placeholder="खाली = सभी क्लास (Free सभी को दिखेगा)" maxlength="120">
           ${fld('price', 'पूरी सीरीज़ की कीमत (₹) — 0 मतलब Free', '99', 'number', 'min="0" required')}
           <label>सीरीज़ विवरण</label><textarea name="description" rows="2" maxlength="350" placeholder="Day 1, Day 2 आदि डेली नोट्स के बारे में लिखें"></textarea>
           <label>कवर थंबनेल फोटो (वैकल्पिक)</label><input name="cover" type="file" accept="image/png,image/jpeg,image/webp">
@@ -4758,7 +4780,7 @@ function openMcqBuilderModal() {
         const b = $('button[type=submit]', bf); b.disabled = true;
         try {
           const d = Object.fromEntries(new FormData(bf));
-          const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
+          const body = { title: d.title, subject: d.subject, targetCourse: (d.targetCourse || '').trim(), description: d.description, price: Number(d.price) || 0 };
           const cov = $('input[name="cover"]', bf).files[0];
           if (cov) body.coverData = await readB64(cov);
           const file = $('input[name="f"]', bf).files[0];
@@ -4778,7 +4800,7 @@ function openMcqBuilderModal() {
         const b = $('button[type=submit]', sf); b.disabled = true;
         try {
           const d = Object.fromEntries(new FormData(sf));
-          const body = { title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 };
+          const body = { title: d.title, subject: d.subject, targetCourse: (d.targetCourse || '').trim(), description: d.description, price: Number(d.price) || 0 };
           const cov = $('input[name="cover"]', sf).files[0];
           if (cov) body.coverData = await readB64(cov);
           const res = await api('/series', { method: 'POST', body });
@@ -4864,6 +4886,8 @@ function openMcqBuilderModal() {
         const el = sheet(`<h3>✏️ E-Book / PDF Edit करें</h3><form id="editLibForm">
           ${fld('title', 'बुक / नोट्स का नाम *', it.title, 'text', 'required maxlength="120"')}
           ${fld('subject', 'विषय', it.subject || '', 'text', 'maxlength="60"')}
+          <label>📚 किस Class/Course के लिए? (Paid होने पर सिर्फ इसी क्लास को दिखेगा)</label>
+          <input name="targetCourse" list="bbccCourseDl" value="${esc(it.targetCourse || '')}" placeholder="खाली = सभी क्लास (Free सभी को दिखेगा)" maxlength="120">
           ${fld('price', 'कीमत (₹) — 0 मतलब Free', String(Number(it.price) || 0), 'number', 'min="0" required')}
           <label>संक्षिप्त विवरण</label><textarea name="description" rows="2" maxlength="350">${esc(it.description || '')}</textarea>
           <label>नया कवर फोटो (सिर्फ बदलना हो तो)</label><input name="cover" type="file" accept="image/png,image/jpeg,image/webp">
@@ -4878,7 +4902,7 @@ function openMcqBuilderModal() {
           const b = $('button[type=submit]', ef); b.disabled = true;
           try {
             const d = Object.fromEntries(new FormData(ef));
-            const body = Object.assign({ title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 }, collectDlPerms(ef));
+            const body = Object.assign({ title: d.title, subject: d.subject, targetCourse: (d.targetCourse || '').trim(), description: d.description, price: Number(d.price) || 0 }, collectDlPerms(ef));
             const cov = $('input[name="cover"]', ef).files[0];
             if (cov) body.coverData = await readB64(cov);
             const file = $('input[name="f"]', ef).files[0];
@@ -4981,6 +5005,8 @@ function openMcqBuilderModal() {
         const es = sheet(`<h3>✏️ Series Edit करें</h3><form>
         ${fld('title', 'सीरीज़ का नाम *', sr.title, 'text', 'required maxlength="120"')}
         ${fld('subject', 'विषय / कैटेगरी', sr.subject || '', 'text', 'maxlength="60"')}
+        <label>📚 किस Class/Course के लिए? (Paid होने पर सिर्फ इसी क्लास को दिखेगा)</label>
+        <input name="targetCourse" list="bbccCourseDl" value="${esc(sr.targetCourse || '')}" placeholder="खाली = सभी क्लास (Free सभी को दिखेगा)" maxlength="120">
         ${fld('price', 'कीमत (₹) — 0 मतलब Free', String(Number(sr.price) || 0), 'number', 'min="0" required')}
         <label>विवरण</label><textarea name="description" rows="2" maxlength="350">${esc(sr.description || '')}</textarea>
         <label>नया कवर फोटो (सिर्फ बदलना हो तो)</label><input name="cover" type="file" accept="image/*">
@@ -4992,7 +5018,7 @@ function openMcqBuilderModal() {
           const b = $('button[type=submit]', ef); b.disabled = true;
           try {
             const d = Object.fromEntries(new FormData(ef));
-            const body = Object.assign({ title: d.title, subject: d.subject, description: d.description, price: Number(d.price) || 0 }, collectDlPerms(ef));
+            const body = Object.assign({ title: d.title, subject: d.subject, targetCourse: (d.targetCourse || '').trim(), description: d.description, price: Number(d.price) || 0 }, collectDlPerms(ef));
             const cov = $('input[name="cover"]', ef).files[0];
             if (cov) body.coverData = await readB64(cov);
             await api('/series/' + sr.id, { method: 'PUT', body });
@@ -5647,6 +5673,53 @@ function openMcqBuilderModal() {
     async function renderStaffSection(box, targetRole) {
       box.innerHTML = skel;
       const isDir = targetRole === 'director';
+      const dirQuickCourses = [
+        'EXAM POWER HUB COURSE',
+        'BSEB Class 10th (Matric)',
+        'BSEB Class 9th',
+        'BSEB Class 11th - Arts / Humanities',
+        'BSEB Class 12th (Inter) - Arts / Humanities',
+        'CBSE Class 10th',
+        'CBSE Class 12th - Arts / Humanities',
+        'Bachelor of Arts B.A. (Hons / Major) Sem 1 to Sem 8 (4 Years)',
+        'DCA – Diploma in Computer Applications (6 Months)',
+        'ADCA – Advanced Diploma in Computer Applications (1 Year)',
+        'CCC – Course on Computer Concepts (NIELIT)',
+        'Tally Prime with GST (3–6 Months)'
+      ];
+      const courseScopeFields = (curScope = 'all', curCourses = []) => {
+        const selSet = new Set((Array.isArray(curCourses) ? curCourses : []).map((x) => String(x || '').trim()));
+        const extras = [...selSet].filter((x) => !dirQuickCourses.includes(x));
+        return `
+      <div style="margin:10px 0 8px;padding:10px;border:1px solid rgba(56,189,248,.35);border-radius:12px;background:rgba(56,189,248,.06)">
+        <label style="margin:0 0 6px;color:var(--blue);font-weight:700">🎯 Director Class / Course Access (कौन-सा कोर्स संभालेंगे?)</label>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px;font-size:.82rem">
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer"><input type="radio" name="courseScope" value="all" ${curScope !== 'selected' ? 'checked' : ''}> 🌐 सभी क्लास (All Classes)</label>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer"><input type="radio" name="courseScope" value="selected" ${curScope === 'selected' ? 'checked' : ''}> 🎯 चुनी हुई क्लास (Select Course)</label>
+        </div>
+        <div class="dir-course-pick-wrap" style="${curScope === 'selected' ? '' : 'display:none'}">
+          <div class="perm-grid" style="max-height:190px;overflow-y:auto">
+            ${[...dirQuickCourses, ...extras].map((c) => `<label class="perm-chk"><input type="checkbox" data-dcourse="${esc(c)}" ${selSet.has(c) ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')}
+          </div>
+          <input type="text" data-dcourse-custom placeholder="अन्य कोर्स का नाम (comma से अलग लिखें)" style="margin:6px 0 0;font-size:.8rem">
+        </div>
+        <div class="mut" style="font-size:.72rem;margin-top:4px">जिस कोर्स को चुनेंगे, उस कोर्स का Enquiry व नया Student WhatsApp SMS इसी Director के नंबर पर जाएगा, और Dashboard/Due List में वही कोर्स दिखेगा।</div>
+      </div>`;
+      };
+      const bindCourseScopeUI = (rootEl) => {
+        const wrap = $('.dir-course-pick-wrap', rootEl);
+        rootEl.querySelectorAll('input[name="courseScope"]').forEach((r) => {
+          r.onchange = () => { if (wrap) wrap.style.display = r.value === 'selected' && r.checked ? '' : 'none'; };
+        });
+      };
+      const collectCourseScope = (rootEl) => {
+        const scopeEl = rootEl.querySelector('input[name="courseScope"]:checked');
+        const courseScope = scopeEl && scopeEl.value === 'selected' ? 'selected' : 'all';
+        const checked = [...rootEl.querySelectorAll('[data-dcourse]:checked')].map((c) => c.dataset.dcourse);
+        const customRaw = ($('[data-dcourse-custom]', rootEl)?.value || '').split(',').map((x) => x.trim()).filter(Boolean);
+        const assignedCourses = [...new Set([...checked, ...customRaw])];
+        return { courseScope, assignedCourses };
+      };
       const permFields = (curPerms = {}) => `
       <label style="margin-top:6px;color:var(--gold);font-weight:700">👔 Director Access Permissions (कौन-सा Feature चला सकते हैं?)</label>
       <div class="perm-grid">
@@ -5673,10 +5746,11 @@ function openMcqBuilderModal() {
           </div>
           ${filtered.length ? filtered.map((s, i) => {
           const pCount = isDir ? Object.values(s.permissions || {}).filter(Boolean).length : 0;
+          const dirScopeTxt = isDir ? (s.courseScope === 'selected' && Array.isArray(s.assignedCourses) && s.assignedCourses.length ? ` • 🎯 ${s.assignedCourses.length} Course` : ' • 🌐 All Classes') : '';
           const teaInfo = !isDir ? ` • ${s.canViewStudentContacts ? '🔓 Contact Visible' : '🔒 Contact Hidden'} • ${s.canSendPush !== false ? '🔔 Push ON' : '🔕 Push OFF'}` : '';
           return `<div class="row" data-st="${esc(s.id)}" style="--i:${i}">
               <div class="av">${s.photoUrl ? `<img src="${esc(s.photoUrl)}" alt="">` : init(s.name)}</div>
-              <div class="tx"><b>${esc(s.name)}</b><small>${s.phone ? '📱 ' + esc(s.phone) + ' • ' : ''}${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}${isDir ? ` • ${pCount} Features Allowed` : teaInfo}</small></div>
+              <div class="tx"><b>${esc(s.name)}</b><small>${s.phone ? '📱 ' + esc(s.phone) + ' • ' : ''}${s.email ? esc(s.email) + ' • ' : ''}@${esc(s.username)}${isDir ? ` • ${pCount} Features Allowed${dirScopeTxt}` : teaInfo}</small></div>
               ${!isDir ? `<div style="display:flex;gap:4px;flex-wrap:wrap" onclick="event.stopPropagation()">
                 <button type="button" class="btn sm ${s.canViewStudentContacts ? '' : 'ghost'}" data-tea-tog="${esc(s.id)}:canViewStudentContacts:${s.canViewStudentContacts ? '0' : '1'}" title="Student Mobile/Email दिखाने की अनुमति">${s.canViewStudentContacts ? ic('unlock', 'sm') + ' Contact ON' : ic('lock', 'sm') + ' Contact OFF'}</button>
                 <button type="button" class="btn sm ${s.canSendPush !== false ? '' : 'ghost'}" data-tea-tog="${esc(s.id)}:canSendPush:${s.canSendPush !== false ? '0' : '1'}" title="Push Notification भेजने की अनुमति">${s.canSendPush !== false ? ic('bell', 'sm') + ' Push ON' : ic('bellOff', 'sm') + ' Push OFF'}</button>
@@ -5716,12 +5790,15 @@ function openMcqBuilderModal() {
           ${fld('email', 'Email * (Google One-Tap व OTP लॉगिन के लिए)', '', 'email', 'required placeholder="email@gmail.com"')}
           ${fld('username', 'Username (वैकल्पिक — खाली = Auto)', '', 'text', 'pattern="[A-Za-z0-9_.]{3,40}" autocapitalize="none"')}
           ${fld('password', 'पासवर्ड (वैकल्पिक — कम से कम 6 अक्षर)', '', 'password', 'minlength="6"')}
-          ${isDir ? permFields(defPerms) : teaPermHtml(false, true)}
+          ${isDir ? courseScopeFields('all', []) + permFields(defPerms) : teaPermHtml(false, true)}
           <button type="submit" class="btn block">💾 Save करें</button></form>`);
+          if (isDir) bindCourseScopeUI(ov);
           onForm(ov, async (d, f) => {
             d.role = targetRole;
-            if (isDir) d.permissions = collectPerms(ov);
-            else {
+            if (isDir) {
+              d.permissions = collectPerms(ov);
+              Object.assign(d, collectCourseScope(ov));
+            } else {
               d.canViewStudentContacts = Boolean($('input[name="canViewStudentContacts"]', f)?.checked);
               d.canSendPush = Boolean($('input[name="canSendPush"]', f)?.checked);
             }
@@ -5745,11 +5822,14 @@ function openMcqBuilderModal() {
         ${fld('email', 'Email (Google One-Tap व OTP के लिए)', s.email || '', 'email')}
         ${fld('password', 'नया पासवर्ड (सिर्फ बदलना हो तो)', '', 'password', 'minlength="6"')}
         <label>Status</label><select name="status"><option value="active" ${s.status !== 'inactive' ? 'selected' : ''}>Active</option><option value="inactive" ${s.status === 'inactive' ? 'selected' : ''}>Inactive (बंद)</option></select>
-        ${isDir ? permFields(s.permissions || {}) : teaPermEdit}
+        ${isDir ? courseScopeFields(s.courseScope || 'all', s.assignedCourses || []) + permFields(s.permissions || {}) : teaPermEdit}
         <div class="two"><button type="submit" class="btn">💾 Save</button><button type="button" class="btn red" data-d>🗑️ हटाएं</button></div></form>`);
+        if (isDir) bindCourseScopeUI(ov);
         onForm(ov, async (d, f) => {
-          if (isDir) d.permissions = collectPerms(ov);
-          else {
+          if (isDir) {
+            d.permissions = collectPerms(ov);
+            Object.assign(d, collectCourseScope(ov));
+          } else {
             d.canViewStudentContacts = Boolean($('input[name="canViewStudentContacts"]', f)?.checked);
             d.canSendPush = Boolean($('input[name="canSendPush"]', f)?.checked);
           }
