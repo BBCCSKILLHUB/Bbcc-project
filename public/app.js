@@ -1549,11 +1549,14 @@
     const brandLogoUrl = site.logoUrl || '/icons/icon-192.png';
     const brandTitleTxt = site.boardTitle || 'BBCC SKILL HUB';
     const wishLabelTxt = getThemeCelebrationText();
+    const hdrUserName = String((S.user && S.user.name) || '').trim().split(/\s+/)[0] || '';
+    const wishWithUser = hdrUserName ? `${wishLabelTxt} • ${hdrUserName}` : wishLabelTxt;
+    const bbccWordmarkHtml = `<span class="bbcc-wm bbcc-wm-hdr" aria-label="${esc(brandTitleTxt)}"><span class="bbcc-wm-letters"><span class="bbcc-ch bbcc-b1">B</span><span class="bbcc-ch bbcc-b2">B</span><span class="bbcc-ch bbcc-c1">C</span><span class="bbcc-ch bbcc-c2">C</span></span><span class="bbcc-wm-sub">SKILL HUB</span></span>`;
     const brandFlipHtml = `<div class="brand-emerge-wrap" title="${esc(brandTitleTxt)}">
       <img class="brand-emerge-logo" src="${esc(brandLogoUrl)}" alt="BBCC Logo">
       <div class="brand-emerge-track">
-        <div class="brand-emerge-item brand-emerge-a">${esc(brandTitleTxt)}</div>
-        <div class="brand-emerge-item brand-emerge-b">${esc(wishLabelTxt)}</div>
+        <div class="brand-emerge-item brand-emerge-a">${bbccWordmarkHtml}</div>
+        <div class="brand-emerge-item brand-emerge-b">${esc(wishWithUser)}</div>
       </div>
     </div>`;
     const rel = getAppReleaseInfo();

@@ -598,18 +598,39 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .row.ice-locked .av{border:1.5px solid rgba(224,242,254,.75);box-shadow:0 0 10px rgba(186,230,253,.55)}
 
 
-/* Logo-Emerge Header Animation: BBCC SKILL HUB slides out of Logo, then retracts as Festival Wish emerges */
-@keyframes brandEmergeA{0%{transform:translateX(-108%);opacity:0}10%,38%{transform:translateX(0);opacity:1}48%,100%{transform:translateX(-108%);opacity:0}}
-@keyframes brandEmergeB{0%,50%{transform:translateX(-108%);opacity:0}60%,88%{transform:translateX(0);opacity:1}98%,100%{transform:translateX(-108%);opacity:0}}
+/* Google-Color Sequential BBCC SKILL HUB Wordmark (Splash + Header) */
+@keyframes bbccCharSlideIn{0%{transform:translateX(-22px);opacity:0}100%{transform:translateX(0);opacity:1}}
+@keyframes bbccSubWipeIn{0%{clip-path:inset(0 100% 0 0);opacity:0;transform:translateX(-6px)}100%{clip-path:inset(0 0 0 0);opacity:1;transform:translateX(0)}}
+.bbcc-wm{display:inline-flex;align-items:baseline;gap:6px;white-space:nowrap;line-height:1}
+.bbcc-wm-letters{display:inline-flex;align-items:baseline;letter-spacing:.02em;font-weight:900}
+.bbcc-ch{display:inline-block;opacity:0;animation:bbccCharSlideIn .45s cubic-bezier(.22,1,.36,1) forwards;will-change:transform,opacity}
+.bbcc-b1{color:#1A73E8;animation-delay:.05s}
+.bbcc-b2{color:#D93025;animation-delay:.25s}
+.bbcc-c1{color:#F9AB00;animation-delay:.45s}
+.bbcc-c2{color:#1E8E3E;animation-delay:.65s}
+.bbcc-wm-sub{display:inline-block;font-weight:800;letter-spacing:.09em;color:#e2e8f0;opacity:0;animation:bbccSubWipeIn .65s cubic-bezier(.22,1,.36,1) .9s forwards;will-change:clip-path,opacity,transform}
+body.stu-light-mode .bbcc-wm-sub{color:#334155}
+.bbcc-wm-splash{flex-direction:column;align-items:center;gap:6px;margin:14px 0 4px}
+.bbcc-wm-splash .bbcc-wm-letters{font-size:2.35rem;letter-spacing:.04em}
+.bbcc-wm-splash .bbcc-wm-sub{font-size:1.02rem;letter-spacing:.26em;color:#f8fafc}
+.bbcc-wm-hdr .bbcc-wm-letters{font-size:clamp(1.02rem,4vw,1.22rem)}
+.bbcc-wm-hdr .bbcc-wm-sub{font-size:clamp(.68rem,2.4vw,.8rem)}
+
+/* Logo-Emerge Header Animation: BBCC SKILL HUB slides out of Logo, then retracts as Festival Wish + User Name emerges */
+@keyframes brandEmergeA{0%{transform:translateX(-108%);opacity:0}10%,42%{transform:translateX(0);opacity:1}50%,100%{transform:translateX(-108%);opacity:0}}
+@keyframes brandEmergeB{0%,52%{transform:translateX(-108%);opacity:0}62%,90%{transform:translateX(0);opacity:1}98%,100%{transform:translateX(-108%);opacity:0}}
 @keyframes brandLogoPulse{0%,100%{box-shadow:0 0 0 2px rgba(245,197,66,.55),0 2px 8px rgba(0,0,0,.22)}50%{box-shadow:0 0 0 3px rgba(245,197,66,.85),0 2px 12px rgba(245,197,66,.4)}}
 .brand-emerge-wrap{position:relative;flex:1;min-width:0;height:32px;display:flex;align-items:center;gap:0;overflow:hidden}
 .brand-emerge-logo{position:relative;z-index:2;width:30px;height:30px;min-width:30px;border-radius:50%;object-fit:cover;background:#fff;border:1.5px solid #f5c542;animation:brandLogoPulse 3.6s ease-in-out infinite}
 .brand-emerge-track{position:relative;flex:1;min-width:0;height:30px;overflow:hidden;margin-left:-2px;padding-left:8px;z-index:1;display:flex;align-items:center}
 .brand-emerge-item{position:absolute;left:8px;right:2px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:850;font-size:clamp(.82rem,3.3vw,1.02rem);letter-spacing:.01em;will-change:transform,opacity}
-.brand-emerge-a{color:#fde047;text-shadow:0 0 10px rgba(245,197,66,.45),0 1px 2px rgba(0,0,0,.5);animation:brandEmergeA 7.2s cubic-bezier(.22,.85,.36,1) infinite}
-.brand-emerge-b{color:#6ee7b7;text-shadow:0 0 10px rgba(52,211,153,.5);animation:brandEmergeB 7.2s cubic-bezier(.22,.85,.36,1) infinite}
-body.stu-light-mode .brand-emerge-a{color:#0f172a;text-shadow:none}
+.brand-emerge-a{animation:brandEmergeA 7.4s cubic-bezier(.22,.85,.36,1) infinite}
+.brand-emerge-b{color:#6ee7b7;text-shadow:0 0 10px rgba(52,211,153,.5);animation:brandEmergeB 7.4s cubic-bezier(.22,.85,.36,1) infinite}
 body.stu-light-mode .brand-emerge-b{color:#b45309;text-shadow:none}
+@media(prefers-reduced-motion:reduce){
+  .bbcc-ch,.bbcc-wm-sub,.brand-emerge-logo,.brand-emerge-a,.brand-emerge-b{animation:none!important;opacity:1!important;transform:none!important;clip-path:none!important}
+  .brand-emerge-b{display:none}
+}
 
 
 /* Mobile header fit for 3D brand flip + left/right coin logos + Refresh */
