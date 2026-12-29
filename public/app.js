@@ -326,7 +326,7 @@
 
   function bindCourseCombos(root = document) {
     root.querySelectorAll('.course-ac-wrap').forEach((wrap) => {
-      const inp = $('input[name="course"]', wrap);
+      const inp = $('input[name="course"], input[name="targetCourse"]', wrap);
       const listEl = $('.course-ac-list', wrap);
       if (!inp || !listEl) return;
       const renderOpts = () => {
@@ -346,6 +346,7 @@
     });
   }
 
+  const targetCourseComboHtml = (val = '') => `<label>📚 किस Class/Course के लिए? (Paid होने पर सिर्फ इसी क्लास को दिखेगा)</label><div class="course-ac-wrap"><input name="targetCourse" type="text" value="${esc(val || '')}" maxlength="120" autocomplete="off" placeholder="Class / Course चुनें या लिखें (जैसे BSEB Class 10th, ADCA)"><div class="course-ac-list"></div></div>`;
   const fld = (n, l, v = '', t = 'text', ex = '') => `<label>${l}</label><input name="${n}" type="${t}" value="${esc(v)}" ${ex}>`;
   function stuFields(s = {}, o = {}) {
     const reqExtra = o.reqAll ? 'required' : '';
@@ -4307,7 +4308,7 @@ function openMcqBuilderModal() {
         <b style="font-size:.8rem;color:var(--blue)">📅 Bulk Session Year + Class Update (दोनों चुनें):</b>
         <input id="bulkYearInp" style="margin:0;width:130px;padding:7px 10px" placeholder="2026-2027" value="2026-2027">
         <input id="bulkCourseInp" style="margin:0;width:230px;padding:7px 10px" placeholder="नया Class / Course चुनें या लिखें *" list="bbccCourseDl">
-        <datalist id="bbccCourseDl"><option value="EXAM POWER HUB COURSE"><option value="BSEB Class 10th (Matric)"><option value="BSEB Class 9th"><option value="BSEB Class 12th Arts"><option value="Class 1st to 8th"><option value="B.A."></datalist>
+        <datalist id="bbccCourseDl">${COURSE_LIST.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
         <button type="button" class="btn sm" id="btnBulkYearUpdate">🔄 Filtered को अपडेट करें</button>
       </div>
       <div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:rgba(245,197,66,.45);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -4746,8 +4747,7 @@ function openMcqBuilderModal() {
         <form id="upBookForm">
           ${fld('title', 'बुक / नोट्स का नाम *', '', 'text', 'required maxlength="120"')}
           ${fld('subject', 'विषय (जैसे Maths, Science)', '', 'text', 'maxlength="60"')}
-          <label>📚 किस Class/Course के लिए? (Paid होने पर सिर्फ इसी क्लास को दिखेगा)</label>
-          <input name="targetCourse" list="bbccCourseDl" placeholder="खाली = सभी क्लास (Free सभी को दिखेगा)" maxlength="120">
+          ${targetCourseComboHtml('')}
           ${fld('price', 'कीमत (₹) — 0 मतलब Free', '0', 'number', 'min="0" required')}
           <label>संक्षिप्त विवरण (Description)</label><textarea name="description" rows="2" maxlength="350"></textarea>
           <label>कवर फोटो (Cover Image - वैकल्पिक)</label><input name="cover" type="file" accept="image/png,image/jpeg,image/webp">
@@ -4762,8 +4762,7 @@ function openMcqBuilderModal() {
         <form id="upSeriesForm">
           ${fld('title', 'सीरीज़ का नाम * (जैसे 10th Crash Course Series)', '', 'text', 'required maxlength="120"')}
           ${fld('subject', 'विषय / कैटेगरी', 'Board Special Series', 'text', 'maxlength="60"')}
-          <label>📚 किस Class/Course के लिए? (Paid होने पर सिर्फ इसी क्लास को दिखेगा)</label>
-          <input name="targetCourse" list="bbccCourseDl" placeholder="खाली = सभी क्लास (Free सभी को दिखेगा)" maxlength="120">
+          ${targetCourseComboHtml('')}
           ${fld('price', 'पूरी सीरीज़ की कीमत (₹) — 0 मतलब Free', '99', 'number', 'min="0" required')}
           <label>सीरीज़ विवरण</label><textarea name="description" rows="2" maxlength="350" placeholder="Day 1, Day 2 आदि डेली नोट्स के बारे में लिखें"></textarea>
           <label>कवर थंबनेल फोटो (वैकल्पिक)</label><input name="cover" type="file" accept="image/png,image/jpeg,image/webp">
@@ -4886,8 +4885,7 @@ function openMcqBuilderModal() {
         const el = sheet(`<h3>✏️ E-Book / PDF Edit करें</h3><form id="editLibForm">
           ${fld('title', 'बुक / नोट्स का नाम *', it.title, 'text', 'required maxlength="120"')}
           ${fld('subject', 'विषय', it.subject || '', 'text', 'maxlength="60"')}
-          <label>📚 किस Class/Course के लिए? (Paid होने पर सिर्फ इसी क्लास को दिखेगा)</label>
-          <input name="targetCourse" list="bbccCourseDl" value="${esc(it.targetCourse || '')}" placeholder="खाली = सभी क्लास (Free सभी को दिखेगा)" maxlength="120">
+          ${targetCourseComboHtml(it.targetCourse || '')}
           ${fld('price', 'कीमत (₹) — 0 मतलब Free', String(Number(it.price) || 0), 'number', 'min="0" required')}
           <label>संक्षिप्त विवरण</label><textarea name="description" rows="2" maxlength="350">${esc(it.description || '')}</textarea>
           <label>नया कवर फोटो (सिर्फ बदलना हो तो)</label><input name="cover" type="file" accept="image/png,image/jpeg,image/webp">
@@ -5005,8 +5003,7 @@ function openMcqBuilderModal() {
         const es = sheet(`<h3>✏️ Series Edit करें</h3><form>
         ${fld('title', 'सीरीज़ का नाम *', sr.title, 'text', 'required maxlength="120"')}
         ${fld('subject', 'विषय / कैटेगरी', sr.subject || '', 'text', 'maxlength="60"')}
-        <label>📚 किस Class/Course के लिए? (Paid होने पर सिर्फ इसी क्लास को दिखेगा)</label>
-        <input name="targetCourse" list="bbccCourseDl" value="${esc(sr.targetCourse || '')}" placeholder="खाली = सभी क्लास (Free सभी को दिखेगा)" maxlength="120">
+        ${targetCourseComboHtml(sr.targetCourse || '')}
         ${fld('price', 'कीमत (₹) — 0 मतलब Free', String(Number(sr.price) || 0), 'number', 'min="0" required')}
         <label>विवरण</label><textarea name="description" rows="2" maxlength="350">${esc(sr.description || '')}</textarea>
         <label>नया कवर फोटो (सिर्फ बदलना हो तो)</label><input name="cover" type="file" accept="image/*">
@@ -5673,20 +5670,7 @@ function openMcqBuilderModal() {
     async function renderStaffSection(box, targetRole) {
       box.innerHTML = skel;
       const isDir = targetRole === 'director';
-      const dirQuickCourses = [
-        'EXAM POWER HUB COURSE',
-        'BSEB Class 10th (Matric)',
-        'BSEB Class 9th',
-        'BSEB Class 11th - Arts / Humanities',
-        'BSEB Class 12th (Inter) - Arts / Humanities',
-        'CBSE Class 10th',
-        'CBSE Class 12th - Arts / Humanities',
-        'Bachelor of Arts B.A. (Hons / Major) Sem 1 to Sem 8 (4 Years)',
-        'DCA – Diploma in Computer Applications (6 Months)',
-        'ADCA – Advanced Diploma in Computer Applications (1 Year)',
-        'CCC – Course on Computer Concepts (NIELIT)',
-        'Tally Prime with GST (3–6 Months)'
-      ];
+      const dirQuickCourses = COURSE_LIST;
       const courseScopeFields = (curScope = 'all', curCourses = []) => {
         const selSet = new Set((Array.isArray(curCourses) ? curCourses : []).map((x) => String(x || '').trim()));
         const extras = [...selSet].filter((x) => !dirQuickCourses.includes(x));
