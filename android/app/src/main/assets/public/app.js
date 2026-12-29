@@ -4752,7 +4752,7 @@ function openMcqBuilderModal() {
           <label>संक्षिप्त विवरण (Description)</label><textarea name="description" rows="2" maxlength="350"></textarea>
           <label>कवर फोटो (Cover Image - वैकल्पिक)</label><input name="cover" type="file" accept="image/png,image/jpeg,image/webp">
           ${fld('link', 'लिंक (YouTube / Drive)', '', 'url', 'placeholder="https://..."')}
-          <div class="divider">या PDF / फ़ाइल चुनें</div>
+          <div class="divider">और / या PDF Notes फ़ाइल चुनें (दोनों डालने पर Notes + Video विकल्प मिलेंगे)</div>
           <input name="f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx,.ppt,.pptx,.xls,.xlsx">
           <p class="mut" style="margin-top:-4px">PDF / फोटो / Word — 7 MB तक</p>
           <button type="submit" class="btn block">📕 Library में डालें</button>
@@ -4787,7 +4787,8 @@ function openMcqBuilderModal() {
             if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
             const b64 = await readB64(file);
             body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
-          } else body.link = d.link;
+          }
+          if ((d.link || '').trim()) body.link = d.link.trim();
           await api('/library', { method: 'POST', body });
           ov.close(); toast('E-Book जुड़ गई ✅', 'ok'); window.__reloadLib();
         } catch (er) { toast(er.message, 'err'); } finally { b.disabled = false; }
@@ -4839,14 +4840,19 @@ function openMcqBuilderModal() {
     recordRecentOpen('book', it.id);
     const canDelete = S.user.role === 'admin' || (hasPerm('library_manage') && (S.user.role === 'director' || it.byId === S.user.id)) || (S.user.role === 'teacher' && it.byId === S.user.id);
     const canDl = it.canDownload !== undefined ? Boolean(it.canDownload) : (S.user.role !== 'student');
+    const hasBoth = Boolean(it.fileId && it.url);
     const ov = sheet(`<h3>${libIcon(it)} ${esc(it.title)}</h3>
     ${it.coverUrl ? `<img src="${esc(it.coverUrl)}" style="width:100%;max-height:180px;object-fit:contain;border-radius:14px;margin-bottom:10px;background:rgba(0,0,0,.3)" alt="">` : ''}
     ${it.description ? `<p class="mut">${esc(it.description)}</p>` : ''}
     ${kv([['विषय', it.subject], ['कीमत', (Number(it.price) || 0) > 0 ? '₹' + it.price : 'Free'], ['स्थिति', it.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड'], ['डाउनलोड', canDl ? '⬇️ अनुमत' : '🔒 View-Only'], ['किसने डाला', it.byName], ['तारीख', fmt(it.createdAt)], ['फ़ाइल', it.fileName]])}
-    <div class="${canDelete ? 'two' : ''}">
-      ${it.unlocked
-        ? `<button class="btn block" data-o>${it.kind === 'link' ? '🔗 लिंक खोलें' : (canDl ? '📖 खोलें / Save PDF' : '📖 ऐप में पढ़ें (View Only)')}</button>`
-        : (() => {
+    ${it.unlocked && hasBoth ? `<div class="two" style="margin-bottom:8px">
+      <button class="btn block" data-open-notes>${canDl ? '📄 Notes देखें / Save' : '📄 Notes देखें'}</button>
+      <button class="btn green block" data-open-video>▶️ Video Play करें</button>
+    </div>` : ''}
+    <div class="${canDelete ? (hasBoth ? '' : 'two') : ''}">
+      ${it.unlocked && !hasBoth
+        ? `<button class="btn block" data-o>${it.kind === 'link' ? '▶️ Video / लिंक खोलें' : (canDl ? '📖 खोलें / Save PDF' : '📖 ऐप में पढ़ें (View Only)')}</button>`
+        : (!it.unlocked ? (() => {
           const pRs = Math.max(0, Math.round(Number(it.price) || 0));
           const uCoins = Math.max(0, Math.round(Number(S.user.bbccCoins) || 0));
           const needCoins = pRs * 10;
@@ -4856,28 +4862,32 @@ function openMcqBuilderModal() {
             ${uCoins < needCoins && discRs >= 1 ? `<button class="btn block" style="background:linear-gradient(135deg,#38bdf8,#0ea5e9);color:#061325" data-pay-disc>🪙 ${discRs * 10} Coins (₹${discRs} छूट) + ₹${pRs - discRs} Pay करें</button>` : ''}
             <button class="btn ${uCoins >= needCoins ? 'ghost' : ''} block" data-pay>💳 ₹${pRs} पेमेंट कर अनलॉक करें</button>
           </div>`;
-        })()}
-      ${canDelete ? '<button class="btn ghost" data-edit-lib>✏️ Edit / Download</button>' : ''}
+        })() : '')}
+      ${canDelete ? '<button class="btn ghost block" data-edit-lib>✏️ Edit / Download</button>' : ''}
     </div>
     ${canDelete ? '<button class="btn red block" style="margin-top:8px" data-d>🗑️ हटाएं</button>' : ''}`);
 
+    const openNotesFile = async () => {
+      try {
+        let r;
+        try { r = await api('/files/' + it.fileId + '/link'); }
+        catch (err) {
+          const off = JSON.parse(localStorage.getItem('bbcc_offline_link_' + it.fileId) || 'null');
+          if (off && off.url) r = off;
+          else r = { url: '/api/files/' + it.fileId, canDownload: canDl };
+        }
+        ov.close();
+        openInAppDoc({ url: r.url, title: it.title, mime: it.mime || '', kind: 'file', fileName: it.fileName || '', canDownload: r.canDownload });
+      } catch (e) { toast(e.message, 'err'); }
+    };
+    const openVideoLink = () => {
+      ov.close();
+      openInAppDoc({ url: it.url, title: it.title + ' (Video)', mime: '', kind: 'link', fileName: '', canDownload: canDl });
+    };
+    if (it.unlocked && $('[data-open-notes]', ov)) $('[data-open-notes]', ov).onclick = openNotesFile;
+    if (it.unlocked && $('[data-open-video]', ov)) $('[data-open-video]', ov).onclick = openVideoLink;
     if (it.unlocked && $('[data-o]', ov)) {
-      $('[data-o]', ov).onclick = async () => {
-        try {
-          let r;
-          if (it.kind === 'link') r = { url: it.url, canDownload: canDl };
-          else {
-            try { r = await api('/files/' + it.fileId + '/link'); }
-            catch (err) {
-              const off = JSON.parse(localStorage.getItem('bbcc_offline_link_' + it.fileId) || 'null');
-              if (off && off.url) r = off;
-              else r = { url: '/api/files/' + it.fileId, canDownload: canDl };
-            }
-          }
-          ov.close();
-          openInAppDoc({ url: r.url, title: it.title, mime: it.mime || '', kind: it.kind, fileName: it.fileName || '', canDownload: r.canDownload });
-        } catch (e) { toast(e.message, 'err'); }
-      };
+      $('[data-o]', ov).onclick = () => (it.kind === 'link' || (!it.fileId && it.url)) ? openVideoLink() : openNotesFile();
     }
     if (canDelete && $('[data-edit-lib]', ov)) {
       $('[data-edit-lib]', ov).onclick = () => {
@@ -4889,8 +4899,8 @@ function openMcqBuilderModal() {
           ${fld('price', 'कीमत (₹) — 0 मतलब Free', String(Number(it.price) || 0), 'number', 'min="0" required')}
           <label>संक्षिप्त विवरण</label><textarea name="description" rows="2" maxlength="350">${esc(it.description || '')}</textarea>
           <label>नया कवर फोटो (सिर्फ बदलना हो तो)</label><input name="cover" type="file" accept="image/png,image/jpeg,image/webp">
-          ${fld('link', 'नया लिंक (सिर्फ बदलना हो तो)', it.kind === 'link' ? (it.url || '') : '', 'url', 'placeholder="https://..."')}
-          <label>या नया PDF / फ़ाइल चुनें (सिर्फ बदलना हो तो, 7 MB तक)</label><input name="f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx,.ppt,.pptx,.xls,.xlsx">
+          ${fld('link', 'Video / YouTube / Drive लिंक (वैकल्पिक — Notes के साथ Play होगा)', it.url || '', 'url', 'placeholder="https://..."')}
+          <label>और / या नया PDF Notes फ़ाइल चुनें (सिर्फ बदलना हो तो, 7 MB तक)</label><input name="f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx,.ppt,.pptx,.xls,.xlsx">
           ${dlPermsHtml(it)}
           <button type="submit" class="btn block">💾 E-Book Save करें</button>
         </form>`);
@@ -4908,7 +4918,8 @@ function openMcqBuilderModal() {
               if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
               const b64 = await readB64(file);
               body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
-            } else if (d.link) body.link = d.link;
+            }
+            if (d.link !== undefined) body.link = d.link.trim();
             await api('/library/' + it.id, { method: 'PUT', body });
             el.close(); toast('E-Book / PDF अपडेट हो गई ✅', 'ok');
             if (window.__reloadLib) window.__reloadLib(); else go();
@@ -5116,7 +5127,8 @@ function openMcqBuilderModal() {
             if (file.size > 7 * 1024 * 1024) throw new Error('फ़ाइल 7 MB से छोटी रखें');
             const b64 = await readB64(file);
             body.file = { name: file.name, mime: file.type || 'application/octet-stream', data: b64.split(',')[1] };
-          } else body.link = d.link;
+          }
+          if ((d.link || '').trim()) body.link = d.link.trim();
           await api(`/series/${sr.id}/days`, { method: 'POST', body });
           ov.close(); toast('Day जुड़ गया ✅', 'ok');
           if (window.__reloadLib) window.__reloadLib(); else go();

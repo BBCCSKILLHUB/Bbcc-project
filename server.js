@@ -2268,15 +2268,18 @@ app.post('/api/library', authStaffPerm('library_manage', true), wrap(async (req,
         byId: req.user.id, byName: req.user.name, byRole: req.user.role,
         createdAt: new Date().toISOString()
     };
+    const link = str(req.body.link, 500);
+    const validLink = /^https?:\/\/\S+$/i.test(link) ? link : '';
+    if (!fileBuf && !validLink) return bad(res, 'सही लिंक (https://...) डालें या फ़ाइल चुनें');
     if (fileBuf) {
         const fid = uid();
         const extractedText = bharti.extractTextFromFileBuffer(fileBuf, fileMime, str(f.name, 120));
         await db.insert('files', { id: fid, name: str(f.name, 120) || 'file', mime: fileMime, size: fileBuf.length, isPublicAsset: false, extractedText, data: fileBuf.toString('base64') });
         Object.assign(item, { kind: 'file', fileId: fid, fileName: str(f.name, 120) || 'file', mime: fileMime, size: fileBuf.length });
-    } else {
-        const link = str(req.body.link, 500);
-        if (!/^https?:\/\/\S+$/i.test(link)) return bad(res, 'सही लिंक (https://...) डालें या फ़ाइल चुनें');
-        Object.assign(item, { kind: 'link', url: link });
+    }
+    if (validLink) {
+        if (!fileBuf) item.kind = 'link';
+        item.url = validLink;
     }
     await db.insert('library', item);
     notifyAllStudentsNewContent({ title: item.title, subject: item.subject, kindLabel: 'E-Book / Notes', byName: req.user.name });
@@ -2304,6 +2307,8 @@ app.put('/api/library/:id', authStaffPerm('library_manage', true), wrap(async (r
         patch.downloadUsers = dl.downloadUsers;
     }
     const f = req.body.file;
+    const rawLink = req.body.link !== undefined ? str(req.body.link, 500) : undefined;
+    const validLink = rawLink && /^https?:\/\/\S+$/i.test(rawLink) ? rawLink : '';
     if (f && f.data) {
         const mime = str(f.mime, 100);
         if (!MIME_OK[mime]) return bad(res, 'यह फ़ाइल प्रकार अनुमत नहीं है (PDF, फोटो, Word, PPT, Excel, Text)');
@@ -2313,10 +2318,13 @@ app.put('/api/library/:id', authStaffPerm('library_manage', true), wrap(async (r
         const fid = uid();
         const extractedText = bharti.extractTextFromFileBuffer(buf, mime, str(f.name, 120));
         await db.insert('files', { id: fid, name: str(f.name, 120) || 'file', mime, size: buf.length, isPublicAsset: false, extractedText, data: buf.toString('base64') });
-        Object.assign(patch, { kind: 'file', fileId: fid, fileName: str(f.name, 120) || 'file', mime, size: buf.length, url: '' });
-    } else if (req.body.link && /^https?:\/\/\S+$/i.test(str(req.body.link, 500))) {
-        if (it.fileId) await db.remove('files', it.fileId).catch(() => { });
-        Object.assign(patch, { kind: 'link', url: str(req.body.link, 500), fileId: '', fileName: '', mime: '', size: 0 });
+        Object.assign(patch, { kind: 'file', fileId: fid, fileName: str(f.name, 120) || 'file', mime, size: buf.length });
+    }
+    if (validLink) {
+        patch.url = validLink;
+        if (!patch.fileId && !it.fileId) patch.kind = 'link';
+    } else if (rawLink === '' && (patch.fileId || it.fileId)) {
+        patch.url = '';
     }
     patch.updatedAt = new Date().toISOString();
     await db.update('library', it.id, patch);
