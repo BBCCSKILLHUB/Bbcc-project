@@ -598,15 +598,18 @@ html[data-theme="winter"]{--bg:#050b18;--gold:#f5c542;--gold2:#38bdf8;--blue:#7d
 .row.ice-locked .av{border:1.5px solid rgba(224,242,254,.75);box-shadow:0 0 10px rgba(186,230,253,.55)}
 
 
-/* 3D Flip + Celebration Animation for BBCC SKILL HUB Header Title */
-@keyframes brandFlip3d{0%,36%{transform:rotateX(0deg);opacity:1}46%{transform:rotateX(90deg);opacity:.35}52%,84%{transform:rotateX(180deg);opacity:1}94%{transform:rotateX(270deg);opacity:.35}100%{transform:rotateX(360deg);opacity:1}}
-@keyframes celebrateSparkle{0%,100%{opacity:.75;transform:translateY(0) scale(.95) rotate(-6deg)}50%{opacity:1;transform:translateY(-2px) scale(1.18) rotate(8deg)}}
-.brand-celebrate{position:relative;flex:1;min-width:0;height:30px;perspective:650px;display:flex;align-items:center;padding-right:24px}
-.brand-flip-3d{position:relative;width:100%;height:100%;transform-style:preserve-3d;animation:brandFlip3d 5.8s ease-in-out infinite}
-.brand-face{position:absolute;inset:0;display:flex;align-items:center;backface-visibility:hidden;-webkit-backface-visibility:hidden;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:850;font-size:clamp(.86rem,3.4vw,1.06rem);letter-spacing:.01em}
-.brand-front{color:#fde047;text-shadow:0 0 10px rgba(245,197,66,.55),0 1px 2px rgba(0,0,0,.6)}
-.brand-back{transform:rotateX(180deg);color:#6ee7b7;text-shadow:0 0 12px rgba(52,211,153,.65),0 0 18px rgba(244,114,182,.55)}
-.brand-sparkles{position:absolute;right:0;top:50%;margin-top:-9px;font-size:.82rem;line-height:1;pointer-events:none;animation:celebrateSparkle 1.5s ease-in-out infinite}
+/* Logo-Emerge Header Animation: BBCC SKILL HUB slides out of Logo, then retracts as Festival Wish emerges */
+@keyframes brandEmergeA{0%{transform:translateX(-108%);opacity:0}10%,38%{transform:translateX(0);opacity:1}48%,100%{transform:translateX(-108%);opacity:0}}
+@keyframes brandEmergeB{0%,50%{transform:translateX(-108%);opacity:0}60%,88%{transform:translateX(0);opacity:1}98%,100%{transform:translateX(-108%);opacity:0}}
+@keyframes brandLogoPulse{0%,100%{box-shadow:0 0 0 2px rgba(245,197,66,.55),0 2px 8px rgba(0,0,0,.22)}50%{box-shadow:0 0 0 3px rgba(245,197,66,.85),0 2px 12px rgba(245,197,66,.4)}}
+.brand-emerge-wrap{position:relative;flex:1;min-width:0;height:32px;display:flex;align-items:center;gap:0;overflow:hidden}
+.brand-emerge-logo{position:relative;z-index:2;width:30px;height:30px;min-width:30px;border-radius:50%;object-fit:cover;background:#fff;border:1.5px solid #f5c542;animation:brandLogoPulse 3.6s ease-in-out infinite}
+.brand-emerge-track{position:relative;flex:1;min-width:0;height:30px;overflow:hidden;margin-left:-2px;padding-left:8px;z-index:1;display:flex;align-items:center}
+.brand-emerge-item{position:absolute;left:8px;right:2px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:850;font-size:clamp(.82rem,3.3vw,1.02rem);letter-spacing:.01em;will-change:transform,opacity}
+.brand-emerge-a{color:#fde047;text-shadow:0 0 10px rgba(245,197,66,.45),0 1px 2px rgba(0,0,0,.5);animation:brandEmergeA 7.2s cubic-bezier(.22,.85,.36,1) infinite}
+.brand-emerge-b{color:#6ee7b7;text-shadow:0 0 10px rgba(52,211,153,.5);animation:brandEmergeB 7.2s cubic-bezier(.22,.85,.36,1) infinite}
+body.stu-light-mode .brand-emerge-a{color:#0f172a;text-shadow:none}
+body.stu-light-mode .brand-emerge-b{color:#b45309;text-shadow:none}
 
 
 /* Mobile header fit for 3D brand flip + left/right coin logos + Refresh */

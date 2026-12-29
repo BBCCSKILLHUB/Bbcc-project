@@ -1546,14 +1546,15 @@
       ...(Array.isArray(S.cfg.teamPhotos) ? S.cfg.teamPhotos : [])
     ].filter((x) => x && x.photoUrl);
     const rightBbccLogo = `<a href="#/profile" class="stu-prof-hdr-btn" title="My Profile"><span class="stu-prof-hdr-av">${S.user.photoUrl ? `<img src="${esc(S.user.photoUrl)}" alt="${esc(S.user.name)}">` : esc(init(S.user.name || 'P'))}</span><span>${isStu ? 'Profile' : esc(ROLE[r] || 'Profile')}</span></a>`;
+    const brandLogoUrl = site.logoUrl || '/icons/icon-192.png';
     const brandTitleTxt = site.boardTitle || 'BBCC SKILL HUB';
     const wishLabelTxt = getThemeCelebrationText();
-    const brandFlipHtml = `<div class="brand-celebrate" title="${esc(brandTitleTxt)}">
-      <div class="brand-flip-3d">
-        <div class="brand-face brand-front">${esc(brandTitleTxt)}</div>
-        <div class="brand-face brand-back">${esc(wishLabelTxt)}</div>
+    const brandFlipHtml = `<div class="brand-emerge-wrap" title="${esc(brandTitleTxt)}">
+      <img class="brand-emerge-logo" src="${esc(brandLogoUrl)}" alt="BBCC Logo">
+      <div class="brand-emerge-track">
+        <div class="brand-emerge-item brand-emerge-a">${esc(brandTitleTxt)}</div>
+        <div class="brand-emerge-item brand-emerge-b">${esc(wishLabelTxt)}</div>
       </div>
-      <span class="brand-sparkles" aria-hidden="true">✨</span>
     </div>`;
     const rel = getAppReleaseInfo();
     const uaVerMatch = (navigator.userAgent || '').match(/BBCCApp\/v?([0-9.]+)/i);
