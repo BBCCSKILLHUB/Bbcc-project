@@ -130,13 +130,13 @@ function userHasCourseAccess(user, targetCourse) {
     return list.some((c) => coursesMatch(c, targetCourse));
 }
 
-function studentMatchesCourseForLib(user, item, isUnlocked) {
+function studentMatchesCourseForLib(user, item, isUnlocked, enforceFreeClassScope = false) {
     if (!user || normalizeRole(user.role) !== 'student') return true;
     const price = Math.max(0, Number(item && item.price) || 0);
-    if (price <= 0) return true; // Free e-books/series are visible to all students
     if (isUnlocked) return true; // Already unlocked/purchased content stays visible
     const tc = str(item && (item.targetCourse || item.course || ''), 120);
     if (!tc || normCourseKey(tc) === 'all' || normCourseKey(tc) === 'all classes') return true;
+    if (!enforceFreeClassScope && price <= 0) return true; // Free E-Books stay visible to all students
     return coursesMatch(tc, user.course || '');
 }
 
@@ -2341,7 +2341,7 @@ app.get('/api/series', auth(), wrap(async (req, res) => {
     const list = [];
     for (const s of all) {
         const unlocked = hasContentAccess(req.user, 'series', s);
-        if (!studentMatchesCourseForLib(req.user, s, unlocked)) continue;
+        if (!studentMatchesCourseForLib(req.user, s, unlocked, true)) continue;
         const days = (Array.isArray(s.days) ? s.days : []).map((d) => {
             const isDayLocked = Boolean(d.locked);
             const dayUnlocked = isStaff || (unlocked && !isDayLocked);
