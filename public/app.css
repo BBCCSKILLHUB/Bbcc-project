@@ -264,8 +264,8 @@ label{display:block;font-size:.78rem;color:var(--mut);margin:0 0 4px 4px}
   .enquiry-grid{grid-template-columns:repeat(2,1fr)}
 }
 
-#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translate(-50%,-140%);z-index:1200;max-width:92%;padding:12px 18px;border-radius:14px;background:#0f1b36;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5);transition:transform .4s cubic-bezier(.2,1.2,.4,1);font-size:.92rem}
-#toast.show{transform:translate(-50%,0)}#toast.err{border-color:var(--bad);color:#fecaca}#toast.ok{border-color:var(--ok)}
+#toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translate(-50%,-18px);opacity:0;visibility:hidden;pointer-events:none;z-index:1200;max-width:min(92vw,440px);padding:12px 18px;border-radius:14px;background:#0f1b36;color:#f8fafc;border:1px solid rgba(148,163,184,.38);box-shadow:0 12px 32px rgba(0,0,0,.45);transition:transform .28s cubic-bezier(.2,1.2,.4,1),opacity .22s ease,visibility .22s ease;font-size:.9rem;font-weight:600;text-align:center;word-break:break-word}
+#toast.show{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto}#toast.err{border-color:#ef4444;background:#450a0a;color:#fecaca}#toast.ok{border-color:#10b981;background:#064e3b;color:#ecfdf5}
 
 /* Full-screen App Login Card & In-App Document/PDF Reader */
 .app-auth-screen{height:100dvh;overflow-y:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(18px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom))}
