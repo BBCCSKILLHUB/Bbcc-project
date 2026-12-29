@@ -505,7 +505,7 @@
         ${(isPdf || isImg) ? '<button type="button" class="pill-btn" id="dvZoomOut">－</button><button type="button" class="pill-btn" id="dvZoomIn">＋</button>' : ''}
         ${isStudent
         ? '<span class="tag lock">🔒 View-Only (No Download)</span>'
-        : `<a href="${esc(url)}" download="${esc(fileName || 'document')}" class="pill-btn" style="text-decoration:none">⬇️ Save</a>`}
+        : `<a href="${esc(url + (url.includes('/api/files/') ? (url.includes('?') ? '&' : '?') + 'download=1' : ''))}" download="${esc(fileName || 'document')}" class="pill-btn" style="text-decoration:none" ${kind === 'link' ? 'target="_blank" rel="noopener" data-ext-browser="1"' : ''}>⬇️ Download</a>`}
         <button type="button" class="pill-btn" style="border-color:var(--bad);color:#fca5a5" id="dvClose">✕ बंद करें</button>
       </div>
     </div>
@@ -4846,12 +4846,16 @@ function openMcqBuilderModal() {
     ${it.description ? `<p class="mut">${esc(it.description)}</p>` : ''}
     ${kv([['विषय', it.subject], ['कीमत', (Number(it.price) || 0) > 0 ? '₹' + it.price : 'Free'], ['स्थिति', it.unlocked ? '🔓 अनलॉक' : '🔒 लॉक्ड'], ['डाउनलोड', canDl ? '⬇️ अनुमत' : '🔒 View-Only'], ['किसने डाला', it.byName], ['तारीख', fmt(it.createdAt)], ['फ़ाइल', it.fileName]])}
     ${it.unlocked && hasBoth ? `<div class="two" style="margin-bottom:8px">
-      <button class="btn block" data-open-notes>${canDl ? '📄 Notes देखें / Save' : '📄 Notes देखें'}</button>
+      <button class="btn block" data-open-notes>📄 Notes देखें</button>
       <button class="btn green block" data-open-video>▶️ Video Play करें</button>
+    </div>` : ''}
+    ${it.unlocked && canDl ? `<div class="${hasBoth ? 'two' : ''}" style="margin-bottom:8px">
+      ${it.fileId ? `<button class="btn ghost block" data-dl-file>⬇️ PDF Download</button>` : ''}
+      ${it.url ? `<button class="btn ghost block" data-dl-video>⬇️ Video Download</button>` : ''}
     </div>` : ''}
     <div class="${canDelete ? (hasBoth ? '' : 'two') : ''}">
       ${it.unlocked && !hasBoth
-        ? `<button class="btn block" data-o>${it.kind === 'link' ? '▶️ Video / लिंक खोलें' : (canDl ? '📖 खोलें / Save PDF' : '📖 ऐप में पढ़ें (View Only)')}</button>`
+        ? `<button class="btn block" data-o>${it.kind === 'link' ? '▶️ Video Play करें' : '📖 Notes देखें'}</button>`
         : (!it.unlocked ? (() => {
           const pRs = Math.max(0, Math.round(Number(it.price) || 0));
           const uCoins = Math.max(0, Math.round(Number(S.user.bbccCoins) || 0));
@@ -4884,8 +4888,39 @@ function openMcqBuilderModal() {
       ov.close();
       openInAppDoc({ url: it.url, title: it.title + ' (Video)', mime: '', kind: 'link', fileName: '', canDownload: canDl });
     };
+    const downloadNotesFile = async () => {
+      try {
+        const r = await api('/files/' + it.fileId + '/link');
+        if (!r || !r.url || !r.canDownload) return toast('इस फ़ाइल के लिए Download की अनुमति नहीं है 🔒', 'err');
+        const dlUrl = r.url + (r.url.includes('?') ? '&' : '?') + 'download=1';
+        const a = document.createElement('a');
+        a.href = dlUrl;
+        a.download = it.fileName || (it.title || 'notes') + '.pdf';
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => a.remove(), 400);
+        toast('Download शुरू हो गया ⬇️', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+    };
+    const downloadVideoLink = () => {
+      if (!it.url) return;
+      const isDirectVideo = /\.(mp4|webm|mov|mkv|m4v|avi)(\?|#|$)/i.test(it.url);
+      const a = document.createElement('a');
+      a.href = it.url;
+      if (isDirectVideo) a.download = (it.title || 'video') + '.mp4';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.dataset.extBrowser = '1';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 400);
+      toast(isDirectVideo ? 'Video download शुरू हो गया ⬇️' : 'Browser में खुल रहा है — वहाँ से Download करें ⬇️', 'ok');
+    };
     if (it.unlocked && $('[data-open-notes]', ov)) $('[data-open-notes]', ov).onclick = openNotesFile;
     if (it.unlocked && $('[data-open-video]', ov)) $('[data-open-video]', ov).onclick = openVideoLink;
+    if (it.unlocked && $('[data-dl-file]', ov)) $('[data-dl-file]', ov).onclick = downloadNotesFile;
+    if (it.unlocked && $('[data-dl-video]', ov)) $('[data-dl-video]', ov).onclick = downloadVideoLink;
     if (it.unlocked && $('[data-o]', ov)) {
       $('[data-o]', ov).onclick = () => (it.kind === 'link' || (!it.fileId && it.url)) ? openVideoLink() : openNotesFile();
     }

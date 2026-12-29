@@ -2560,7 +2560,8 @@ app.get('/api/files/:id', wrap(async (req, res) => {
     const f = await db.get('files', req.params.id);
     if (!f) return bad(res, 'File नहीं मिली', 404);
     const allowDownload = Boolean(payload && payload.dl);
-    const inline = !allowDownload || f.mime === 'application/pdf' || f.mime.startsWith('image/');
+    const forceDownload = allowDownload && req.query.download === '1';
+    const inline = !forceDownload && (!allowDownload || f.mime === 'application/pdf' || f.mime.startsWith('image/'));
     res.setHeader('Content-Type', f.mime);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (!allowDownload) res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
