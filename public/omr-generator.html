@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BBCC Skill Hub — BSEB 10th Style OMR Answer Sheet Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --omr-primary: #111827;
+      --omr-primary-light: #f3f4f6;
+      --omr-border: #111827;
+      --omr-text: #111827;
+      --omr-muted: #4b5563;
+      --sheet-bg: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans Devanagari', system-ui, sans-serif;
+      background-color: #e2e8f0;
+      margin: 0;
+      padding: 0;
+      color: var(--omr-text);
+    }
+
+    /* Top Control Panel (Hidden during Print / PDF) */
+    .ctrl-bar {
+      background: #0f172a;
+      color: #f8fafc;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      border-bottom: 1px solid #334155;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, .25);
+      padding: 12px 14px;
+    }
+    .ctrl-inner {
+      max-width: 1260px;
+      margin: 0 auto;
+    }
+    .ctrl-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .ctrl-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .ctrl-badge {
+      background: #e11d48;
+      color: #fff;
+      font-weight: 800;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      letter-spacing: .04em;
+    }
+    .ctrl-title {
+      font-size: 15px;
+      font-weight: 800;
+      margin: 0;
+      line-height: 1.2;
+    }
+    .ctrl-sub {
+      font-size: 11px;
+      color: #94a3b8;
+      margin: 2px 0 0;
+    }
+    .ctrl-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform .12s ease, opacity .12s ease;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-print { background: #e11d48; color: #fff; }
+    .btn-print:hover { background: #f43f5e; }
+    .btn-sec { background: #334155; color: #f8fafc; }
+    .btn-sec:hover { background: #475569; }
+    .btn-danger { background: #881337; color: #fecdd3; }
+    .btn-sm { padding: 5px 10px; font-size: 11.5px; }
+
+    .ctrl-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(148, 163, 184, .22);
+      font-size: 11.5px;
+    }
+    .ctrl-field label {
+      display: block;
+      color: #cbd5e1;
+      font-weight: 600;
+      margin-bottom: 3px;
+    }
+    .ctrl-field input[type="text"],
+    .ctrl-field input[type="date"],
+    .ctrl-field input[type="number"],
+    .ctrl-field select {
+      width: 100%;
+      background: #1e293b;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 6px 8px;
+      color: #f8fafc;
+      font-size: 12px;
+      outline: none;
+    }
+    .ctrl-field input:focus,
+    .ctrl-field select:focus {
+      border-color: #f43f5e;
+    }
+
+    .ctrl-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(148, 163, 184, .18);
+      font-size: 11.5px;
+      color: #e2e8f0;
+    }
+    .ctrl-row input[type="text"],
+    .ctrl-row select {
+      background: #1e293b;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 5px 8px;
+      color: #f8fafc;
+      font-size: 11.5px;
+    }
+    .chk {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .chk input { accent-color: #f43f5e; cursor: pointer; }
+    .hidden { display: none !important; }
+
+    .stu-panel {
+      background: #111827;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-top: 8px;
+      font-size: 11.5px;
+    }
+    .stu-list-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 5px;
+      max-height: 125px;
+      overflow-y: auto;
+      margin-top: 6px;
+      padding-right: 4px;
+    }
+    .stu-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 4px 7px;
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .stu-chip span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(56, 189, 248, .18);
+      color: #bae6fd;
+    }
+    .status-pill.warn { background: rgba(245, 158, 11, .2); color: #fde68a; }
+    .status-pill.ok { background: rgba(52, 211, 153, .2); color: #a7f3d0; }
+
+    /* Sheets Container */
+    .sheets-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      padding: 20px 12px 48px;
+      overflow-x: auto;
+    }
+
+    .a4-sheet {
+      width: 210mm;
+      height: 297mm;
+      max-height: 297mm;
+      background: var(--sheet-bg);
+      box-shadow: 0 20px 35px -5px rgba(0, 0, 0, .15), 0 10px 15px -5px rgba(0, 0, 0, .08);
+      position: relative;
+      padding: 6mm 7mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    /* Registration Corner Marks & Timing Tracks */
+    .reg-corner {
+      position: absolute;
+      width: 5.5mm;
+      height: 5.5mm;
+      background: #000;
+      z-index: 10;
+    }
+    .reg-tl { top: 2.5mm; left: 2.5mm; }
+    .reg-tr { top: 2.5mm; right: 2.5mm; }
+    .reg-bl { bottom: 2.5mm; left: 2.5mm; }
+    .reg-br { bottom: 2.5mm; right: 2.5mm; }
+
+    .timing-track {
+      position: absolute;
+      top: 14mm;
+      bottom: 14mm;
+      width: 2.8mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    .timing-track.left { left: 2.5mm; }
+    .timing-track.right { right: 2.5mm; }
+    .timing-mark { width: 100%; height: 1.8mm; background: #000; }
+
+    /* Inner Main OMR Frame */
+    .omr-frame {
+      border: 1.6px solid var(--omr-border);
+      height: 100%;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 2mm 2.8mm;
+      border-radius: 2px;
+      background: #fff;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Watermark */
+    .omr-watermark {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-32deg);
+      pointer-events: none;
+      z-index: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      opacity: .08;
+      user-select: none;
+      width: 90%;
+    }
+    .omr-watermark.hidden-watermark { display: none !important; }
+    .omr-watermark img {
+      max-width: 95mm;
+      max-height: 95mm;
+      object-fit: contain;
+      margin-bottom: 3mm;
+    }
+    .omr-watermark-text {
+      font-size: 30pt;
+      font-weight: 800;
+      color: var(--omr-primary);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      line-height: 1.15;
+    }
+
+    .omr-header,
+    .top-meta-section,
+    .marking-examples,
+    .answers-section,
+    .omr-footer,
+    .footer-tagline {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Header Section */
+    .omr-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1.5px solid var(--omr-border);
+      padding-bottom: 2mm;
+      margin-bottom: 1.8mm;
+      flex-shrink: 0;
+    }
+    .logo-box {
+      width: 16mm;
+      height: 16mm;
+      border: 1.2px dashed var(--omr-border);
+      border-radius: 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 6px;
+      font-weight: 700;
+      color: var(--omr-primary);
+      text-align: center;
+      flex-shrink: 0;
+      background: var(--omr-primary-light);
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .logo-box.has-logo { border-style: solid; border-color: transparent; background: transparent; }
+    .logo-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .logo-box.hidden-logo { display: none !important; }
+
+    .header-center {
+      flex: 1;
+      text-align: center;
+      padding: 0 3mm;
+    }
+    .institute-name {
+      font-size: 13pt;
+      font-weight: 800;
+      color: var(--omr-primary);
+      letter-spacing: .3px;
+      line-height: 1.1;
+      text-transform: uppercase;
+    }
+    .institute-address {
+      font-size: 6.8pt;
+      font-weight: 600;
+      color: #374151;
+      margin-top: 1px;
+    }
+    .exam-title-badge {
+      display: inline-block;
+      background: var(--omr-primary);
+      color: #fff;
+      font-size: 7.1pt;
+      font-weight: 700;
+      padding: 1.5px 10px;
+      border-radius: 10px;
+      margin-top: 2px;
+      letter-spacing: .35px;
+      text-transform: uppercase;
+    }
+
+    .header-right-meta {
+      width: 40mm;
+      border: 1.2px solid var(--omr-border);
+      border-radius: 2px;
+      font-size: 6.3pt;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .header-right-meta .meta-row {
+      display: flex;
+      border-bottom: 1px solid var(--omr-border);
+      padding: 1.6px 4px;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+    .header-right-meta .meta-row:last-child { border-bottom: none; }
+    .header-right-meta .label { font-weight: 700; color: var(--omr-primary); white-space: nowrap; }
+    .header-right-meta .val {
+      font-weight: 700;
+      color: #111827;
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 24mm;
+    }
+
+    /* Common Boxes */
+    .omr-box {
+      border: 1.1px solid var(--omr-border);
+      border-radius: 2px;
+      position: relative;
+    }
+    .box-header {
+      background: var(--omr-primary);
+      color: #fff;
+      font-size: 6.1pt;
+      font-weight: 700;
+      padding: 1.2px 4px;
+      text-transform: uppercase;
+      letter-spacing: .3px;
+      text-align: center;
+    }
+    .box-header-light {
+      background: var(--omr-primary-light);
+      color: var(--omr-primary);
+      border-bottom: 1px solid var(--omr-border);
+      font-size: 6pt;
+      font-weight: 700;
+      padding: 1.2px 6px;
+      text-transform: uppercase;
+    }
+
+    /* Top Metadata Grid */
+    .top-meta-section {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 2mm;
+      margin-bottom: 1.5mm;
+      flex-shrink: 0;
+    }
+    .student-info-col,
+    .right-meta-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1.4mm;
+    }
+
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(18, 1fr);
+      border-top: 1px solid var(--omr-border);
+    }
+    .char-cell {
+      height: 4.8mm;
+      border-right: .8px solid var(--omr-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 8.2pt;
+      font-weight: 800;
+      color: #000;
+      line-height: 1;
+    }
+    .char-cell:last-child { border-right: none; }
+
+    /* Bubbles */
+    .bubble {
+      width: 4.1mm;
+      height: 4.1mm;
+      border: .38mm solid var(--omr-primary);
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 6.4pt;
+      font-weight: 700;
+      color: var(--omr-primary);
+      line-height: 1;
+      background: rgba(255, 255, 255, .85);
+      user-select: none;
+    }
+    .bubble-sm {
+      width: 3.35mm;
+      height: 3.35mm;
+      border: .32mm solid var(--omr-primary);
+      font-size: 5.5pt;
+    }
+    .bubble-filled {
+      background: #111827 !important;
+      border-color: #111827 !important;
+      color: #111827 !important;
+    }
+    .bubble-half {
+      background: linear-gradient(90deg, #111827 50%, #fff 50%);
+      border-color: #111827;
+      color: transparent;
+    }
+
+    /* Roll Code / Roll Number Grids */
+    .roll-grids-wrapper { display: flex; gap: 1.6mm; }
+    .digit-grid-table { border-collapse: collapse; width: 100%; }
+    .digit-grid-table td {
+      border-right: .6px solid #cbd5e1;
+      text-align: center;
+      padding: .35px 0;
+      line-height: 1;
+    }
+    .digit-grid-table td:last-child { border-right: none; }
+    .digit-grid-table tr.write-row td {
+      height: 4.4mm;
+      border-bottom: 1px solid var(--omr-border);
+      border-right: .8px solid var(--omr-border);
+      font-size: 7.6pt;
+      font-weight: 800;
+      color: #000;
+    }
+    .digit-grid-table tr.write-row td:last-child { border-right: none; }
+
+    .set-and-subject-row {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 1.6mm;
+    }
+    .set-code-bubbles {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: .9mm .8mm;
+      padding: 1.1mm;
+      justify-items: center;
+    }
+    .booklet-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      border-top: 1px solid var(--omr-border);
+    }
+    .booklet-cell { height: 5.2mm; border-right: .8px solid var(--omr-border); }
+    .booklet-cell:last-child { border-right: none; }
+
+    /* Instructions */
+    .instructions-box {
+      border: 1.1px solid var(--omr-border);
+      border-radius: 2px;
+      background: #fafafa;
+      padding: 1mm 2mm;
+      font-size: 5.8pt;
+      line-height: 1.25;
+    }
+    .instructions-title {
+      font-weight: 800;
+      color: var(--omr-primary);
+      font-size: 6pt;
+      margin-bottom: 1px;
+      display: flex;
+      justify-content: space-between;
+      border-bottom: .8px solid #cbd5e1;
+      padding-bottom: .6px;
+    }
+    .instructions-list { margin: 0; padding-left: 11px; }
+    .instructions-list li { margin-bottom: .4px; }
+
+    /* Marking Example Strip */
+    .marking-examples {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid var(--omr-border);
+      border-radius: 2px;
+      padding: .8mm 2.5mm;
+      margin-bottom: 1.5mm;
+      background: var(--omr-primary-light);
+      font-size: 6pt;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .ex-group { display: flex; align-items: center; gap: 1.5mm; }
+
+    /* Main Answer Grid */
+    .answers-section {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border: 1.4px solid var(--omr-border);
+      border-radius: 2px;
+      margin-bottom: 1.5mm;
+    }
+    .answers-banner {
+      background: var(--omr-primary);
+      color: #fff;
+      text-align: center;
+      font-size: 6.8pt;
+      font-weight: 800;
+      padding: .9mm 0;
+      letter-spacing: .5px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+    .answers-grid-container {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: #fff;
+    }
+    .q-column {
+      display: flex;
+      flex-direction: column;
+      border-right: 1.1px solid var(--omr-border);
+      padding: .8mm 1.5mm;
+      min-height: 0;
+    }
+    .q-column:last-child { border-right: none; }
+    .q-col-header {
+      display: grid;
+      grid-template-columns: 5.5mm 1fr;
+      align-items: center;
+      font-size: 5.8pt;
+      font-weight: 800;
+      color: var(--omr-primary);
+      border-bottom: .9px solid var(--omr-border);
+      padding-bottom: .5mm;
+      margin-bottom: .4mm;
+      flex-shrink: 0;
+    }
+    .q-col-header-opts { display: flex; justify-content: space-around; }
+    .q-rows-list {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .q-row {
+      display: grid;
+      grid-template-columns: 5.5mm 1fr;
+      align-items: center;
+      padding: .2mm 1px;
+      height: 4.85mm;
+    }
+    .q-row:nth-child(5n) { border-bottom: .6px dashed #9ca3af; }
+    .q-row:nth-child(even) { background: var(--omr-primary-light); }
+    .q-num {
+      font-size: 6pt;
+      font-weight: 800;
+      color: var(--omr-primary);
+      text-align: right;
+      padding-right: 1.2mm;
+      line-height: 1;
+    }
+    .q-bubbles { display: flex; justify-content: space-around; align-items: center; }
+
+    /* Footer */
+    .omr-footer {
+      display: grid;
+      grid-template-columns: 1.1fr 1.1fr 1.1fr .9fr;
+      gap: 2mm;
+      height: 15.5mm;
+      flex-shrink: 0;
+    }
+    .sig-box {
+      border: 1.1px solid var(--omr-border);
+      border-radius: 2px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 1mm 1.5mm;
+    }
+    .sig-label {
+      font-size: 5.9pt;
+      font-weight: 700;
+      color: var(--omr-primary);
+      text-align: center;
+      border-top: .7px dashed #9ca3af;
+      padding-top: .7mm;
+    }
+    .sig-sub { font-size: 5pt; color: #4b5563; display: block; font-weight: 500; }
+    .marks-box {
+      border: 1.2px solid var(--omr-border);
+      border-radius: 2px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .marks-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-around;
+      padding: .7mm 1.6mm;
+      font-size: 5.8pt;
+      font-weight: 700;
+    }
+    .marks-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: .7px dotted #9ca3af;
+      padding-bottom: .4px;
+    }
+    .marks-row:last-child { border-bottom: none; }
+    .footer-tagline {
+      text-align: center;
+      font-size: 5.5pt;
+      color: #4b5563;
+      margin-top: .8mm;
+      letter-spacing: .3px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    @page { size: A4 portrait; margin: 0; }
+    @media print {
+      body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+      .no-print { display: none !important; }
+      .sheets-wrapper { padding: 0 !important; margin: 0 !important; gap: 0 !important; display: block !important; }
+      .a4-sheet {
+        box-shadow: none !important;
+        width: 210mm !important;
+        height: 297mm !important;
+        margin: 0 !important;
+        page-break-after: always;
+        page-break-inside: avoid;
+      }
+      .a4-sheet:last-child { page-break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="ctrl-bar no-print">
+    <div class="ctrl-inner">
+      <div class="ctrl-top">
+        <div class="ctrl-brand">
+          <div class="ctrl-badge">OMR</div>
+          <div>
+            <h1 class="ctrl-title">BSEB 10th Style OMR Generator — BBCC Skill Hub</h1>
+            <p class="ctrl-sub">Session व Class चुनें → Active Students की OMR तैयार → Print / Save as PDF (A4 Portrait)</p>
+          </div>
+        </div>
+        <div class="ctrl-actions">
+          <span id="stuStatusPill" class="status-pill">⏳ Students लोड हो रहे हैं...</span>
+          <a href="/#/dash" class="btn btn-sec" id="btnBackApp">← App पर वापस</a>
+          <button type="button" class="btn btn-print" id="btnPrintOmr">🖨️ Print / Save as PDF</button>
+        </div>
+      </div>
+
+      <!-- Main Details -->
+      <div class="ctrl-grid">
+        <div class="ctrl-field">
+          <label>Coaching Center Name</label>
+          <input type="text" id="inputCoachingName" value="BAL BHARTI COACHING CENTRE">
+        </div>
+        <div class="ctrl-field">
+          <label>Address / Mobile / Tagline</label>
+          <input type="text" id="inputAddress" value="Chakdah Chowk, DNY College Road, Madhubani - 847211">
+        </div>
+        <div class="ctrl-field">
+          <label>Exam / Test Title (चुनें या लिखें)</label>
+          <input type="text" id="inputExamTitle" list="examTitleList" value="CLASS 10th MOCK TEST - OMR ANSWER SHEET">
+          <datalist id="examTitleList">
+            <option value="CLASS 10th MOCK TEST - OMR ANSWER SHEET">
+            <option value="CLASS 10th WEEKLY TEST - OMR SHEET">
+            <option value="CLASS 10th MONTHLY TEST - OMR SHEET">
+            <option value="EXAM POWER HUB COURSE - MOCK TEST OMR">
+            <option value="CLASS 9th OBJECTIVE TEST - OMR SHEET">
+            <option value="CLASS 12th ARTS MOCK TEST - OMR SHEET">
+            <option value="FINAL BOARD MODEL TEST - OMR ANSWER SHEET">
+          </datalist>
+        </div>
+        <div class="ctrl-field">
+          <label>Subject / विषय (Top-Right Box)</label>
+          <input type="text" id="inputSubject" placeholder="जैसे: Mathematics / Science / Hindi">
+        </div>
+        <div class="ctrl-field">
+          <label>Exam Date</label>
+          <input type="date" id="inputExamDate">
+        </div>
+        <div class="ctrl-field">
+          <label>Full Marks</label>
+          <input type="text" id="inputFullMarks" placeholder="जैसे: 100">
+        </div>
+        <div class="ctrl-field">
+          <label>Total Questions</label>
+          <select id="selectTotalQuestions">
+            <option value="100" selected>100 Questions (4 Columns)</option>
+            <option value="80">80 Questions (4 Columns)</option>
+            <option value="50">50 Questions (2 Columns)</option>
+          </select>
+        </div>
+        <div class="ctrl-field">
+          <label>Theme / Print Color</label>
+          <select id="selectTheme">
+            <option value="black" selected>Pure Black &amp; White (B/W Print)</option>
+            <option value="pink">Classic BSEB Pink/Red</option>
+            <option value="blue">Royal Blue</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Active Student Filter Row -->
+      <div class="stu-panel">
+        <div class="ctrl-row" style="margin-top:0;padding-top:0;border-top:0">
+          <label><b>🎓 Session:</b>
+            <select id="selSession"><option value="">All Sessions</option></select>
+          </label>
+          <label><b>📚 Class / Course:</b>
+            <select id="selCourse"><option value="">All Classes</option></select>
+          </label>
+          <label><b>📄 Print Mode:</b>
+            <select id="selMode">
+              <option value="all_active" selected>All Active Students (Bulk A4)</option>
+              <option value="selected">Selected Students (Checkbox)</option>
+              <option value="blank">Blank OMR Sheet (1 Copy)</option>
+            </select>
+          </label>
+          <label class="chk">
+            <input type="checkbox" id="chkAutoBubbleRoll">
+            <span>Roll No के गोले अपने-आप काले करें</span>
+          </label>
+          <span id="sheetCountBadge" class="status-pill ok">1 Sheet Preview</span>
+        </div>
+        <div id="stuCheckPanel" class="hidden">
+          <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
+            <button type="button" class="btn btn-sec btn-sm" id="btnSelAllStu">✓ सभी चुनें</button>
+            <button type="button" class="btn btn-sec btn-sm" id="btnClearStu">✕ हटाएँ</button>
+            <span style="color:#94a3b8;font-size:11px">सिर्फ <b>Active</b> students दिख रहे हैं।</span>
+          </div>
+          <div class="stu-list-grid" id="stuListGrid"></div>
+        </div>
+      </div>
+
+      <!-- Logo & Watermark Row -->
+      <div class="ctrl-row">
+        <label for="inputLogoUpload" class="btn btn-sec btn-sm">📤 Upload Coaching Logo</label>
+        <input type="file" id="inputLogoUpload" accept="image/*" class="hidden">
+        <button type="button" id="btnRemoveLogo" class="btn btn-danger btn-sm hidden">Remove Logo</button>
+        <label class="chk">Logo Size:
+          <input type="range" id="inputLogoSize" min="10" max="24" value="16" step="1" style="width:76px;accent-color:#f43f5e">
+          <span id="logoSizeValue">16mm</span>
+        </label>
+        <label class="chk"><input type="checkbox" id="toggleLogoBox" checked> Show Logo Box</label>
+        <span style="color:#475569">|</span>
+        <label class="chk"><input type="checkbox" id="toggleWatermark" checked> Watermark</label>
+        <input type="text" id="inputWatermarkText" value="BAL BHARTI COACHING CENTRE" style="width:190px">
+        <select id="selectWatermarkType">
+          <option value="text" selected>Text Only</option>
+          <option value="both">Logo + Text</option>
+          <option value="logo">Logo Only</option>
+        </select>
+        <label class="chk">Opacity:
+          <input type="range" id="inputWatermarkOpacity" min="3" max="25" value="8" step="1" style="width:68px;accent-color:#f43f5e">
+          <span id="watermarkOpacityValue">8%</span>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="sheets-wrapper" id="sheetsWrapper"></main>
+
+  <script>
+    (function () {
+      const state = {
+        allStudents: [],
+        selectedIds: new Set(),
+        logoDataUrl: '/icons/icon-192.png?v=3',
+        token: ''
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+      // Default date = today
+      const todayIso = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+      $('inputExamDate').value = todayIso;
+
+      // Read token from localStorage
+      try { state.token = localStorage.getItem('bbcc_token') || localStorage.getItem('token') || ''; } catch (e) {}
+
+      // Hide "Back" link inside iframe embed
+      if (window.self !== window.top && $('btnBackApp')) {
+        $('btnBackApp').classList.add('hidden');
+      }
+
+      function applyTheme(theme) {
+        const root = document.documentElement;
+        if (theme === 'black') {
+          root.style.setProperty('--omr-primary', '#111827');
+          root.style.setProperty('--omr-primary-light', '#f3f4f6');
+          root.style.setProperty('--omr-border', '#111827');
+        } else if (theme === 'blue') {
+          root.style.setProperty('--omr-primary', '#1d4ed8');
+          root.style.setProperty('--omr-primary-light', '#eff6ff');
+          root.style.setProperty('--omr-border', '#1e40af');
+        } else {
+          root.style.setProperty('--omr-primary', '#c0264e');
+          root.style.setProperty('--omr-primary-light', '#fdf2f4');
+          root.style.setProperty('--omr-border', '#b91c46');
+        }
+      }
+
+      function fmtDateDisplay(iso) {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '____/____/202__';
+        const [y, m, d] = iso.split('-');
+        return `${d}/${m}/${y}`;
+      }
+
+      function buildTimingTracksHtml() {
+        return '<div class="timing-mark"></div>'.repeat(42);
+      }
+
+      function buildNameGridHtml(fullName) {
+        const clean = String(fullName || '').toUpperCase().replace(/[^A-Z ]/g, '').trim().slice(0, 18);
+        let html = '';
+        for (let i = 0; i < 18; i++) {
+          const ch = clean[i] || '';
+          html += `<div class="char-cell">${esc(ch)}</div>`;
+        }
+        return html;
+      }
+
+      function buildBookletSerialHtml() {
+        return '<div class="booklet-cell"></div>'.repeat(10);
+      }
+
+      function buildDigitGridHtml(cols, valueStr = '', autoFillBubbles = false) {
+        const digitsOnly = String(valueStr || '').replace(/\D/g, '').slice(-cols);
+        const padded = digitsOnly ? digitsOnly.padStart(cols, '') : '';
+        let html = '<tr class="write-row">';
+        for (let c = 0; c < cols; c++) {
+          html += `<td>${esc(padded[c] || '')}</td>`;
+        }
+        html += '</tr>';
+        for (let digit = 0; digit <= 9; digit++) {
+          html += '<tr>';
+          for (let c = 0; c < cols; c++) {
+            const filled = autoFillBubbles && padded[c] !== '' && Number(padded[c]) === digit;
+            html += `<td><span class="bubble bubble-sm${filled ? ' bubble-filled' : ''}">${digit}</span></td>`;
+          }
+          html += '</tr>';
+        }
+        return html;
+      }
+
+      function buildChapterBubblesHtml() {
+        let html = '';
+        for (let i = 1; i <= 15; i++) html += `<span class="bubble bubble-sm">${i}</span>`;
+        return html;
+      }
+
+      function buildAnswerGridHtml(totalQuestions) {
+        const total = parseInt(totalQuestions, 10) || 100;
+        const columns = total === 50 ? 2 : 4;
+        const perCol = Math.ceil(total / columns);
+        let html = '';
+        for (let c = 0; c < columns; c++) {
+          const start = c * perCol + 1;
+          const end = Math.min((c + 1) * perCol, total);
+          html += `<div class="q-column">
+            <div class="q-col-header">
+              <span style="text-align:right;padding-right:1.2mm;">Q.</span>
+              <div class="q-col-header-opts"><span>A</span><span>B</span><span>C</span><span>D</span></div>
+            </div>
+            <div class="q-rows-list">`;
+          for (let q = start; q <= end; q++) {
+            html += `<div class="q-row">
+              <span class="q-num">${q}</span>
+              <div class="q-bubbles">
+                <span class="bubble">A</span><span class="bubble">B</span><span class="bubble">C</span><span class="bubble">D</span>
+              </div>
+            </div>`;
+          }
+          html += `</div></div>`;
+        }
+        return { html, columns, total };
+      }
+
+      function getFilteredActiveStudents() {
+        const sess = $('selSession').value;
+        const crs = $('selCourse').value;
+        return state.allStudents.filter((s) => {
+          if (s.status === 'inactive') return false;
+          if (sess && String(s.sessionYear || '').trim() !== sess) return false;
+          if (crs && String(s.course || '').trim() !== crs) return false;
+          return true;
+        });
+      }
+
+      function getSheetsToRender() {
+        const mode = $('selMode').value;
+        if (mode === 'blank') return [null];
+        const filtered = getFilteredActiveStudents();
+        if (mode === 'selected') {
+          const picked = filtered.filter((s) => state.selectedIds.has(s.id));
+          return picked.length ? picked : [null];
+        }
+        return filtered.length ? filtered : [null];
+      }
+
+      function renderStudentCheckboxes() {
+        const mode = $('selMode').value;
+        const panel = $('stuCheckPanel');
+        panel.classList.toggle('hidden', mode !== 'selected');
+        if (mode !== 'selected') return;
+        const filtered = getFilteredActiveStudents();
+        const grid = $('stuListGrid');
+        if (!filtered.length) {
+          grid.innerHTML = '<div style="color:#94a3b8;padding:4px">इस Session / Class में कोई Active student नहीं है।</div>';
+          return;
+        }
+        grid.innerHTML = filtered.map((s) => {
+          const chk = state.selectedIds.has(s.id) ? 'checked' : '';
+          return `<label class="stu-chip" title="${esc(s.name)} (${esc(s.roll || '')})">
+            <input type="checkbox" data-stu-id="${esc(s.id)}" ${chk}>
+            <span><b>${esc(s.name)}</b> ${s.roll ? '(' + esc(s.roll) + ')' : ''}</span>
+          </label>`;
+        }).join('');
+        grid.querySelectorAll('[data-stu-id]').forEach((cb) => {
+          cb.onchange = () => {
+            if (cb.checked) state.selectedIds.add(cb.dataset.stuId);
+            else state.selectedIds.delete(cb.dataset.stuId);
+            renderSheets();
+          };
+        });
+      }
+
+      function renderSheets() {
+        const coachingName = ($('inputCoachingName').value || 'BAL BHARTI COACHING CENTRE').trim();
+        const address = ($('inputAddress').value || 'Chakdah Chowk, DNY College Road, Madhubani - 847211').trim();
+        const examTitle = ($('inputExamTitle').value || 'CLASS 10th MOCK TEST - OMR ANSWER SHEET').trim();
+        const subject = ($('inputSubject').value || '').trim();
+        const dateDisp = fmtDateDisplay($('inputExamDate').value);
+        const fullMarks = ($('inputFullMarks').value || '').trim();
+        const totalQ = parseInt($('selectTotalQuestions').value, 10) || 100;
+        const autoBubbleRoll = $('chkAutoBubbleRoll').checked;
+
+        const logoSize = $('inputLogoSize').value || 16;
+        const showLogoBox = $('toggleLogoBox').checked;
+        const hasLogo = Boolean(state.logoDataUrl);
+        const logoBoxHidden = !showLogoBox && !hasLogo;
+
+        const wmEnabled = $('toggleWatermark').checked;
+        const wmText = ($('inputWatermarkText').value || coachingName).trim();
+        const wmMode = $('selectWatermarkType').value;
+        const wmOpacity = (parseInt($('inputWatermarkOpacity').value, 10) || 8) / 100;
+        $('watermarkOpacityValue').textContent = `${Math.round(wmOpacity * 100)}%`;
+        $('logoSizeValue').textContent = `${logoSize}mm`;
+
+        const ans = buildAnswerGridHtml(totalQ);
+        const tracks = buildTimingTracksHtml();
+        const booklet = buildBookletSerialHtml();
+        const chapters = buildChapterBubblesHtml();
+
+        const sheets = getSheetsToRender();
+        const isBlankFallback = sheets.length === 1 && sheets[0] === null;
+        $('sheetCountBadge').textContent = isBlankFallback
+          ? '1 Blank Sheet'
+          : `${sheets.length} Active Student Sheet${sheets.length > 1 ? 's' : ''}`;
+
+        const wrapper = $('sheetsWrapper');
+        wrapper.innerHTML = sheets.map((stu) => {
+          const stuName = stu ? stu.name : '';
+          const stuRoll = stu ? (stu.roll || '') : '';
+          const wmHtml = wmEnabled
+            ? `<div class="omr-watermark" style="opacity:${wmOpacity}">
+                ${(wmMode === 'logo' || wmMode === 'both') && hasLogo ? `<img src="${esc(state.logoDataUrl)}" alt="">` : ''}
+                ${(wmMode === 'text' || wmMode === 'both') ? `<div class="omr-watermark-text">${esc(wmText)}</div>` : ''}
+              </div>`
+            : '';
+
+          return `<div class="a4-sheet">
+            <div class="reg-corner reg-tl"></div>
+            <div class="reg-corner reg-tr"></div>
+            <div class="reg-corner reg-bl"></div>
+            <div class="reg-corner reg-br"></div>
+            <div class="timing-track left">${tracks}</div>
+            <div class="timing-track right">${tracks}</div>
+
+            <div class="omr-frame">
+              ${wmHtml}
+              <div class="omr-header">
+                <div class="logo-box${hasLogo ? ' has-logo' : ''}${logoBoxHidden ? ' hidden-logo' : ''}" data-pick-logo style="width:${logoSize}mm;height:${logoSize}mm" title="Click to upload coaching logo">
+                  ${hasLogo
+                    ? `<img src="${esc(state.logoDataUrl)}" alt="Logo">`
+                    : `<span style="line-height:1.1">LOGO<br><span style="font-size:4.8px;font-weight:500">CLICK TO UPLOAD</span></span>`}
+                </div>
+                <div class="header-center">
+                  <div class="institute-name">${esc(coachingName)}</div>
+                  <div class="institute-address">${esc(address)}</div>
+                  <div class="exam-title-badge">${esc(examTitle)}</div>
+                </div>
+                <div class="header-right-meta">
+                  <div class="meta-row"><span class="label">SUBJECT:</span><span class="val">${esc(subject || '__________')}</span></div>
+                  <div class="meta-row"><span class="label">DATE:</span><span class="val">${esc(dateDisp)}</span></div>
+                  <div class="meta-row"><span class="label">FULL MARKS:</span><span class="val">${esc(fullMarks || '______')}</span></div>
+                </div>
+              </div>
+
+              <div class="top-meta-section">
+                <div class="student-info-col">
+                  <div class="omr-box">
+                    <div class="box-header-light">Student's Full Name (In Block Letters) / परीक्षार्थी का नाम (बड़े अक्षरों में)</div>
+                    <div class="char-grid">${buildNameGridHtml(stuName)}</div>
+                  </div>
+                  <div class="roll-grids-wrapper">
+                    <div class="omr-box" style="flex:.72">
+                      <div class="box-header">Roll Code / रौल कोड</div>
+                      <table class="digit-grid-table">${buildDigitGridHtml(5)}</table>
+                    </div>
+                    <div class="omr-box" style="flex:1">
+                      <div class="box-header">Roll Number / रौल क्रमांक</div>
+                      <table class="digit-grid-table">${buildDigitGridHtml(7, stuRoll, autoBubbleRoll)}</table>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="right-meta-col">
+                  <div class="omr-box">
+                    <div class="box-header-light" style="display:flex;justify-content:space-between">
+                      <span>Question Booklet Sr. No.</span><span>प्रश्न पुस्तिका क्रमांक</span>
+                    </div>
+                    <div class="booklet-grid">${booklet}</div>
+                  </div>
+                  <div class="set-and-subject-row">
+                    <div class="omr-box">
+                      <div class="box-header">CHAPTER / अध्याय (1–15)</div>
+                      <div style="display:flex;align-items:center;justify-content:center;padding:1mm 1mm 0;font-size:5.8pt;font-weight:700;color:var(--omr-primary)">
+                        <span>Chapter No.:</span>
+                        <span style="display:inline-block;width:8mm;height:4.4mm;border:1px solid var(--omr-border);margin-left:1.8mm"></span>
+                      </div>
+                      <div class="set-code-bubbles">${chapters}</div>
+                    </div>
+                    <div class="omr-box">
+                      <div class="box-header">Subject Code</div>
+                      <table class="digit-grid-table">${buildDigitGridHtml(3)}</table>
+                    </div>
+                  </div>
+                  <div class="instructions-box">
+                    <div class="instructions-title"><span>IMPORTANT INSTRUCTIONS</span><span>महत्वपूर्ण निर्देश</span></div>
+                    <ol class="instructions-list">
+                      <li>Use <b>Blue/Black Ballpoint Pen</b> only. (केवल नीले/काले बॉलपेन का ही प्रयोग करें।)</li>
+                      <li>Darken the circles completely. Do not tick or cross. (गोले को पूर्ण रूप से काला करें।)</li>
+                      <li>Do not use whitener, eraser, or blade. (व्हाइटनर, रबर या ब्लेड का प्रयोग वर्जित है।)</li>
+                    </ol>
+                  </div>
+                </div>
+              </div>
+
+              <div class="marking-examples">
+                <span style="color:var(--omr-primary)">CORRECT METHOD / सही तरीका :</span>
+                <div class="ex-group"><span class="bubble bubble-filled"></span><span style="color:#15803d">✔ Right</span></div>
+                <span style="color:var(--omr-primary);margin-left:4mm">WRONG METHODS / गलत तरीका :</span>
+                <div class="ex-group">
+                  <span class="bubble bubble-half"></span>
+                  <span class="bubble" style="font-size:7pt">✖</span>
+                  <span class="bubble" style="font-size:7pt">✔</span>
+                  <span class="bubble" style="background:radial-gradient(circle,#111827 30%,#fff 35%);border-color:#111827"></span>
+                </div>
+              </div>
+
+              <div class="answers-section">
+                <div class="answers-banner">OBJECTIVE QUESTION ANSWERS (1 TO ${ans.total}) / वस्तुनिष्ठ प्रश्नों के उत्तर</div>
+                <div class="answers-grid-container" style="grid-template-columns:repeat(${ans.columns},1fr)">${ans.html}</div>
+              </div>
+
+              <div class="omr-footer">
+                <div class="sig-box"><div style="flex:1"></div><div class="sig-label">Signature of Student<span class="sig-sub">परीक्षार्थी का पूर्ण हस्ताक्षर</span></div></div>
+                <div class="sig-box"><div style="flex:1"></div><div class="sig-label">Signature of Invigilator<span class="sig-sub">वीक्षक का हस्ताक्षर</span></div></div>
+                <div class="sig-box"><div style="flex:1"></div><div class="sig-label">Director / Superintendent<span class="sig-sub">केंद्राधीक्षक / निदेशक का हस्ताक्षर</span></div></div>
+                <div class="marks-box">
+                  <div class="box-header" style="font-size:6.2pt">For Office Use Only</div>
+                  <div class="marks-content">
+                    <div class="marks-row"><span>Attempted:</span><span>____</span></div>
+                    <div class="marks-row"><span>Correct:</span><span>____</span></div>
+                    <div class="marks-row"><span>Marks:</span><span>____</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="footer-tagline">*** BEST OF LUCK FOR YOUR EXAMINATION *** &nbsp;|&nbsp; ${stu && stu.course ? esc(stu.course) + ' • ' : ''}DO NOT FOLD OR TEAR THIS OMR SHEET</div>
+            </div>
+          </div>`;
+        }).join('');
+
+        wrapper.querySelectorAll('[data-pick-logo]').forEach((el) => {
+          el.onclick = () => $('inputLogoUpload').click();
+        });
+      }
+
+      function populateFilters() {
+        const active = state.allStudents.filter((s) => s.status !== 'inactive');
+        const sessions = [...new Set(active.map((s) => String(s.sessionYear || '').trim()).filter(Boolean))].sort();
+        const courses = [...new Set(active.map((s) => String(s.course || '').trim()).filter(Boolean))].sort();
+        const sSel = $('selSession');
+        const cSel = $('selCourse');
+        const curS = sSel.value;
+        const curC = cSel.value;
+        sSel.innerHTML = `<option value="">All Sessions (${sessions.length})</option>` + sessions.map((y) => `<option value="${esc(y)}">${esc(y)}</option>`).join('');
+        cSel.innerHTML = `<option value="">All Classes (${courses.length})</option>` + courses.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+        if (sessions.includes(curS)) sSel.value = curS;
+        if (courses.includes(curC)) cSel.value = curC;
+      }
+
+      async function loadStudentsAndConfig() {
+        const pill = $('stuStatusPill');
+        try {
+          if (state.token) {
+            const headers = { Authorization: 'Bearer ' + state.token };
+            const [stRes, cfgRes] = await Promise.all([
+              fetch('/api/students', { headers }).then((r) => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))),
+              fetch('/api/config').then((r) => r.ok ? r.json() : null).catch(() => null)
+            ]);
+            if (cfgRes && cfgRes.site && cfgRes.site.boardTitle) {
+              $('inputCoachingName').value = String(cfgRes.site.boardTitle).toUpperCase();
+              $('inputWatermarkText').value = String(cfgRes.site.boardTitle).toUpperCase();
+            }
+            if (cfgRes && cfgRes.site && cfgRes.site.logoUrl) {
+              state.logoDataUrl = cfgRes.site.logoUrl;
+              $('btnRemoveLogo').classList.remove('hidden');
+            }
+            state.allStudents = Array.isArray(stRes.students) ? stRes.students : [];
+            const activeCount = state.allStudents.filter((s) => s.status !== 'inactive').length;
+            pill.className = 'status-pill ok';
+            pill.textContent = `✅ ${activeCount} Active Students`;
+          } else {
+            pill.className = 'status-pill warn';
+            pill.textContent = 'Blank Mode (Login से Active Students आएँगे)';
+            $('selMode').value = 'blank';
+          }
+        } catch (err) {
+          pill.className = 'status-pill warn';
+          pill.textContent = 'Students load नहीं हुए (Blank Mode)';
+        }
+        populateFilters();
+        renderStudentCheckboxes();
+        renderSheets();
+      }
+
+      // Listen for parent app bootstrap message (if embedded in iframe)
+      window.addEventListener('message', (e) => {
+        if (!e.data || e.data.type !== 'bbcc-omr-init') return;
+        if (e.data.token && !state.token) {
+          state.token = e.data.token;
+          loadStudentsAndConfig();
+        }
+        if (e.data.coachingName) {
+          $('inputCoachingName').value = e.data.coachingName.toUpperCase();
+          $('inputWatermarkText').value = e.data.coachingName.toUpperCase();
+        }
+        if (e.data.logoUrl) {
+          state.logoDataUrl = e.data.logoUrl;
+          $('btnRemoveLogo').classList.remove('hidden');
+        }
+        renderSheets();
+      });
+
+      // Live bindings
+      [
+        'inputCoachingName', 'inputAddress', 'inputExamTitle', 'inputSubject',
+        'inputExamDate', 'inputFullMarks', 'selectTotalQuestions', 'chkAutoBubbleRoll',
+        'inputLogoSize', 'toggleLogoBox', 'toggleWatermark', 'inputWatermarkText',
+        'selectWatermarkType', 'inputWatermarkOpacity'
+      ].forEach((id) => {
+        const el = $(id);
+        if (!el) return;
+        el.addEventListener('input', renderSheets);
+        el.addEventListener('change', renderSheets);
+      });
+
+      $('selectTheme').addEventListener('change', (e) => applyTheme(e.target.value));
+      $('selSession').addEventListener('change', () => { renderStudentCheckboxes(); renderSheets(); });
+      $('selCourse').addEventListener('change', () => { renderStudentCheckboxes(); renderSheets(); });
+      $('selMode').addEventListener('change', () => { renderStudentCheckboxes(); renderSheets(); });
+
+      $('btnSelAllStu').addEventListener('click', () => {
+        getFilteredActiveStudents().forEach((s) => state.selectedIds.add(s.id));
+        renderStudentCheckboxes();
+        renderSheets();
+      });
+      $('btnClearStu').addEventListener('click', () => {
+        state.selectedIds.clear();
+        renderStudentCheckboxes();
+        renderSheets();
+      });
+
+      $('inputLogoUpload').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          state.logoDataUrl = evt.target.result;
+          $('btnRemoveLogo').classList.remove('hidden');
+          $('toggleLogoBox').checked = true;
+          renderSheets();
+        };
+        reader.readAsDataURL(file);
+      });
+      $('btnRemoveLogo').addEventListener('click', () => {
+        $('inputLogoUpload').value = '';
+        state.logoDataUrl = '';
+        $('btnRemoveLogo').classList.add('hidden');
+        renderSheets();
+      });
+
+      $('btnPrintOmr').addEventListener('click', () => window.print());
+
+      applyTheme('black');
+      if (state.logoDataUrl) $('btnRemoveLogo').classList.remove('hidden');
+      renderSheets();
+      loadStudentsAndConfig();
+    })();
+  </script>
+</body>
+</html>

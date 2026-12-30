@@ -1702,6 +1702,7 @@
       { ico: ic('bell'), t: 'Notification & Festival Wish', d: 'All/Single Student, Teacher, Director Push & Festival Wishes', act: () => { location.hash = '#/push'; go(); } },
       { ico: ic('video'), t: 'Live Class Studio', d: 'व्हाइटबोर्ड और स्क्रीन शेयर से लाइव क्लास पढ़ाएँ', act: () => openLiveStudioSheet() },
       { ico: ic('clipboard'), t: 'CBT MCQ Test Builder', d: 'ऑनलाइन MCQ टेस्ट बनाएँ और रिज़ल्ट पब्लिश करें', act: () => openMcqBuilderModal() },
+      { ico: ic('fileText'), t: 'OMR Sheet Generator (A4)', d: 'Active students की bulk OMR sheet बनाएँ व PDF प्रिंट करें', act: () => { location.hash = '#/omr'; go(); } },
       { sec: 'WhatsApp (OpenWA) और ऑटोमेशन' },
       { ico: ic('message'), t: 'OpenWA WhatsApp Hub', d: 'QR स्कैन, चैट सिंक, Due Reminder और Bill Photo', act: () => { location.hash = '#/openwa'; go(); } },
       { ico: ic('calendar'), t: 'Daily Class ON/OFF Alert', d: 'रोज़ क्लास से 30m/10m पहले ON/OFF पूछने की सेटिंग', act: () => { location.hash = '#/openwa?tab=classalert'; go(); } },
@@ -1757,9 +1758,10 @@
     if (k === 'settings') k = 'setting';
     if (k === 'staff') k = S.user.role === 'admin' ? 'director' : 'teacher';
     const navKeys = getNavKeys(S.user);
-    const allowedExtra = ['library', 'push', 'director', 'teacher', 'setting', 'payments', 'links', 'sos', 'openwa', 'menu', 'profile'];
+    const allowedExtra = ['library', 'push', 'director', 'teacher', 'setting', 'payments', 'links', 'sos', 'openwa', 'omr', 'menu', 'profile'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k) && !(k === 'students' && S.user.role !== 'student')) k = 'dash';
     if (k === 'openwa' && (!S.user || !['admin', 'director'].includes(S.user.role))) k = 'dash';
+    if (k === 'omr' && (!S.user || !['admin', 'director', 'teacher'].includes(S.user.role))) k = 'dash';
     if (k === 'director' && (!S.user || S.user.role !== 'admin')) k = 'dash';
     if (k === 'teacher' && !hasPerm('teachers_manage')) k = 'dash';
     if (k === 'setting' && !hasPerm('settings_site')) k = 'dash';
@@ -1780,6 +1782,7 @@
       payments: vPayments,
       sos: vSos,
       openwa: vOpenWa,
+      omr: vOmr,
       menu: vMenu,
       profile: vProfile
     })[k](v);
@@ -5255,6 +5258,32 @@ function openMcqBuilderModal() {
     return renderStaffSection($('#staffRoleBody', v), targetRole);
   }
 
+  function vOmr(v) {
+    v = v || $('#view');
+    const desk = isDeskAdmin();
+    const site = (S.cfg && S.cfg.site) || {};
+    v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}" style="display:flex;flex-direction:column;gap:10px">
+      ${staffTopbarHtml('🖨️ OMR Sheet Generator (A4 Portrait)', 'Active Students की bulk नाम-भरी OMR sheet तैयार कर PDF प्रिंट करें', `<a href="/omr-generator.html" target="_blank" rel="noopener" data-ext-browser="1" class="btn sm">↗ Full Page में खोलें</a>`)}
+      <div class="card" style="padding:0;overflow:hidden;border-radius:14px">
+        <iframe id="bbccOmrFrame" src="/omr-generator.html" title="OMR Sheet Generator" style="width:100%;height:78dvh;border:0;display:block;background:#e2e8f0"></iframe>
+      </div>
+    </div>`;
+    bindLeftDrawerBtns(v);
+    const fr = $('#bbccOmrFrame', v);
+    if (fr) {
+      fr.onload = () => {
+        try {
+          fr.contentWindow.postMessage({
+            type: 'bbcc-omr-init',
+            token: S.tok || localStorage.getItem('bbcc_token') || '',
+            coachingName: site.boardTitle || 'BAL BHARTI COACHING CENTRE',
+            logoUrl: site.logoUrl || '/icons/icon-192.png?v=3'
+          }, '*');
+        } catch (e) { }
+      };
+    }
+  }
+
   async function vMenu(v) {
     v = v || $('#view');
     const desk = isDeskAdmin();
@@ -5265,6 +5294,7 @@ function openMcqBuilderModal() {
       { ico: '👨‍🏫', t: 'Teacher Setting', d: 'Teacher जोड़ें, Contact & Push ON/OFF करें', href: '#/teacher', ok: hasPerm('teachers_manage') },
       { ico: '📚', t: 'E-Library & Series', d: 'PDF, नोट्स, सीरीज़ अपलोड व लॉक/अनलॉक', href: '#/library', ok: true },
       { ico: '🔔', t: 'Notification & Festival Wish', d: 'Push Notification, High Alert व त्योहार शुभकामनाएँ', href: '#/push', ok: isAdm || S.user.role === 'teacher' || hasPerm('push_send') },
+      { ico: '🖨️', t: 'OMR Sheet Generator (A4)', d: 'Active students की नाम वाली OMR Sheet बनाएँ व PDF प्रिंट करें', href: '#/omr', ok: isAdm || S.user.role === 'director' || S.user.role === 'teacher' },
       { ico: '💬', t: 'OpenWA & Class Alert', d: 'WhatsApp चैट, Due Reminder व Class ON/OFF', href: '#/openwa', ok: isAdm || S.user.role === 'director' },
       { ico: '⚙️', t: 'Setting (4 Tabs)', d: 'BHARTI Memory, Website, Slider व Index Showcase', href: '#/setting', ok: hasPerm('settings_site') },
       { ico: '🔗', t: 'Useful Links', d: 'छात्रों के लिए ज़रूरी बोर्ड व वेबसाइट लिंक', href: '#/links', ok: true },
