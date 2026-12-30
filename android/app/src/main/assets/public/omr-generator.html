@@ -631,6 +631,22 @@
             <option value="अंग्रेज़ी (ENGLISH)">
           </datalist>
         </div>
+        <div class="ctrl-field" data-for="attendance">
+          <label>Sub-Subject / उप-विषय (चुनें या लिखें)</label>
+          <input type="text" id="inputSubSubject" list="subSubjectList" placeholder="जैसे: भूगोल, इतिहास, अर्थशास्त्र, राजनीति">
+          <datalist id="subSubjectList">
+            <option value="">None (कोई नहीं)</option>
+            <option value="भूगोल (GEOGRAPHY)">
+            <option value="इतिहास (HISTORY)">
+            <option value="अर्थशास्त्र (ECONOMICS)">
+            <option value="राजनीति विज्ञान (POLITICAL SCIENCE)">
+            <option value="आपदा प्रबंधन (DISASTER MANAGEMENT)">
+            <option value="भौतिकी (PHYSICS)">
+            <option value="रसायन शास्त्र (CHEMISTRY)">
+            <option value="जीव विज्ञान (BIOLOGY)">
+            <option value="हिंदी व्याकरण (GRAMMAR)">
+          </datalist>
+        </div>
         <div class="ctrl-field" data-for="bseb classic">
           <label>Subject Code</label>
           <input type="text" id="inputSubjectCode" placeholder="जैसे: 210" maxlength="5">
@@ -1069,6 +1085,7 @@
             : '';
 
           if (format === 'attendance') {
+            const subSubject = ($('inputSubSubject') ? $('inputSubSubject').value : '').trim();
             const boxesHtml = state.testBoxes.length
               ? state.testBoxes.map((tb, tIdx) => buildTestBoxHtml(tb, tIdx, stuRoll, autoBubbleRoll, dateDisp)).join('')
               : `<div style="grid-column:1 / -1;text-align:center;padding:24px;color:#64748b;font-size:9pt;font-weight:700">कोई Test Box नहीं है। ऊपर से <b>+ Add Test Box</b> पर क्लिक करें।</div>`;
@@ -1087,7 +1104,7 @@
                   <div class="att-eng">ATTENDANCE SHEET - 'A' (FOR THEORY EXAM)</div>
                 </div>
                 <div class="att-sub-bar fg">
-                  <span>विषय (SUBJECT): <b contenteditable="true">${esc(subject || 'सामाजिक विज्ञान (SOCIAL SCIENCE)')}</b></span>
+                  <span>विषय (SUBJECT): <b contenteditable="true">${esc(subject || 'सामाजिक विज्ञान (SOCIAL SCIENCE)')}</b>${subSubject ? ` &nbsp;|&nbsp; उप-विषय: <b contenteditable="true">${esc(subSubject)}</b>` : ''}</span>
                   <span>सत्र: <b contenteditable="true">${esc((stu && stu.sessionYear) || '2026-27')}</b></span>
                 </div>
                 <div class="att-info-card fg">
@@ -1414,7 +1431,7 @@
       });
 
       [
-        'selectFormat', 'inputCoachingName', 'inputSubtitle', 'inputAddress', 'inputSubject',
+        'selectFormat', 'inputCoachingName', 'inputSubtitle', 'inputAddress', 'inputSubject', 'inputSubSubject',
         'inputSubjectCode', 'inputRollCode', 'selectShift', 'inputExamDate', 'inputFullMarks',
         'selectSideVal', 'selectTotalQuestions', 'chkAutoBubbleRoll',
         'inputLogoSize', 'toggleLogoBox', 'toggleWatermark', 'inputWatermarkText',
