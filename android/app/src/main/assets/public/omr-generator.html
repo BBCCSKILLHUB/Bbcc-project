@@ -663,7 +663,10 @@
           </select>
         </div>
         <div class="ctrl-field">
-          <label>Exam Date</label>
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <span>Exam Date</span>
+            <label class="chk" style="margin:0;font-size:10.5px;color:#fda4af"><input type="checkbox" id="chkBlankDate"> Blank</label>
+          </label>
           <input type="date" id="inputExamDate">
         </div>
         <div class="ctrl-field" data-for="bseb classic">
@@ -1038,7 +1041,9 @@
         const subjectCode = ($('inputSubjectCode').value || '').trim();
         const rollCode = ($('inputRollCode').value || '').trim();
         const shift = ($('selectShift').value || 'प्रथम पाली (FIRST)').trim();
-        const dateDisp = fmtDateDisplay($('inputExamDate').value);
+        const isBlankDate = $('chkBlankDate') && $('chkBlankDate').checked;
+        if ($('inputExamDate')) $('inputExamDate').disabled = Boolean(isBlankDate);
+        const dateDisp = isBlankDate ? '____/____/202__' : fmtDateDisplay($('inputExamDate').value);
         const fullMarks = ($('inputFullMarks').value || '').trim();
         const totalQ = parseInt($('selectTotalQuestions').value, 10) || 100;
         const autoBubbleRoll = $('chkAutoBubbleRoll').checked;
@@ -1433,7 +1438,7 @@
 
       [
         'selectFormat', 'inputCoachingName', 'inputSubtitle', 'inputAddress', 'inputSubject', 'inputSubSubject',
-        'inputSubjectCode', 'inputRollCode', 'selectShift', 'inputExamDate', 'inputFullMarks',
+        'inputSubjectCode', 'inputRollCode', 'selectShift', 'inputExamDate', 'chkBlankDate', 'inputFullMarks',
         'selectSideVal', 'selectTotalQuestions', 'chkAutoBubbleRoll',
         'inputLogoSize', 'toggleLogoBox', 'toggleWatermark', 'inputWatermarkText',
         'selectWatermarkType', 'inputWatermarkOpacity'
