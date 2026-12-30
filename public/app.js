@@ -5258,7 +5258,7 @@ function openMcqBuilderModal() {
     return renderStaffSection($('#staffRoleBody', v), targetRole);
   }
 
-  function vOmr(v) {
+  async function vOmr(v) {
     v = v || $('#view');
     const desk = isDeskAdmin();
     const site = (S.cfg && S.cfg.site) || {};
@@ -5271,16 +5271,21 @@ function openMcqBuilderModal() {
     bindLeftDrawerBtns(v);
     const fr = $('#bbccOmrFrame', v);
     if (fr) {
-      fr.onload = () => {
+      let cachedStudents = null;
+      const stuPromise = api('/students').then((r) => { cachedStudents = (r && Array.isArray(r.students)) ? r.students : []; return cachedStudents; }).catch(() => []);
+      const sendInit = async () => {
         try {
+          const stList = cachedStudents !== null ? cachedStudents : await stuPromise;
           fr.contentWindow.postMessage({
             type: 'bbcc-omr-init',
-            token: S.tok || localStorage.getItem('bbcc_token') || '',
+            token: S.token || localStorage.getItem('bbcc_t') || '',
+            students: stList,
             coachingName: site.boardTitle || 'BAL BHARTI COACHING CENTRE',
             logoUrl: site.logoUrl || '/icons/icon-192.png?v=3'
           }, '*');
         } catch (e) { }
       };
+      fr.onload = sendInit;
     }
   }
 

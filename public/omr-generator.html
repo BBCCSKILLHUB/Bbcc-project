@@ -821,8 +821,8 @@
           </label>
           <label><b>📄 Print Mode:</b>
             <select id="selMode">
-              <option value="all_active" selected>All Active Students (Bulk A4)</option>
-              <option value="selected">Selected Students (Checkbox)</option>
+              <option value="selected" selected>Selected Students (Checkbox चुनें)</option>
+              <option value="all_active">All Active Students (Bulk A4)</option>
               <option value="blank">Blank OMR Sheet (1 Copy)</option>
             </select>
           </label>
@@ -832,13 +832,14 @@
           </label>
           <span id="sheetCountBadge" class="status-pill ok">1 Sheet Preview</span>
         </div>
-        <div id="stuCheckPanel" class="hidden">
+        <div id="stuCheckPanel">
           <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
+            <input type="text" id="inpStuSearch" placeholder="🔍 नाम / Roll No खोजें..." style="background:#1e293b;border:1px solid #475569;border-radius:6px;padding:4px 8px;color:#f8fafc;font-size:11.5px;min-width:170px">
             <button type="button" class="btn btn-sec btn-sm" id="btnSelAllStu">✓ सभी चुनें</button>
             <button type="button" class="btn btn-sec btn-sm" id="btnClearStu">✕ हटाएँ</button>
-            <span style="color:#94a3b8;font-size:11px">सिर्फ <b>Active</b> students दिख रहे हैं।</span>
+            <span id="stuPickCount" style="color:#a7f3d0;font-size:11px;font-weight:700">0 Selected</span>
           </div>
-          <div class="stu-list-grid" id="stuListGrid"></div>
+          <div class="stu-list-grid" id="stuListGrid"><div style="color:#94a3b8;padding:4px">⏳ Active students लोड हो रहे हैं...</div></div>
         </div>
       </div>
 
@@ -886,8 +887,8 @@
       const todayIso = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
       $('inputExamDate').value = todayIso;
 
-      // Read token from localStorage
-      try { state.token = localStorage.getItem('bbcc_token') || localStorage.getItem('token') || ''; } catch (e) {}
+      // Read token from localStorage (BBCC uses 'bbcc_t')
+      try { state.token = localStorage.getItem('bbcc_t') || localStorage.getItem('bbcc_token') || localStorage.getItem('token') || ''; } catch (e) {}
 
       // Hide "Back" link inside iframe embed
       if (window.self !== window.top && $('btnBackApp')) {
@@ -1014,23 +1015,34 @@
         const panel = $('stuCheckPanel');
         panel.classList.toggle('hidden', mode !== 'selected');
         if (mode !== 'selected') return;
-        const filtered = getFilteredActiveStudents();
+        const q = ($('inpStuSearch') ? $('inpStuSearch').value : '').trim().toLowerCase();
+        const filtered = getFilteredActiveStudents().filter((s) => !q || [s.name, s.roll, s.course, s.sessionYear].join(' ').toLowerCase().includes(q));
         const grid = $('stuListGrid');
+        const pickEl = $('stuPickCount');
+        if (pickEl) {
+          const pickedInFilter = getFilteredActiveStudents().filter((s) => state.selectedIds.has(s.id)).length;
+          pickEl.textContent = `${pickedInFilter} Selected (सिर्फ चुने हुए का OMR बनेगा)`;
+        }
         if (!filtered.length) {
-          grid.innerHTML = '<div style="color:#94a3b8;padding:4px">इस Session / Class में कोई Active student नहीं है।</div>';
+          grid.innerHTML = '<div style="color:#94a3b8;padding:4px">इस Session / Class में कोई Active student नहीं मिला।</div>';
           return;
         }
         grid.innerHTML = filtered.map((s) => {
           const chk = state.selectedIds.has(s.id) ? 'checked' : '';
           return `<label class="stu-chip" title="${esc(s.name)} (${esc(s.roll || '')})">
             <input type="checkbox" data-stu-id="${esc(s.id)}" ${chk}>
-            <span><b>${esc(s.name)}</b> ${s.roll ? '(' + esc(s.roll) + ')' : ''}</span>
+            <span><b>${esc(s.name)}</b> ${s.roll ? '• ' + esc(s.roll) : ''} <small style="color:#94a3b8">(${esc(s.course || '-')})</small></span>
           </label>`;
         }).join('');
         grid.querySelectorAll('[data-stu-id]').forEach((cb) => {
           cb.onchange = () => {
             if (cb.checked) state.selectedIds.add(cb.dataset.stuId);
             else state.selectedIds.delete(cb.dataset.stuId);
+            const pEl = $('stuPickCount');
+            if (pEl) {
+              const cnt = getFilteredActiveStudents().filter((s) => state.selectedIds.has(s.id)).length;
+              pEl.textContent = `${cnt} Selected (सिर्फ चुने हुए का OMR बनेगा)`;
+            }
             renderSheets();
           };
         });
@@ -1250,10 +1262,6 @@
       // Listen for parent app bootstrap message (if embedded in iframe)
       window.addEventListener('message', (e) => {
         if (!e.data || e.data.type !== 'bbcc-omr-init') return;
-        if (e.data.token && !state.token) {
-          state.token = e.data.token;
-          loadStudentsAndConfig();
-        }
         if (e.data.coachingName) {
           $('inputCoachingName').value = e.data.coachingName.toUpperCase();
           $('inputWatermarkText').value = e.data.coachingName.toUpperCase();
@@ -1261,6 +1269,22 @@
         if (e.data.logoUrl) {
           state.logoDataUrl = e.data.logoUrl;
           $('btnRemoveLogo').classList.remove('hidden');
+        }
+        if (Array.isArray(e.data.students) && e.data.students.length) {
+          state.allStudents = e.data.students;
+          const activeCount = state.allStudents.filter((s) => s.status !== 'inactive').length;
+          const pill = $('stuStatusPill');
+          pill.className = 'status-pill ok';
+          pill.textContent = `✅ ${activeCount} Active Students`;
+          populateFilters();
+          renderStudentCheckboxes();
+          renderSheets();
+          return;
+        }
+        if (e.data.token) {
+          state.token = e.data.token;
+          loadStudentsAndConfig();
+          return;
         }
         renderSheets();
       });
@@ -1279,6 +1303,7 @@
       });
 
       $('selectTheme').addEventListener('change', (e) => applyTheme(e.target.value));
+      if ($('inpStuSearch')) $('inpStuSearch').addEventListener('input', () => renderStudentCheckboxes());
       $('selSession').addEventListener('change', () => { renderStudentCheckboxes(); renderSheets(); });
       $('selCourse').addEventListener('change', () => { renderStudentCheckboxes(); renderSheets(); });
       $('selMode').addEventListener('change', () => { renderStudentCheckboxes(); renderSheets(); });
