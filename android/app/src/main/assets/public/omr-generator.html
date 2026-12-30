@@ -6,12 +6,12 @@
   <title>BBCC Skill Hub — BSEB 10th Style OMR Answer Sheet Generator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --omr-primary: #111827;
-      --omr-primary-light: #f3f4f6;
-      --omr-border: #111827;
+      --omr-primary: #b91c46;
+      --omr-primary-light: #fdf2f4;
+      --omr-border: #b91c46;
       --omr-text: #111827;
       --omr-muted: #4b5563;
       --sheet-bg: #ffffff;
@@ -31,7 +31,7 @@
       color: var(--omr-text);
     }
 
-    /* Top Control Panel (Hidden during Print / PDF) */
+    /* Control Bar (Hidden during Print / PDF) */
     .ctrl-bar {
       background: #0f172a;
       color: #f8fafc;
@@ -40,62 +40,18 @@
       z-index: 50;
       border-bottom: 1px solid #334155;
       box-shadow: 0 8px 24px rgba(15, 23, 42, .25);
-      padding: 12px 14px;
+      padding: 11px 14px;
     }
-    .ctrl-inner {
-      max-width: 1260px;
-      margin: 0 auto;
-    }
-    .ctrl-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .ctrl-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .ctrl-badge {
-      background: #e11d48;
-      color: #fff;
-      font-weight: 800;
-      padding: 6px 10px;
-      border-radius: 8px;
-      font-size: 13px;
-      letter-spacing: .04em;
-    }
-    .ctrl-title {
-      font-size: 15px;
-      font-weight: 800;
-      margin: 0;
-      line-height: 1.2;
-    }
-    .ctrl-sub {
-      font-size: 11px;
-      color: #94a3b8;
-      margin: 2px 0 0;
-    }
-    .ctrl-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
+    .ctrl-inner { max-width: 1280px; margin: 0 auto; }
+    .ctrl-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .ctrl-brand { display: flex; align-items: center; gap: 10px; }
+    .ctrl-badge { background: #e11d48; color: #fff; font-weight: 800; padding: 6px 10px; border-radius: 8px; font-size: 13px; letter-spacing: .04em; }
+    .ctrl-title { font-size: 15px; font-weight: 800; margin: 0; line-height: 1.2; }
+    .ctrl-sub { font-size: 11px; color: #94a3b8; margin: 2px 0 0; }
+    .ctrl-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      border: 0;
-      border-radius: 8px;
-      padding: 8px 14px;
-      font-size: 12.5px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: transform .12s ease, opacity .12s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 0; border-radius: 8px; padding: 8px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer;
     }
     .btn:active { transform: scale(.97); }
     .btn-print { background: #e11d48; color: #fff; }
@@ -107,619 +63,387 @@
 
     .ctrl-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 8px;
-      margin-top: 10px;
-      padding-top: 10px;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 7px;
+      margin-top: 9px;
+      padding-top: 9px;
       border-top: 1px solid rgba(148, 163, 184, .22);
-      font-size: 11.5px;
+      font-size: 11px;
     }
-    .ctrl-field label {
-      display: block;
-      color: #cbd5e1;
-      font-weight: 600;
-      margin-bottom: 3px;
-    }
+    .ctrl-field label { display: block; color: #cbd5e1; font-weight: 600; margin-bottom: 3px; }
     .ctrl-field input[type="text"],
     .ctrl-field input[type="date"],
-    .ctrl-field input[type="number"],
     .ctrl-field select {
       width: 100%;
       background: #1e293b;
       border: 1px solid #475569;
       border-radius: 6px;
-      padding: 6px 8px;
+      padding: 5.5px 8px;
       color: #f8fafc;
-      font-size: 12px;
+      font-size: 11.5px;
       outline: none;
     }
-    .ctrl-field input:focus,
-    .ctrl-field select:focus {
-      border-color: #f43f5e;
-    }
+    .ctrl-field input:focus, .ctrl-field select:focus { border-color: #f43f5e; }
 
     .ctrl-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-      margin-top: 8px;
-      padding-top: 8px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 9px;
+      margin-top: 7px; padding-top: 7px;
       border-top: 1px solid rgba(148, 163, 184, .18);
-      font-size: 11.5px;
-      color: #e2e8f0;
+      font-size: 11.5px; color: #e2e8f0;
     }
-    .ctrl-row input[type="text"],
-    .ctrl-row select {
-      background: #1e293b;
-      border: 1px solid #475569;
-      border-radius: 6px;
-      padding: 5px 8px;
-      color: #f8fafc;
-      font-size: 11.5px;
+    .ctrl-row input[type="text"], .ctrl-row select {
+      background: #1e293b; border: 1px solid #475569; border-radius: 6px;
+      padding: 4.5px 8px; color: #f8fafc; font-size: 11.5px;
     }
-    .chk {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      cursor: pointer;
-      user-select: none;
-    }
+    .chk { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
     .chk input { accent-color: #f43f5e; cursor: pointer; }
     .hidden { display: none !important; }
 
     .stu-panel {
-      background: #111827;
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 8px 10px;
-      margin-top: 8px;
-      font-size: 11.5px;
+      background: #111827; border: 1px solid #334155; border-radius: 8px;
+      padding: 8px 10px; margin-top: 8px; font-size: 11.5px;
     }
     .stu-list-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-      gap: 5px;
-      max-height: 125px;
-      overflow-y: auto;
-      margin-top: 6px;
-      padding-right: 4px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 5px; max-height: 120px; overflow-y: auto; margin-top: 6px; padding-right: 4px;
     }
     .stu-chip {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 6px;
-      padding: 4px 7px;
-      cursor: pointer;
-      font-size: 11px;
+      display: flex; align-items: center; gap: 6px;
+      background: #1e293b; border: 1px solid #334155; border-radius: 6px;
+      padding: 4px 7px; cursor: pointer; font-size: 11px;
     }
-    .stu-chip span {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+    .stu-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      background: rgba(56, 189, 248, .18);
-      color: #bae6fd;
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: rgba(56, 189, 248, .18); color: #bae6fd;
     }
     .status-pill.warn { background: rgba(245, 158, 11, .2); color: #fde68a; }
     .status-pill.ok { background: rgba(52, 211, 153, .2); color: #a7f3d0; }
 
-    /* Sheets Container */
+    /* Sheets Wrapper */
     .sheets-wrapper {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 20px;
-      padding: 20px 12px 48px;
-      overflow-x: auto;
+      display: flex; flex-direction: column; align-items: center;
+      gap: 20px; padding: 20px 12px 48px; overflow-x: auto;
     }
-
     .a4-sheet {
-      width: 210mm;
-      height: 297mm;
-      max-height: 297mm;
+      width: 210mm; height: 297mm; max-height: 297mm;
       background: var(--sheet-bg);
       box-shadow: 0 20px 35px -5px rgba(0, 0, 0, .15), 0 10px 15px -5px rgba(0, 0, 0, .08);
-      position: relative;
-      padding: 6mm 7mm;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      overflow: hidden;
-      flex-shrink: 0;
+      position: relative; padding: 6mm 8mm;
+      display: flex; flex-direction: column; justify-content: space-between;
+      overflow: hidden; flex-shrink: 0;
     }
 
-    /* Registration Corner Marks & Timing Tracks */
-    .reg-corner {
-      position: absolute;
-      width: 5.5mm;
-      height: 5.5mm;
-      background: #000;
-      z-index: 10;
-    }
+    /* Corner Registration & Timing Track Bars */
+    .reg-corner { position: absolute; width: 5mm; height: 5mm; background: #000; z-index: 10; }
     .reg-tl { top: 2.5mm; left: 2.5mm; }
     .reg-tr { top: 2.5mm; right: 2.5mm; }
     .reg-bl { bottom: 2.5mm; left: 2.5mm; }
     .reg-br { bottom: 2.5mm; right: 2.5mm; }
-
     .timing-track {
-      position: absolute;
-      top: 14mm;
-      bottom: 14mm;
-      width: 2.8mm;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      pointer-events: none;
+      position: absolute; top: 12mm; bottom: 12mm; width: 3.2mm;
+      display: flex; flex-direction: column; justify-content: space-between; pointer-events: none;
     }
     .timing-track.left { left: 2.5mm; }
     .timing-track.right { right: 2.5mm; }
-    .timing-mark { width: 100%; height: 1.8mm; background: #000; }
-
-    /* Inner Main OMR Frame */
-    .omr-frame {
-      border: 1.6px solid var(--omr-border);
-      height: 100%;
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 2mm 2.8mm;
-      border-radius: 2px;
-      background: #fff;
-      overflow: hidden;
-      position: relative;
-    }
+    .timing-mark { width: 100%; height: 1.7mm; background: #000; }
 
     /* Watermark */
     .omr-watermark {
-      position: absolute;
-      top: 50%;
-      left: 50%;
+      position: absolute; top: 50%; left: 50%;
       transform: translate(-50%, -50%) rotate(-32deg);
-      pointer-events: none;
-      z-index: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      opacity: .08;
-      user-select: none;
-      width: 90%;
+      pointer-events: none; z-index: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; opacity: .06; user-select: none; width: 88%;
     }
-    .omr-watermark.hidden-watermark { display: none !important; }
-    .omr-watermark img {
-      max-width: 95mm;
-      max-height: 95mm;
-      object-fit: contain;
-      margin-bottom: 3mm;
-    }
+    .omr-watermark img { max-width: 90mm; max-height: 90mm; object-fit: contain; margin-bottom: 3mm; }
     .omr-watermark-text {
-      font-size: 30pt;
-      font-weight: 800;
-      color: var(--omr-primary);
-      letter-spacing: 2px;
-      text-transform: uppercase;
-      line-height: 1.15;
+      font-size: 30pt; font-weight: 800; color: var(--omr-primary);
+      letter-spacing: 2px; text-transform: uppercase; line-height: 1.15;
     }
+    .fg { position: relative; z-index: 1; }
 
-    .omr-header,
-    .top-meta-section,
-    .marking-examples,
-    .answers-section,
-    .omr-footer,
-    .footer-tagline {
+    /* Shared Bubble */
+    .bubble {
+      width: 4.1mm; height: 4.1mm;
+      border: .36mm solid var(--omr-primary); border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 6.2pt; font-weight: 700; color: var(--omr-primary);
+      line-height: 1; background: rgba(255,255,255,.9); user-select: none;
+    }
+    .bubble-sm { width: 3.35mm; height: 3.35mm; border-width: .32mm; font-size: 5.5pt; }
+    .bubble-filled { background: #111827 !important; border-color: #111827 !important; color: #111827 !important; }
+    .bubble-half { background: linear-gradient(90deg,#111827 50%,#fff 50%); border-color: #111827; color: transparent; }
+
+    /* =====================================================================
+       FORMAT 1: BSEB REAL-EXAM STYLE (Exact Reference Image Layout)
+       ===================================================================== */
+    .bseb-wrap {
+      height: 100%; width: 100%;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 1.5mm 2.5mm 1mm;
       position: relative;
-      z-index: 1;
     }
-
-    /* Header Section */
-    .omr-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1.5px solid var(--omr-border);
-      padding-bottom: 2mm;
-      margin-bottom: 1.8mm;
-      flex-shrink: 0;
+    .bseb-top-hdr {
+      position: relative; text-align: center;
+      padding-bottom: 1.8mm;
+      border-bottom: 1.2px solid var(--omr-border);
     }
-    .logo-box {
-      width: 16mm;
-      height: 16mm;
-      border: 1.2px dashed var(--omr-border);
-      border-radius: 4px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      font-size: 6px;
-      font-weight: 700;
-      color: var(--omr-primary);
-      text-align: center;
-      flex-shrink: 0;
-      background: var(--omr-primary-light);
-      overflow: hidden;
+    .bseb-top-logo {
+      position: absolute; left: 0; top: 0;
+      width: 14mm; height: 14mm; object-fit: contain;
       cursor: pointer;
     }
+    .bseb-h1 {
+      font-size: 16pt; font-weight: 800; color: var(--omr-primary);
+      line-height: 1.15; letter-spacing: .2px;
+    }
+    .bseb-h2 { font-size: 9pt; font-weight: 700; color: var(--omr-primary); margin-top: 1px; }
+    .bseb-h3 { font-size: 10pt; font-weight: 800; color: var(--omr-primary); margin-top: 1px; letter-spacing: .4px; }
+    .bseb-inst-mini { font-size: 5.7pt; color: var(--omr-primary); margin-top: 1.5px; line-height: 1.25; font-weight: 600; }
+
+    /* 3-Box Strip: OMR No | Barcode | Do Not Write */
+    .bseb-strip {
+      display: grid; grid-template-columns: 38mm 1fr 58mm;
+      gap: 4mm; align-items: center;
+      margin: 2.5mm 0 3mm;
+    }
+    .bseb-omr-no-box {
+      border: 1.1px solid var(--omr-border); border-radius: 3px;
+      text-align: center; padding: 1.6mm 2mm;
+    }
+    .bseb-omr-no-lbl { font-size: 6.4pt; font-weight: 700; color: var(--omr-primary); line-height: 1.15; }
+    .bseb-omr-no-val { font-size: 10.5pt; font-weight: 800; color: #000; letter-spacing: .8px; margin-top: 1.2mm; }
+
+    .bseb-bc-frame {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      position: relative; padding: 2mm 4mm 1mm;
+      margin: 0 auto;
+    }
+    .bc-corner { position: absolute; width: 3.2mm; height: 3.2mm; border-color: #111827; border-style: solid; border-width: 0; }
+    .bc-tl { top: 0; left: 0; border-top-width: 1.2px; border-left-width: 1.2px; }
+    .bc-tr { top: 0; right: 0; border-top-width: 1.2px; border-right-width: 1.2px; }
+    .bc-bl { bottom: 0; left: 0; border-bottom-width: 1.2px; border-left-width: 1.2px; }
+    .bc-br { bottom: 0; right: 0; border-bottom-width: 1.2px; border-right-width: 1.2px; }
+    .bseb-bc-num { font-size: 7.2pt; font-weight: 800; letter-spacing: .6px; color: #000; margin-top: .8mm; }
+
+    .bseb-dnw-box {
+      border: 1.1px solid var(--omr-border); border-radius: 3px;
+      padding: 1.2mm 2mm; text-align: center;
+    }
+    .bseb-dnw-lbl { font-size: 5.6pt; font-weight: 700; color: var(--omr-primary); line-height: 1.15; margin-bottom: 1.2mm; }
+    .dnw-grid {
+      display: grid; grid-template-columns: repeat(7, 1fr);
+      gap: 1.4mm 1.6mm; justify-items: center; padding: 0 2mm;
+    }
+    .dnw-sq { width: 3.2mm; height: 3.2mm; background: #000; display: block; }
+    .dnw-cir { width: 3.2mm; height: 3.2mm; border: .38mm solid var(--omr-border); border-radius: 50%; display: block; }
+
+    /* Middle Details + Vertical Barcode + Photo */
+    .bseb-meta {
+      display: grid; grid-template-columns: 1fr 19mm 29mm;
+      gap: 3mm; align-items: start;
+      margin-bottom: 2.5mm;
+    }
+    .bseb-fields-grid {
+      display: grid; grid-template-columns: 1.12fr 1fr;
+      gap: 1.8mm 4mm; font-size: 7.2pt; color: var(--omr-primary); font-weight: 600;
+    }
+    .bseb-fld-row { display: flex; align-items: baseline; gap: 3px; line-height: 1.3; min-width: 0; }
+    .bseb-fld-row b {
+      color: #000; font-weight: 800; font-size: 7.5pt;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .bseb-fld-full { grid-column: 1 / -1; margin-top: 1.2mm; }
+    .bseb-booklet-row { display: flex; align-items: center; gap: 1.5mm; margin-top: 1.2mm; }
+    .bseb-blk-cell {
+      width: 6.4mm; height: 7.2mm;
+      border: 1.1px solid var(--omr-border); background: #fff;
+      display: inline-block;
+    }
+    .bseb-blk-dash { font-weight: 800; color: var(--omr-primary); font-size: 10pt; }
+
+    .bseb-vbc-box {
+      position: relative; height: 34mm; width: 17mm;
+      display: flex; align-items: center; justify-content: center;
+      padding: 1.8mm;
+    }
+    .bseb-photo-box {
+      width: 28mm; height: 34mm;
+      border: 1.2px solid var(--omr-border); border-radius: 2px;
+      background: #f8fafc; overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; font-size: 6pt; font-weight: 700; color: #64748b;
+    }
+    .bseb-photo-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    /* Signature Row */
+    .bseb-sig-row {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 3mm; margin: 2mm 0 3mm;
+    }
+    .bseb-sig-box {
+      border: 1.1px solid var(--omr-border); height: 22mm;
+      display: flex; flex-direction: column; justify-content: flex-end;
+      padding: 1mm 2mm;
+    }
+    .bseb-sig-line {
+      border-top: .8px solid var(--omr-border);
+      padding-top: 1mm; text-align: center;
+      font-size: 6pt; font-weight: 700; color: var(--omr-primary); line-height: 1.18;
+    }
+    .bseb-sig-line span { display: block; font-size: 5.5pt; font-weight: 600; }
+
+    /* Bottom Answer Area (Left Set/Chapter Sidebar + Right 5-Col Answer Grid) */
+    .bseb-bottom {
+      flex: 1 1 auto; min-height: 0;
+      display: grid; grid-template-columns: 35mm 1fr;
+      gap: 2.8mm;
+      border-top: 1.2px dashed var(--omr-border);
+      padding-top: 2.2mm;
+    }
+    .bseb-set-col {
+      border: 1.2px solid var(--omr-border); border-radius: 2px;
+      padding: 1.8mm 2mm;
+      display: flex; flex-direction: column;
+      background: #fff;
+    }
+    .bseb-set-title {
+      text-align: center; font-size: 6.5pt; font-weight: 800; color: var(--omr-primary);
+      border-bottom: .9px solid var(--omr-border); padding-bottom: 1mm; margin-bottom: 1.2mm; line-height: 1.2;
+    }
+    .bseb-set-note { font-size: 5.2pt; color: var(--omr-primary); line-height: 1.28; margin-bottom: 1.8mm; text-align: justify; }
+    .bseb-set-write {
+      width: 14mm; height: 6.8mm; margin: 0 auto 2mm;
+      border: 1.1px solid var(--omr-border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10pt; font-weight: 800; color: #000;
+    }
+    .bseb-set-list {
+      flex: 1; display: flex; flex-direction: column; justify-content: space-between;
+      padding: 0 2mm;
+    }
+    .bseb-set-item {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 6.8pt; font-weight: 800; color: var(--omr-primary);
+    }
+    .bseb-ch-grid {
+      flex: 1; display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 1.2mm; align-content: space-around; justify-items: center;
+      padding: 1mm 0;
+    }
+
+    .bseb-ans-wrap {
+      display: flex; flex-direction: column; min-height: 0;
+    }
+    .bseb-ans-hdr {
+      display: flex; align-items: center; gap: 3mm;
+      margin-bottom: 1.5mm;
+    }
+    .bseb-ans-sq { width: 3.4mm; height: 3.4mm; background: #000; flex-shrink: 0; }
+    .bseb-ans-title {
+      flex: 1; text-align: center;
+      font-size: 6.4pt; font-weight: 700; color: var(--omr-primary); line-height: 1.2;
+    }
+    .bseb-cols {
+      flex: 1; min-height: 0;
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      gap: 1.8mm;
+    }
+    .bseb-qcol {
+      border: 1.1px solid var(--omr-border); border-radius: 2px;
+      padding: 1.2mm 1.3mm;
+      display: flex; flex-direction: column; justify-content: space-between;
+      background: #fff;
+    }
+    .bseb-qrow {
+      display: grid; grid-template-columns: 5.5mm 1fr;
+      align-items: center; gap: .6mm;
+      padding: .2mm 0;
+    }
+    .bseb-qrow:nth-child(5n):not(:last-child) { border-bottom: .5px dashed rgba(185, 28, 70, .35); }
+    .bseb-qnum {
+      font-size: 6.8pt; font-weight: 800; color: #000;
+      text-align: right; padding-right: 1mm;
+      border-right: .8px solid var(--omr-border); line-height: 1;
+    }
+    .bseb-qopts { display: flex; justify-content: space-around; align-items: center; }
+    .bseb-qopts .bubble { width: 3.85mm; height: 3.85mm; font-size: 5.9pt; }
+
+    .bseb-footer {
+      text-align: center; font-size: 5.4pt; color: var(--omr-muted);
+      margin-top: 1.2mm; letter-spacing: .25px; font-weight: 600;
+    }
+
+    /* =====================================================================
+       FORMAT 2: CLASSIC COACHING STYLE (4-Col + Block Name + Roll Grid)
+       ===================================================================== */
+    .omr-frame {
+      border: 1.6px solid var(--omr-border); height: 100%; width: 100%;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 2mm 2.8mm; border-radius: 2px; background: #fff; overflow: hidden; position: relative;
+    }
+    .omr-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1.5px solid var(--omr-border); padding-bottom: 2mm; margin-bottom: 1.8mm; flex-shrink: 0; }
+    .logo-box { width: 16mm; height: 16mm; border: 1.2px dashed var(--omr-border); border-radius: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 6px; font-weight: 700; color: var(--omr-primary); text-align: center; flex-shrink: 0; background: var(--omr-primary-light); overflow: hidden; cursor: pointer; }
     .logo-box.has-logo { border-style: solid; border-color: transparent; background: transparent; }
     .logo-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .logo-box.hidden-logo { display: none !important; }
-
-    .header-center {
-      flex: 1;
-      text-align: center;
-      padding: 0 3mm;
-    }
-    .institute-name {
-      font-size: 13pt;
-      font-weight: 800;
-      color: var(--omr-primary);
-      letter-spacing: .3px;
-      line-height: 1.1;
-      text-transform: uppercase;
-    }
-    .institute-address {
-      font-size: 6.8pt;
-      font-weight: 600;
-      color: #374151;
-      margin-top: 1px;
-    }
-    .exam-title-badge {
-      display: inline-block;
-      background: var(--omr-primary);
-      color: #fff;
-      font-size: 7.1pt;
-      font-weight: 700;
-      padding: 1.5px 10px;
-      border-radius: 10px;
-      margin-top: 2px;
-      letter-spacing: .35px;
-      text-transform: uppercase;
-    }
-
-    .header-right-meta {
-      width: 40mm;
-      border: 1.2px solid var(--omr-border);
-      border-radius: 2px;
-      font-size: 6.3pt;
-      flex-shrink: 0;
-      overflow: hidden;
-    }
-    .header-right-meta .meta-row {
-      display: flex;
-      border-bottom: 1px solid var(--omr-border);
-      padding: 1.6px 4px;
-      justify-content: space-between;
-      align-items: center;
-      gap: 4px;
-    }
+    .header-center { flex: 1; text-align: center; padding: 0 3mm; }
+    .institute-name { font-size: 13pt; font-weight: 800; color: var(--omr-primary); line-height: 1.1; text-transform: uppercase; }
+    .institute-address { font-size: 6.8pt; font-weight: 600; color: #374151; margin-top: 1px; }
+    .exam-title-badge { display: inline-block; background: var(--omr-primary); color: #fff; font-size: 7.1pt; font-weight: 700; padding: 1.5px 10px; border-radius: 10px; margin-top: 2px; text-transform: uppercase; }
+    .header-right-meta { width: 40mm; border: 1.2px solid var(--omr-border); border-radius: 2px; font-size: 6.3pt; flex-shrink: 0; overflow: hidden; }
+    .header-right-meta .meta-row { display: flex; border-bottom: 1px solid var(--omr-border); padding: 1.6px 4px; justify-content: space-between; align-items: center; gap: 4px; }
     .header-right-meta .meta-row:last-child { border-bottom: none; }
     .header-right-meta .label { font-weight: 700; color: var(--omr-primary); white-space: nowrap; }
-    .header-right-meta .val {
-      font-weight: 700;
-      color: #111827;
-      text-align: right;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 24mm;
-    }
-
-    /* Common Boxes */
-    .omr-box {
-      border: 1.1px solid var(--omr-border);
-      border-radius: 2px;
-      position: relative;
-    }
-    .box-header {
-      background: var(--omr-primary);
-      color: #fff;
-      font-size: 6.1pt;
-      font-weight: 700;
-      padding: 1.2px 4px;
-      text-transform: uppercase;
-      letter-spacing: .3px;
-      text-align: center;
-    }
-    .box-header-light {
-      background: var(--omr-primary-light);
-      color: var(--omr-primary);
-      border-bottom: 1px solid var(--omr-border);
-      font-size: 6pt;
-      font-weight: 700;
-      padding: 1.2px 6px;
-      text-transform: uppercase;
-    }
-
-    /* Top Metadata Grid */
-    .top-meta-section {
-      display: grid;
-      grid-template-columns: 1.15fr 1fr;
-      gap: 2mm;
-      margin-bottom: 1.5mm;
-      flex-shrink: 0;
-    }
-    .student-info-col,
-    .right-meta-col {
-      display: flex;
-      flex-direction: column;
-      gap: 1.4mm;
-    }
-
-    .char-grid {
-      display: grid;
-      grid-template-columns: repeat(18, 1fr);
-      border-top: 1px solid var(--omr-border);
-    }
-    .char-cell {
-      height: 4.8mm;
-      border-right: .8px solid var(--omr-border);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 8.2pt;
-      font-weight: 800;
-      color: #000;
-      line-height: 1;
-    }
+    .header-right-meta .val { font-weight: 700; color: #111827; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24mm; }
+    .omr-box { border: 1.1px solid var(--omr-border); border-radius: 2px; position: relative; }
+    .box-header { background: var(--omr-primary); color: #fff; font-size: 6.1pt; font-weight: 700; padding: 1.2px 4px; text-transform: uppercase; text-align: center; }
+    .box-header-light { background: var(--omr-primary-light); color: var(--omr-primary); border-bottom: 1px solid var(--omr-border); font-size: 6pt; font-weight: 700; padding: 1.2px 6px; text-transform: uppercase; }
+    .top-meta-section { display: grid; grid-template-columns: 1.15fr 1fr; gap: 2mm; margin-bottom: 1.5mm; flex-shrink: 0; }
+    .student-info-col, .right-meta-col { display: flex; flex-direction: column; gap: 1.4mm; }
+    .char-grid { display: grid; grid-template-columns: repeat(18, 1fr); border-top: 1px solid var(--omr-border); }
+    .char-cell { height: 4.8mm; border-right: .8px solid var(--omr-border); display: flex; align-items: center; justify-content: center; font-size: 8.2pt; font-weight: 800; color: #000; }
     .char-cell:last-child { border-right: none; }
-
-    /* Bubbles */
-    .bubble {
-      width: 4.1mm;
-      height: 4.1mm;
-      border: .38mm solid var(--omr-primary);
-      border-radius: 50%;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 6.4pt;
-      font-weight: 700;
-      color: var(--omr-primary);
-      line-height: 1;
-      background: rgba(255, 255, 255, .85);
-      user-select: none;
-    }
-    .bubble-sm {
-      width: 3.35mm;
-      height: 3.35mm;
-      border: .32mm solid var(--omr-primary);
-      font-size: 5.5pt;
-    }
-    .bubble-filled {
-      background: #111827 !important;
-      border-color: #111827 !important;
-      color: #111827 !important;
-    }
-    .bubble-half {
-      background: linear-gradient(90deg, #111827 50%, #fff 50%);
-      border-color: #111827;
-      color: transparent;
-    }
-
-    /* Roll Code / Roll Number Grids */
     .roll-grids-wrapper { display: flex; gap: 1.6mm; }
     .digit-grid-table { border-collapse: collapse; width: 100%; }
-    .digit-grid-table td {
-      border-right: .6px solid #cbd5e1;
-      text-align: center;
-      padding: .35px 0;
-      line-height: 1;
-    }
+    .digit-grid-table td { border-right: .6px solid #cbd5e1; text-align: center; padding: .35px 0; line-height: 1; }
     .digit-grid-table td:last-child { border-right: none; }
-    .digit-grid-table tr.write-row td {
-      height: 4.4mm;
-      border-bottom: 1px solid var(--omr-border);
-      border-right: .8px solid var(--omr-border);
-      font-size: 7.6pt;
-      font-weight: 800;
-      color: #000;
-    }
+    .digit-grid-table tr.write-row td { height: 4.4mm; border-bottom: 1px solid var(--omr-border); border-right: .8px solid var(--omr-border); font-size: 7.6pt; font-weight: 800; color: #000; }
     .digit-grid-table tr.write-row td:last-child { border-right: none; }
-
-    .set-and-subject-row {
-      display: grid;
-      grid-template-columns: 1.35fr 1fr;
-      gap: 1.6mm;
-    }
-    .set-code-bubbles {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: .9mm .8mm;
-      padding: 1.1mm;
-      justify-items: center;
-    }
-    .booklet-grid {
-      display: grid;
-      grid-template-columns: repeat(10, 1fr);
-      border-top: 1px solid var(--omr-border);
-    }
+    .set-and-subject-row { display: grid; grid-template-columns: 1.35fr 1fr; gap: 1.6mm; }
+    .set-code-bubbles { display: grid; grid-template-columns: repeat(5, 1fr); gap: .9mm .8mm; padding: 1.1mm; justify-items: center; }
+    .booklet-grid { display: grid; grid-template-columns: repeat(10, 1fr); border-top: 1px solid var(--omr-border); }
     .booklet-cell { height: 5.2mm; border-right: .8px solid var(--omr-border); }
     .booklet-cell:last-child { border-right: none; }
-
-    /* Instructions */
-    .instructions-box {
-      border: 1.1px solid var(--omr-border);
-      border-radius: 2px;
-      background: #fafafa;
-      padding: 1mm 2mm;
-      font-size: 5.8pt;
-      line-height: 1.25;
-    }
-    .instructions-title {
-      font-weight: 800;
-      color: var(--omr-primary);
-      font-size: 6pt;
-      margin-bottom: 1px;
-      display: flex;
-      justify-content: space-between;
-      border-bottom: .8px solid #cbd5e1;
-      padding-bottom: .6px;
-    }
+    .instructions-box { border: 1.1px solid var(--omr-border); border-radius: 2px; background: #fafafa; padding: 1mm 2mm; font-size: 5.8pt; line-height: 1.25; }
+    .instructions-title { font-weight: 800; color: var(--omr-primary); font-size: 6pt; margin-bottom: 1px; display: flex; justify-content: space-between; border-bottom: .8px solid #cbd5e1; padding-bottom: .6px; }
     .instructions-list { margin: 0; padding-left: 11px; }
-    .instructions-list li { margin-bottom: .4px; }
-
-    /* Marking Example Strip */
-    .marking-examples {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border: 1px solid var(--omr-border);
-      border-radius: 2px;
-      padding: .8mm 2.5mm;
-      margin-bottom: 1.5mm;
-      background: var(--omr-primary-light);
-      font-size: 6pt;
-      font-weight: 700;
-      flex-shrink: 0;
-    }
+    .marking-examples { display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--omr-border); border-radius: 2px; padding: .8mm 2.5mm; margin-bottom: 1.5mm; background: var(--omr-primary-light); font-size: 6pt; font-weight: 700; flex-shrink: 0; }
     .ex-group { display: flex; align-items: center; gap: 1.5mm; }
-
-    /* Main Answer Grid */
-    .answers-section {
-      flex: 1 1 auto;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      border: 1.4px solid var(--omr-border);
-      border-radius: 2px;
-      margin-bottom: 1.5mm;
-    }
-    .answers-banner {
-      background: var(--omr-primary);
-      color: #fff;
-      text-align: center;
-      font-size: 6.8pt;
-      font-weight: 800;
-      padding: .9mm 0;
-      letter-spacing: .5px;
-      text-transform: uppercase;
-      flex-shrink: 0;
-    }
-    .answers-grid-container {
-      flex: 1 1 auto;
-      min-height: 0;
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      background: #fff;
-    }
-    .q-column {
-      display: flex;
-      flex-direction: column;
-      border-right: 1.1px solid var(--omr-border);
-      padding: .8mm 1.5mm;
-      min-height: 0;
-    }
+    .answers-section { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border: 1.4px solid var(--omr-border); border-radius: 2px; margin-bottom: 1.5mm; }
+    .answers-banner { background: var(--omr-primary); color: #fff; text-align: center; font-size: 6.8pt; font-weight: 800; padding: .9mm 0; text-transform: uppercase; flex-shrink: 0; }
+    .answers-grid-container { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; }
+    .q-column { display: flex; flex-direction: column; border-right: 1.1px solid var(--omr-border); padding: .8mm 1.5mm; min-height: 0; }
     .q-column:last-child { border-right: none; }
-    .q-col-header {
-      display: grid;
-      grid-template-columns: 5.5mm 1fr;
-      align-items: center;
-      font-size: 5.8pt;
-      font-weight: 800;
-      color: var(--omr-primary);
-      border-bottom: .9px solid var(--omr-border);
-      padding-bottom: .5mm;
-      margin-bottom: .4mm;
-      flex-shrink: 0;
-    }
+    .q-col-header { display: grid; grid-template-columns: 5.5mm 1fr; align-items: center; font-size: 5.8pt; font-weight: 800; color: var(--omr-primary); border-bottom: .9px solid var(--omr-border); padding-bottom: .5mm; margin-bottom: .4mm; flex-shrink: 0; }
     .q-col-header-opts { display: flex; justify-content: space-around; }
-    .q-rows-list {
-      flex: 1 1 auto;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .q-row {
-      display: grid;
-      grid-template-columns: 5.5mm 1fr;
-      align-items: center;
-      padding: .2mm 1px;
-      height: 4.85mm;
-    }
+    .q-rows-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; }
+    .q-row { display: grid; grid-template-columns: 5.5mm 1fr; align-items: center; padding: .2mm 1px; height: 4.85mm; }
     .q-row:nth-child(5n) { border-bottom: .6px dashed #9ca3af; }
     .q-row:nth-child(even) { background: var(--omr-primary-light); }
-    .q-num {
-      font-size: 6pt;
-      font-weight: 800;
-      color: var(--omr-primary);
-      text-align: right;
-      padding-right: 1.2mm;
-      line-height: 1;
-    }
+    .q-num { font-size: 6pt; font-weight: 800; color: var(--omr-primary); text-align: right; padding-right: 1.2mm; }
     .q-bubbles { display: flex; justify-content: space-around; align-items: center; }
-
-    /* Footer */
-    .omr-footer {
-      display: grid;
-      grid-template-columns: 1.1fr 1.1fr 1.1fr .9fr;
-      gap: 2mm;
-      height: 15.5mm;
-      flex-shrink: 0;
-    }
-    .sig-box {
-      border: 1.1px solid var(--omr-border);
-      border-radius: 2px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 1mm 1.5mm;
-    }
-    .sig-label {
-      font-size: 5.9pt;
-      font-weight: 700;
-      color: var(--omr-primary);
-      text-align: center;
-      border-top: .7px dashed #9ca3af;
-      padding-top: .7mm;
-    }
+    .omr-footer { display: grid; grid-template-columns: 1.1fr 1.1fr 1.1fr .9fr; gap: 2mm; height: 15.5mm; flex-shrink: 0; }
+    .sig-box { border: 1.1px solid var(--omr-border); border-radius: 2px; display: flex; flex-direction: column; justify-content: space-between; padding: 1mm 1.5mm; }
+    .sig-label { font-size: 5.9pt; font-weight: 700; color: var(--omr-primary); text-align: center; border-top: .7px dashed #9ca3af; padding-top: .7mm; }
     .sig-sub { font-size: 5pt; color: #4b5563; display: block; font-weight: 500; }
-    .marks-box {
-      border: 1.2px solid var(--omr-border);
-      border-radius: 2px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-    .marks-content {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-around;
-      padding: .7mm 1.6mm;
-      font-size: 5.8pt;
-      font-weight: 700;
-    }
-    .marks-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: .7px dotted #9ca3af;
-      padding-bottom: .4px;
-    }
+    .marks-box { border: 1.2px solid var(--omr-border); border-radius: 2px; overflow: hidden; display: flex; flex-direction: column; }
+    .marks-content { flex: 1; display: flex; flex-direction: column; justify-content: space-around; padding: .7mm 1.6mm; font-size: 5.8pt; font-weight: 700; }
+    .marks-row { display: flex; justify-content: space-between; align-items: center; border-bottom: .7px dotted #9ca3af; padding-bottom: .4px; }
     .marks-row:last-child { border-bottom: none; }
-    .footer-tagline {
-      text-align: center;
-      font-size: 5.5pt;
-      color: #4b5563;
-      margin-top: .8mm;
-      letter-spacing: .3px;
-      font-weight: 600;
-      flex-shrink: 0;
-    }
+    .footer-tagline { text-align: center; font-size: 5.5pt; color: #4b5563; margin-top: .8mm; font-weight: 600; flex-shrink: 0; }
 
     @page { size: A4 portrait; margin: 0; }
     @media print {
@@ -727,12 +451,8 @@
       .no-print { display: none !important; }
       .sheets-wrapper { padding: 0 !important; margin: 0 !important; gap: 0 !important; display: block !important; }
       .a4-sheet {
-        box-shadow: none !important;
-        width: 210mm !important;
-        height: 297mm !important;
-        margin: 0 !important;
-        page-break-after: always;
-        page-break-inside: avoid;
+        box-shadow: none !important; width: 210mm !important; height: 297mm !important;
+        margin: 0 !important; page-break-after: always; page-break-inside: avoid;
       }
       .a4-sheet:last-child { page-break-after: auto; }
     }
@@ -746,8 +466,8 @@
         <div class="ctrl-brand">
           <div class="ctrl-badge">OMR</div>
           <div>
-            <h1 class="ctrl-title">BSEB 10th Style OMR Generator — BBCC Skill Hub</h1>
-            <p class="ctrl-sub">Session व Class चुनें → Active Students की OMR तैयार → Print / Save as PDF (A4 Portrait)</p>
+            <h1 class="ctrl-title">BSEB Real-Exam OMR Generator — BBCC Skill Hub</h1>
+            <p class="ctrl-sub">Format चुनें, Active Students पर tick करें → Print / Save as PDF (A4 Portrait)</p>
           </div>
         </div>
         <div class="ctrl-actions">
@@ -757,32 +477,44 @@
         </div>
       </div>
 
-      <!-- Main Details -->
       <div class="ctrl-grid">
         <div class="ctrl-field">
-          <label>Coaching Center Name</label>
+          <label>📋 OMR Format</label>
+          <select id="selectFormat">
+            <option value="bseb" selected>BSEB Real-Exam (5-Col + Barcode + Photo)</option>
+            <option value="classic">Classic Coaching (4-Col + Name/Roll Grid)</option>
+          </select>
+        </div>
+        <div class="ctrl-field">
+          <label>Coaching Center / Title</label>
           <input type="text" id="inputCoachingName" value="BAL BHARTI COACHING CENTRE">
         </div>
         <div class="ctrl-field">
-          <label>Address / Mobile / Tagline</label>
+          <label>Subtitle (परीक्षा / वर्ष)</label>
+          <input type="text" id="inputSubtitle" value="वार्षिक माध्यमिक परीक्षा अभ्यास पत्र, 2027 (कक्षा दसवीं)">
+        </div>
+        <div class="ctrl-field">
+          <label>Exam / Centre Address</label>
           <input type="text" id="inputAddress" value="Chakdah Chowk, DNY College Road, Madhubani - 847211">
         </div>
         <div class="ctrl-field">
-          <label>Exam / Test Title (चुनें या लिखें)</label>
-          <input type="text" id="inputExamTitle" list="examTitleList" value="CLASS 10th MOCK TEST - OMR ANSWER SHEET">
-          <datalist id="examTitleList">
-            <option value="CLASS 10th MOCK TEST - OMR ANSWER SHEET">
-            <option value="CLASS 10th WEEKLY TEST - OMR SHEET">
-            <option value="CLASS 10th MONTHLY TEST - OMR SHEET">
-            <option value="EXAM POWER HUB COURSE - MOCK TEST OMR">
-            <option value="CLASS 9th OBJECTIVE TEST - OMR SHEET">
-            <option value="CLASS 12th ARTS MOCK TEST - OMR SHEET">
-            <option value="FINAL BOARD MODEL TEST - OMR ANSWER SHEET">
-          </datalist>
+          <label>Subject / विषय</label>
+          <input type="text" id="inputSubject" placeholder="जैसे: MATHEMATICS / SCIENCE">
         </div>
         <div class="ctrl-field">
-          <label>Subject / विषय (Top-Right Box)</label>
-          <input type="text" id="inputSubject" placeholder="जैसे: Mathematics / Science / Hindi">
+          <label>Subject Code</label>
+          <input type="text" id="inputSubjectCode" placeholder="जैसे: 210" maxlength="5">
+        </div>
+        <div class="ctrl-field">
+          <label>Roll Code (Optional)</label>
+          <input type="text" id="inputRollCode" placeholder="जैसे: 12345" maxlength="5">
+        </div>
+        <div class="ctrl-field">
+          <label>पाली (Shift)</label>
+          <select id="selectShift">
+            <option value="प्रथम पाली (FIRST)" selected>प्रथम पाली (FIRST)</option>
+            <option value="द्वितीय पाली (SECOND)">द्वितीय पाली (SECOND)</option>
+          </select>
         </div>
         <div class="ctrl-field">
           <label>Exam Date</label>
@@ -793,25 +525,21 @@
           <input type="text" id="inputFullMarks" placeholder="जैसे: 100">
         </div>
         <div class="ctrl-field">
-          <label>Chapter / Unit Label</label>
-          <select id="selectUnitType">
-            <option value="chapter" selected>CHAPTER / अध्याय (1–15)</option>
+          <label>Left Sidebar Mode</label>
+          <select id="selectSideMode">
+            <option value="set" selected>Set Code (SET-A to SET-J)</option>
+            <option value="chapter">CHAPTER / अध्याय (1–15)</option>
             <option value="unit">UNIT / इकाई (1–15)</option>
           </select>
         </div>
         <div class="ctrl-field">
-          <label>Chapter / Unit No. (1–15)</label>
-          <select id="selectUnitNo">
-            <option value="">Blank (छात्र खुद भरें)</option>
-            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
-            <option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option>
-            <option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option>
-          </select>
+          <label>Set / Chapter / Unit No.</label>
+          <select id="selectSideVal"></select>
         </div>
         <div class="ctrl-field">
           <label>Total Questions</label>
           <select id="selectTotalQuestions">
-            <option value="100" selected>100 Questions (4 Columns)</option>
+            <option value="100" selected>100 Questions (5 Columns)</option>
             <option value="80">80 Questions (4 Columns)</option>
             <option value="50">50 Questions (2 Columns)</option>
           </select>
@@ -819,8 +547,8 @@
         <div class="ctrl-field">
           <label>Theme / Print Color</label>
           <select id="selectTheme">
-            <option value="black" selected>Pure Black &amp; White (B/W Print)</option>
-            <option value="pink">Classic BSEB Pink/Red</option>
+            <option value="pink" selected>Classic BSEB Pink/Red</option>
+            <option value="black">Pure Black &amp; White (B/W)</option>
             <option value="blue">Royal Blue</option>
           </select>
         </div>
@@ -829,12 +557,8 @@
       <!-- Active Student Filter Row -->
       <div class="stu-panel">
         <div class="ctrl-row" style="margin-top:0;padding-top:0;border-top:0">
-          <label><b>🎓 Session:</b>
-            <select id="selSession"><option value="">All Sessions</option></select>
-          </label>
-          <label><b>📚 Class / Course:</b>
-            <select id="selCourse"><option value="">All Classes</option></select>
-          </label>
+          <label><b>🎓 Session:</b> <select id="selSession"><option value="">All Sessions</option></select></label>
+          <label><b>📚 Class / Course:</b> <select id="selCourse"><option value="">All Classes</option></select></label>
           <label><b>📄 Print Mode:</b>
             <select id="selMode">
               <option value="selected" selected>Selected Students (Checkbox चुनें)</option>
@@ -842,11 +566,8 @@
               <option value="blank">Blank OMR Sheet (1 Copy)</option>
             </select>
           </label>
-          <label class="chk">
-            <input type="checkbox" id="chkAutoBubbleRoll">
-            <span>Roll No के गोले अपने-आप काले करें</span>
-          </label>
-          <span id="sheetCountBadge" class="status-pill ok">1 Sheet Preview</span>
+          <label class="chk"><input type="checkbox" id="chkAutoBubbleRoll"> <span>Roll No के गोले अपने-आप काले करें (Classic)</span></label>
+          <span id="sheetCountBadge" class="status-pill ok">1 Blank Sheet</span>
         </div>
         <div id="stuCheckPanel">
           <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
@@ -864,23 +585,17 @@
         <label for="inputLogoUpload" class="btn btn-sec btn-sm">📤 Upload Coaching Logo</label>
         <input type="file" id="inputLogoUpload" accept="image/*" class="hidden">
         <button type="button" id="btnRemoveLogo" class="btn btn-danger btn-sm hidden">Remove Logo</button>
-        <label class="chk">Logo Size:
-          <input type="range" id="inputLogoSize" min="10" max="24" value="16" step="1" style="width:76px;accent-color:#f43f5e">
-          <span id="logoSizeValue">16mm</span>
-        </label>
-        <label class="chk"><input type="checkbox" id="toggleLogoBox" checked> Show Logo Box</label>
+        <label class="chk">Logo Size: <input type="range" id="inputLogoSize" min="10" max="22" value="14" step="1" style="width:72px;accent-color:#f43f5e"><span id="logoSizeValue">14mm</span></label>
+        <label class="chk"><input type="checkbox" id="toggleLogoBox" checked> Show Logo</label>
         <span style="color:#475569">|</span>
         <label class="chk"><input type="checkbox" id="toggleWatermark" checked> Watermark</label>
-        <input type="text" id="inputWatermarkText" value="BAL BHARTI COACHING CENTRE" style="width:190px">
+        <input type="text" id="inputWatermarkText" value="BAL BHARTI COACHING CENTRE" style="width:185px">
         <select id="selectWatermarkType">
           <option value="text" selected>Text Only</option>
           <option value="both">Logo + Text</option>
           <option value="logo">Logo Only</option>
         </select>
-        <label class="chk">Opacity:
-          <input type="range" id="inputWatermarkOpacity" min="3" max="25" value="8" step="1" style="width:68px;accent-color:#f43f5e">
-          <span id="watermarkOpacityValue">8%</span>
-        </label>
+        <label class="chk">Opacity: <input type="range" id="inputWatermarkOpacity" min="3" max="25" value="6" step="1" style="width:62px;accent-color:#f43f5e"><span id="watermarkOpacityValue">6%</span></label>
       </div>
     </div>
   </header>
@@ -899,17 +614,11 @@
       const $ = (id) => document.getElementById(id);
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-      // Default date = today
       const todayIso = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
       $('inputExamDate').value = todayIso;
 
-      // Read token from localStorage (BBCC uses 'bbcc_t')
       try { state.token = localStorage.getItem('bbcc_t') || localStorage.getItem('bbcc_token') || localStorage.getItem('token') || ''; } catch (e) {}
-
-      // Hide "Back" link inside iframe embed
-      if (window.self !== window.top && $('btnBackApp')) {
-        $('btnBackApp').classList.add('hidden');
-      }
+      if (window.self !== window.top && $('btnBackApp')) $('btnBackApp').classList.add('hidden');
 
       function applyTheme(theme) {
         const root = document.documentElement;
@@ -922,10 +631,23 @@
           root.style.setProperty('--omr-primary-light', '#eff6ff');
           root.style.setProperty('--omr-border', '#1e40af');
         } else {
-          root.style.setProperty('--omr-primary', '#c0264e');
+          root.style.setProperty('--omr-primary', '#b91c46');
           root.style.setProperty('--omr-primary-light', '#fdf2f4');
           root.style.setProperty('--omr-border', '#b91c46');
         }
+      }
+
+      function populateSideValues() {
+        const mode = $('selectSideMode').value;
+        const sel = $('selectSideVal');
+        const prev = sel.value;
+        if (mode === 'set') {
+          const sets = ['A','B','C','D','E','F','G','H','I','J'];
+          sel.innerHTML = `<option value="">Blank (छात्र भरें)</option>` + sets.map((s) => `<option value="${s}">SET-${s}</option>`).join('');
+        } else {
+          sel.innerHTML = `<option value="">Blank (छात्र भरें)</option>` + Array.from({ length: 15 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+        }
+        if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
       }
 
       function fmtDateDisplay(iso) {
@@ -934,31 +656,59 @@
         return `${d}/${m}/${y}`;
       }
 
-      function buildTimingTracksHtml() {
-        return '<div class="timing-mark"></div>'.repeat(42);
+      function padRoll7(rollStr) {
+        const d = String(rollStr || '').replace(/\D/g, '').slice(-7);
+        return d ? d.padStart(7, '0') : '';
       }
 
+      // Pure deterministic SVG Barcode (no external CDN)
+      function makeBarcodeSvg(seedStr, width = 148, height = 28, vertical = false) {
+        const s = String(seedStr || '20270001');
+        let h = 2166136261;
+        for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+        const bars = [];
+        let x = 0;
+        bars.push([0, 2], [4, 2]); x = 8;
+        while (x < width - 8) {
+          h = Math.imul(h ^ (x * 37), 16777619);
+          const w = ((h >>> 0) % 3) + 1.2;
+          const gap = (((h >>> 8) % 3) + 1.1);
+          if (x + w > width - 8) break;
+          bars.push([x, w]);
+          x += w + gap;
+        }
+        bars.push([width - 6, 2], [width - 2, 2]);
+        const rects = bars.map(([bx, bw]) =>
+          vertical
+            ? `<rect x="0" y="${bx.toFixed(1)}" width="${height}" height="${bw.toFixed(1)}" fill="#000"/>`
+            : `<rect x="${bx.toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${height}" fill="#000"/>`
+        ).join('');
+        return vertical
+          ? `<svg viewBox="0 0 ${height} ${width}" width="100%" height="100%" preserveAspectRatio="none">${rects}</svg>`
+          : `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" preserveAspectRatio="none">${rects}</svg>`;
+      }
+
+      function buildDnwGridHtml() {
+        const pattern = [
+          1,1,0,0,1,0,0,
+          0,0,1,1,0,0,0,
+          0,0,1,0,1,1,0
+        ];
+        return pattern.map((v) => v ? '<span class="dnw-sq"></span>' : '<span class="dnw-cir"></span>').join('');
+      }
+
+      function buildTimingTracksHtml() { return '<div class="timing-mark"></div>'.repeat(42); }
       function buildNameGridHtml(fullName) {
         const clean = String(fullName || '').toUpperCase().replace(/[^A-Z ]/g, '').trim().slice(0, 18);
         let html = '';
-        for (let i = 0; i < 18; i++) {
-          const ch = clean[i] || '';
-          html += `<div class="char-cell">${esc(ch)}</div>`;
-        }
+        for (let i = 0; i < 18; i++) html += `<div class="char-cell">${esc(clean[i] || '')}</div>`;
         return html;
       }
-
-      function buildBookletSerialHtml() {
-        return '<div class="booklet-cell"></div>'.repeat(10);
-      }
-
       function buildDigitGridHtml(cols, valueStr = '', autoFillBubbles = false) {
         const digitsOnly = String(valueStr || '').replace(/\D/g, '').slice(-cols);
         const padded = digitsOnly ? digitsOnly.padStart(cols, '0') : '';
         let html = '<tr class="write-row">';
-        for (let c = 0; c < cols; c++) {
-          html += `<td>${esc(padded[c] || '')}</td>`;
-        }
+        for (let c = 0; c < cols; c++) html += `<td>${esc(padded[c] || '')}</td>`;
         html += '</tr>';
         for (let digit = 0; digit <= 9; digit++) {
           html += '<tr>';
@@ -971,16 +721,29 @@
         return html;
       }
 
-      function buildChapterBubblesHtml(selectedNo = '') {
-        const sel = parseInt(selectedNo, 10) || 0;
+      function buildBsebAnswersHtml(totalQuestions) {
+        const total = parseInt(totalQuestions, 10) || 100;
+        const columns = total === 50 ? 2 : (total === 80 ? 4 : 5);
+        const perCol = Math.ceil(total / columns);
         let html = '';
-        for (let i = 1; i <= 15; i++) {
-          html += `<span class="bubble bubble-sm${sel === i ? ' bubble-filled' : ''}">${i}</span>`;
+        for (let c = 0; c < columns; c++) {
+          const start = c * perCol + 1;
+          const end = Math.min((c + 1) * perCol, total);
+          html += '<div class="bseb-qcol">';
+          for (let q = start; q <= end; q++) {
+            html += `<div class="bseb-qrow">
+              <span class="bseb-qnum">${q}</span>
+              <div class="bseb-qopts">
+                <span class="bubble">A</span><span class="bubble">B</span><span class="bubble">C</span><span class="bubble">D</span>
+              </div>
+            </div>`;
+          }
+          html += '</div>';
         }
-        return html;
+        return { html, columns, total };
       }
 
-      function buildAnswerGridHtml(totalQuestions) {
+      function buildClassicAnswersHtml(totalQuestions) {
         const total = parseInt(totalQuestions, 10) || 100;
         const columns = total === 50 ? 2 : 4;
         const perCol = Math.ceil(total / columns);
@@ -989,20 +752,12 @@
           const start = c * perCol + 1;
           const end = Math.min((c + 1) * perCol, total);
           html += `<div class="q-column">
-            <div class="q-col-header">
-              <span style="text-align:right;padding-right:1.2mm;">Q.</span>
-              <div class="q-col-header-opts"><span>A</span><span>B</span><span>C</span><span>D</span></div>
-            </div>
+            <div class="q-col-header"><span style="text-align:right;padding-right:1.2mm">Q.</span><div class="q-col-header-opts"><span>A</span><span>B</span><span>C</span><span>D</span></div></div>
             <div class="q-rows-list">`;
           for (let q = start; q <= end; q++) {
-            html += `<div class="q-row">
-              <span class="q-num">${q}</span>
-              <div class="q-bubbles">
-                <span class="bubble">A</span><span class="bubble">B</span><span class="bubble">C</span><span class="bubble">D</span>
-              </div>
-            </div>`;
+            html += `<div class="q-row"><span class="q-num">${q}</span><div class="q-bubbles"><span class="bubble">A</span><span class="bubble">B</span><span class="bubble">C</span><span class="bubble">D</span></div></div>`;
           }
-          html += `</div></div>`;
+          html += '</div></div>';
         }
         return { html, columns, total };
       }
@@ -1029,19 +784,22 @@
         return filtered.length ? filtered : [null];
       }
 
+      function updatePickCount() {
+        const pEl = $('stuPickCount');
+        if (!pEl) return;
+        const cnt = getFilteredActiveStudents().filter((s) => state.selectedIds.has(s.id)).length;
+        pEl.textContent = `${cnt} Selected (सिर्फ चुने हुए का OMR बनेगा)`;
+      }
+
       function renderStudentCheckboxes() {
         const mode = $('selMode').value;
         const panel = $('stuCheckPanel');
         panel.classList.toggle('hidden', mode !== 'selected');
         if (mode !== 'selected') return;
+        updatePickCount();
         const q = ($('inpStuSearch') ? $('inpStuSearch').value : '').trim().toLowerCase();
         const filtered = getFilteredActiveStudents().filter((s) => !q || [s.name, s.roll, s.course, s.sessionYear].join(' ').toLowerCase().includes(q));
         const grid = $('stuListGrid');
-        const pickEl = $('stuPickCount');
-        if (pickEl) {
-          const pickedInFilter = getFilteredActiveStudents().filter((s) => state.selectedIds.has(s.id)).length;
-          pickEl.textContent = `${pickedInFilter} Selected (सिर्फ चुने हुए का OMR बनेगा)`;
-        }
         if (!filtered.length) {
           grid.innerHTML = '<div style="color:#94a3b8;padding:4px">इस Session / Class में कोई Active student नहीं मिला।</div>';
           return;
@@ -1057,47 +815,42 @@
           cb.onchange = () => {
             if (cb.checked) state.selectedIds.add(cb.dataset.stuId);
             else state.selectedIds.delete(cb.dataset.stuId);
-            const pEl = $('stuPickCount');
-            if (pEl) {
-              const cnt = getFilteredActiveStudents().filter((s) => state.selectedIds.has(s.id)).length;
-              pEl.textContent = `${cnt} Selected (सिर्फ चुने हुए का OMR बनेगा)`;
-            }
+            updatePickCount();
             renderSheets();
           };
         });
       }
 
       function renderSheets() {
+        const format = $('selectFormat').value;
         const coachingName = ($('inputCoachingName').value || 'BAL BHARTI COACHING CENTRE').trim();
+        const subtitle = ($('inputSubtitle').value || 'वार्षिक माध्यमिक परीक्षा अभ्यास पत्र, 2027 (कक्षा दसवीं)').trim();
         const address = ($('inputAddress').value || 'Chakdah Chowk, DNY College Road, Madhubani - 847211').trim();
-        const examTitle = ($('inputExamTitle').value || 'CLASS 10th MOCK TEST - OMR ANSWER SHEET').trim();
         const subject = ($('inputSubject').value || '').trim();
+        const subjectCode = ($('inputSubjectCode').value || '').trim();
+        const rollCode = ($('inputRollCode').value || '').trim();
+        const shift = ($('selectShift').value || 'प्रथम पाली (FIRST)').trim();
         const dateDisp = fmtDateDisplay($('inputExamDate').value);
         const fullMarks = ($('inputFullMarks').value || '').trim();
         const totalQ = parseInt($('selectTotalQuestions').value, 10) || 100;
         const autoBubbleRoll = $('chkAutoBubbleRoll').checked;
 
-        const logoSize = $('inputLogoSize').value || 16;
-        const showLogoBox = $('toggleLogoBox').checked;
+        const sideMode = $('selectSideMode').value;
+        const sideVal = $('selectSideVal').value;
+
+        const logoSize = $('inputLogoSize').value || 14;
+        const showLogo = $('toggleLogoBox').checked;
         const hasLogo = Boolean(state.logoDataUrl);
-        const logoBoxHidden = !showLogoBox && !hasLogo;
 
         const wmEnabled = $('toggleWatermark').checked;
         const wmText = ($('inputWatermarkText').value || coachingName).trim();
         const wmMode = $('selectWatermarkType').value;
-        const wmOpacity = (parseInt($('inputWatermarkOpacity').value, 10) || 8) / 100;
+        const wmOpacity = (parseInt($('inputWatermarkOpacity').value, 10) || 6) / 100;
         $('watermarkOpacityValue').textContent = `${Math.round(wmOpacity * 100)}%`;
         $('logoSizeValue').textContent = `${logoSize}mm`;
 
-        const ans = buildAnswerGridHtml(totalQ);
         const tracks = buildTimingTracksHtml();
-        const booklet = buildBookletSerialHtml();
-        const unitType = ($('selectUnitType') ? $('selectUnitType').value : 'chapter');
-        const unitNo = ($('selectUnitNo') ? $('selectUnitNo').value : '');
-        const unitHeaderTxt = unitType === 'unit' ? 'UNIT / इकाई (1–15)' : 'CHAPTER / अध्याय (1–15)';
-        const unitLabelTxt = unitType === 'unit' ? 'Unit No.:' : 'Chapter No.:';
-        const chapters = buildChapterBubblesHtml(unitNo);
-
+        const dnwHtml = buildDnwGridHtml();
         const sheets = getSheetsToRender();
         const isBlankFallback = sheets.length === 1 && sheets[0] === null;
         $('sheetCountBadge').textContent = isBlankFallback
@@ -1105,9 +858,12 @@
           : `${sheets.length} Active Student Sheet${sheets.length > 1 ? 's' : ''}`;
 
         const wrapper = $('sheetsWrapper');
-        wrapper.innerHTML = sheets.map((stu) => {
+        wrapper.innerHTML = sheets.map((stu, idx) => {
+          const omrNo = String(20270001 + idx);
           const stuName = stu ? stu.name : '';
-          const stuRoll = stu ? (stu.roll || '') : '';
+          const stuRoll = stu ? padRoll7(stu.roll || '') : '';
+          const stuRollDisplay = stu ? `${rollCode ? rollCode + ' / ' : ''}${stuRoll || '-'}` : '';
+          const stuPhoto = stu && stu.photoUrl ? stu.photoUrl : '';
           const wmHtml = wmEnabled
             ? `<div class="omr-watermark" style="opacity:${wmOpacity}">
                 ${(wmMode === 'logo' || wmMode === 'both') && hasLogo ? `<img src="${esc(state.logoDataUrl)}" alt="">` : ''}
@@ -1115,26 +871,144 @@
               </div>`
             : '';
 
+          if (format === 'bseb') {
+            const ans = buildBsebAnswersHtml(totalQ);
+            const sideTitle = sideMode === 'set'
+              ? '11. प्रश्न पत्र सेट कोड<br>Question Paper Set Code'
+              : (sideMode === 'unit' ? '11. इकाई / UNIT NO.<br>(1 TO 15)' : '11. अध्याय / CHAPTER<br>(1 TO 15)');
+            const sideBody = sideMode === 'set'
+              ? `<div class="bseb-set-list">${['A','B','C','D','E','F','G','H','I','J'].map((s) =>
+                  `<div class="bseb-set-item"><span>SET-${s}</span><span class="bubble bubble-sm${sideVal === s ? ' bubble-filled' : ''}"></span></div>`
+                ).join('')}</div>`
+              : `<div class="bseb-ch-grid">${Array.from({ length: 15 }, (_, i) =>
+                  `<span class="bubble bubble-sm${String(i + 1) === sideVal ? ' bubble-filled' : ''}">${i + 1}</span>`
+                ).join('')}</div>`;
+
+            return `<div class="a4-sheet">
+              <div class="reg-corner reg-tl"></div><div class="reg-corner reg-tr"></div>
+              <div class="reg-corner reg-bl"></div><div class="reg-corner reg-br"></div>
+              <div class="timing-track left">${tracks}</div>
+              <div class="timing-track right">${tracks}</div>
+
+              <div class="bseb-wrap">
+                ${wmHtml}
+                <div class="bseb-top-hdr fg">
+                  ${showLogo && hasLogo ? `<img src="${esc(state.logoDataUrl)}" class="bseb-top-logo" data-pick-logo style="width:${logoSize}mm;height:${logoSize}mm" alt="Logo">` : ''}
+                  <div class="bseb-h1">${esc(coachingName)}</div>
+                  <div class="bseb-h2">${esc(subtitle)}</div>
+                  <div class="bseb-h3">ओ. एम. आर. उत्तर पत्रक (OMR ANSWER SHEET)</div>
+                  <div class="bseb-inst-mini">नीले/काले बॉल पेन से सिर्फ सही/उचित गोले को पूर्ण रूप से काला करें (Darken the appropriate circles with Blue/Black ballpoint pen only)</div>
+                </div>
+
+                <div class="bseb-strip fg">
+                  <div class="bseb-omr-no-box">
+                    <div class="bseb-omr-no-lbl">ओ.एम.आर. संख्या<br>(OMR Number)</div>
+                    <div class="bseb-omr-no-val">${omrNo}</div>
+                  </div>
+                  <div class="bseb-bc-frame">
+                    <span class="bc-corner bc-tl"></span><span class="bc-corner bc-tr"></span>
+                    <span class="bc-corner bc-bl"></span><span class="bc-corner bc-br"></span>
+                    ${makeBarcodeSvg(omrNo, 148, 24, false)}
+                    <div class="bseb-bc-num">${omrNo}</div>
+                  </div>
+                  <div class="bseb-dnw-box">
+                    <div class="bseb-dnw-lbl">कृपया इस बॉक्स में कुछ नहीं लिखें / Please do not write in this box</div>
+                    <div class="dnw-grid">${dnwHtml}</div>
+                  </div>
+                </div>
+
+                <div class="bseb-meta fg">
+                  <div class="bseb-fields-grid">
+                    <div class="bseb-fld-row"><span>1. परीक्षार्थी का नाम :</span><b>${esc(stuName.toUpperCase() || '__________________')}</b></div>
+                    <div class="bseb-fld-row"><span>5. सूचीकरण संख्या :</span><b>${esc(stu && stu.sessionYear ? stu.sessionYear : '__________________')}</b></div>
+                    <div class="bseb-fld-row"><span>2. रौल कोड / रौल नं. :</span><b>${esc(stuRollDisplay || '__________________')}</b></div>
+                    <div class="bseb-fld-row"><span>6. पाली :</span><b>${esc(shift)}</b></div>
+                    <div class="bseb-fld-row"><span>3. विषय कोड :</span><b>${esc(subjectCode || '__________')}</b></div>
+                    <div class="bseb-fld-row"><span>7. परीक्षा की तिथि :</span><b>${esc(dateDisp)}</b></div>
+                    <div class="bseb-fld-row"><span>4. विषय :</span><b>${esc(subject.toUpperCase() || '__________________')}</b></div>
+                    <div class="bseb-fld-row"><span>8. पूर्णांक (Full Marks) :</span><b>${esc(fullMarks || '__________')}</b></div>
+
+                    <div class="bseb-fld-full">
+                      <div>9. प्रश्न पत्र क्रमांक लिखें (Write Question Booklet Serial Number)</div>
+                      <div class="bseb-booklet-row">
+                        <span class="bseb-blk-cell"></span><span class="bseb-blk-cell"></span><span class="bseb-blk-cell"></span>
+                        <span class="bseb-blk-dash">-</span>
+                        <span class="bseb-blk-cell"></span><span class="bseb-blk-cell"></span><span class="bseb-blk-cell"></span><span class="bseb-blk-cell"></span>
+                        <span class="bseb-blk-dash">-</span>
+                        <span class="bseb-blk-cell"></span><span class="bseb-blk-cell"></span><span class="bseb-blk-cell"></span>
+                      </div>
+                    </div>
+                    <div class="bseb-fld-full" style="border-bottom:.8px dotted #94a3b8;padding-bottom:1.5mm">
+                      10. परीक्षा केन्द्र का नाम (Name of Examination Centre) : <b>${esc(coachingName)} — ${esc(address)}</b>
+                    </div>
+                  </div>
+
+                  <div class="bseb-vbc-box">
+                    <span class="bc-corner bc-tl"></span><span class="bc-corner bc-tr"></span>
+                    <span class="bc-corner bc-bl"></span><span class="bc-corner bc-br"></span>
+                    ${makeBarcodeSvg(omrNo + 'V', 110, 44, true)}
+                  </div>
+
+                  <div class="bseb-photo-box">
+                    ${stuPhoto
+                      ? `<img src="${esc(stuPhoto)}" alt="${esc(stuName)}" onerror="this.style.display='none'">`
+                      : `<div>PHOTO<br><span style="font-size:5pt;font-weight:500">परीक्षार्थी का फोटो</span></div>`}
+                  </div>
+                </div>
+
+                <div class="bseb-sig-row fg">
+                  <div class="bseb-sig-box"><div class="bseb-sig-line">परीक्षार्थी का पूर्ण हस्ताक्षर<span>(Full Signature of the Examinee)</span></div></div>
+                  <div class="bseb-sig-box"><div class="bseb-sig-line">वीक्षक का पूर्ण हस्ताक्षर<span>(Invigilator's Full Signature)</span></div></div>
+                  <div class="bseb-sig-box"><div class="bseb-sig-line">केंद्राधीक्षक / निदेशक की मुहर<span>(Director / Superintendent Stamp)</span></div></div>
+                </div>
+
+                <div class="bseb-bottom fg">
+                  <div class="bseb-set-col">
+                    <div class="bseb-set-title">${sideTitle}</div>
+                    <div class="bseb-set-note">सही ${sideMode === 'set' ? 'सेट कोड' : (sideMode === 'unit' ? 'Unit No.' : 'Chapter No.')} नीचे बॉक्स में लिखें एवं सामने के गोले को नीले/काले बॉल पेन से पूर्ण रूप से काला करें।</div>
+                    <div class="bseb-set-write">${esc(sideVal)}</div>
+                    ${sideBody}
+                  </div>
+                  <div class="bseb-ans-wrap">
+                    <div class="bseb-ans-hdr">
+                      <span class="bseb-ans-sq"></span>
+                      <div class="bseb-ans-title">वस्तुनिष्ठ प्रश्नों के उत्तर देने के लिए सही गोले को नीले/काले बॉल पेन से भरें<br><span style="font-size:5.6pt;font-weight:600">(For answering objective questions, darken the appropriate circle with Blue/Black ball pen)</span></div>
+                      <span class="bseb-ans-sq"></span>
+                    </div>
+                    <div class="bseb-cols" style="grid-template-columns:repeat(${ans.columns},1fr)">${ans.html}</div>
+                  </div>
+                </div>
+
+                <div class="bseb-footer fg">
+                  ${esc(coachingName)} &nbsp;|&nbsp; ${stu && stu.course ? esc(stu.course) + ' &nbsp;|&nbsp; ' : ''}FOR EDUCATIONAL PRACTICE &amp; MOCK TEST PURPOSE ONLY
+                </div>
+              </div>
+            </div>`;
+          }
+
+          // FORMAT 2: CLASSIC COACHING STYLE
+          const ansC = buildClassicAnswersHtml(totalQ);
+          const classicHdr = sideMode === 'unit' ? 'UNIT / इकाई (1–15)' : (sideMode === 'set' ? 'SET CODE (A–J)' : 'CHAPTER / अध्याय (1–15)');
+          const classicLbl = sideMode === 'unit' ? 'Unit No.:' : (sideMode === 'set' ? 'Set:' : 'Chapter No.:');
+          const classicBubbles = sideMode === 'set'
+            ? ['A','B','C','D','E','F','G','H','I','J'].map((s) => `<span class="bubble bubble-sm${sideVal === s ? ' bubble-filled' : ''}">${s}</span>`).join('')
+            : Array.from({ length: 15 }, (_, i) => `<span class="bubble bubble-sm${String(i + 1) === sideVal ? ' bubble-filled' : ''}">${i + 1}</span>`).join('');
+
           return `<div class="a4-sheet">
-            <div class="reg-corner reg-tl"></div>
-            <div class="reg-corner reg-tr"></div>
-            <div class="reg-corner reg-bl"></div>
-            <div class="reg-corner reg-br"></div>
+            <div class="reg-corner reg-tl"></div><div class="reg-corner reg-tr"></div>
+            <div class="reg-corner reg-bl"></div><div class="reg-corner reg-br"></div>
             <div class="timing-track left">${tracks}</div>
             <div class="timing-track right">${tracks}</div>
-
             <div class="omr-frame">
               ${wmHtml}
-              <div class="omr-header">
-                <div class="logo-box${hasLogo ? ' has-logo' : ''}${logoBoxHidden ? ' hidden-logo' : ''}" data-pick-logo style="width:${logoSize}mm;height:${logoSize}mm" title="Click to upload coaching logo">
-                  ${hasLogo
-                    ? `<img src="${esc(state.logoDataUrl)}" alt="Logo">`
-                    : `<span style="line-height:1.1">LOGO<br><span style="font-size:4.8px;font-weight:500">CLICK TO UPLOAD</span></span>`}
+              <div class="omr-header fg">
+                <div class="logo-box${hasLogo ? ' has-logo' : ''}${!showLogo && !hasLogo ? ' hidden-logo' : ''}" data-pick-logo style="width:${logoSize}mm;height:${logoSize}mm">
+                  ${hasLogo ? `<img src="${esc(state.logoDataUrl)}" alt="Logo">` : '<span>LOGO</span>'}
                 </div>
                 <div class="header-center">
                   <div class="institute-name">${esc(coachingName)}</div>
                   <div class="institute-address">${esc(address)}</div>
-                  <div class="exam-title-badge">${esc(examTitle)}</div>
+                  <div class="exam-title-badge">${esc(subtitle)}</div>
                 </div>
                 <div class="header-right-meta">
                   <div class="meta-row"><span class="label">SUBJECT:</span><span class="val">${esc(subject || '__________')}</span></div>
@@ -1142,105 +1016,70 @@
                   <div class="meta-row"><span class="label">FULL MARKS:</span><span class="val">${esc(fullMarks || '______')}</span></div>
                 </div>
               </div>
-
-              <div class="top-meta-section">
+              <div class="top-meta-section fg">
                 <div class="student-info-col">
                   <div class="omr-box">
-                    <div class="box-header-light">Student's Full Name (In Block Letters) / परीक्षार्थी का नाम (बड़े अक्षरों में)</div>
+                    <div class="box-header-light">Student's Full Name (In Block Letters) / परीक्षार्थी का नाम</div>
                     <div class="char-grid">${buildNameGridHtml(stuName)}</div>
                   </div>
                   <div class="roll-grids-wrapper">
-                    <div class="omr-box" style="flex:.72">
-                      <div class="box-header">Roll Code / रौल कोड</div>
-                      <table class="digit-grid-table">${buildDigitGridHtml(5)}</table>
-                    </div>
-                    <div class="omr-box" style="flex:1">
-                      <div class="box-header">Roll Number / रौल क्रमांक</div>
-                      <table class="digit-grid-table">${buildDigitGridHtml(7, stuRoll, autoBubbleRoll)}</table>
-                    </div>
+                    <div class="omr-box" style="flex:.72"><div class="box-header">Roll Code / रौल कोड</div><table class="digit-grid-table">${buildDigitGridHtml(5, rollCode, autoBubbleRoll)}</table></div>
+                    <div class="omr-box" style="flex:1"><div class="box-header">Roll Number / रौल क्रमांक</div><table class="digit-grid-table">${buildDigitGridHtml(7, stuRoll, autoBubbleRoll)}</table></div>
                   </div>
                 </div>
-
                 <div class="right-meta-col">
-                  <div class="omr-box">
-                    <div class="box-header-light" style="display:flex;justify-content:space-between">
-                      <span>Question Booklet Sr. No.</span><span>प्रश्न पुस्तिका क्रमांक</span>
-                    </div>
-                    <div class="booklet-grid">${booklet}</div>
-                  </div>
+                  <div class="omr-box"><div class="box-header-light" style="display:flex;justify-content:space-between"><span>Question Booklet Sr. No.</span><span>प्रश्न पुस्तिका क्रमांक</span></div><div class="booklet-grid">${'<div class="booklet-cell"></div>'.repeat(10)}</div></div>
                   <div class="set-and-subject-row">
                     <div class="omr-box">
-                      <div class="box-header">${unitHeaderTxt}</div>
+                      <div class="box-header">${classicHdr}</div>
                       <div style="display:flex;align-items:center;justify-content:center;padding:1mm 1mm 0;font-size:5.8pt;font-weight:700;color:var(--omr-primary)">
-                        <span>${unitLabelTxt}</span>
-                        <span style="display:inline-flex;align-items:center;justify-content:center;width:8mm;height:4.4mm;border:1px solid var(--omr-border);margin-left:1.8mm;font-size:7.2pt;font-weight:800;color:#000">${esc(unitNo)}</span>
+                        <span>${classicLbl}</span>
+                        <span style="display:inline-flex;align-items:center;justify-content:center;width:8mm;height:4.4mm;border:1px solid var(--omr-border);margin-left:1.8mm;font-size:7.2pt;font-weight:800;color:#000">${esc(sideVal)}</span>
                       </div>
-                      <div class="set-code-bubbles">${chapters}</div>
+                      <div class="set-code-bubbles">${classicBubbles}</div>
                     </div>
-                    <div class="omr-box">
-                      <div class="box-header">Subject Code</div>
-                      <table class="digit-grid-table">${buildDigitGridHtml(3)}</table>
-                    </div>
+                    <div class="omr-box"><div class="box-header">Subject Code</div><table class="digit-grid-table">${buildDigitGridHtml(3, subjectCode, autoBubbleRoll)}</table></div>
                   </div>
                   <div class="instructions-box">
                     <div class="instructions-title"><span>IMPORTANT INSTRUCTIONS</span><span>महत्वपूर्ण निर्देश</span></div>
                     <ol class="instructions-list">
-                      <li>Use <b>Blue/Black Ballpoint Pen</b> only. (केवल नीले/काले बॉलपेन का ही प्रयोग करें।)</li>
-                      <li>Darken the circles completely. Do not tick or cross. (गोले को पूर्ण रूप से काला करें।)</li>
-                      <li>Do not use whitener, eraser, or blade. (व्हाइटनर, रबर या ब्लेड का प्रयोग वर्जित है।)</li>
+                      <li>Use <b>Blue/Black Ballpoint Pen</b> only.</li>
+                      <li>Darken circles completely. Do not tick/cross.</li>
+                      <li>Do not use whitener, eraser, or blade.</li>
                     </ol>
                   </div>
                 </div>
               </div>
-
-              <div class="marking-examples">
-                <span style="color:var(--omr-primary)">CORRECT METHOD / सही तरीका :</span>
+              <div class="marking-examples fg">
+                <span style="color:var(--omr-primary)">CORRECT METHOD :</span>
                 <div class="ex-group"><span class="bubble bubble-filled"></span><span style="color:#15803d">✔ Right</span></div>
-                <span style="color:var(--omr-primary);margin-left:4mm">WRONG METHODS / गलत तरीका :</span>
-                <div class="ex-group">
-                  <span class="bubble bubble-half"></span>
-                  <span class="bubble" style="font-size:7pt">✖</span>
-                  <span class="bubble" style="font-size:7pt">✔</span>
-                  <span class="bubble" style="background:radial-gradient(circle,#111827 30%,#fff 35%);border-color:#111827"></span>
-                </div>
+                <span style="color:var(--omr-primary)">WRONG METHODS :</span>
+                <div class="ex-group"><span class="bubble bubble-half"></span><span class="bubble" style="font-size:7pt">✖</span><span class="bubble" style="font-size:7pt">✔</span></div>
               </div>
-
-              <div class="answers-section">
-                <div class="answers-banner">OBJECTIVE QUESTION ANSWERS (1 TO ${ans.total}) / वस्तुनिष्ठ प्रश्नों के उत्तर</div>
-                <div class="answers-grid-container" style="grid-template-columns:repeat(${ans.columns},1fr)">${ans.html}</div>
+              <div class="answers-section fg">
+                <div class="answers-banner">OBJECTIVE QUESTION ANSWERS (1 TO ${ansC.total}) / वस्तुनिष्ठ प्रश्नों के उत्तर</div>
+                <div class="answers-grid-container" style="grid-template-columns:repeat(${ansC.columns},1fr)">${ansC.html}</div>
               </div>
-
-              <div class="omr-footer">
+              <div class="omr-footer fg">
                 <div class="sig-box"><div style="flex:1"></div><div class="sig-label">Signature of Student<span class="sig-sub">परीक्षार्थी का पूर्ण हस्ताक्षर</span></div></div>
                 <div class="sig-box"><div style="flex:1"></div><div class="sig-label">Signature of Invigilator<span class="sig-sub">वीक्षक का हस्ताक्षर</span></div></div>
-                <div class="sig-box"><div style="flex:1"></div><div class="sig-label">Director / Superintendent<span class="sig-sub">केंद्राधीक्षक / निदेशक का हस्ताक्षर</span></div></div>
-                <div class="marks-box">
-                  <div class="box-header" style="font-size:6.2pt">For Office Use Only</div>
-                  <div class="marks-content">
-                    <div class="marks-row"><span>Attempted:</span><span>____</span></div>
-                    <div class="marks-row"><span>Correct:</span><span>____</span></div>
-                    <div class="marks-row"><span>Marks:</span><span>____</span></div>
-                  </div>
-                </div>
+                <div class="sig-box"><div style="flex:1"></div><div class="sig-label">Director / Superintendent<span class="sig-sub">निदेशक का हस्ताक्षर</span></div></div>
+                <div class="marks-box"><div class="box-header" style="font-size:6.2pt">For Office Use</div><div class="marks-content"><div class="marks-row"><span>Attempted:</span><span>____</span></div><div class="marks-row"><span>Correct:</span><span>____</span></div><div class="marks-row"><span>Marks:</span><span>____</span></div></div></div>
               </div>
-              <div class="footer-tagline">*** BEST OF LUCK FOR YOUR EXAMINATION *** &nbsp;|&nbsp; ${stu && stu.course ? esc(stu.course) + ' • ' : ''}DO NOT FOLD OR TEAR THIS OMR SHEET</div>
+              <div class="footer-tagline fg">*** BEST OF LUCK *** &nbsp;|&nbsp; ${stu && stu.course ? esc(stu.course) + ' • ' : ''}DO NOT FOLD OR TEAR</div>
             </div>
           </div>`;
         }).join('');
 
-        wrapper.querySelectorAll('[data-pick-logo]').forEach((el) => {
-          el.onclick = () => $('inputLogoUpload').click();
-        });
+        wrapper.querySelectorAll('[data-pick-logo]').forEach((el) => { el.onclick = () => $('inputLogoUpload').click(); });
       }
 
       function populateFilters() {
         const active = state.allStudents.filter((s) => s.status !== 'inactive');
         const sessions = [...new Set(active.map((s) => String(s.sessionYear || '').trim()).filter(Boolean))].sort();
         const courses = [...new Set(active.map((s) => String(s.course || '').trim()).filter(Boolean))].sort();
-        const sSel = $('selSession');
-        const cSel = $('selCourse');
-        const curS = sSel.value;
-        const curC = cSel.value;
+        const sSel = $('selSession'), cSel = $('selCourse');
+        const curS = sSel.value, curC = cSel.value;
         sSel.innerHTML = `<option value="">All Sessions (${sessions.length})</option>` + sessions.map((y) => `<option value="${esc(y)}">${esc(y)}</option>`).join('');
         cSel.innerHTML = `<option value="">All Classes (${courses.length})</option>` + courses.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
         if (sessions.includes(curS)) sSel.value = curS;
@@ -1270,8 +1109,7 @@
             pill.textContent = `✅ ${activeCount} Active Students`;
           } else {
             pill.className = 'status-pill warn';
-            pill.textContent = 'Blank Mode (Login से Active Students आएँगे)';
-            $('selMode').value = 'blank';
+            pill.textContent = 'Blank Mode (Login से Students आएँगे)';
           }
         } catch (err) {
           pill.className = 'status-pill warn';
@@ -1282,7 +1120,6 @@
         renderSheets();
       }
 
-      // Listen for parent app bootstrap message (if embedded in iframe)
       window.addEventListener('message', (e) => {
         if (!e.data || e.data.type !== 'bbcc-omr-init') return;
         if (e.data.coachingName) {
@@ -1304,18 +1141,14 @@
           renderSheets();
           return;
         }
-        if (e.data.token) {
-          state.token = e.data.token;
-          loadStudentsAndConfig();
-          return;
-        }
+        if (e.data.token) { state.token = e.data.token; loadStudentsAndConfig(); return; }
         renderSheets();
       });
 
-      // Live bindings
       [
-        'inputCoachingName', 'inputAddress', 'inputExamTitle', 'inputSubject',
-        'inputExamDate', 'inputFullMarks', 'selectUnitType', 'selectUnitNo', 'selectTotalQuestions', 'chkAutoBubbleRoll',
+        'selectFormat', 'inputCoachingName', 'inputSubtitle', 'inputAddress', 'inputSubject',
+        'inputSubjectCode', 'inputRollCode', 'selectShift', 'inputExamDate', 'inputFullMarks',
+        'selectSideVal', 'selectTotalQuestions', 'chkAutoBubbleRoll',
         'inputLogoSize', 'toggleLogoBox', 'toggleWatermark', 'inputWatermarkText',
         'selectWatermarkType', 'inputWatermarkOpacity'
       ].forEach((id) => {
@@ -1325,26 +1158,21 @@
         el.addEventListener('change', renderSheets);
       });
 
+      $('selectSideMode').addEventListener('change', () => { populateSideValues(); renderSheets(); });
       $('selectTheme').addEventListener('change', (e) => applyTheme(e.target.value));
-      if ($('inpStuSearch')) $('inpStuSearch').addEventListener('input', () => renderStudentCheckboxes());
+      $('inpStuSearch').addEventListener('input', renderStudentCheckboxes);
       $('selSession').addEventListener('change', () => { renderStudentCheckboxes(); renderSheets(); });
       $('selCourse').addEventListener('change', () => { renderStudentCheckboxes(); renderSheets(); });
       $('selMode').addEventListener('change', () => { renderStudentCheckboxes(); renderSheets(); });
-
       $('btnSelAllStu').addEventListener('click', () => {
         getFilteredActiveStudents().forEach((s) => state.selectedIds.add(s.id));
-        renderStudentCheckboxes();
-        renderSheets();
+        renderStudentCheckboxes(); renderSheets();
       });
       $('btnClearStu').addEventListener('click', () => {
-        state.selectedIds.clear();
-        renderStudentCheckboxes();
-        renderSheets();
+        state.selectedIds.clear(); renderStudentCheckboxes(); renderSheets();
       });
-
       $('inputLogoUpload').addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
+        const file = e.target.files && e.target.files[0]; if (!file) return;
         const reader = new FileReader();
         reader.onload = (evt) => {
           state.logoDataUrl = evt.target.result;
@@ -1355,15 +1183,13 @@
         reader.readAsDataURL(file);
       });
       $('btnRemoveLogo').addEventListener('click', () => {
-        $('inputLogoUpload').value = '';
-        state.logoDataUrl = '';
-        $('btnRemoveLogo').classList.add('hidden');
-        renderSheets();
+        $('inputLogoUpload').value = ''; state.logoDataUrl = '';
+        $('btnRemoveLogo').classList.add('hidden'); renderSheets();
       });
-
       $('btnPrintOmr').addEventListener('click', () => window.print());
 
-      applyTheme('black');
+      populateSideValues();
+      applyTheme('pink');
       if (state.logoDataUrl) $('btnRemoveLogo').classList.remove('hidden');
       renderSheets();
       loadStudentsAndConfig();
