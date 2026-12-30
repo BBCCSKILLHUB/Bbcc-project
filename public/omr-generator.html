@@ -793,6 +793,22 @@
           <input type="text" id="inputFullMarks" placeholder="जैसे: 100">
         </div>
         <div class="ctrl-field">
+          <label>Chapter / Unit Label</label>
+          <select id="selectUnitType">
+            <option value="chapter" selected>CHAPTER / अध्याय (1–15)</option>
+            <option value="unit">UNIT / इकाई (1–15)</option>
+          </select>
+        </div>
+        <div class="ctrl-field">
+          <label>Chapter / Unit No. (1–15)</label>
+          <select id="selectUnitNo">
+            <option value="">Blank (छात्र खुद भरें)</option>
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+            <option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option>
+            <option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option>
+          </select>
+        </div>
+        <div class="ctrl-field">
           <label>Total Questions</label>
           <select id="selectTotalQuestions">
             <option value="100" selected>100 Questions (4 Columns)</option>
@@ -938,7 +954,7 @@
 
       function buildDigitGridHtml(cols, valueStr = '', autoFillBubbles = false) {
         const digitsOnly = String(valueStr || '').replace(/\D/g, '').slice(-cols);
-        const padded = digitsOnly ? digitsOnly.padStart(cols, '') : '';
+        const padded = digitsOnly ? digitsOnly.padStart(cols, '0') : '';
         let html = '<tr class="write-row">';
         for (let c = 0; c < cols; c++) {
           html += `<td>${esc(padded[c] || '')}</td>`;
@@ -955,9 +971,12 @@
         return html;
       }
 
-      function buildChapterBubblesHtml() {
+      function buildChapterBubblesHtml(selectedNo = '') {
+        const sel = parseInt(selectedNo, 10) || 0;
         let html = '';
-        for (let i = 1; i <= 15; i++) html += `<span class="bubble bubble-sm">${i}</span>`;
+        for (let i = 1; i <= 15; i++) {
+          html += `<span class="bubble bubble-sm${sel === i ? ' bubble-filled' : ''}">${i}</span>`;
+        }
         return html;
       }
 
@@ -1073,7 +1092,11 @@
         const ans = buildAnswerGridHtml(totalQ);
         const tracks = buildTimingTracksHtml();
         const booklet = buildBookletSerialHtml();
-        const chapters = buildChapterBubblesHtml();
+        const unitType = ($('selectUnitType') ? $('selectUnitType').value : 'chapter');
+        const unitNo = ($('selectUnitNo') ? $('selectUnitNo').value : '');
+        const unitHeaderTxt = unitType === 'unit' ? 'UNIT / इकाई (1–15)' : 'CHAPTER / अध्याय (1–15)';
+        const unitLabelTxt = unitType === 'unit' ? 'Unit No.:' : 'Chapter No.:';
+        const chapters = buildChapterBubblesHtml(unitNo);
 
         const sheets = getSheetsToRender();
         const isBlankFallback = sheets.length === 1 && sheets[0] === null;
@@ -1147,10 +1170,10 @@
                   </div>
                   <div class="set-and-subject-row">
                     <div class="omr-box">
-                      <div class="box-header">CHAPTER / अध्याय (1–15)</div>
+                      <div class="box-header">${unitHeaderTxt}</div>
                       <div style="display:flex;align-items:center;justify-content:center;padding:1mm 1mm 0;font-size:5.8pt;font-weight:700;color:var(--omr-primary)">
-                        <span>Chapter No.:</span>
-                        <span style="display:inline-block;width:8mm;height:4.4mm;border:1px solid var(--omr-border);margin-left:1.8mm"></span>
+                        <span>${unitLabelTxt}</span>
+                        <span style="display:inline-flex;align-items:center;justify-content:center;width:8mm;height:4.4mm;border:1px solid var(--omr-border);margin-left:1.8mm;font-size:7.2pt;font-weight:800;color:#000">${esc(unitNo)}</span>
                       </div>
                       <div class="set-code-bubbles">${chapters}</div>
                     </div>
@@ -1292,7 +1315,7 @@
       // Live bindings
       [
         'inputCoachingName', 'inputAddress', 'inputExamTitle', 'inputSubject',
-        'inputExamDate', 'inputFullMarks', 'selectTotalQuestions', 'chkAutoBubbleRoll',
+        'inputExamDate', 'inputFullMarks', 'selectUnitType', 'selectUnitNo', 'selectTotalQuestions', 'chkAutoBubbleRoll',
         'inputLogoSize', 'toggleLogoBox', 'toggleWatermark', 'inputWatermarkText',
         'selectWatermarkType', 'inputWatermarkOpacity'
       ].forEach((id) => {
