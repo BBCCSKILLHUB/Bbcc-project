@@ -631,8 +631,8 @@
             <option value="अंग्रेज़ी (ENGLISH)">
           </datalist>
         </div>
-        <div class="ctrl-field" data-for="attendance">
-          <label>Sub-Subject / उप-विषय (चुनें या लिखें)</label>
+        <div class="ctrl-field">
+          <label>Sub-Subject / उप-विषय (Optional — न चुनें तो Main Subject ही रहेगा)</label>
           <input type="text" id="inputSubSubject" list="subSubjectList" placeholder="जैसे: भूगोल, इतिहास, अर्थशास्त्र, राजनीति">
           <datalist id="subSubjectList">
             <option value="">None (कोई नहीं)</option>
@@ -1033,6 +1033,8 @@
         const subtitle = ($('inputSubtitle').value || 'वार्षिक माध्यमिक परीक्षा अभ्यास पत्र, 2027 (कक्षा दसवीं)').trim();
         const address = ($('inputAddress').value || 'Chakdah Chowk, DNY College Road, Madhubani - 847211').trim();
         const subject = ($('inputSubject').value || '').trim();
+        const subSubject = ($('inputSubSubject') ? $('inputSubSubject').value : '').trim();
+        const fullSubjectDisp = subject && subSubject ? `${subject} (${subSubject})` : (subject || subSubject);
         const subjectCode = ($('inputSubjectCode').value || '').trim();
         const rollCode = ($('inputRollCode').value || '').trim();
         const shift = ($('selectShift').value || 'प्रथम पाली (FIRST)').trim();
@@ -1085,7 +1087,6 @@
             : '';
 
           if (format === 'attendance') {
-            const subSubject = ($('inputSubSubject') ? $('inputSubSubject').value : '').trim();
             const boxesHtml = state.testBoxes.length
               ? state.testBoxes.map((tb, tIdx) => buildTestBoxHtml(tb, tIdx, stuRoll, autoBubbleRoll, dateDisp)).join('')
               : `<div style="grid-column:1 / -1;text-align:center;padding:24px;color:#64748b;font-size:9pt;font-weight:700">कोई Test Box नहीं है। ऊपर से <b>+ Add Test Box</b> पर क्लिक करें।</div>`;
@@ -1202,7 +1203,7 @@
                     <div class="bseb-fld-row"><span>6. पाली :</span><b>${esc(shift)}</b></div>
                     <div class="bseb-fld-row"><span>3. विषय कोड :</span><b>${esc(subjectCode || '__________')}</b></div>
                     <div class="bseb-fld-row"><span>7. परीक्षा की तिथि :</span><b>${esc(dateDisp)}</b></div>
-                    <div class="bseb-fld-row"><span>4. विषय :</span><b>${esc(subject.toUpperCase() || '__________________')}</b></div>
+                    <div class="bseb-fld-row"><span>4. विषय :</span><b>${esc(fullSubjectDisp.toUpperCase() || '__________________')}</b></div>
                     <div class="bseb-fld-row"><span>8. पूर्णांक (Full Marks) :</span><b>${esc(fullMarks || '__________')}</b></div>
 
                     <div class="bseb-fld-full">
@@ -1288,7 +1289,7 @@
                   <div class="exam-title-badge">${esc(subtitle)}</div>
                 </div>
                 <div class="header-right-meta">
-                  <div class="meta-row"><span class="label">SUBJECT:</span><span class="val">${esc(subject || '__________')}</span></div>
+                  <div class="meta-row"><span class="label">SUBJECT:</span><span class="val">${esc(fullSubjectDisp || '__________')}</span></div>
                   <div class="meta-row"><span class="label">DATE:</span><span class="val">${esc(dateDisp)}</span></div>
                   <div class="meta-row"><span class="label">FULL MARKS:</span><span class="val">${esc(fullMarks || '______')}</span></div>
                 </div>
