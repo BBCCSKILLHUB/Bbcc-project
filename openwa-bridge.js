@@ -525,6 +525,31 @@ async function sendOpenWaImage({ to, imageBuffer, caption = '' }) {
   });
 }
 
+async function sendOpenWaDocument({ to, buffer, fileName = 'Result_Sheet.pdf', mimetype = 'application/pdf', caption = '' }) {
+  if (!builtIn.sock || builtIn.state !== 'connected') {
+    return { ok: false, status: 503, err: 'WhatsApp कनेक्ट नहीं है — पहले OpenWA Tab में QR स्कैन करें' };
+  }
+  const jid = toWhatsAppJid(to);
+  if (!jid) return { ok: false, status: 400, err: 'सही मोबाइल नंबर या Group चुनें' };
+  if (!buffer || !Buffer.isBuffer(buffer)) return { ok: false, status: 400, err: 'Document buffer invalid' };
+  return await runWithPacingSlot(async () => {
+    try {
+      const out = await builtIn.sock.sendMessage(jid, {
+        document: buffer,
+        mimetype,
+        fileName: String(fileName || 'Result_Sheet.pdf'),
+        caption: String(caption || '').slice(0, 1500)
+      });
+      pacingState.sentToday++;
+      pacingState.lastSentAt = Date.now();
+      recordChatMessage({ jid, fromMe: true, text: `📄 [${fileName}] ` + String(caption || '').slice(0, 150), ts: Date.now(), msgId: out?.key?.id, senderName: 'BBCC WhatsApp' });
+      return { ok: true, status: 200, data: { id: out?.key?.id || 'sent', to: jid } };
+    } catch (e) {
+      return { ok: false, status: 500, err: e.message || 'Document send failed' };
+    }
+  });
+}
+
 module.exports = {
   getOpenWaConfig,
   getBuiltInStatus,
@@ -535,6 +560,7 @@ module.exports = {
   checkOpenWaHealth,
   sendOpenWaText,
   sendOpenWaImage,
+  sendOpenWaDocument,
   getWaChatsAndGroups,
   getWaChatDetail,
   setIncomingMessageHandler

@@ -16,6 +16,7 @@ const path = require('path');
 const bharti = require('./bharti-engine');
 const openwa = require('./openwa-bridge');
 const billGen = require('./bill-generator');
+const resultPdf = require('./result-pdf');
 const waAdminBot = require('./wa-admin-bot');
 const webpush = require('./webpush-lite');
 const fcm = require('./fcm-lite');
@@ -589,19 +590,23 @@ async function getRazorpayCreds() {
     return { keyId, keySecret };
 }
 
-async function sendBrevoEmail({ to, subject, html }) {
+async function sendBrevoEmail({ to, subject, html, attachments = null }) {
     const key = BREVO_KEY();
     if (!key || !to) return false;
     try {
+        const payload = {
+            sender: { name: 'BBCC SKILL HUB', email: SENDER_EMAIL },
+            to: [{ email: String(to).trim() }],
+            subject,
+            htmlContent: html
+        };
+        if (Array.isArray(attachments) && attachments.length) {
+            payload.attachment = attachments;
+        }
         const r = await fetch('https://api.brevo.com/v3/smtp/email', {
             method: 'POST',
             headers: { accept: 'application/json', 'api-key': key, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                sender: { name: 'BBCC SKILL HUB', email: SENDER_EMAIL },
-                to: [{ email: String(to).trim() }],
-                subject,
-                htmlContent: html
-            })
+            body: JSON.stringify(payload)
         });
         return r.ok;
     } catch (e) {
@@ -4368,6 +4373,126 @@ app.post('/api/offline-marks/:id/send', auth('admin', 'director', 'teacher'), wr
         ok: true,
         stats: { matchedCount, waSent, emailSent, pushSent },
         message: `भेजा गया ✅ (Students: ${matchedCount} | WA: ${waSent} | Email: ${emailSent} | App Push: ${pushSent})`
+    });
+}));
+
+// ---- Download Ranked Result Sheet PDF (Admin, Director, Teacher)
+app.get('/api/offline-marks/:id/pdf', wrap(async (req, res) => {
+    const tok = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || String(req.query.token || '');
+    if (!tok) return bad(res, 'लॉगिन आवश्यक है', 401);
+    let user = null;
+    try {
+        const p = jwt.verify(tok, JWT_SECRET);
+        user = await db.get('users', p.id);
+    } catch { return bad(res, 'अमान्य या समाप्त सत्र', 401); }
+    const role = user ? normalizeRole(user.role) : '';
+    if (!user || user.status === 'inactive' || !['admin', 'director', 'teacher'].includes(role)) {
+        return bad(res, 'अनुमति नहीं है', 403);
+    }
+    const doc = await db.get('offline_marks', req.params.id);
+    if (!doc) return bad(res, 'पहले Marks को Save करें', 404);
+    if (role === 'director' && !userHasCourseAccess(user, doc.course)) {
+        return bad(res, 'अनुमति नहीं है', 403);
+    }
+    const [users, site] = await Promise.all([db.all('users'), getSiteSettings()]);
+    const { buffer } = resultPdf.generateRankedResultPdfBuffer(doc, users, site.boardTitle || 'BAL BHARTI COACHING CENTRE (BBCC)');
+    const safeFile = `BBCC_Rank_Result_${String(doc.subject || 'Test').replace(/[^A-Za-z0-9_-]+/g, '_')}_${doc.examDate || 'sheet'}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
+    res.send(buffer);
+}));
+
+// ---- Board Member Send: Generate Ranked Result PDF & Send to Admin + Director via WhatsApp & Email
+app.post('/api/offline-marks/:id/send-board', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    await purgeExpiredOfflineMarks();
+    const doc = await db.get('offline_marks', req.params.id);
+    if (!doc) return bad(res, 'पहले Marks को Save करें', 404);
+    if (normalizeRole(req.user.role) === 'director' && !userHasCourseAccess(req.user, doc.course)) {
+        return bad(res, 'अनुमति नहीं है', 403);
+    }
+    const [users, site, staffAccessRaw] = await Promise.all([
+        db.all('users'),
+        getSiteSettings(),
+        db.get('settings', 'openwa_staff_access').catch(() => null)
+    ]);
+    const coachingName = site.boardTitle || 'BAL BHARTI COACHING CENTRE (BBCC)';
+    const { buffer, rows, objTotal, subTotal, grandTotal } = resultPdf.generateRankedResultPdfBuffer(doc, users, coachingName);
+    const fileName = `BBCC_Rank_Result_${String(doc.subject || 'Test').replace(/[^A-Za-z0-9_-]+/g, '_')}_${doc.examDate || 'sheet'}.pdf`;
+
+    const subjLine = doc.subSubject ? `${doc.subject} (${doc.subSubject})` : doc.subject;
+    const unitLine = doc.unitNo ? `${doc.unitType} ${doc.unitNo}` : doc.unitType;
+    const top3Txt = rows.slice(0, 3).map((r) => `🏅 *Rank ${r.rank}:* ${r.name} (${r.roll}) — ${r.gotTotal}/${grandTotal} (${r.pct}%)`).join('\n');
+    const waCaption = `📊 *Board Member Result Report (Rank List)*\n\n🏫 *${coachingName}*\n📚 *Class:* ${doc.course}\n📖 *Subject:* ${subjLine}${unitLine ? ` • ${unitLine}` : ''}\n📅 *Date:* ${doc.examDate}\n👥 *Total Appeared:* ${rows.length}\n\n${top3Txt || 'No entries'}\n\n✍️ *Submitted by:* ${req.user.name} (${normalizeRole(req.user.role).toUpperCase()})`;
+
+    // Collect Admin + matching Director phones & emails
+    const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
+    const boardStaff = users.filter((u) => {
+        const r = normalizeRole(u.role);
+        if (u.status === 'inactive') return false;
+        if (r === 'admin') return true;
+        if (r === 'director') return userHasCourseAccess(u, doc.course);
+        return false;
+    });
+    const boardPhones = [...new Set([
+        ...waAdminBot.getAdminDirectorPhones(staffAccess),
+        ...boardStaff.map((u) => digits(u.phone)).filter((p) => /^\d{10}$/.test(p))
+    ])];
+    const boardEmails = [...new Set([
+        ...ADMIN_EMAILS,
+        ...DIRECTOR_EMAILS,
+        ...boardStaff.map((u) => String(u.email || '').trim().toLowerCase()).filter((em) => /^\S+@\S+\.\S+$/.test(em))
+    ])];
+
+    let waSent = 0, emailSent = 0;
+    for (const ph of boardPhones) {
+        let sentDoc = await openwa.sendOpenWaDocument({ to: ph, buffer, fileName, caption: waCaption }).catch(() => ({ ok: false }));
+        if (!sentDoc || !sentDoc.ok) {
+            const okTxt = await sendWaNotificationSafe(ph, waCaption, { skipPush: true }).catch(() => false);
+            if (okTxt) waSent++;
+        } else {
+            waSent++;
+        }
+    }
+
+    const pdfBase64 = buffer.toString('base64');
+    const htmlRows = rows.map((r) => `
+      <tr style="border-bottom:1px solid #334155">
+        <td style="padding:6px 8px;font-weight:700;color:#f5c542">#${r.rank}</td>
+        <td style="padding:6px 8px">${escHtml(r.roll)}</td>
+        <td style="padding:6px 8px;font-weight:700">${escHtml(r.name)}</td>
+        <td style="padding:6px 8px">${escHtml(r.fatherName)}</td>
+        <td style="padding:6px 8px">${escHtml(r.mobileLast4)}</td>
+        <td style="padding:6px 8px">${escHtml(String(r.objMarks))}/${objTotal}</td>
+        <td style="padding:6px 8px">${escHtml(String(r.subMarks))}/${subTotal}</td>
+        <td style="padding:6px 8px;font-weight:700;color:#34d399">${r.gotTotal}/${grandTotal} (${r.pct}%)</td>
+      </tr>`).join('');
+
+    const mailHtml = `<div style="font-family:system-ui,sans-serif;max-width:720px;margin:auto;padding:18px;background:#0f172a;color:#f8fafc;border-radius:14px">
+      <h2 style="margin:0 0 4px;color:#f5c542">📊 Board Member Test Rank &amp; Merit PDF Report</h2>
+      <p style="margin:0 0 12px;color:#cbd5e1;font-size:13px">${escHtml(doc.course)} • ${escHtml(subjLine)} ${unitLine ? '• ' + escHtml(unitLine) : ''} • ${escHtml(doc.examDate)} • Submitted by ${escHtml(req.user.name)}</p>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;background:#1e293b;border-radius:10px;overflow:hidden">
+        <thead><tr style="background:#334155;text-align:left">
+          <th style="padding:7px 8px">Rank</th><th style="padding:7px 8px">Roll</th><th style="padding:7px 8px">Student</th><th style="padding:7px 8px">Father</th><th style="padding:7px 8px">Mobile</th><th style="padding:7px 8px">Obj</th><th style="padding:7px 8px">Sub</th><th style="padding:7px 8px">Total</th>
+        </tr></thead>
+        <tbody>${htmlRows || '<tr><td colspan="8" style="padding:12px;text-align:center">No marks entered</td></tr>'}</tbody>
+      </table>
+      <p style="margin:12px 0 0;font-size:12px;color:#94a3b8">📎 Ranked Result Sheet PDF इस ईमेल के साथ संलग्न (Attached) है।</p>
+    </div>`;
+
+    for (const em of boardEmails) {
+        const okEm = await sendBrevoEmail({
+            to: em,
+            subject: `📊 Board Rank Report PDF: ${doc.course} — ${subjLine} (${doc.examDate})`,
+            html: mailHtml,
+            attachments: [{ name: fileName, content: pdfBase64 }]
+        }).catch(() => false);
+        if (okEm) emailSent++;
+    }
+
+    res.json({
+        ok: true,
+        stats: { totalRanked: rows.length, waSent, emailSent, boardPhonesCount: boardPhones.length, boardEmailsCount: boardEmails.length },
+        message: `Board Members को PDF भेजा गया ✅ (WhatsApp: ${waSent}/${boardPhones.length} | Email: ${emailSent}/${boardEmails.length})`
     });
 }));
 

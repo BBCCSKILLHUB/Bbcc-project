@@ -5345,7 +5345,7 @@ function openMcqBuilderModal() {
     const defAutoDel = new Date(Date.now() + 30 * 86400000 + 5.5 * 3600000).toISOString().slice(0, 10);
 
     v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
-      ${staffTopbarHtml('📝 Test Marks & Mistake Sheet', 'Active छात्रों के Objective/Written अंक, 2000-word गलती नोट, Auto-Delete Date व WhatsApp/Mail/Push Send', '<a href="#/result" class="btn sm" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:#1a1200">🏆 Result Check</a>')}
+      ${staffTopbarHtml('📝 Test Marks & Mistake Sheet', 'Active छात्रों के Objective/Written अंक, 2000-word गलती नोट, Auto-Delete Date व WhatsApp/Mail/Push Send', '<div style="display:flex;gap:6px;flex-wrap:wrap"><a href="#/result" class="btn sm" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:#1a1200">🏆 Result Check</a><button type="button" class="btn sm" id="mkTopDlPdf" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">📥 Result PDF Download</button><button type="button" class="btn sm" id="mkTopBoardSend" style="background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff">📤 Board Member Send</button></div>')}
       <div id="marksBody">${skel}</div>
     </div>`;
     bindLeftDrawerBtns(v);
@@ -5453,6 +5453,10 @@ function openMcqBuilderModal() {
           <button type="button" class="btn" id="mkSaveBtn">💾 Marks Save करें (Database में)</button>
           <button type="button" class="btn green" id="mkSendBtn">🚀 WhatsApp + Mail + Push भेजें</button>
         </div>
+        <div class="two">
+          <button type="button" class="btn ghost" id="mkDlPdfBtn" style="border-color:rgba(14,165,233,.55);color:#0ea5e9">📥 Rank Result PDF Download (Rank + Name + Father + Roll + Last 4 Mob)</button>
+          <button type="button" class="btn" id="mkBoardSendBtn" style="background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff">📤 Board Member Send (Admin &amp; Director को WA + Mail PDF)</button>
+        </div>
       </div>`;
 
       const renderStuRows = () => {
@@ -5543,7 +5547,45 @@ function openMcqBuilderModal() {
           $('#mkSubTotal', body).value = String(sh.subTotal ?? 50);
           (sh.entries || []).forEach((e) => draftEntries.set(e.studentId, { objMarks: e.objMarks ?? '', subMarks: e.subMarks ?? '', mistakeNote: e.mistakeNote || '' }));
         }
-        renderStuRows();
+        const handleDownloadRankPdf = async () => {
+        try {
+          const saved = await doSave();
+          const tok = S.token || localStorage.getItem('bbcc_t') || '';
+          const pdfUrl = `/api/offline-marks/${encodeURIComponent(saved.sheet.id)}/pdf?token=${encodeURIComponent(tok)}`;
+          const a = document.createElement('a');
+          a.href = pdfUrl;
+          a.download = `BBCC_Rank_Result_${saved.sheet.examDate || 'sheet'}.pdf`;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => a.remove(), 400);
+          toast('Rank Result PDF Download शुरू हो गया 📥', 'ok');
+        } catch (er) { toast(er.message, 'err'); }
+      };
+
+      const handleBoardMemberSend = async () => {
+        const b1 = $('#mkBoardSendBtn', body);
+        const b2 = $('#mkTopBoardSend', v);
+        if (b1) { b1.disabled = true; b1.textContent = '⏳ PDF बन रहा है और भेजा जा रहा है...'; }
+        if (b2) { b2.disabled = true; }
+        try {
+          const saved = await doSave();
+          const r = await api('/offline-marks/' + encodeURIComponent(saved.sheet.id) + '/send-board', { method: 'POST', body: {} });
+          toast(r.message || 'Board Members (Admin & Director) को PDF भेज दिया गया ✅', 'ok');
+        } catch (er) { toast(er.message, 'err'); }
+        finally {
+          if (b1) { b1.disabled = false; b1.textContent = '📤 Board Member Send (Admin & Director को WA + Mail PDF)'; }
+          if (b2) { b2.disabled = false; }
+        }
+      };
+
+      if ($('#mkDlPdfBtn', body)) $('#mkDlPdfBtn', body).onclick = handleDownloadRankPdf;
+      if ($('#mkTopDlPdf', v)) $('#mkTopDlPdf', v).onclick = handleDownloadRankPdf;
+      if ($('#mkBoardSendBtn', body)) $('#mkBoardSendBtn', body).onclick = handleBoardMemberSend;
+      if ($('#mkTopBoardSend', v)) $('#mkTopBoardSend', v).onclick = handleBoardMemberSend;
+
+      renderStuRows();
       };
 
       $('#mkSavedSel', body).onchange = (e) => {
@@ -5633,6 +5675,44 @@ function openMcqBuilderModal() {
         } catch (er) { toast(er.message, 'err'); }
         finally { b.disabled = false; b.textContent = '🚀 WhatsApp + Mail + Push भेजें'; }
       };
+
+      const handleDownloadRankPdf = async () => {
+        try {
+          const saved = await doSave();
+          const tok = S.token || localStorage.getItem('bbcc_t') || '';
+          const pdfUrl = `/api/offline-marks/${encodeURIComponent(saved.sheet.id)}/pdf?token=${encodeURIComponent(tok)}`;
+          const a = document.createElement('a');
+          a.href = pdfUrl;
+          a.download = `BBCC_Rank_Result_${saved.sheet.examDate || 'sheet'}.pdf`;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => a.remove(), 400);
+          toast('Rank Result PDF Download शुरू हो गया 📥', 'ok');
+        } catch (er) { toast(er.message, 'err'); }
+      };
+
+      const handleBoardMemberSend = async () => {
+        const b1 = $('#mkBoardSendBtn', body);
+        const b2 = $('#mkTopBoardSend', v);
+        if (b1) { b1.disabled = true; b1.textContent = '⏳ PDF बन रहा है और भेजा जा रहा है...'; }
+        if (b2) { b2.disabled = true; }
+        try {
+          const saved = await doSave();
+          const r = await api('/offline-marks/' + encodeURIComponent(saved.sheet.id) + '/send-board', { method: 'POST', body: {} });
+          toast(r.message || 'Board Members (Admin & Director) को PDF भेज दिया गया ✅', 'ok');
+        } catch (er) { toast(er.message, 'err'); }
+        finally {
+          if (b1) { b1.disabled = false; b1.textContent = '📤 Board Member Send (Admin & Director को WA + Mail PDF)'; }
+          if (b2) { b2.disabled = false; }
+        }
+      };
+
+      if ($('#mkDlPdfBtn', body)) $('#mkDlPdfBtn', body).onclick = handleDownloadRankPdf;
+      if ($('#mkTopDlPdf', v)) $('#mkTopDlPdf', v).onclick = handleDownloadRankPdf;
+      if ($('#mkBoardSendBtn', body)) $('#mkBoardSendBtn', body).onclick = handleBoardMemberSend;
+      if ($('#mkTopBoardSend', v)) $('#mkTopBoardSend', v).onclick = handleBoardMemberSend;
 
       renderStuRows();
     };
