@@ -445,6 +445,127 @@
     .marks-row:last-child { border-bottom: none; }
     .footer-tagline { text-align: center; font-size: 5.5pt; color: #4b5563; margin-top: .8mm; font-weight: 600; flex-shrink: 0; }
 
+    /* =====================================================================
+       FORMAT 3: ATTENDANCE SHEET - 'A' (THEORY EXAM + TEST BOXES)
+       ===================================================================== */
+    .att-wrap {
+      height: 100%; width: 100%;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 1.5mm 3mm 1mm; position: relative;
+    }
+    .att-hdr {
+      position: relative; text-align: center;
+      border-bottom: 1.8px solid var(--omr-border);
+      padding-bottom: 1.8mm; margin-bottom: 2mm;
+    }
+    .att-hdr h1 { margin: 0; font-size: 16pt; font-weight: 800; color: var(--omr-primary); line-height: 1.15; }
+    .att-hdr p { margin: 1.5px 0 0; font-size: 7.5pt; font-weight: 700; color: var(--omr-primary); }
+    .att-hdr .att-eng { font-size: 7.2pt; font-weight: 800; text-decoration: underline; letter-spacing: .5px; margin-top: 2px; }
+    .att-sub-bar {
+      background: var(--omr-primary-light);
+      border: 1.1px solid var(--omr-border); border-radius: 3px;
+      padding: 1.2mm 3mm; margin-bottom: 2mm;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 7.6pt; font-weight: 800; color: var(--omr-primary);
+    }
+    .att-sub-bar b { color: #0f172a; }
+    .att-info-card {
+      display: grid; grid-template-columns: 1.25fr 1fr; gap: 3mm;
+      border: 1.6px solid var(--omr-border); border-radius: 4px;
+      padding: 2.2mm; background: #fff;
+    }
+    .att-left {
+      display: flex; flex-direction: column; justify-content: space-between;
+      font-size: 7.3pt; line-height: 1.45;
+    }
+    .att-left-row strong { color: var(--omr-primary); font-weight: 700; }
+    .att-left-row span { font-weight: 800; color: #0f172a; }
+    .cal-grid {
+      display: grid; grid-template-columns: repeat(8, 1fr); gap: 1.4mm;
+      padding: 1.5mm 2.2mm; border: 1px solid #1f2937; background: #fff;
+      justify-items: center; align-items: center; margin-top: 1.8mm;
+    }
+    .cal-sq { width: 2.6mm; height: 2.6mm; background: #000; }
+    .cal-dot { width: 2.6mm; height: 2.6mm; border-radius: 50%; border: 1.2px solid #000; background: #fff; }
+    .att-right { display: flex; flex-direction: column; justify-content: space-between; gap: 2mm; }
+    .att-top-r { display: flex; gap: 2mm; }
+    .att-photo-box {
+      width: 22mm; height: 26mm;
+      border: 1.5px solid #334155; border-radius: 3px;
+      overflow: hidden; display: flex; align-items: center; justify-content: center;
+      background: #e0f2fe; flex-shrink: 0; text-align: center;
+      font-size: 6pt; font-weight: 700; color: #475569;
+    }
+    .att-photo-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .att-stamp-box {
+      flex: 1; border: 1px solid #1e293b; border-radius: 3px; padding: 1.2mm;
+      display: flex; flex-direction: column; justify-content: flex-end;
+      text-align: center; font-size: 5.8pt; font-weight: 700; color: var(--omr-primary);
+    }
+    .att-bc-row { display: flex; align-items: stretch; gap: 2mm; }
+    .att-bc-left { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+    .att-bc-box { border: 1px solid #cbd5e1; padding: 1mm; background: #fff; }
+    .att-dnw {
+      border: 1px solid var(--omr-border); text-align: center;
+      font-size: 5.6pt; font-weight: 700; color: var(--omr-primary); padding: .8mm; margin-top: 1mm;
+    }
+    .att-vbc { width: 8mm; border: 1px solid #cbd5e1; padding: .8mm; background: #fff; display: flex; }
+
+    .unit-boxes-grid {
+      flex: 1 1 auto; display: grid; grid-template-columns: repeat(2, 1fr);
+      gap: 2.5mm; margin-top: 2.2mm; align-content: start;
+    }
+    .unit-box {
+      border: 1.3px solid var(--omr-border); border-radius: 4px;
+      padding: 1.8mm; background: #fff; position: relative; break-inside: avoid;
+    }
+    .ub-del {
+      position: absolute; top: 1.2mm; right: 1.2mm; width: 4.5mm; height: 4.5mm;
+      border-radius: 50%; border: 0; background: #fee2e2; color: #991b1b;
+      font-size: 8pt; font-weight: 800; line-height: 1; cursor: pointer;
+    }
+    .ub-title {
+      font-size: 7.4pt; font-weight: 800; color: var(--omr-primary);
+      border-bottom: 1px solid rgba(185, 28, 70, .22); padding-bottom: .7mm; margin-bottom: 1mm; padding-right: 5mm;
+    }
+    .ub-date { font-size: 6.2pt; color: #334155; margin-bottom: 1.2mm; font-weight: 600; }
+    .ub-body { display: flex; gap: 2mm; align-items: stretch; }
+    .ub-roll-wrap {
+      flex: 1; border: 1px solid rgba(185, 28, 70, .55); border-radius: 3px; padding: 1mm;
+    }
+    .ub-roll-lbl { font-size: 5.2pt; font-weight: 800; color: var(--omr-primary); text-align: center; margin-bottom: .8mm; }
+    .ub-roll-hdr { display: flex; justify-content: space-between; gap: .5mm; margin-bottom: .8mm; }
+    .ub-roll-cell {
+      width: 3.7mm; height: 3.7mm; border: 1px solid var(--omr-border);
+      background: #fff; text-align: center; font-size: 6.5pt; font-weight: 800; line-height: 3.5mm; color: #000;
+    }
+    .ub-roll-row { display: flex; justify-content: space-between; gap: .5mm; margin-top: .45mm; }
+    .roll-bubble {
+      width: 3.4mm; height: 3.4mm; border-radius: 50%; border: 1px solid var(--omr-border);
+      background: #fff; color: var(--omr-primary); font-size: 5.4pt; font-weight: 700;
+      line-height: 1; text-align: center; padding: 0; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .roll-bubble.filled { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .ub-side {
+      width: 26mm; display: flex; flex-direction: column; justify-content: space-between;
+      font-size: 6pt; color: var(--omr-primary); font-weight: 700;
+    }
+    .ub-sig {
+      border: 1px solid rgba(185, 28, 70, .45); height: 9.5mm; border-radius: 3px;
+      display: flex; align-items: flex-end; justify-content: center;
+      padding-bottom: .6mm; font-size: 5.4pt; text-align: center;
+    }
+    .ub-att-opts { display: flex; flex-direction: column; gap: 1mm; padding: .8mm 1mm; }
+    .ub-att-opts label { display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+    .att-footer {
+      margin-top: 2mm; padding-top: 1.2mm; border-top: 1px solid #cbd5e1;
+      text-align: center; font-size: 6pt; font-weight: 700; color: #475569;
+    }
+    [contenteditable="true"] { outline: none; border-bottom: 1px dashed rgba(153, 27, 27, .35); }
+    [contenteditable="true"]:focus { background: #fef2f2; }
+    @media print { [contenteditable="true"] { border-bottom: none; } }
+
     @page { size: A4 portrait; margin: 0; }
     @media print {
       body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
@@ -479,10 +600,11 @@
 
       <div class="ctrl-grid">
         <div class="ctrl-field">
-          <label>📋 OMR Format</label>
+          <label>📋 OMR / Sheet Format</label>
           <select id="selectFormat">
-            <option value="bseb" selected>BSEB Real-Exam (5-Col + Barcode + Photo)</option>
-            <option value="classic">Classic Coaching (4-Col + Name/Roll Grid)</option>
+            <option value="bseb" selected>BSEB Real-Exam OMR (5-Col + Barcode + Photo)</option>
+            <option value="classic">Classic Coaching OMR (4-Col + Name/Roll Grid)</option>
+            <option value="attendance">Attendance Sheet - 'A' (Theory Exam + Test Boxes)</option>
           </select>
         </div>
         <div class="ctrl-field">
@@ -499,7 +621,15 @@
         </div>
         <div class="ctrl-field">
           <label>Subject / विषय</label>
-          <input type="text" id="inputSubject" placeholder="जैसे: MATHEMATICS / SCIENCE">
+          <input type="text" id="inputSubject" list="subjectList" placeholder="जैसे: सामाजिक विज्ञान / MATHEMATICS">
+          <datalist id="subjectList">
+            <option value="सामाजिक विज्ञान (SOCIAL SCIENCE)">
+            <option value="गणित (MATHEMATICS)">
+            <option value="विज्ञान (SCIENCE)">
+            <option value="हिंदी (HINDI)">
+            <option value="मैथिली (MAITHILI)">
+            <option value="अंग्रेज़ी (ENGLISH)">
+          </datalist>
         </div>
         <div class="ctrl-field">
           <label>Subject Code</label>
@@ -597,6 +727,19 @@
         </select>
         <label class="chk">Opacity: <input type="range" id="inputWatermarkOpacity" min="3" max="25" value="6" step="1" style="width:62px;accent-color:#f43f5e"><span id="watermarkOpacityValue">6%</span></label>
       </div>
+
+      <!-- Attendance Sheet Test Box Controls (Shown only for Attendance Sheet - 'A') -->
+      <div id="attTestCtrlRow" class="ctrl-row hidden">
+        <b style="color:#fda4af">📋 Attendance Test Boxes:</b>
+        <select id="attUnitTypeSelect">
+          <option value="CHAPTER">CHAPTER</option>
+          <option value="UNIT">UNIT</option>
+        </select>
+        <input id="attCustomTestLabel" type="text" placeholder="e.g. 1 या 2 &amp; 3" style="width:130px">
+        <button type="button" class="btn btn-sm" id="btnAddTestBox" style="background:#16a34a;color:#fff">+ Add Test Box</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btnRemoveTestBox">- Remove Last</button>
+        <span id="testBoxCountBadge" class="status-pill">Total Tests: 2</span>
+      </div>
     </div>
   </header>
 
@@ -608,7 +751,11 @@
         allStudents: [],
         selectedIds: new Set(),
         logoDataUrl: '/icons/icon-192.png?v=3',
-        token: ''
+        token: '',
+        testBoxes: [
+          { id: 1, label: 'CHAPTER 1' },
+          { id: 2, label: 'CHAPTER 2 & 3' }
+        ]
       };
 
       const $ = (id) => document.getElementById(id);
@@ -686,6 +833,49 @@
         return vertical
           ? `<svg viewBox="0 0 ${height} ${width}" width="100%" height="100%" preserveAspectRatio="none">${rects}</svg>`
           : `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" preserveAspectRatio="none">${rects}</svg>`;
+      }
+
+      function buildCalibrationGridHtml() {
+        const layout = [0,1,1,0,0,0,1,0, 0,1,0,1,1,0,0,0, 1,0,0,0,1,0,1,0];
+        return layout.map((bit) => `<div class="${bit === 1 ? 'cal-sq' : 'cal-dot'}"></div>`).join('');
+      }
+
+      function buildTestBoxHtml(item, index, stuRoll, autoBubbleRoll, dateDisp) {
+        const cols = 7;
+        let headerBoxes = '';
+        for (let c = 0; c < cols; c++) {
+          headerBoxes += `<div contenteditable="true" class="ub-roll-cell">${esc(stuRoll[c] || '')}</div>`;
+        }
+        let bubbleRows = '';
+        for (let r = 0; r <= 9; r++) {
+          let rowCells = '';
+          for (let c = 0; c < cols; c++) {
+            const filled = autoBubbleRoll && stuRoll[c] !== '' && Number(stuRoll[c]) === r;
+            rowCells += `<button type="button" class="roll-bubble${filled ? ' filled' : ''}">${r}</button>`;
+          }
+          bubbleRows += `<div class="ub-roll-row">${rowCells}</div>`;
+        }
+        return `<div class="unit-box">
+          <button type="button" class="ub-del no-print" data-del-tbox="${item.id}" title="Remove Box">×</button>
+          <div class="ub-title">TEST ${index + 1} : <span contenteditable="true">${esc(item.label)}</span></div>
+          <div class="ub-date">परीक्षा की तिथि : <span contenteditable="true">${esc(dateDisp)}</span></div>
+          <div class="ub-body">
+            <div class="ub-roll-wrap">
+              <div class="ub-roll-lbl">ROLL NUMBER (रोल नंबर भरें)</div>
+              <div class="ub-roll-hdr">${headerBoxes}</div>
+              ${bubbleRows}
+            </div>
+            <div class="ub-side">
+              <div class="ub-sig">परीक्षार्थी का हस्ताक्षर</div>
+              <div class="ub-att-opts">
+                <label>उपस्थित <input type="radio" name="att_${item.id}_${index}" style="accent-color:#0f172a"></label>
+                <label>अनुपस्थित <input type="radio" name="att_${item.id}_${index}" style="accent-color:#0f172a"></label>
+                <label>निष्कासित <input type="radio" name="att_${item.id}_${index}" style="accent-color:#0f172a"></label>
+              </div>
+              <div class="ub-sig">वीक्षक का हस्ताक्षर</div>
+            </div>
+          </div>
+        </div>`;
       }
 
       function buildDnwGridHtml() {
@@ -857,6 +1047,9 @@
           ? '1 Blank Sheet'
           : `${sheets.length} Active Student Sheet${sheets.length > 1 ? 's' : ''}`;
 
+        if ($('attTestCtrlRow')) $('attTestCtrlRow').classList.toggle('hidden', format !== 'attendance');
+        if ($('testBoxCountBadge')) $('testBoxCountBadge').textContent = `Total Tests: ${state.testBoxes.length}`;
+
         const wrapper = $('sheetsWrapper');
         wrapper.innerHTML = sheets.map((stu, idx) => {
           const omrNo = String(20270001 + idx);
@@ -870,6 +1063,69 @@
                 ${(wmMode === 'text' || wmMode === 'both') ? `<div class="omr-watermark-text">${esc(wmText)}</div>` : ''}
               </div>`
             : '';
+
+          if (format === 'attendance') {
+            const boxesHtml = state.testBoxes.length
+              ? state.testBoxes.map((tb, tIdx) => buildTestBoxHtml(tb, tIdx, stuRoll, autoBubbleRoll, dateDisp)).join('')
+              : `<div style="grid-column:1 / -1;text-align:center;padding:24px;color:#64748b;font-size:9pt;font-weight:700">कोई Test Box नहीं है। ऊपर से <b>+ Add Test Box</b> पर क्लिक करें।</div>`;
+
+            return `<div class="a4-sheet">
+              <div class="reg-corner reg-tl"></div><div class="reg-corner reg-tr"></div>
+              <div class="reg-corner reg-bl"></div><div class="reg-corner reg-br"></div>
+              <div class="timing-track left">${tracks}</div>
+              <div class="timing-track right">${tracks}</div>
+              <div class="att-wrap">
+                ${wmHtml}
+                <div class="att-hdr fg">
+                  ${showLogo && hasLogo ? `<img src="${esc(state.logoDataUrl)}" class="bseb-top-logo" data-pick-logo style="width:${logoSize}mm;height:${logoSize}mm" alt="Logo">` : ''}
+                  <h1 contenteditable="true">${esc(coachingName)}</h1>
+                  <p contenteditable="true">${esc(subtitle)} — उपस्थिति पत्रक - 'A' (सैद्धांतिक परीक्षा के लिए)</p>
+                  <div class="att-eng">ATTENDANCE SHEET - 'A' (FOR THEORY EXAM)</div>
+                </div>
+                <div class="att-sub-bar fg">
+                  <span>विषय (SUBJECT): <b contenteditable="true">${esc(subject || 'सामाजिक विज्ञान (SOCIAL SCIENCE)')}</b></span>
+                  <span>सत्र: <b contenteditable="true">${esc((stu && stu.sessionYear) || '2026-27')}</b></span>
+                </div>
+                <div class="att-info-card fg">
+                  <div class="att-left">
+                    <div>
+                      <div class="att-left-row"><strong>परीक्षार्थी का नाम :</strong> <span contenteditable="true">${esc(stuName.toUpperCase() || '__________________')}</span></div>
+                      <div class="att-left-row"><strong>रोल कोड / रोल नंबर :</strong> <span contenteditable="true">${esc(stuRollDisplay || '__________________')}</span></div>
+                      <div class="att-left-row"><strong>सूचीकरण संख्या :</strong> <span contenteditable="true">${esc((stu && stu.sessionYear) || '__________________')}</span></div>
+                      <div class="att-left-row"><strong>कक्षा (Class) :</strong> <span contenteditable="true">${esc((stu && stu.course) || '10TH (MATRIC)')}</span></div>
+                      <div class="att-left-row"><strong>जिला का नाम :</strong> <span contenteditable="true">MADHUBANI</span></div>
+                      <div class="att-left-row"><strong>परीक्षा केंद्र :</strong> <span contenteditable="true">${esc(coachingName)} — ${esc(address)}</span></div>
+                    </div>
+                    <div class="cal-grid">${buildCalibrationGridHtml()}</div>
+                  </div>
+                  <div class="att-right">
+                    <div class="att-top-r">
+                      <div class="att-photo-box">
+                        ${stuPhoto
+                          ? `<img src="${esc(stuPhoto)}" alt="${esc(stuName)}" onerror="this.style.display='none'">`
+                          : `<span>PHOTO<br>परीक्षार्थी का फोटो</span>`}
+                      </div>
+                      <div class="att-stamp-box">
+                        <span>वीक्षक / संस्था की मुहर</span>
+                        <span style="color:#64748b">(BBCC Stamp)</span>
+                      </div>
+                    </div>
+                    <div class="att-bc-row">
+                      <div class="att-bc-left">
+                        <div class="att-bc-box">${makeBarcodeSvg(omrNo, 148, 22, false)}</div>
+                        <div class="att-dnw">कृपया इस बॉक्स में कुछ नहीं भरें</div>
+                      </div>
+                      <div class="att-vbc">${makeBarcodeSvg(omrNo + 'A', 90, 26, true)}</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="unit-boxes-grid fg">${boxesHtml}</div>
+                <div class="att-footer fg">
+                  FOR EDUCATIONAL PRACTICE &amp; MOCK TEST PURPOSE ONLY — ${esc(coachingName)}
+                </div>
+              </div>
+            </div>`;
+          }
 
           if (format === 'bseb') {
             const ans = buildBsebAnswersHtml(totalQ);
@@ -1072,6 +1328,14 @@
         }).join('');
 
         wrapper.querySelectorAll('[data-pick-logo]').forEach((el) => { el.onclick = () => $('inputLogoUpload').click(); });
+        wrapper.querySelectorAll('.roll-bubble').forEach((b) => { b.onclick = () => b.classList.toggle('filled'); });
+        wrapper.querySelectorAll('[data-del-tbox]').forEach((b) => {
+          b.onclick = () => {
+            const id = Number(b.dataset.delTbox);
+            state.testBoxes = state.testBoxes.filter((x) => x.id !== id);
+            renderSheets();
+          };
+        });
       }
 
       function populateFilters() {
@@ -1187,6 +1451,18 @@
         $('btnRemoveLogo').classList.add('hidden'); renderSheets();
       });
       $('btnPrintOmr').addEventListener('click', () => window.print());
+      if ($('btnAddTestBox')) $('btnAddTestBox').addEventListener('click', () => {
+        const type = $('attUnitTypeSelect').value;
+        const inp = $('attCustomTestLabel');
+        const raw = inp.value.trim();
+        const label = raw ? `${type} ${raw}` : `${type} ${state.testBoxes.length + 1}`;
+        state.testBoxes.push({ id: Date.now(), label });
+        inp.value = '';
+        renderSheets();
+      });
+      if ($('btnRemoveTestBox')) $('btnRemoveTestBox').addEventListener('click', () => {
+        if (state.testBoxes.length) { state.testBoxes.pop(); renderSheets(); }
+      });
 
       populateSideValues();
       applyTheme('pink');
