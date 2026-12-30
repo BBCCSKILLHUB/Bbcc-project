@@ -631,7 +631,7 @@
             <option value="अंग्रेज़ी (ENGLISH)">
           </datalist>
         </div>
-        <div class="ctrl-field">
+        <div class="ctrl-field" data-for="bseb classic">
           <label>Subject Code</label>
           <input type="text" id="inputSubjectCode" placeholder="जैसे: 210" maxlength="5">
         </div>
@@ -639,7 +639,7 @@
           <label>Roll Code (Optional)</label>
           <input type="text" id="inputRollCode" placeholder="जैसे: 12345" maxlength="5">
         </div>
-        <div class="ctrl-field">
+        <div class="ctrl-field" data-for="bseb">
           <label>पाली (Shift)</label>
           <select id="selectShift">
             <option value="प्रथम पाली (FIRST)" selected>प्रथम पाली (FIRST)</option>
@@ -650,11 +650,11 @@
           <label>Exam Date</label>
           <input type="date" id="inputExamDate">
         </div>
-        <div class="ctrl-field">
+        <div class="ctrl-field" data-for="bseb classic">
           <label>Full Marks</label>
           <input type="text" id="inputFullMarks" placeholder="जैसे: 100">
         </div>
-        <div class="ctrl-field">
+        <div class="ctrl-field" data-for="bseb classic">
           <label>Left Sidebar Mode</label>
           <select id="selectSideMode">
             <option value="set" selected>Set Code (SET-A to SET-J)</option>
@@ -662,11 +662,11 @@
             <option value="unit">UNIT / इकाई (1–15)</option>
           </select>
         </div>
-        <div class="ctrl-field">
+        <div class="ctrl-field" data-for="bseb classic">
           <label>Set / Chapter / Unit No.</label>
           <select id="selectSideVal"></select>
         </div>
-        <div class="ctrl-field">
+        <div class="ctrl-field" data-for="bseb classic">
           <label>Total Questions</label>
           <select id="selectTotalQuestions">
             <option value="100" selected>100 Questions (5 Columns)</option>
@@ -696,7 +696,7 @@
               <option value="blank">Blank OMR Sheet (1 Copy)</option>
             </select>
           </label>
-          <label class="chk"><input type="checkbox" id="chkAutoBubbleRoll"> <span>Roll No के गोले अपने-आप काले करें (Classic)</span></label>
+          <label class="chk" data-for="classic attendance"><input type="checkbox" id="chkAutoBubbleRoll"> <span>Roll No के गोले अपने-आप काले करें</span></label>
           <span id="sheetCountBadge" class="status-pill ok">1 Blank Sheet</span>
         </div>
         <div id="stuCheckPanel">
@@ -1048,6 +1048,10 @@
           : `${sheets.length} Active Student Sheet${sheets.length > 1 ? 's' : ''}`;
 
         if ($('attTestCtrlRow')) $('attTestCtrlRow').classList.toggle('hidden', format !== 'attendance');
+        document.querySelectorAll('[data-for]').forEach((el) => {
+          const allowed = String(el.getAttribute('data-for') || '').split(/\s+/);
+          el.classList.toggle('hidden', !allowed.includes(format));
+        });
         if ($('testBoxCountBadge')) $('testBoxCountBadge').textContent = `Total Tests: ${state.testBoxes.length}`;
 
         const wrapper = $('sheetsWrapper');
