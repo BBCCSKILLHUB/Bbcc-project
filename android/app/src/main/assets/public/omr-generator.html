@@ -663,11 +663,13 @@
           </select>
         </div>
         <div class="ctrl-field">
-          <label style="display:flex;align-items:center;justify-content:space-between;gap:6px">
-            <span>Exam Date</span>
-            <label class="chk" style="margin:0;font-size:10.5px;color:#fda4af"><input type="checkbox" id="chkBlankDate"> Blank</label>
-          </label>
-          <input type="date" id="inputExamDate">
+          <label for="inputExamDate">Exam Date</label>
+          <div style="display:flex;align-items:center;gap:6px">
+            <input type="date" id="inputExamDate" style="flex:1;min-width:0">
+            <label class="chk" style="margin:0;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;background:#1e293b;border:1px solid #475569;border-radius:6px;padding:5px 7px;color:#fda4af;font-size:11px;font-weight:700;cursor:pointer">
+              <input type="checkbox" id="chkBlankDate" style="width:14px;height:14px;margin:0;accent-color:#f43f5e"> Blank
+            </label>
+          </div>
         </div>
         <div class="ctrl-field" data-for="bseb classic">
           <label>Full Marks</label>
