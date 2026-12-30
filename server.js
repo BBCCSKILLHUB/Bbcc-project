@@ -195,8 +195,8 @@ const liveViewers = new Map();
 
 const FILE = path.join(__dirname, 'data', 'db.json');
 const APP_VERSION = 'v42';
-const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'app_installs', 'app_notifications', 'useful_links', 'wa_messages', 'wa_campaigns', 'wa_student_records', 'wa_class_schedules', 'referrals'];
-let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], app_installs: [], app_notifications: [], useful_links: [], wa_messages: [], wa_campaigns: [], wa_student_records: [], wa_class_schedules: [], referrals: [] };
+const COLS = ['users', 'library', 'series', 'files', 'enquiries', 'complaints', 'otps', 'settings', 'payments', 'bharti_chats', 'bharti_memory', 'push_subs', 'fcm_tokens', 'mcq_tests', 'mcq_results', 'offline_marks', 'app_installs', 'app_notifications', 'useful_links', 'wa_messages', 'wa_campaigns', 'wa_student_records', 'wa_class_schedules', 'referrals'];
+let mem = { users: [], library: [], series: [], files: [], enquiries: [], complaints: [], otps: [], settings: [], payments: [], bharti_chats: [], bharti_memory: [], push_subs: [], fcm_tokens: [], mcq_tests: [], mcq_results: [], offline_marks: [], app_installs: [], app_notifications: [], useful_links: [], wa_messages: [], wa_campaigns: [], wa_student_records: [], wa_class_schedules: [], referrals: [] };
 let __cfgCache = { data: null, exp: 0 };
 let mongo = null;
 let saveTimer = null;
@@ -4181,6 +4181,267 @@ app.post('/api/mcq/tests/:id/submit', auth(), wrap(async (req, res) => {
 app.post('/api/mcq/report', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
     const info = await sendDailyMcqReportEmail(str(req.body.testId, 60));
     res.json(info);
+}));
+
+// ---- Offline Test Marks & Mistake Register (Admin, Director & Teacher) + Auto-Delete Date + Targeted Send + Result Checker
+async function purgeExpiredOfflineMarks() {
+    const todayIst = getIstNowParts().date;
+    const all = await db.all('offline_marks').catch(() => []);
+    let removed = 0;
+    for (const m of all) {
+        if (m && m.autoDeleteDate && /^\d{4}-\d{2}-\d{2}$/.test(m.autoDeleteDate) && m.autoDeleteDate < todayIst) {
+            await db.remove('offline_marks', m.id).catch(() => { });
+            removed++;
+        }
+    }
+    return removed;
+}
+
+app.get('/api/offline-marks', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    await purgeExpiredOfflineMarks();
+    const isDir = normalizeRole(req.user.role) === 'director';
+    const list = (await db.all('offline_marks'))
+        .filter((m) => !isDir || userHasCourseAccess(req.user, m.course))
+        .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    res.json({ ok: true, sheets: list });
+}));
+
+app.post('/api/offline-marks', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    await purgeExpiredOfflineMarks();
+    const course = str(req.body.course, 120);
+    const sessionYear = str(req.body.sessionYear, 30);
+    const subject = str(req.body.subject, 80);
+    const subSubject = str(req.body.subSubject, 80);
+    const unitType = req.body.unitType === 'UNIT' ? 'UNIT' : 'CHAPTER';
+    const unitNo = str(req.body.unitNo, 30);
+    const examDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.examDate || '')) ? String(req.body.examDate) : getIstNowParts().date;
+    const autoDeleteDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.autoDeleteDate || ''))
+        ? String(req.body.autoDeleteDate)
+        : new Date(Date.now() + 30 * 86400000 + 5.5 * 3600000).toISOString().slice(0, 10);
+    const objTotal = Math.max(0, Math.round(Number(req.body.objTotal) || 0));
+    const subTotal = Math.max(0, Math.round(Number(req.body.subTotal) || 0));
+
+    if (!course) return bad(res, 'कृपया Class / Course चुनें');
+    if (!subject) return bad(res, 'कृपया Subject चुनें या लिखें');
+    if (normalizeRole(req.user.role) === 'director' && !userHasCourseAccess(req.user, course)) {
+        return bad(res, 'आप सिर्फ अपने assigned Course के Marks सेव कर सकते हैं', 403);
+    }
+
+    const rawEntries = Array.isArray(req.body.entries) ? req.body.entries : [];
+    const entries = rawEntries.slice(0, 500).map((e) => ({
+        studentId: str(e.studentId, 80),
+        roll: str(e.roll, 40),
+        name: str(e.name, 80),
+        fatherName: str(e.fatherName, 80),
+        objMarks: e.objMarks === '' || e.objMarks === null || e.objMarks === undefined ? '' : Math.max(0, Number(e.objMarks) || 0),
+        subMarks: e.subMarks === '' || e.subMarks === null || e.subMarks === undefined ? '' : Math.max(0, Number(e.subMarks) || 0),
+        mistakeNote: str(e.mistakeNote || '', 15000)
+    })).filter((e) => e.studentId);
+
+    const existingId = str(req.body.id, 80);
+    const existing = existingId ? await db.get('offline_marks', existingId) : null;
+    const nowIso = new Date().toISOString();
+    const sheetDoc = {
+        id: existing ? existing.id : 'omk_' + uid(),
+        course,
+        sessionYear,
+        subject,
+        subSubject,
+        unitType,
+        unitNo,
+        examDate,
+        autoDeleteDate,
+        objTotal,
+        subTotal,
+        entries,
+        byId: existing ? existing.byId : req.user.id,
+        byName: req.user.name,
+        byRole: req.user.role,
+        lastSentAt: existing ? (existing.lastSentAt || '') : '',
+        createdAt: existing ? existing.createdAt : nowIso,
+        updatedAt: nowIso
+    };
+    if (existing) await db.update('offline_marks', existing.id, sheetDoc);
+    else await db.insert('offline_marks', sheetDoc);
+
+    res.json({ ok: true, sheet: sheetDoc, message: `Marks सेव हो गए ✅ (Auto-Delete: ${autoDeleteDate})` });
+}));
+
+app.delete('/api/offline-marks/:id', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    const doc = await db.get('offline_marks', req.params.id);
+    if (!doc) return bad(res, 'Test Record नहीं मिला', 404);
+    if (normalizeRole(req.user.role) === 'director' && !userHasCourseAccess(req.user, doc.course)) {
+        return bad(res, 'अनुमति नहीं है', 403);
+    }
+    await db.remove('offline_marks', doc.id);
+    res.json({ ok: true, message: 'पुराना टेस्ट डिलीट हो गया 🗑️' });
+}));
+
+app.post('/api/offline-marks/:id/send', auth('admin', 'director', 'teacher'), wrap(async (req, res) => {
+    await purgeExpiredOfflineMarks();
+    const doc = await db.get('offline_marks', req.params.id);
+    if (!doc) return bad(res, 'पहले Marks को Save करें', 404);
+    if (normalizeRole(req.user.role) === 'director' && !userHasCourseAccess(req.user, doc.course)) {
+        return bad(res, 'अनुमति नहीं है', 403);
+    }
+
+    const wantWa = req.body.sendWa !== false;
+    const wantEmail = req.body.sendEmail !== false;
+    const wantPush = req.body.sendPush !== false && !(normalizeRole(req.user.role) === 'teacher' && req.user.canSendPush === false);
+
+    const allUsers = await db.all('users');
+    const stuMap = new Map(
+        allUsers
+            .filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive' && coursesMatch(u.course, doc.course) && (!doc.sessionYear || !u.sessionYear || String(u.sessionYear).trim() === String(doc.sessionYear).trim()))
+            .map((u) => [u.id, u])
+    );
+
+    const subjLine = doc.subSubject ? `${doc.subject} (${doc.subSubject})` : doc.subject;
+    const unitLine = doc.unitNo ? `${doc.unitType} ${doc.unitNo}` : doc.unitType;
+    const grandTotal = (Number(doc.objTotal) || 0) + (Number(doc.subTotal) || 0);
+    const resultUrl = 'https://balbharticoachingcenter.onrender.com/#/result';
+
+    let waSent = 0, emailSent = 0, pushSent = 0, matchedCount = 0;
+
+    for (const ent of (Array.isArray(doc.entries) ? doc.entries : [])) {
+        const stu = stuMap.get(ent.studentId);
+        if (!stu) continue;
+        const hasAnyMark = ent.objMarks !== '' || ent.subMarks !== '' || Boolean(ent.mistakeNote && ent.mistakeNote.trim());
+        if (!hasAnyMark) continue;
+        matchedCount++;
+
+        const objM = Number(ent.objMarks) || 0;
+        const subM = Number(ent.subMarks) || 0;
+        const gotTotal = objM + subM;
+        const pct = grandTotal > 0 ? Math.round((gotTotal / grandTotal) * 100) : 0;
+        const noteTxt = (ent.mistakeNote || '').trim();
+
+        const waMsg = `📊 *BBCC Skill Hub — Test Result & सुधार रिपोर्ट*\n\n👤 *छात्र:* ${stu.name} (${stu.roll || '-'})\n📚 *Class:* ${doc.course}\n📖 *विषय:* ${subjLine}${unitLine ? `\n🧩 *${unitLine}*` : ''}\n📅 *तारीख:* ${doc.examDate}\n\n✅ *Objective:* ${ent.objMarks !== '' ? objM : '-'} / ${doc.objTotal}\n✍️ *Written / Sub:* ${ent.subMarks !== '' ? subM : '-'} / ${doc.subTotal}\n🏆 *कुल अंक:* ${gotTotal} / ${grandTotal} (${pct}%)${noteTxt ? `\n\n📌 *सुधार / गलती नोट:*\n${noteTxt.slice(0, 1200)}` : ''}\n\n🔗 *ऑनलाइन रिज़ल्ट देखें:* ${resultUrl}\n— *Bal Bharti Coaching Centre (BBCC)*`;
+
+        if (wantWa && /^\d{10}$/.test(digits(stu.phone))) {
+            const okWa = await sendWaNotificationSafe(stu.phone, waMsg, { skipPush: true }).catch(() => false);
+            if (okWa) waSent++;
+        }
+
+        if (wantEmail && stu.email) {
+            const okEm = await sendBrevoEmail({
+                to: stu.email,
+                subject: `📊 Test Result: ${subjLine} — ${stu.name} (${gotTotal}/${grandTotal})`,
+                html: `<div style="font-family:system-ui,sans-serif;max-width:560px;margin:auto;padding:20px;background:#0f172a;color:#f8fafc;border-radius:14px;border:1px solid #334155">
+                  <h2 style="margin:0 0 6px;color:#f5c542">📊 Test Result &amp; Mistake Report</h2>
+                  <p style="margin:0 0 12px;color:#cbd5e1;font-size:13px">${escHtml(doc.course)} • ${escHtml(subjLine)} ${unitLine ? '• ' + escHtml(unitLine) : ''} • ${escHtml(doc.examDate)}</p>
+                  <div style="background:#1e293b;padding:12px 14px;border-radius:10px;font-size:14px;line-height:1.6">
+                    <div><b>छात्र:</b> ${escHtml(stu.name)} (${escHtml(stu.roll || '-')})</div>
+                    <div><b>Objective:</b> ${ent.objMarks !== '' ? objM : '-'} / ${doc.objTotal}</div>
+                    <div><b>Written / Subjective:</b> ${ent.subMarks !== '' ? subM : '-'} / ${doc.subTotal}</div>
+                    <div style="color:#34d399;font-size:16px;margin-top:4px"><b>कुल अंक: ${gotTotal} / ${grandTotal} (${pct}%)</b></div>
+                  </div>
+                  ${noteTxt ? `<div style="margin-top:12px;background:#451a03;border:1px solid #f59e0b;padding:12px;border-radius:10px;font-size:13px"><b style="color:#fde047">📌 क्या गलती हुई / सुधार नोट:</b><div style="margin-top:6px;white-space:pre-wrap;color:#fef3c7">${escHtml(noteTxt)}</div></div>` : ''}
+                  <p style="margin:14px 0 0"><a href="${resultUrl}" style="display:inline-block;padding:10px 16px;background:#f5c542;color:#111827;font-weight:700;border-radius:8px;text-decoration:none">🏆 अपना Result Check करें</a></p>
+                </div>`
+            }).catch(() => false);
+            if (okEm) emailSent++;
+        }
+
+        if (wantPush) {
+            const pTitle = `📊 Result: ${subjLine} (${gotTotal}/${grandTotal})`;
+            const pBody = `Obj: ${ent.objMarks !== '' ? objM : '-'}/${doc.objTotal} • Written: ${ent.subMarks !== '' ? subM : '-'}/${doc.subTotal}${noteTxt ? ' • Note: ' + noteTxt.slice(0, 90) : ''}`;
+            const pushPayload = { title: pTitle, body: pBody, icon: '/icons/icon-192.png?v=3', badge: '/icons/icon-192.png?v=3', url: '/#/result' };
+            await dispatchPushToSubs((s) => s.userId === stu.id, pushPayload).catch(() => { });
+            await db.insert('app_notifications', {
+                id: 'ntf_' + uid(),
+                target: 'student',
+                targetUserId: stu.id,
+                title: pTitle,
+                body: pBody,
+                url: '/#/result',
+                from: `${req.user.name} (${normalizeRole(req.user.role).toUpperCase()})`,
+                createdAt: new Date().toISOString()
+            }).catch(() => { });
+            emitDbChange('push_alert', { target: 'student', targetUserId: stu.id, title: pTitle, body: pBody, url: '/#/result' });
+            pushSent++;
+        }
+    }
+
+    await db.update('offline_marks', doc.id, { lastSentAt: new Date().toISOString() });
+    res.json({
+        ok: true,
+        stats: { matchedCount, waSent, emailSent, pushSent },
+        message: `भेजा गया ✅ (Students: ${matchedCount} | WA: ${waSent} | Email: ${emailSent} | App Push: ${pushSent})`
+    });
+}));
+
+// ---- Public / Student Offline Result Checker (Roll No, Mobile, or Name)
+app.get('/api/public/offline-results', wrap(async (req, res) => {
+    await purgeExpiredOfflineMarks();
+    const qRaw = str(req.query.q, 80);
+    const courseFilter = str(req.query.course, 120);
+    if (!qRaw || qRaw.length < 2) return bad(res, 'कृपया Roll Number, Mobile Number या Name (कम से कम 2 अक्षर) लिखें');
+
+    const qLower = qRaw.toLowerCase();
+    const qDigits = qRaw.replace(/\D/g, '');
+    const users = (await db.all('users')).filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive');
+
+    const matchedStudents = users.filter((u) => {
+        if (courseFilter && !coursesMatch(u.course, courseFilter)) return false;
+        const rStr = String(u.roll || '').toLowerCase();
+        const rDigits = rStr.replace(/\D/g, '');
+        const pDigits = digits(u.phone);
+        const nLower = String(u.name || '').toLowerCase();
+        if (rStr && rStr === qLower) return true;
+        if (qDigits && qDigits.length >= 2 && rDigits && (rDigits === qDigits || rDigits.endsWith(qDigits))) return true;
+        if (qDigits.length === 10 && pDigits === qDigits) return true;
+        if (qLower.length >= 3 && nLower.includes(qLower)) return true;
+        return false;
+    }).slice(0, 15);
+
+    const allSheets = (await db.all('offline_marks'))
+        .sort((a, b) => String(b.examDate || b.updatedAt || '').localeCompare(String(a.examDate || a.updatedAt || '')));
+
+    const results = matchedStudents.map((stu) => {
+        const tests = [];
+        for (const sh of allSheets) {
+            const ent = (Array.isArray(sh.entries) ? sh.entries : []).find((e) => e.studentId === stu.id);
+            if (!ent) continue;
+            if (ent.objMarks === '' && ent.subMarks === '' && !(ent.mistakeNote || '').trim()) continue;
+            const objM = Number(ent.objMarks) || 0;
+            const subM = Number(ent.subMarks) || 0;
+            const grand = (Number(sh.objTotal) || 0) + (Number(sh.subTotal) || 0);
+            const got = objM + subM;
+            tests.push({
+                id: sh.id,
+                course: sh.course,
+                sessionYear: sh.sessionYear,
+                subject: sh.subject,
+                subSubject: sh.subSubject || '',
+                unitType: sh.unitType || 'CHAPTER',
+                unitNo: sh.unitNo || '',
+                examDate: sh.examDate,
+                autoDeleteDate: sh.autoDeleteDate,
+                objMarks: ent.objMarks,
+                objTotal: sh.objTotal,
+                subMarks: ent.subMarks,
+                subTotal: sh.subTotal,
+                gotTotal: got,
+                grandTotal: grand,
+                pct: grand > 0 ? Math.round((got / grand) * 100) : 0,
+                mistakeNote: ent.mistakeNote || ''
+            });
+        }
+        const ph = digits(stu.phone);
+        return {
+            id: stu.id,
+            name: stu.name,
+            fatherName: stu.fatherName || '',
+            roll: stu.roll || '',
+            course: stu.course || '',
+            sessionYear: stu.sessionYear || '',
+            phoneMasked: ph.length === 10 ? ph.slice(0, 2) + '******' + ph.slice(-2) : '',
+            tests
+        };
+    });
+
+    res.json({ ok: true, results });
 }));
 
 // ---- Installed App Users Tracker & Broadcast Update Alert

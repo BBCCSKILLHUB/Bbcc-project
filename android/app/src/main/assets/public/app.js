@@ -1703,6 +1703,7 @@
       { ico: ic('video'), t: 'Live Class Studio', d: 'व्हाइटबोर्ड और स्क्रीन शेयर से लाइव क्लास पढ़ाएँ', act: () => openLiveStudioSheet() },
       { ico: ic('clipboard'), t: 'CBT MCQ Test Builder', d: 'ऑनलाइन MCQ टेस्ट बनाएँ और रिज़ल्ट पब्लिश करें', act: () => openMcqBuilderModal() },
       { ico: ic('fileText'), t: 'OMR Sheet Generator (A4)', d: 'Active students की bulk OMR sheet बनाएँ व PDF प्रिंट करें', act: () => { location.hash = '#/omr'; go(); } },
+      { ico: ic('clipboard'), t: 'Test Marks & Mistake Sheet', d: 'Objective/Written अंक, 2000-word गलती नोट, Auto-Delete & Send', act: () => { location.hash = '#/marks'; go(); } },
       { sec: 'WhatsApp (OpenWA) और ऑटोमेशन' },
       { ico: ic('message'), t: 'OpenWA WhatsApp Hub', d: 'QR स्कैन, चैट सिंक, Due Reminder और Bill Photo', act: () => { location.hash = '#/openwa'; go(); } },
       { ico: ic('calendar'), t: 'Daily Class ON/OFF Alert', d: 'रोज़ क्लास से 30m/10m पहले ON/OFF पूछने की सेटिंग', act: () => { location.hash = '#/openwa?tab=classalert'; go(); } },
@@ -1758,10 +1759,10 @@
     if (k === 'settings') k = 'setting';
     if (k === 'staff') k = S.user.role === 'admin' ? 'director' : 'teacher';
     const navKeys = getNavKeys(S.user);
-    const allowedExtra = ['library', 'push', 'director', 'teacher', 'setting', 'payments', 'links', 'sos', 'openwa', 'omr', 'menu', 'profile'];
+    const allowedExtra = ['library', 'push', 'director', 'teacher', 'setting', 'payments', 'links', 'sos', 'openwa', 'omr', 'marks', 'result', 'menu', 'profile'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k) && !(k === 'students' && S.user.role !== 'student')) k = 'dash';
     if (k === 'openwa' && (!S.user || !['admin', 'director'].includes(S.user.role))) k = 'dash';
-    if (k === 'omr' && (!S.user || !['admin', 'director', 'teacher'].includes(S.user.role))) k = 'dash';
+    if ((k === 'omr' || k === 'marks') && (!S.user || !['admin', 'director', 'teacher'].includes(S.user.role))) k = 'dash';
     if (k === 'director' && (!S.user || S.user.role !== 'admin')) k = 'dash';
     if (k === 'teacher' && !hasPerm('teachers_manage')) k = 'dash';
     if (k === 'setting' && !hasPerm('settings_site')) k = 'dash';
@@ -1783,6 +1784,8 @@
       sos: vSos,
       openwa: vOpenWa,
       omr: vOmr,
+      marks: vMarks,
+      result: (el) => renderPublicResultChecker(true, el),
       menu: vMenu,
       profile: vProfile
     })[k](v);
@@ -1874,6 +1877,7 @@
 
   window.addEventListener('hashchange', () => {
     if (location.hash.startsWith('#/student-update')) { renderPublicStudentUpdatePage(); return; }
+    if (location.hash.startsWith('#/result')) { if (S.user) go(); else renderPublicResultChecker(false); return; }
     if (S.user) go();
   });
   const skel = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
@@ -3529,6 +3533,9 @@ function openMcqBuilderModal() {
           </div>
           <button type="button" class="stu-filter-sq" id="stuHomeFilterBtn" title="Library खोलें">${ic('sliders')}</button>
         </div>
+        <div style="margin:-4px 0 12px;display:flex;gap:8px;flex-wrap:wrap">
+          <a href="#/result" class="btn sm" style="background:linear-gradient(135deg,#f5c542,#ff9d3c);color:#1a1200">🏆 Test Result &amp; सुधार रिपोर्ट देखें ➔</a>
+        </div>
 
         <div class="stu-sec-head">
           <h3>Choose Subjects</h3>
@@ -3766,6 +3773,7 @@ function openMcqBuilderModal() {
             </div>
             <div style="display:flex;gap:7px;flex-wrap:wrap">
               <a class="btn sm" href="#/students" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">${ic('users', 'sm')} Students (Excel)</a>
+              <a class="btn sm" href="#/marks" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff">${ic('clipboard', 'sm')} Marks Sheet</a>
               <a class="btn sm owa-btn" href="#/openwa">${ic('message', 'sm')} OpenWA Hub</a>
             </div>
           </div>
@@ -3935,6 +3943,8 @@ function openMcqBuilderModal() {
         <div class="card" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
           <button type="button" class="btn sm" id="btnOpenLiveStudio" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">${ic('video', 'sm')} Live Class</button>
           <button type="button" class="btn sm" id="btnOpenMcqBuilder" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">${ic('clipboard', 'sm')} CBT MCQ Test</button>
+          <a href="#/marks" class="btn sm" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff">${ic('fileText', 'sm')} Marks &amp; Mistake</a>
+          <a href="#/result" class="btn ghost sm">🏆 Result Check</a>
           ${canPush ? `<a href="#/menu" class="btn sm" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff">${ic('bell', 'sm')} Push Notice</a>` : ''}
           <a href="#/library" class="btn ghost sm">${ic('upload', 'sm')} Upload Material</a>
           <a href="#/students" class="btn ghost sm tabular-nums">${ic('users', 'sm')} Students (${st.students || 0})</a>
@@ -5258,6 +5268,379 @@ function openMcqBuilderModal() {
     return renderStaffSection($('#staffRoleBody', v), targetRole);
   }
 
+  async function renderPublicResultChecker(inShell = false, vEl = null) {
+    clearInterval(sliderTimer);
+    const root = inShell ? (vEl || $('#view')) : app;
+    if (!inShell) document.body.classList.add('site-mode');
+    const defQ = (S.user && S.user.role === 'student') ? (S.user.roll || S.user.phone || S.user.name || '') : '';
+    root.innerHTML = `<div class="${inShell ? 'page' : 'site-wrap'}" style="${inShell ? '' : 'max-width:780px;margin:20px auto;padding:12px'}">
+      <div class="card" style="border-color:rgba(245,197,66,.45)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <div>
+            <h2 style="margin:0;color:var(--gold)">🏆 BBCC Test Result &amp; Mistake Report</h2>
+            <div class="mut" style="font-size:.8rem">अपना <b>Roll Number</b>, <b>Mobile Number</b> या <b>Name</b> डालकर Objective/Written अंक व सुधार नोट देखें</div>
+          </div>
+          ${inShell ? '<a href="#/dash" class="btn ghost sm">← Dashboard</a>' : '<a href="#/" class="btn ghost sm">← Home</a>'}
+        </div>
+        <form id="resCheckForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          <input id="resCheckQ" type="text" value="${esc(defQ)}" placeholder="Roll No (जैसे BBCC-0028), Mobile (10 अंक) या Name..." style="margin:0;flex:1;min-width:210px" required>
+          <button type="submit" class="btn" id="btnResSearch">🔍 Result देखें</button>
+        </form>
+        <div id="resCheckOut">${defQ ? '<div class="skel"></div>' : '<div class="empty"><big>🏆</big>ऊपर अपना Roll Number, Mobile Number या नाम लिखकर <b>Result देखें</b> दबाएँ।</div>'}</div>
+      </div>
+    </div>`;
+
+    const runSearch = async () => {
+      const q = ($('#resCheckQ', root).value || '').trim();
+      const out = $('#resCheckOut', root);
+      if (q.length < 2) return toast('कम से कम 2 अक्षर लिखें', 'err');
+      out.innerHTML = skel;
+      try {
+        const r = await api('/public/offline-results?q=' + encodeURIComponent(q));
+        const list = r.results || [];
+        if (!list.length) {
+          out.innerHTML = `<div class="empty"><big>🔎</big><b>"${esc(q)}"</b> से कोई Active Student नहीं मिला।</div>`;
+          return;
+        }
+        out.innerHTML = list.map((stu) => `
+          <div class="card" style="margin-bottom:12px;border-color:rgba(56,189,248,.4)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <div>
+                <b style="font-size:1rem">${esc(stu.name)}</b> ${stu.roll ? `<span class="tag open">${esc(stu.roll)}</span>` : ''}
+                <div class="mut" style="font-size:.78rem">${stu.fatherName ? 'पिता: ' + esc(stu.fatherName) + ' • ' : ''}${esc(stu.course || '-')} ${stu.sessionYear ? '• ' + esc(stu.sessionYear) : ''}${stu.phoneMasked ? ' • 📱 ' + esc(stu.phoneMasked) : ''}</div>
+              </div>
+            </div>
+            ${stu.tests.length ? stu.tests.map((t) => {
+              const subj = t.subSubject ? `${t.subject} (${t.subSubject})` : t.subject;
+              const unitTxt = t.unitNo ? `${t.unitType} ${t.unitNo}` : t.unitType;
+              return `<div style="border:1px solid rgba(148,163,184,.3);border-radius:12px;padding:10px 12px;margin-top:8px;background:rgba(15,23,42,.04)">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <b>📖 ${esc(subj)} ${unitTxt ? `<small class="mut">(${esc(unitTxt)})</small>` : ''}</b>
+                  <span class="tag open tabular-nums">🏆 ${t.gotTotal} / ${t.grandTotal} (${t.pct}%)</span>
+                </div>
+                <div class="mut" style="font-size:.76rem;margin:4px 0 6px">📅 Exam Date: ${esc(t.examDate)} • Auto-Delete: ${esc(t.autoDeleteDate || '-')}</div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:.84rem;font-weight:700">
+                  <span>✅ Objective: ${t.objMarks !== '' ? esc(t.objMarks) : '-'} / ${esc(t.objTotal)}</span>
+                  <span>✍️ Written: ${t.subMarks !== '' ? esc(t.subMarks) : '-'} / ${esc(t.subTotal)}</span>
+                </div>
+                ${t.mistakeNote ? `<div style="margin-top:8px;padding:8px 10px;border-radius:9px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);font-size:.82rem"><b>📌 क्या गलती हुई / सुधार नोट:</b><div style="margin-top:3px;white-space:pre-wrap">${esc(t.mistakeNote)}</div></div>` : ''}
+              </div>`;
+            }).join('') : '<div class="mut" style="font-size:.82rem">अभी इस छात्र का कोई Test Result दर्ज नहीं है।</div>'}
+          </div>
+        `).join('');
+      } catch (e) {
+        out.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      }
+    };
+
+    $('#resCheckForm', root).onsubmit = (e) => { e.preventDefault(); runSearch(); };
+    if (defQ) runSearch();
+  }
+
+  async function vMarks(v) {
+    v = v || $('#view');
+    const desk = isDeskAdmin();
+    const canPush = !(S.user && S.user.role === 'teacher' && S.user.canSendPush === false);
+    const todayIst = getIstTodayStr();
+    const defAutoDel = new Date(Date.now() + 30 * 86400000 + 5.5 * 3600000).toISOString().slice(0, 10);
+
+    v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
+      ${staffTopbarHtml('📝 Test Marks & Mistake Sheet', 'Active छात्रों के Objective/Written अंक, 2000-word गलती नोट, Auto-Delete Date व WhatsApp/Mail/Push Send', '<a href="#/result" class="btn sm" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:#1a1200">🏆 Result Check</a>')}
+      <div id="marksBody">${skel}</div>
+    </div>`;
+    bindLeftDrawerBtns(v);
+
+    const body = $('#marksBody', v);
+    let allStudents = [], savedSheets = [], activeSheetId = '';
+    const draftEntries = new Map();
+
+    const countWords = (txt) => {
+      const t = String(txt || '').trim();
+      return t ? t.split(/\s+/).length : 0;
+    };
+
+    const loadAll = async () => {
+      const [stRes, mkRes] = await Promise.all([
+        api('/students'),
+        api('/offline-marks').catch(() => ({ sheets: [] }))
+      ]);
+      allStudents = (stRes.students || []).filter((s) => s.status !== 'inactive');
+      savedSheets = mkRes.sheets || [];
+    };
+
+    const paint = () => {
+      const classes = [...new Set(allStudents.map((s) => String(s.course || '').trim()).filter(Boolean))].sort();
+      const sessions = [...new Set(allStudents.map((s) => String(s.sessionYear || '').trim()).filter(Boolean))].sort();
+      const defClass = classes.find((c) => /10th|matric/i.test(c)) || classes[0] || '';
+      const defSess = sessions[0] || '';
+
+      body.innerHTML = `
+      <div class="card" style="border-color:rgba(56,189,248,.4);margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1">
+            <select id="mkSavedSel" style="margin:0;flex:1;min-width:220px">
+              <option value="">＋ नया Test Marks Sheet बनाएँ</option>
+              ${savedSheets.map((sh) => `<option value="${esc(sh.id)}">${esc(sh.course)} • ${esc(sh.subject)}${sh.subSubject ? ' (' + esc(sh.subSubject) + ')' : ''} • ${esc(sh.unitType)} ${esc(sh.unitNo || '')} • ${esc(sh.examDate)} (Auto-Del: ${esc(sh.autoDeleteDate)})</option>`).join('')}
+            </select>
+            <button type="button" class="btn red sm" id="mkDelSheetBtn" style="display:none">🗑️ यह पुराना टेस्ट Delete कर नया बनाएँ</button>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">
+          <div>
+            <label>🎓 Class / Course *</label>
+            <select id="mkCourse" style="margin:0">
+              ${classes.map((c) => `<option value="${esc(c)}" ${c === defClass ? 'selected' : ''}>${esc(c)}</option>`).join('') || '<option value="BSEB Class 10th (Matric)">BSEB Class 10th (Matric)</option>'}
+            </select>
+          </div>
+          <div>
+            <label>📅 Session Year</label>
+            <select id="mkSession" style="margin:0">
+              <option value="">All Sessions</option>
+              ${sessions.map((y) => `<option value="${esc(y)}" ${y === defSess ? 'selected' : ''}>${esc(y)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label>📖 Subject *</label>
+            <input id="mkSubject" list="mkSubjDl" value="सामाजिक विज्ञान (SOCIAL SCIENCE)" placeholder="Subject चुनें या लिखें" style="margin:0">
+            <datalist id="mkSubjDl">
+              <option value="सामाजिक विज्ञान (SOCIAL SCIENCE)"><option value="गणित (MATHEMATICS)"><option value="विज्ञान (SCIENCE)"><option value="हिंदी (HINDI)"><option value="मैथिली (MAITHILI)"><option value="अंग्रेज़ी (ENGLISH)">
+            </datalist>
+          </div>
+          <div>
+            <label>📚 Sub-Subject (Optional)</label>
+            <input id="mkSubSubject" list="mkSubSubjDl" placeholder="भूगोल, इतिहास, अर्थशास्त्र, राजनीति..." style="margin:0">
+            <datalist id="mkSubSubjDl">
+              <option value="भूगोल (GEOGRAPHY)"><option value="इतिहास (HISTORY)"><option value="अर्थशास्त्र (ECONOMICS)"><option value="राजनीति विज्ञान (POLITICAL SCIENCE)"><option value="आपदा प्रबंधन (DISASTER MANAGEMENT)"><option value="भौतिकी (PHYSICS)"><option value="रसायन शास्त्र (CHEMISTRY)"><option value="जीव विज्ञान (BIOLOGY)"><option value="हिंदी व्याकरण (GRAMMAR)">
+            </datalist>
+          </div>
+          <div>
+            <label>🧩 Chapter / Unit</label>
+            <div style="display:flex;gap:6px">
+              <select id="mkUnitType" style="margin:0;width:105px"><option value="CHAPTER">CHAPTER</option><option value="UNIT">UNIT</option></select>
+              <input id="mkUnitNo" type="text" placeholder="1, 2, 3..." style="margin:0;flex:1">
+            </div>
+          </div>
+          <div>
+            <label>📅 Exam Date</label>
+            <input id="mkExamDate" type="date" value="${esc(todayIst)}" style="margin:0">
+          </div>
+          <div>
+            <label style="color:#f87171">⏳ Auto-Delete Date (कब हटे?)</label>
+            <input id="mkAutoDelDate" type="date" value="${esc(defAutoDel)}" style="margin:0">
+          </div>
+          <div>
+            <label>✅ Objective Total Marks</label>
+            <input id="mkObjTotal" type="number" min="0" value="50" style="margin:0">
+          </div>
+          <div>
+            <label>✍️ Written / Sub Total Marks</label>
+            <input id="mkSubTotal" type="number" min="0" value="50" style="margin:0">
+          </div>
+        </div>
+      </div>
+
+      <div id="mkStuListWrap"></div>
+
+      <div class="card" style="margin-top:12px;border-color:rgba(16,185,129,.45);display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:.84rem">
+          <b>📤 Send Options (सिर्फ इस Class के छात्रों को):</b>
+          <label class="chk-row" style="margin:0;padding:4px 8px"><input type="checkbox" id="mkSendWa" checked><span>💬 WhatsApp</span></label>
+          <label class="chk-row" style="margin:0;padding:4px 8px"><input type="checkbox" id="mkSendMail" checked><span>📧 Email</span></label>
+          ${canPush ? '<label class="chk-row" style="margin:0;padding:4px 8px"><input type="checkbox" id="mkSendPush" checked><span>🔔 App Push</span></label>' : '<span class="tag lock">🔕 Push अनुमति बंद</span>'}
+        </div>
+        <div class="two">
+          <button type="button" class="btn" id="mkSaveBtn">💾 Marks Save करें (Database में)</button>
+          <button type="button" class="btn green" id="mkSendBtn">🚀 WhatsApp + Mail + Push भेजें</button>
+        </div>
+      </div>`;
+
+      const renderStuRows = () => {
+        const crs = $('#mkCourse', body).value;
+        const sess = $('#mkSession', body).value;
+        const objT = Math.max(0, Number($('#mkObjTotal', body).value) || 0);
+        const subT = Math.max(0, Number($('#mkSubTotal', body).value) || 0);
+        const list = allStudents.filter((s) => s.course === crs && (!sess || !s.sessionYear || s.sessionYear === sess));
+        const wrap = $('#mkStuListWrap', body);
+
+        if (!list.length) {
+          wrap.innerHTML = '<div class="empty"><big>🎓</big>इस Class / Session में कोई Active Student नहीं मिला।</div>';
+          return;
+        }
+        wrap.innerHTML = `<div class="mut" style="font-size:.78rem;margin-bottom:6px">कुल Active Students: <b>${list.length}</b> • Objective: <b>${objT}</b> + Written: <b>${subT}</b> = <b>${objT + subT}</b></div>` +
+          list.map((s, idx) => {
+            const d = draftEntries.get(s.id) || { objMarks: '', subMarks: '', mistakeNote: '' };
+            const got = (Number(d.objMarks) || 0) + (Number(d.subMarks) || 0);
+            const grand = objT + subT;
+            const wc = countWords(d.mistakeNote);
+            return `<div class="card" data-mk-stu="${esc(s.id)}" style="margin-bottom:8px;padding:10px 12px;--i:${idx}">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                <div>
+                  <b>${idx + 1}. ${esc(s.name)}</b> <span class="tag open">${esc(s.roll || '-')}</span> <span class="tag open">Active</span>
+                  <div class="mut" style="font-size:.76rem">पिता: ${esc(s.fatherName || '-')} • 📱 ${esc(s.phone || 'No Mobile')}${s.email ? ' • 📧 ' + esc(s.email) : ''}</div>
+                </div>
+                <span class="tag ${got > 0 ? 'open' : 'lock'} tabular-nums" data-mk-tot="${esc(s.id)}">Total: ${got} / ${grand}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:6px">
+                <div>
+                  <label style="font-size:.74rem">✅ Box 1: Objective (/${objT})</label>
+                  <input type="number" min="0" max="${objT || 999}" step="0.5" data-mk-obj="${esc(s.id)}" value="${esc(d.objMarks)}" placeholder="0 - ${objT}" style="margin:0">
+                </div>
+                <div>
+                  <label style="font-size:.74rem">✍️ Box 2: Written / Total (/${subT})</label>
+                  <input type="number" min="0" max="${subT || 999}" step="0.5" data-mk-sub="${esc(s.id)}" value="${esc(d.subMarks)}" placeholder="0 - ${subT}" style="margin:0">
+                </div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:.74rem;margin-bottom:3px">
+                  <label style="margin:0">📌 Box 3: क्या गलती है / सुधार नोट (2000 Words तक)</label>
+                  <span class="mut tabular-nums" data-mk-wc="${esc(s.id)}">${wc} / 2000 words</span>
+                </div>
+                <textarea rows="2" maxlength="15000" data-mk-note="${esc(s.id)}" placeholder="छात्र की गलती, कमजोर chapter या सुधार के लिए निर्देश लिखें..." style="margin:0">${esc(d.mistakeNote)}</textarea>
+              </div>
+            </div>`;
+          }).join('');
+
+        const syncRow = (sid) => {
+          const objEl = wrap.querySelector(`[data-mk-obj="${sid}"]`);
+          const subEl = wrap.querySelector(`[data-mk-sub="${sid}"]`);
+          const noteEl = wrap.querySelector(`[data-mk-note="${sid}"]`);
+          const objVal = objEl ? objEl.value : '';
+          const subVal = subEl ? subEl.value : '';
+          let noteVal = noteEl ? noteEl.value : '';
+          const words = noteVal.trim() ? noteVal.trim().split(/\s+/) : [];
+          if (words.length > 2000) {
+            noteVal = words.slice(0, 2000).join(' ');
+            if (noteEl) noteEl.value = noteVal;
+            toast('अधिकतम 2000 words की सीमा है', 'err');
+          }
+          draftEntries.set(sid, { objMarks: objVal, subMarks: subVal, mistakeNote: noteVal });
+          const totEl = wrap.querySelector(`[data-mk-tot="${sid}"]`);
+          if (totEl) totEl.textContent = `Total: ${(Number(objVal) || 0) + (Number(subVal) || 0)} / ${objT + subT}`;
+          const wcEl = wrap.querySelector(`[data-mk-wc="${sid}"]`);
+          if (wcEl) wcEl.textContent = `${countWords(noteVal)} / 2000 words`;
+        };
+        wrap.querySelectorAll('[data-mk-obj],[data-mk-sub],[data-mk-note]').forEach((el) => {
+          const sid = el.dataset.mkObj || el.dataset.mkSub || el.dataset.mkNote;
+          el.oninput = () => syncRow(sid);
+        });
+      };
+
+      const loadSheetIntoForm = (sh) => {
+        activeSheetId = sh ? sh.id : '';
+        $('#mkDelSheetBtn', body).style.display = sh ? 'inline-flex' : 'none';
+        draftEntries.clear();
+        if (sh) {
+          if ([...$('#mkCourse', body).options].some((o) => o.value === sh.course)) $('#mkCourse', body).value = sh.course;
+          if ([...$('#mkSession', body).options].some((o) => o.value === (sh.sessionYear || ''))) $('#mkSession', body).value = sh.sessionYear || '';
+          $('#mkSubject', body).value = sh.subject || '';
+          $('#mkSubSubject', body).value = sh.subSubject || '';
+          $('#mkUnitType', body).value = sh.unitType === 'UNIT' ? 'UNIT' : 'CHAPTER';
+          $('#mkUnitNo', body).value = sh.unitNo || '';
+          $('#mkExamDate', body).value = sh.examDate || todayIst;
+          $('#mkAutoDelDate', body).value = sh.autoDeleteDate || defAutoDel;
+          $('#mkObjTotal', body).value = String(sh.objTotal ?? 50);
+          $('#mkSubTotal', body).value = String(sh.subTotal ?? 50);
+          (sh.entries || []).forEach((e) => draftEntries.set(e.studentId, { objMarks: e.objMarks ?? '', subMarks: e.subMarks ?? '', mistakeNote: e.mistakeNote || '' }));
+        }
+        renderStuRows();
+      };
+
+      $('#mkSavedSel', body).onchange = (e) => {
+        const sh = savedSheets.find((x) => x.id === e.target.value) || null;
+        loadSheetIntoForm(sh);
+      };
+      $('#mkCourse', body).onchange = renderStuRows;
+      $('#mkSession', body).onchange = renderStuRows;
+      $('#mkObjTotal', body).oninput = renderStuRows;
+      $('#mkSubTotal', body).oninput = renderStuRows;
+
+      $('#mkDelSheetBtn', body).onclick = async () => {
+        if (!activeSheetId) return;
+        if (!confirm('क्या आप इस पुराने टेस्ट रिकॉर्ड को डिलीट करके नया टेस्ट बनाना चाहते हैं?')) return;
+        try {
+          const r = await api('/offline-marks/' + encodeURIComponent(activeSheetId), { method: 'DELETE' });
+          toast(r.message || 'डिलीट हो गया 🗑️', 'ok');
+          savedSheets = savedSheets.filter((x) => x.id !== activeSheetId);
+          activeSheetId = '';
+          paint();
+        } catch (er) { toast(er.message, 'err'); }
+      };
+
+      const doSave = async () => {
+        const crs = $('#mkCourse', body).value;
+        const sess = $('#mkSession', body).value;
+        const subj = ($('#mkSubject', body).value || '').trim();
+        if (!crs || !subj) throw new Error('Class और Subject दोनों ज़रूरी हैं');
+        const list = allStudents.filter((s) => s.course === crs && (!sess || !s.sessionYear || s.sessionYear === sess));
+        const entries = list.map((s) => {
+          const d = draftEntries.get(s.id) || { objMarks: '', subMarks: '', mistakeNote: '' };
+          return {
+            studentId: s.id,
+            roll: s.roll || '',
+            name: s.name || '',
+            fatherName: s.fatherName || '',
+            objMarks: d.objMarks,
+            subMarks: d.subMarks,
+            mistakeNote: d.mistakeNote
+          };
+        });
+        const r = await api('/offline-marks', {
+          method: 'POST',
+          body: {
+            id: activeSheetId || undefined,
+            course: crs,
+            sessionYear: sess,
+            subject: subj,
+            subSubject: ($('#mkSubSubject', body).value || '').trim(),
+            unitType: $('#mkUnitType', body).value,
+            unitNo: ($('#mkUnitNo', body).value || '').trim(),
+            examDate: $('#mkExamDate', body).value,
+            autoDeleteDate: $('#mkAutoDelDate', body).value,
+            objTotal: Number($('#mkObjTotal', body).value) || 0,
+            subTotal: Number($('#mkSubTotal', body).value) || 0,
+            entries
+          }
+        });
+        activeSheetId = r.sheet.id;
+        savedSheets = [r.sheet, ...savedSheets.filter((x) => x.id !== r.sheet.id)];
+        $('#mkDelSheetBtn', body).style.display = 'inline-flex';
+        return r;
+      };
+
+      $('#mkSaveBtn', body).onclick = async () => {
+        const b = $('#mkSaveBtn', body); b.disabled = true; b.textContent = '⏳ सेव हो रहा है...';
+        try {
+          const r = await doSave();
+          toast(r.message || 'Marks सेव हो गए ✅', 'ok');
+        } catch (er) { toast(er.message, 'err'); }
+        finally { b.disabled = false; b.textContent = '💾 Marks Save करें (Database में)'; }
+      };
+
+      $('#mkSendBtn', body).onclick = async () => {
+        const b = $('#mkSendBtn', body); b.disabled = true; b.textContent = '⏳ भेजा जा रहा है...';
+        try {
+          const saved = await doSave();
+          const r = await api('/offline-marks/' + encodeURIComponent(saved.sheet.id) + '/send', {
+            method: 'POST',
+            body: {
+              sendWa: Boolean($('#mkSendWa', body)?.checked),
+              sendEmail: Boolean($('#mkSendMail', body)?.checked),
+              sendPush: canPush && Boolean($('#mkSendPush', body)?.checked)
+            }
+          });
+          toast(r.message || 'Students को भेज दिया गया ✅', 'ok');
+        } catch (er) { toast(er.message, 'err'); }
+        finally { b.disabled = false; b.textContent = '🚀 WhatsApp + Mail + Push भेजें'; }
+      };
+
+      renderStuRows();
+    };
+
+    try { await loadAll(); paint(); }
+    catch (e) { body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  }
+
   async function vOmr(v) {
     v = v || $('#view');
     const desk = isDeskAdmin();
@@ -5300,6 +5683,8 @@ function openMcqBuilderModal() {
       { ico: '📚', t: 'E-Library & Series', d: 'PDF, नोट्स, सीरीज़ अपलोड व लॉक/अनलॉक', href: '#/library', ok: true },
       { ico: '🔔', t: 'Notification & Festival Wish', d: 'Push Notification, High Alert व त्योहार शुभकामनाएँ', href: '#/push', ok: isAdm || S.user.role === 'teacher' || hasPerm('push_send') },
       { ico: '🖨️', t: 'OMR Sheet Generator (A4)', d: 'Active students की नाम वाली OMR Sheet बनाएँ व PDF प्रिंट करें', href: '#/omr', ok: isAdm || S.user.role === 'director' || S.user.role === 'teacher' },
+      { ico: '📝', t: 'Test Marks & Mistake Sheet', d: 'Objective/Written अंक, 2000-word गलती नोट, Auto-Delete & Send', href: '#/marks', ok: isAdm || S.user.role === 'director' || S.user.role === 'teacher' },
+      { ico: '🏆', t: 'Result Check Portal', d: 'Roll No / Mobile / Name से Offline Test Result देखें', href: '#/result', ok: true },
       { ico: '💬', t: 'OpenWA & Class Alert', d: 'WhatsApp चैट, Due Reminder व Class ON/OFF', href: '#/openwa', ok: isAdm || S.user.role === 'director' },
       { ico: '⚙️', t: 'Setting (4 Tabs)', d: 'BHARTI Memory, Website, Slider व Index Showcase', href: '#/setting', ok: hasPerm('settings_site') },
       { ico: '🔗', t: 'Useful Links', d: 'छात्रों के लिए ज़रूरी बोर्ड व वेबसाइट लिंक', href: '#/links', ok: true },
@@ -8679,11 +9064,13 @@ Code: ${code}
         <div class="bar"><span></span></div>`;
       }
       if (location.hash.startsWith('#/student-update')) { renderPublicStudentUpdatePage(); }
+      else if (location.hash.startsWith('#/result')) { if (S.user) { shell(); go(); } else renderPublicResultChecker(false); }
       else if (S.user) { shell(); go(); } else home();
       setTimeout(() => { if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 350); } }, Math.max(0, 1400 - (Date.now() - t0)));
     } else {
       const s = $('#splash'); if (s) s.remove();
       if (location.hash.startsWith('#/student-update')) { renderPublicStudentUpdatePage(); }
+      else if (location.hash.startsWith('#/result')) { if (S.user) { shell(); go(); } else renderPublicResultChecker(false); }
       else if (S.user && wantsPortalRoute) { shell(); go(); }
       else websiteHome(true);
     }
