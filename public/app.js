@@ -95,6 +95,7 @@
     ['library', ic('book'), 'E-Library'],
     ['push', ic('bell'), 'Notify'],
     ['payments', ic('creditCard'), 'Bill'],
+    ['fees', ic('creditCard'), 'Class Fees'],
     ['links', ic('link'), 'Links'],
     ['sos', ic('lifeBuoy'), 'SOS'],
     ['setting', ic('settings'), 'Setting'],
@@ -115,10 +116,11 @@
   function getNavKeys(u) {
     if (!u) return [];
     if (u.role === 'student') return ['dash', 'library', 'payments', 'links', 'sos'];
-    if (u.role === 'admin') return ['dash', 'students', 'director', 'teacher', 'library', 'push', 'links', 'setting', 'menu'];
+    if (u.role === 'admin') return ['dash', 'students', 'fees', 'director', 'teacher', 'library', 'push', 'links', 'setting', 'menu'];
     if (u.role === 'director') {
       const keys = ['dash'];
       if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('access_grant')) keys.push('students');
+      if (hasPerm('students_view') || hasPerm('students_manage') || hasPerm('payments_view')) keys.push('fees');
       if (hasPerm('teachers_manage')) keys.push('teacher');
       keys.push('library');
       if (hasPerm('push_send')) keys.push('push');
@@ -375,12 +377,15 @@
       fld('fatherName', 'पिता का नाम' + (o.reqAll ? ' *' : ''), s.fatherName, 'text', `${reqExtra} maxlength="80"`) +
       fld('phone', o.optPhone ? 'मोबाइल नंबर (वैकल्पिक — 10 अंक)' : 'मोबाइल नंबर *', s.phone, 'tel', `${o.optPhone ? '' : 'required '}inputmode="numeric" maxlength="10" pattern="\\d{10}"`) +
       (o.noEmail ? '' : fld('email', o.lockEmail ? 'Verified Email (लॉक्ड)' : 'Email (वैकल्पिक)', s.email, 'email', o.lockEmail ? 'readonly' : '')) +
+      `<label>📅 Current Session / Batch Year${o.reqAll ? ' *' : ''}</label>
+     <select name="sessionYear" ${o.reqAll ? 'required' : ''}>
+       ${['2025-2026', '2026-2027', '2027-2028', '2028-2029'].map((yr) => `<option value="${yr}" ${(s.sessionYear || '2026-2027') === yr ? 'selected' : ''}>${yr}</option>`).join('')}
+     </select>` +
       `<label>Course / Class${o.reqAll ? ' *' : ''} (चुनें या टाइप करें)</label>
      <div class="course-ac-wrap">
        <input name="course" type="text" value="${esc(s.course || '')}" ${reqExtra} maxlength="100" autocomplete="off" placeholder="Class / Course चुनें या लिखें (जैसे BSEB Class 10th, ADCA)">
        <div class="course-ac-list"></div>
      </div>` +
-      (o.adminMeta ? fld('sessionYear', '📅 Session / Batch Year (जैसे 2026-2027)', s.sessionYear || '2026-2027', 'text', 'maxlength="30" placeholder="2026-2027"') : '') +
       `<label>पूरा पता${o.reqAll ? ' *' : ''}</label><textarea name="address" rows="2" maxlength="250" ${reqExtra} placeholder="गांव / मोहल्ला, शहर, पिनकोड">${esc(s.address)}</textarea>` +
       (o.adminMeta ? fld('admissionDate', '📅 Admission Date', s.admissionDate || String(s.createdAt || '').slice(0, 10) || new Date().toISOString().slice(0, 10), 'date') : '') +
       (o.pw ? fld('password', o.pw === 'opt' ? 'नया पासवर्ड (सिर्फ बदलना हो तो)' : (o.pw === 'otpOpt' ? 'नया पासवर्ड (वैकल्पिक, कम से कम 6 अक्षर)' : 'पासवर्ड * (कम से कम 6 अक्षर)'), '', 'password', (o.pw === 'opt' || o.pw === 'otpOpt') ? 'minlength="6"' : 'required minlength="6"') : '') +
@@ -1716,6 +1721,7 @@
       { ico: ic('home'), t: 'Dashboard (Desktop View)', d: 'चार्ट, आँकड़े, Enquiries और शॉर्टकट एक जगह', act: () => { location.hash = '#/dash'; go(); } },
       { sec: 'छात्र, स्टाफ और लाइब्रेरी' },
       { ico: ic('users'), t: 'Students & Fee/Due', d: 'नया एडमिशन, Roll No., बकाया फीस और Block/Unblock', act: () => { location.hash = '#/students'; go(); } },
+      { ico: ic('creditCard'), t: 'Class Fees & Reminder', d: 'Session/Class फीस सेट करें, Auto-Calc देखें, पेमेंट डालें व Reminder भेजें', act: () => { location.hash = '#/fees'; go(); } },
       ...(isAdm ? [{ ico: ic('shield'), t: 'Director Setting', d: 'Director जोड़ें और उनके 12 अधिकार चुनें', act: () => { location.hash = '#/director'; go(); } }] : []),
       ...(hasPerm('teachers_manage') ? [{ ico: ic('user'), t: 'Teacher Setting', d: 'Teacher जोड़ें, Contact Visibility व Push अनुमति', act: () => { location.hash = '#/teacher'; go(); } }] : []),
       { ico: ic('book'), t: 'E-Library & Series', d: 'PDF अपलोड, एडिट, लॉक/अनलॉक और डेली सीरीज़', act: () => { location.hash = '#/library'; go(); } },
@@ -1779,9 +1785,10 @@
     if (k === 'settings') k = 'setting';
     if (k === 'staff') k = S.user.role === 'admin' ? 'director' : 'teacher';
     const navKeys = getNavKeys(S.user);
-    const allowedExtra = ['library', 'push', 'director', 'teacher', 'setting', 'payments', 'links', 'sos', 'openwa', 'omr', 'marks', 'result', 'menu', 'profile'];
+    const allowedExtra = ['library', 'push', 'director', 'teacher', 'setting', 'payments', 'fees', 'links', 'sos', 'openwa', 'omr', 'marks', 'result', 'menu', 'profile'];
     if (!navKeys.includes(k) && !allowedExtra.includes(k) && !(k === 'students' && S.user.role !== 'student')) k = 'dash';
     if (k === 'openwa' && (!S.user || !['admin', 'director'].includes(S.user.role))) k = 'dash';
+    if (k === 'fees' && (!S.user || !['admin', 'director'].includes(S.user.role))) k = 'dash';
     if ((k === 'omr' || k === 'marks') && (!S.user || !['admin', 'director', 'teacher'].includes(S.user.role))) k = 'dash';
     if (k === 'director' && (!S.user || S.user.role !== 'admin')) k = 'dash';
     if (k === 'teacher' && !hasPerm('teachers_manage')) k = 'dash';
@@ -1801,6 +1808,7 @@
       links: vLinks,
       setting: vSetting,
       payments: vPayments,
+      fees: vFees,
       sos: vSos,
       openwa: vOpenWa,
       omr: vOmr,
@@ -1986,8 +1994,11 @@
     const bg = isPaid ? 'rgba(52,211,153,.18);color:var(--ok)' : (isCanc ? 'rgba(248,113,113,.18);color:var(--bad)' : 'rgba(245,197,66,.16);color:var(--gold)');
     const ico = isPaid ? '✅' : (isCanc ? '❌' : '⏳');
     const tagCls = isPaid ? 'open' : (isCanc ? 'off' : 'lock');
-    const tagLbl = isPaid ? 'Paid' : (isCanc ? 'Cancelled' : 'Pending');
-    return `<div class="row" style="cursor:default;--i:${i}"><div class="av" style="background:${bg}">${ico}</div><div class="tx"><b>${esc(p.userName || 'Student')} • ₹${esc(p.amount)}</b><small>${esc(p.title || p.kind)}${p.paymentId ? ' • ' + esc(p.paymentId) : ''} • ${fmt(p.paidAt || p.cancelledAt || p.createdAt)}</small></div><span class="tag ${tagCls}">${tagLbl}</span></div>`;
+    const tagLbl = isPaid ? 'Paid' : (isCanc ? 'Cancelled' : (p.isManualSubmission ? 'Pending Verify' : 'Pending'));
+    const modeInfo = p.paymentMode ? ` • <b>${esc(p.paymentMode)}</b>` : '';
+    const paidToInfo = p.paidToName ? ` • Paid To: <b>${esc(p.paidToName)}</b>` : '';
+    const byInfo = p.recordedBy ? ` • By: ${esc(p.recordedBy)}` : '';
+    return `<div class="row" style="cursor:default;--i:${i}"><div class="av" style="background:${bg}">${ico}</div><div class="tx"><b>${esc(p.userName || 'Student')} • ₹${esc(p.amount)}</b><small>${esc(p.title || p.kind)}${modeInfo}${paidToInfo}${byInfo}${p.paymentId ? ' • ' + esc(p.paymentId) : ''} • ${fmt(p.paidAt || p.cancelledAt || p.createdAt)}</small></div><span class="tag ${tagCls}">${tagLbl}</span></div>`;
   };
 
   function openStudentHelpSheet() {
@@ -3436,14 +3447,16 @@ function openMcqBuilderModal() {
     v.innerHTML = `<div class="page"><h2>${greetTxt}</h2>${skel}</div>`;
     const loadDash = async () => {
       if (u.role === 'student') {
-        const [lib, ser, liveSt, mcqRes, ntfRes] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null })), api('/mcq/tests').catch(() => ({ tests: [] })), api('/notifications/my').catch(() => ({ notifications: [], todayClassOff: [] }))]);
+        const [lib, ser, liveSt, mcqRes, ntfRes, cfRes] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null })), api('/mcq/tests').catch(() => ({ tests: [] })), api('/notifications/my').catch(() => ({ notifications: [], todayClassOff: [] })), api('/class-fees').catch(() => ({ rules: [] }))]);
         const liveNow = liveSt && liveSt.live;
         const mcqTests = (mcqRes && mcqRes.tests) || [];
+        const classFeeRules = (cfRes && Array.isArray(cfRes.rules)) ? cfRes.rules : [];
         const todayClassOff = (ntfRes && Array.isArray(ntfRes.todayClassOff)) ? ntfRes.todayClassOff : [];
         const todayHighAlerts = ((ntfRes && Array.isArray(ntfRes.notifications)) ? ntfRes.notifications : []).filter((n) => n.isHighAlert);
         const allSeries = ser.series || [];
         const allBooks = lib.items || [];
-        const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
+        const fs = S.user.feeSummary || {};
+        const due = Math.max(0, Number(fs.effectiveDue !== undefined ? fs.effectiveDue : S.user.offlineDueFee) || 0);
         const autoNotices = (Array.isArray(S.user.autoNotices) ? S.user.autoNotices : []).filter((n) => isTodayIst(n.createdAt));
         const missingPhone = !/^\d{10}$/.test(String(S.user.phone || '').replace(/\D/g, ''));
         const missingEmail = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(S.user.email || '').trim());
@@ -3534,16 +3547,50 @@ function openMcqBuilderModal() {
           </div>` : ''}
         `;
 
+        const allCoursesList = [...new Set([...COURSE_LIST, ...classFeeRules.map((r) => String(r.course || '').trim()).filter(Boolean), ...(S.user.course ? [S.user.course] : [])])];
+        const allClassesCardsHtml = allCoursesList.map((crs) => {
+          const isMine = String(S.user.course || '').trim().toLowerCase() === crs.toLowerCase();
+          const rule = classFeeRules.find((r) => String(r.course || '').trim().toLowerCase() === crs.toLowerCase() && String(r.sessionYear || '').trim().toLowerCase() === String(S.user.sessionYear || '').trim().toLowerCase())
+            || classFeeRules.find((r) => String(r.course || '').trim().toLowerCase() === crs.toLowerCase());
+          return `<div class="card" style="margin:0;padding:12px;border-color:${isMine ? '#34d399' : '#e2e8f0'};background:${isMine ? '#ecfdf5' : '#ffffff'}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+              <div style="min-width:0">
+                <b style="font-size:.92rem;color:#0f172a;display:block">${esc(crs)}</b>
+                <div class="mut" style="font-size:.75rem;margin-top:2px">
+                  ${rule ? `💰 Monthly Fee: <b style="color:#047857">₹${rule.monthlyFee}/month</b> (${esc(rule.sessionYear || S.user.sessionYear || '2026-2027')})` : '📚 BBCC Coaching Course'}
+                </div>
+              </div>
+              ${isMine
+                ? '<span class="tag open" style="flex:none">✅ Joined</span>'
+                : `<button type="button" class="btn ghost sm" data-stu-allcls-enq="${esc(crs)}" style="flex:none">📝 Join / Query</button>`}
+            </div>
+          </div>`;
+        }).join('');
+
         v.innerHTML = `<div class="page">
         <div class="stu-tpl-greet" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
           <div style="min-width:0">
             <small>Welcome back,</small>
             <h1 class="stu-name-anim">${esc(S.user.name || 'Student')}</h1>
-            <div class="mut" style="font-size:.78rem;margin-top:2px">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}</div>
+            <div class="mut" style="font-size:.78rem;margin-top:2px">${esc(S.user.roll || 'Student')} • ${esc(S.user.course || 'BBCC')}${S.user.sessionYear ? ' (' + esc(S.user.sessionYear) + ')' : ''}</div>
           </div>
           <img src="${esc(site.logoUrl || '/icons/icon-192.png')}" alt="BBCC Logo" style="width:52px;height:52px;border-radius:14px;object-fit:cover;border:2px solid #f59e0b;box-shadow:0 4px 12px rgba(245,158,11,.25);flex:none" onerror="this.src='/icons/icon-192.png'">
         </div>
 
+        <div style="display:flex;gap:8px;margin-bottom:12px">
+          <button type="button" class="btn sm" id="stuTabHomeBtn" style="flex:1">🏠 Home</button>
+          <button type="button" class="btn ghost sm" id="stuTabAllClsBtn" style="flex:1">🎓 All Classes (${allCoursesList.length})</button>
+        </div>
+
+        <div id="stuAllClassesPane" style="display:none">
+          <div class="card" style="border-color:#c7d2fe;background:#eef2ff;margin-bottom:10px">
+            <h3 style="margin:0 0 4px;color:#1e40af">🎓 सभी Classes &amp; Courses (Session: ${esc(S.user.sessionYear || '2026-2027')})</h3>
+            <div class="mut" style="font-size:.78rem">आपकी वर्तमान क्लास: <b>${esc(S.user.course || '-')}</b> • Admission Date: <b>${esc(fs.admissionDate || S.user.admissionDate || '-')}</b></div>
+          </div>
+          <div style="display:grid;gap:8px;margin-bottom:14px">${allClassesCardsHtml}</div>
+        </div>
+
+        <div id="stuHomeMainPane">
         ${stuSliderHtml}
         ${topNoticesHtml}
 
@@ -3602,13 +3649,17 @@ function openMcqBuilderModal() {
           }).join('')}
         </div>` : ''}
 
-        ${due > 0 ? `<div class="card" style="border-color:#fca5a5;margin-top:8px;--i:1">
+        ${(due > 0 || fs.hasRule) ? `<div class="card" style="border-color:${due > 0 ? '#fca5a5' : '#6ee7b7'};margin-top:8px;--i:1">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div>
-              <h3 style="margin:0 0 2px;color:#b91c1c">₹ बकाया फीस (${esc(S.user.name || 'Student')}): <span class="tabular-nums">-₹${due}</span></h3>
+              <h3 style="margin:0 0 4px;color:${due > 0 ? '#b91c1c' : '#047857'}">${due > 0 ? `₹ बकाया फीस (${esc(S.user.name || 'Student')}): <span class="tabular-nums">-₹${due}</span>` : '✅ आपकी फीस अपडेट है (₹0 बकाया)'}</h3>
+              ${fs.hasRule ? `<div class="mut" style="font-size:.76rem">📅 Admission: <b>${esc(fs.admissionDate)}</b> • ₹${fs.monthlyFee}/माह × ${fs.monthsElapsed} माह = <b>₹${fs.totalAccrued}</b> • जमा: <b style="color:#047857">₹${fs.totalPaid}</b></div>` : ''}
               ${S.user.offlineDueNote ? `<div class="mut">${esc(S.user.offlineDueNote)}</div>` : ''}
             </div>
-            <button type="button" class="btn sm" id="btnPayDueFee">💳 Pay ₹${due}</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${due > 0 ? `<button type="button" class="btn sm" id="btnPayDueFee">💳 Pay ₹${due}</button>` : ''}
+              <button type="button" class="btn ghost sm" id="btnStuManualPayHome">💵 Manual Payment</button>
+            </div>
           </div>
         </div>` : ''}
 
@@ -3627,7 +3678,41 @@ function openMcqBuilderModal() {
             <button type="button" class="btn sm" id="btnSaveQuickEmail">📧 सेव करें</button>
           </div>
         </div>` : ''}
+        </div>
       </div>`;
+        if ($('#stuTabHomeBtn') && $('#stuTabAllClsBtn')) {
+          $('#stuTabHomeBtn').onclick = () => {
+            $('#stuHomeMainPane').style.display = '';
+            $('#stuAllClassesPane').style.display = 'none';
+            $('#stuTabHomeBtn').className = 'btn sm';
+            $('#stuTabAllClsBtn').className = 'btn ghost sm';
+          };
+          $('#stuTabAllClsBtn').onclick = () => {
+            $('#stuHomeMainPane').style.display = 'none';
+            $('#stuAllClassesPane').style.display = '';
+            $('#stuTabAllClsBtn').className = 'btn sm';
+            $('#stuTabHomeBtn').className = 'btn ghost sm';
+          };
+        }
+        v.querySelectorAll('[data-stu-allcls-enq]').forEach((b) => {
+          b.onclick = () => {
+            const crs = b.dataset.stuAllclsEnq;
+            const ov = sheet(`<h3>📝 Class Join / Enquiry — ${esc(crs)}</h3><form>
+              <input type="hidden" name="name" value="${esc(S.user.name || '')}">
+              <input type="hidden" name="phone" value="${esc(S.user.phone || '')}">
+              <input type="hidden" name="studentClass" value="${esc(crs)}">
+              <label>संदेश (Message)</label>
+              <textarea name="message" rows="3" required>मैं ${esc(crs)} (Session: ${esc(S.user.sessionYear || '2026-2027')}) में एडमिशन / बैच जोड़ने के बारे में जानकारी चाहता हूँ।</textarea>
+              <button type="submit" class="btn block">📩 Request भेजें</button>
+            </form>`);
+            onForm(ov, async (d) => {
+              await api('/enquiries', { method: 'POST', body: d });
+              ov.close();
+              toast('आपकी Request Admin/Director को भेज दी गई है ✅', 'ok');
+            });
+          };
+        });
+        if ($('#btnStuManualPayHome')) $('#btnStuManualPayHome').onclick = () => openStudentManualFeeSheet(() => loadDash());
         if ($('#stuHomeFilterBtn')) $('#stuHomeFilterBtn').onclick = () => { location.hash = '#/library'; go(); };
         if ($('#stuSlideDueCard')) $('#stuSlideDueCard').onclick = () => payAndUnlock('due_fee', null, () => go());
         if ($('#stuSlideReferCard')) $('#stuSlideReferCard').onclick = () => openReferGiftPopup();
@@ -3794,6 +3879,7 @@ function openMcqBuilderModal() {
             </div>
             <div style="display:flex;gap:7px;flex-wrap:wrap">
               <a class="btn sm" href="#/students" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff">${ic('users', 'sm')} Students (Excel)</a>
+              <a class="btn sm" href="#/fees" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff">${ic('creditCard', 'sm')} Class Fees</a>
               <a class="btn sm" href="#/marks" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff">${ic('clipboard', 'sm')} Marks Sheet</a>
               <a class="btn sm owa-btn" href="#/openwa">${ic('message', 'sm')} OpenWA Hub</a>
             </div>
@@ -4276,28 +4362,322 @@ function openMcqBuilderModal() {
     const loadPay = async () => {
       const res = await api('/payments/my');
       const pays = res.payments || [];
-      const due = Math.max(0, Number(S.user.offlineDueFee) || 0);
+      const meRes = await api('/me').catch(() => null);
+      if (meRes && meRes.user) S.user = meRes.user;
+      const fs = S.user.feeSummary || {};
+      const due = Math.max(0, Number(fs.effectiveDue !== undefined ? fs.effectiveDue : S.user.offlineDueFee) || 0);
       const totalPaid = pays.filter((p) => p.status === 'paid').reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
       const notices = Array.isArray(S.user.autoNotices) ? S.user.autoNotices : [];
       v.innerHTML = `<div class="page">
       <h2>💳 मेरी Transactions (Payment History)</h2>
-      ${due > 0 ? `<div class="card" style="border-color:rgba(248,113,113,.5);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <div><b>💰 बकाया ऑफ़लाइन फीस: ₹${due}</b>${S.user.offlineDueNote ? `<div class="mut">${esc(S.user.offlineDueNote)}</div>` : ''}</div>
-        <button type="button" class="btn sm" id="btnTabPayDue">💳 ₹${due} Pay करें</button>
-      </div>` : ''}
+      <div class="card" style="border-color:${due > 0 ? '#fca5a5' : '#6ee7b7'};display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div>
+          <b style="color:${due > 0 ? '#b91c1c' : '#047857'}">${due > 0 ? `💰 बकाया कोचिंग फीस: ₹${due}` : '✅ आपकी फीस अपडेट है (₹0 बकाया)'}</b>
+          ${fs.hasRule ? `<div class="mut" style="font-size:.76rem;margin-top:2px">📅 Admission: <b>${esc(fs.admissionDate)}</b> • ₹${fs.monthlyFee}/माह × ${fs.monthsElapsed} माह = <b>₹${fs.totalAccrued}</b> • जमा: <b style="color:#047857">₹${fs.totalPaid}</b></div>` : ''}
+          ${S.user.offlineDueNote ? `<div class="mut">${esc(S.user.offlineDueNote)}</div>` : ''}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${due > 0 ? `<button type="button" class="btn sm" id="btnTabPayDue">💳 ₹${due} Online Pay</button>` : ''}
+          <button type="button" class="btn ghost sm" id="btnTabManualPay">💵 Manual Fee Payment</button>
+        </div>
+      </div>
       <div class="grid" style="margin-bottom:14px">
         <div class="stat"><b style="font-size:1.45rem">${pays.filter((p) => p.status === 'paid').length}</b><small>✅ सफल पेमेंट</small></div>
         <div class="stat"><b style="font-size:1.45rem">₹${totalPaid}</b><small>💰 कुल भुगतान</small></div>
       </div>
-      ${notices.length ? `<div class="card" style="border-color:rgba(52,211,153,.45)"><h3>🧾 Verified Payment Notices</h3>${notices.slice(0, 6).map((n) => `<div style="padding:7px 9px;border-radius:10px;background:rgba(0,0,0,.22);margin-bottom:6px;font-size:.83rem"><b>✅ ₹${esc(n.amount)} — ${esc(n.title)}</b><div class="mut" style="font-size:.74rem">Payment ID: ${esc(n.paymentId || '-')} • ${fmt(n.createdAt)}</div></div>`).join('')}</div>` : ''}
+      ${notices.length ? `<div class="card" style="border-color:rgba(52,211,153,.45)"><h3>🧾 Verified Payment Notices</h3>${notices.slice(0, 6).map((n) => `<div style="padding:7px 9px;border-radius:10px;background:rgba(0,0,0,.04);border:1px solid #e2e8f0;margin-bottom:6px;font-size:.83rem"><b>✅ ₹${esc(n.amount)} — ${esc(n.title)}</b><div class="mut" style="font-size:.74rem">Payment ID: ${esc(n.paymentId || '-')} • ${fmt(n.createdAt)}</div></div>`).join('')}</div>` : ''}
       <h3>📜 सिर्फ आपके द्वारा किए गए लेन-देन (${pays.length})</h3>
-      ${pays.length ? pays.map(payRow).join('') : '<div class="empty"><big>💳</big>आपने अभी तक कोई ऑनलाइन पेमेंट नहीं किया है।</div>'}
+      ${pays.length ? pays.map(payRow).join('') : '<div class="empty"><big>💳</big>आपने अभी तक कोई पेमेंट नहीं किया है।</div>'}
     </div>`;
       if ($('#btnTabPayDue')) $('#btnTabPayDue').onclick = () => payAndUnlock('due_fee', null, () => loadPay());
+      if ($('#btnTabManualPay')) $('#btnTabManualPay').onclick = () => openStudentManualFeeSheet(() => loadPay());
     };
     try {
       await loadPay();
       window.__reloadActiveView = () => loadPay().catch(() => { });
+    } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  }
+
+  function openStudentManualFeeSheet(onDone) {
+    const fs = (S.user && S.user.feeSummary) || {};
+    const defDue = Math.max(0, Number(fs.effectiveDue !== undefined ? fs.effectiveDue : S.user.offlineDueFee) || 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const ov = sheet(`<h3>💵 Manual Fee Payment Submit करें</h3>
+      <p class="mut" style="font-size:.78rem">अगर आपने Cash या UPI से किसी सर/ऑफ़िस में फीस जमा की है तो विवरण भरें — Admin/Director के Verify करते ही आपके Bill में जुड़ जाएगा।</p>
+      <form>
+        <label>💰 भुगतान राशि (₹) *</label>
+        <input name="amount" type="number" min="1" required value="${defDue > 0 ? defDue : ''}" placeholder="जैसे: 500">
+        <label>💳 भुगतान माध्यम (Payment Mode) *</label>
+        <select name="paymentMode" required><option value="Cash">💵 Cash (नकद)</option><option value="Online">📱 Online / UPI</option></select>
+        <label>🤝 किसको दिया (Paid To Name) *</label>
+        <input name="paidToName" type="text" required maxlength="100" placeholder="जैसे: Santosh Sir / Office Counter">
+        <label>📅 भुगतान की तारीख *</label>
+        <input name="paidDate" type="date" required value="${today}">
+        <label>📝 विवरण / महीना / UTR (वैकल्पिक)</label>
+        <input name="note" type="text" maxlength="200" placeholder="जैसे: Jan 2027 Fee / UPI Ref 12345">
+        <button type="submit" class="btn block">📤 Verify के लिए भेजें</button>
+      </form>`);
+    onForm(ov, async (d) => {
+      const r = await api('/fees/student-manual-payment', { method: 'POST', body: d });
+      ov.close();
+      toast(r.message || 'Manual Payment सबमिट हो गया ✅', 'ok');
+      if (onDone) onDone();
+    });
+  }
+
+  function openRecordFeePaymentSheet(student, onDone) {
+    if (!student) return;
+    const fs = student.feeSummary || {};
+    const defDue = Math.max(0, Number(fs.effectiveDue !== undefined ? fs.effectiveDue : student.offlineDueFee) || 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const ov = sheet(`<h3>💳 फीस भुगतान दर्ज करें — ${esc(student.name)}</h3>
+      <p class="mut" style="font-size:.78rem">${esc(student.roll || '')} • ${esc(student.course || '')} (${esc(student.sessionYear || '')}) • बकाया: <b style="color:#b91c1c">₹${defDue}</b></p>
+      <form>
+        <input type="hidden" name="userId" value="${esc(student.id)}">
+        <label>💰 जमा की गई राशि (₹) *</label>
+        <input name="amount" type="number" min="1" required value="${defDue > 0 ? defDue : ''}" placeholder="जैसे: 500">
+        <label>💳 भुगतान माध्यम (Payment Mode) *</label>
+        <select name="paymentMode" required><option value="Cash">💵 Cash (नकद)</option><option value="Online">📱 Online / UPI</option></select>
+        <label>🤝 किसको दिया / किसने प्राप्त किया (Name) *</label>
+        <input name="paidToName" type="text" required maxlength="100" value="${esc((S.user && S.user.name) || '')}" placeholder="जैसे: Santosh Sir">
+        <label>📅 भुगतान की तारीख *</label>
+        <input name="paidDate" type="date" required value="${today}">
+        <label>📝 महीना / विवरण (वैकल्पिक)</label>
+        <input name="note" type="text" maxlength="200" placeholder="जैसे: Jan 2027 Monthly Fee">
+        <button type="submit" class="btn block">✅ भुगतान सेव करें व रसीद भेजें</button>
+      </form>`);
+    onForm(ov, async (d) => {
+      await api('/fees/record-payment', { method: 'POST', body: d });
+      ov.close();
+      toast('फीस भुगतान सेव हो गया व Student Transactions अपडेट हो गया ✅', 'ok');
+      if (onDone) onDone();
+    });
+  }
+
+  async function vFees(v) {
+    v = v || $('#view');
+    const desk = isDeskAdmin();
+    const canManage = hasPerm('students_manage');
+    v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">${staffTopbarHtml('💰 Class Fees &amp; Fee Reminder', 'Session व Class के अनुसार मासिक फीस सेट करें, Admission Date से Auto-Calculation देखें, पेमेंट दर्ज करें व Reminder भेजें', '<a class="btn ghost sm" href="#/students">🎓 Students</a><a class="btn ghost sm" href="#/dash">← Dashboard</a>')}${skel}</div>`;
+    let state = { rules: [], students: [], pendingManualPayments: [] };
+    const loadFees = async () => {
+      state = await api('/fees/ledger');
+      const rules = state.rules || [];
+      const students = state.students || [];
+      const pending = state.pendingManualPayments || [];
+      const sessions = [...new Set(['2025-2026', '2026-2027', '2027-2028', '2028-2029', ...students.map((s) => String(s.sessionYear || '').trim()).filter(Boolean)])];
+      const courses = [...new Set([...COURSE_LIST, ...students.map((s) => String(s.course || '').trim()).filter(Boolean)])];
+      const totalCalculatedDue = students.reduce((acc, s) => acc + Math.max(0, Number(s.feeSummary?.effectiveDue || 0)), 0);
+      const totalCollected = students.reduce((acc, s) => acc + Math.max(0, Number(s.feeSummary?.totalPaid || 0)), 0);
+      const today = new Date().toISOString().slice(0, 10);
+
+      v.innerHTML = `<div class="page${desk ? ' dash-desktop' : ''}">
+        ${staffTopbarHtml('💰 Class Fees &amp; Fee Reminder', 'Admission Date से हर महीने ऑटोमैटिक फीस कैलकुलेशन, पेमेंट एंट्री व रिमाइंडर', '<a class="btn ghost sm" href="#/students">🎓 Students</a><a class="btn ghost sm" href="#/dash">← Dashboard</a>')}
+        <div class="grid g4" style="margin-bottom:12px">
+          <div class="stat"><b class="tabular-nums">${rules.length}</b><small>📚 Class Fee Rules</small></div>
+          <div class="stat"><b class="tabular-nums" style="color:#047857">₹${totalCollected.toLocaleString('en-IN')}</b><small>✅ कुल Fee जमा</small></div>
+          <div class="stat"><b class="tabular-nums" style="color:#b91c1c">₹${totalCalculatedDue.toLocaleString('en-IN')}</b><small>⚠️ कुल बकाया (Auto)</small></div>
+          <div class="stat"><b class="tabular-nums" style="color:#b45309">${pending.length}</b><small>⏳ Pending Manual Verify</small></div>
+        </div>
+
+        ${pending.length ? `<div class="card" style="border-color:#f59e0b;background:#fffbeb;margin-bottom:12px">
+          <h3 style="margin:0 0 8px;color:#92400e">⏳ Student Manual Fee Verification (${pending.length})</h3>
+          <div style="display:grid;gap:8px">${pending.map((p) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 11px;border-radius:10px;background:#ffffff;border:1px solid #fcd34d">
+            <div style="min-width:0">
+              <b>${esc(p.userName || 'Student')} (${esc(p.userRoll || '-')}) — ₹${esc(p.amount)} (${esc(p.paymentMode || 'Cash')})</b>
+              <div class="mut" style="font-size:.76rem">🤝 Paid To: <b>${esc(p.paidToName || '-')}</b> • 📝 ${esc(p.title || '-')} • 📅 ${fmt(p.paidAt || p.createdAt)}</div>
+            </div>
+            ${canManage ? `<div style="display:flex;gap:6px">
+              <button type="button" class="btn sm" data-mfee-ok="${esc(p.id)}" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff">✅ Approve</button>
+              <button type="button" class="btn red sm" data-mfee-no="${esc(p.id)}">❌ Reject</button>
+            </div>` : '<span class="tag lock">Pending</span>'}
+          </div>`).join('')}</div>
+        </div>` : ''}
+
+        ${canManage ? `<div class="two" style="margin-bottom:12px;align-items:start">
+          <div class="card" style="margin:0">
+            <h3 style="margin:0 0 8px">⚙️ Session &amp; Class Monthly Fee सेट करें</h3>
+            <form id="cfRuleForm">
+              <label>📅 Session चुनें *</label>
+              <select name="sessionYear" required>${sessions.map((yr) => `<option value="${esc(yr)}" ${yr === '2026-2027' ? 'selected' : ''}>${esc(yr)}</option>`).join('')}</select>
+              <label>📚 Class / Course चुनें *</label>
+              <select name="course" required>${courses.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
+              <label>💰 मासिक फीस (Monthly Fee ₹) *</label>
+              <input name="monthlyFee" type="number" min="1" required placeholder="जैसे: 500">
+              <button type="submit" class="btn block">💾 Class Fee सेव करें</button>
+            </form>
+            ${rules.length ? `<div style="margin-top:10px;display:grid;gap:6px;max-height:220px;overflow-y:auto">
+              ${rules.map((r) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:.8rem">
+                <div><b>${esc(r.course)}</b> <span class="mut">(${esc(r.sessionYear)})</span></div>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <b style="color:#047857">₹${r.monthlyFee}/mo</b>
+                  <button type="button" class="btn red sm" data-del-cf="${esc(r.id)}" style="padding:3px 8px">🗑️</button>
+                </div>
+              </div>`).join('')}
+            </div>` : ''}
+          </div>
+
+          <div class="card" style="margin:0">
+            <h3 style="margin:0 0 8px">💳 Student Fee Payment दर्ज करें</h3>
+            <form id="cfRecPayForm">
+              <label>🎓 Student चुनें *</label>
+              <select name="userId" required>
+                <option value="">-- Student चुनें --</option>
+                ${students.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.roll || '-')}) — ${esc(s.course || '-')} [Due ₹${s.feeSummary?.effectiveDue || 0}]</option>`).join('')}
+              </select>
+              <div class="two">
+                <div><label>💰 राशि (₹) *</label><input name="amount" type="number" min="1" required placeholder="500"></div>
+                <div><label>💳 माध्यम (Mode) *</label><select name="paymentMode" required><option value="Cash">💵 Cash</option><option value="Online">📱 Online</option></select></div>
+              </div>
+              <div class="two">
+                <div><label>🤝 किसको दिया / प्राप्तकर्ता नाम *</label><input name="paidToName" type="text" required maxlength="100" value="${esc((S.user && S.user.name) || '')}" placeholder="Santosh Sir"></div>
+                <div><label>📅 तारीख *</label><input name="paidDate" type="date" required value="${today}"></div>
+              </div>
+              <label>📝 विवरण / महीना (वैकल्पिक)</label>
+              <input name="note" type="text" maxlength="200" placeholder="जैसे: Jan 2027 Fee">
+              <button type="submit" class="btn block">✅ Payment Save करें</button>
+            </form>
+          </div>
+        </div>` : ''}
+
+        <div class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <h3 style="margin:0">📊 Student Fee Ledger (Admission Date Auto-Calculation)</h3>
+            ${canManage ? '<button type="button" class="btn sm" id="btnFeesBulkRemind">📢 Filtered Due को Reminder भेजें (WA + Push)</button>' : ''}
+          </div>
+          <div class="stu-filter-bar" style="margin-bottom:10px">
+            <div class="search" style="margin:0"><input id="feeQ" style="margin:0" placeholder="🔍 नाम, Roll या मोबाइल खोजें..."></div>
+            <select id="feeSesFilter" style="margin:0"><option value="">📅 सभी Session</option>${sessions.map((yr) => `<option value="${esc(yr)}">${esc(yr)}</option>`).join('')}</select>
+            <select id="feeClsFilter" style="margin:0"><option value="">📚 सभी Class</option>${courses.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
+            <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;cursor:pointer;margin:0"><input type="checkbox" id="feeDueOnly" style="width:auto;margin:0"> सिर्फ Due दिखाएं</label>
+          </div>
+          <div id="feeLedgerBox"></div>
+        </div>
+      </div>`;
+
+      bindLeftDrawerBtns(v);
+      const drawLedger = () => {
+        const q = ($('#feeQ')?.value || '').trim().toLowerCase();
+        const ses = ($('#feeSesFilter')?.value || '').trim();
+        const cls = ($('#feeClsFilter')?.value || '').trim();
+        const dueOnly = Boolean($('#feeDueOnly')?.checked);
+        const flt = students.filter((s) => {
+          if (ses && String(s.sessionYear || '').trim() !== ses) return false;
+          if (cls && String(s.course || '').trim() !== cls) return false;
+          if (dueOnly && (s.feeSummary?.effectiveDue || 0) <= 0) return false;
+          if (q && ![s.name, s.roll, s.phone, s.course].join(' ').toLowerCase().includes(q)) return false;
+          return true;
+        });
+        const box = $('#feeLedgerBox');
+        if (!box) return;
+        if (!flt.length) {
+          box.innerHTML = '<div class="empty"><big>💰</big>कोई Student रिकॉर्ड नहीं मिला</div>';
+          return;
+        }
+        box.innerHTML = `<div class="excel-wrap"><table class="excel-tbl">
+          <thead><tr>
+            <th>Student</th><th>Session &amp; Class</th><th>Admission Date</th><th>Monthly Fee</th><th>Months</th><th>Total Accrued</th><th>Total Paid</th><th>Current Due</th><th>Actions</th>
+          </tr></thead>
+          <tbody>${flt.map((s) => {
+            const f = s.feeSummary || {};
+            const dueAmt = Number(f.effectiveDue || 0);
+            return `<tr>
+              <td><b>${esc(s.name)}</b><div class="mut" style="font-size:.72rem">${esc(s.roll || '-')}</div></td>
+              <td>${esc(s.course || '-')}<div class="mut" style="font-size:.72rem">${esc(s.sessionYear || '-')}</div></td>
+              <td>${esc(f.admissionDate || '-')}</td>
+              <td class="tabular-nums">${f.hasRule ? `₹${f.monthlyFee}/mo` : '<span class="mut">Not Set</span>'}</td>
+              <td class="tabular-nums">${f.hasRule ? `${f.monthsElapsed} mo` : '-'}</td>
+              <td class="tabular-nums">${f.hasRule ? `₹${f.totalAccrued}` : '-'}</td>
+              <td class="tabular-nums" style="color:#047857;font-weight:700">₹${f.totalPaid || 0}</td>
+              <td class="tabular-nums" style="color:${dueAmt > 0 ? '#b91c1c' : '#047857'};font-weight:800">₹${dueAmt}</td>
+              <td class="act-cell">
+                ${canManage ? `<button type="button" class="act-btn" data-fee-pay="${esc(s.id)}" title="Record Payment">💵 Pay</button>` : ''}
+                <button type="button" class="act-btn" data-fee-tx="${esc(s.id)}" title="Transactions">📜 Tx</button>
+                ${canManage && dueAmt > 0 ? `<button type="button" class="act-btn" data-fee-rem="${esc(s.id)}" title="Send Reminder">📢</button>` : ''}
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>`;
+
+        box.querySelectorAll('[data-fee-pay]').forEach((b) => {
+          b.onclick = () => openRecordFeePaymentSheet(students.find((x) => x.id === b.dataset.feePay), () => loadFees());
+        });
+        box.querySelectorAll('[data-fee-tx]').forEach((b) => {
+          b.onclick = async () => {
+            const stu = students.find((x) => x.id === b.dataset.feeTx);
+            if (!stu) return;
+            const pv = sheet(`<h3>💳 Transactions — ${esc(stu.name)} (${esc(stu.roll || '')})</h3><div id="stuPayBox">${skel}</div>`);
+            try {
+              const r = await api('/payments?userId=' + encodeURIComponent(stu.id));
+              const list = r.payments || [];
+              $('#stuPayBox', pv).innerHTML = list.length ? list.map(payRow).join('') : '<div class="empty"><big>💳</big>कोई Transaction नहीं मिला।</div>';
+            } catch (e) { $('#stuPayBox', pv).innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+          };
+        });
+        box.querySelectorAll('[data-fee-rem]').forEach((b) => {
+          b.onclick = async () => {
+            b.disabled = true;
+            try {
+              const r = await api('/fees/remind', { method: 'POST', body: { userId: b.dataset.feeRem } });
+              toast(r.message || 'Reminder भेजा गया ✅', 'ok');
+            } catch (e) { toast(e.message, 'err'); }
+            b.disabled = false;
+          };
+        });
+      };
+      drawLedger();
+      if ($('#feeQ')) $('#feeQ').oninput = drawLedger;
+      if ($('#feeSesFilter')) $('#feeSesFilter').onchange = drawLedger;
+      if ($('#feeClsFilter')) $('#feeClsFilter').onchange = drawLedger;
+      if ($('#feeDueOnly')) $('#feeDueOnly').onchange = drawLedger;
+
+      if ($('#cfRuleForm')) {
+        onForm($('#cfRuleForm'), async (d) => {
+          await api('/class-fees', { method: 'POST', body: d });
+          toast('Class Monthly Fee सेव हो गई ✅', 'ok');
+          loadFees();
+        });
+      }
+      if ($('#cfRecPayForm')) {
+        onForm($('#cfRecPayForm'), async (d) => {
+          await api('/fees/record-payment', { method: 'POST', body: d });
+          toast('Payment सेव हो गया व Student Transactions में जुड़ गया ✅', 'ok');
+          loadFees();
+        });
+      }
+      v.querySelectorAll('[data-del-cf]').forEach((b) => {
+        b.onclick = async () => {
+          if (!confirm('यह Class Fee Rule हटाएं?')) return;
+          try { await api('/class-fees/' + b.dataset.delCf, { method: 'DELETE' }); toast('हटा दिया गया', 'ok'); loadFees(); } catch (e) { toast(e.message, 'err'); }
+        };
+      });
+      v.querySelectorAll('[data-mfee-ok], [data-mfee-no]').forEach((b) => {
+        b.onclick = async () => {
+          const isOk = Boolean(b.dataset.mfeeOk);
+          const id = b.dataset.mfeeOk || b.dataset.mfeeNo;
+          b.disabled = true;
+          try {
+            await api(`/fees/manual-payment/${id}/decide`, { method: 'POST', body: { action: isOk ? 'approve' : 'reject' } });
+            toast(isOk ? 'Manual Payment Approved ✅' : 'Rejected ❌', 'ok');
+            loadFees();
+          } catch (e) { toast(e.message, 'err'); b.disabled = false; }
+        };
+      });
+      if ($('#btnFeesBulkRemind')) {
+        $('#btnFeesBulkRemind').onclick = async () => {
+          const ses = ($('#feeSesFilter')?.value || '').trim();
+          const cls = ($('#feeClsFilter')?.value || '').trim();
+          if (!confirm('Filtered बकाया वाले सभी छात्रों को WhatsApp + App Push Reminder भेजें?')) return;
+          try {
+            const r = await api('/fees/remind', { method: 'POST', body: { sessionYear: ses, course: cls } });
+            toast(r.message || 'Reminders भेजे गए ✅', 'ok');
+          } catch (e) { toast(e.message, 'err'); }
+        };
+      }
+    };
+    try {
+      await loadFees();
+      window.__reloadActiveView = () => loadFees().catch(() => { });
     } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   }
   function bindRows(v, students, items, enquiries = [], seriesList = [], complaints = []) {
@@ -4642,6 +5022,7 @@ function openMcqBuilderModal() {
     </div>` : ''}
     ${canGrant ? '<button class="btn block" style="margin-bottom:8px" data-acc>🔓 E-Library / Series Access दें</button>' : ''}
     ${canPayView ? '<button class="btn ghost block" style="margin-bottom:8px" data-spay>💳 इस Student के Transactions देखें</button>' : ''}
+    ${adm ? '<button class="btn block" style="margin-bottom:8px;background:linear-gradient(135deg,#10b981,#059669);color:#fff" data-rec-pay>💵 Fee Payment दर्ज करें (Cash/Online)</button>' : ''}
     ${adm ? `<div class="two" style="margin-bottom:10px"><button class="btn ghost" data-meta>📢 Notice / Due Fee</button><button class="btn ${isBlk ? 'green' : 'red'}" data-blk>${isBlk ? '✅ Unblock करें' : '🚫 Block करें'}</button></div>
       <div class="two"><button class="btn ghost" data-e>✏️ Edit</button><button class="btn red" data-d>🗑️ Delete</button></div>` : ''}`);
     if (s.photoUrl && $('#stuSheetPic', ov)) {
@@ -4663,6 +5044,10 @@ function openMcqBuilderModal() {
       } catch (e) { $('#stuPayBox', pv).innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
     };
     if (!adm) return;
+    if ($('[data-rec-pay]', ov)) $('[data-rec-pay]', ov).onclick = () => {
+      ov.remove();
+      openRecordFeePaymentSheet(s, () => refresh());
+    };
     $('[data-meta]', ov).onclick = () => {
       ov.remove();
       const mv = sheet(`<h3>📢 नोटिस व 💰 ऑफ़लाइन फीस — ${esc(s.name)}</h3><form>

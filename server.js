@@ -511,6 +511,78 @@ const sign = (u) => jwt.sign({ id: u.id }, JWT_SECRET, { expiresIn: '60d' });
 const hash = (pw) => bcrypt.hash(String(pw).slice(0, 200), 10);
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
+async function getClassFeesDoc() {
+    const doc = await db.get('settings', 'class_fees').catch(() => null);
+    return (doc && Array.isArray(doc.rules)) ? doc : { id: 'class_fees', rules: [] };
+}
+
+function findMatchingClassFeeRule(rules, sessionYear, course) {
+    const cr = String(course || '').trim().toLowerCase();
+    if (!cr || !Array.isArray(rules) || !rules.length) return null;
+    const sy = String(sessionYear || '').trim().toLowerCase();
+    if (sy) {
+        const exact = rules.find((r) => String(r.course || '').trim().toLowerCase() === cr && String(r.sessionYear || '').trim().toLowerCase() === sy);
+        if (exact) return exact;
+    }
+    return rules.find((r) => String(r.course || '').trim().toLowerCase() === cr && !String(r.sessionYear || '').trim())
+        || rules.find((r) => String(r.course || '').trim().toLowerCase() === cr)
+        || null;
+}
+
+function computeMonthsElapsed(admissionDateStr, todayIstStr) {
+    const adm = String(admissionDateStr || '').trim().slice(0, 10);
+    const tod = String(todayIstStr || getIstNowParts().date).trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(adm) || !/^\d{4}-\d{2}-\d{2}$/.test(tod)) return 1;
+    if (tod < adm) return 0;
+    const [ay, am, ad] = adm.split('-').map(Number);
+    const [ty, tm, td] = tod.split('-').map(Number);
+    const months = (ty - ay) * 12 + (tm - am) + (td >= ad ? 1 : 0);
+    return Math.max(1, months);
+}
+
+function computeStudentFeeSummary(u, rules, userPayments, istTodayStr = null) {
+    const todayStr = istTodayStr || getIstNowParts().date;
+    const admDate = String(u.admissionDate || (u.createdAt ? String(u.createdAt).slice(0, 10) : '') || todayStr).slice(0, 10);
+    const rule = findMatchingClassFeeRule(rules, u.sessionYear, u.course);
+    const pays = Array.isArray(userPayments) ? userPayments : [];
+    const feePaidFromTx = pays
+        .filter((p) => p.userId === u.id && p.status === 'paid' && ['due_fee', 'monthly_fee', 'manual_fee'].includes(p.kind))
+        .reduce((acc, p) => acc + Math.max(0, Math.round(Number(p.amount) || 0)), 0);
+    const legacyDue = Math.max(0, Math.round(Number(u.offlineDueFee) || 0));
+    if (rule && Number(rule.monthlyFee) > 0) {
+        const monthlyFee = Math.round(Number(rule.monthlyFee));
+        const monthsElapsed = computeMonthsElapsed(admDate, todayStr);
+        const totalAccrued = monthsElapsed * monthlyFee;
+        const calculatedDue = Math.max(0, totalAccrued - feePaidFromTx);
+        const effectiveDue = Math.max(calculatedDue, legacyDue);
+        return {
+            hasRule: true,
+            ruleId: rule.id,
+            monthlyFee,
+            monthsElapsed,
+            totalAccrued,
+            totalPaid: feePaidFromTx,
+            calculatedDue,
+            effectiveDue,
+            admissionDate: admDate,
+            sessionYear: u.sessionYear || rule.sessionYear || '',
+            course: u.course || ''
+        };
+    }
+    return {
+        hasRule: false,
+        monthlyFee: 0,
+        monthsElapsed: 0,
+        totalAccrued: 0,
+        totalPaid: feePaidFromTx,
+        calculatedDue: legacyDue,
+        effectiveDue: legacyDue,
+        admissionDate: admDate,
+        sessionYear: u.sessionYear || '',
+        course: u.course || ''
+    };
+}
+
 const PUBLIC_IMG_MIME = { 'image/png': 1, 'image/jpeg': 1, 'image/webp': 1 };
 const MIME_OK = {
     'application/pdf': 1, 'image/png': 1, 'image/jpeg': 1, 'image/webp': 1, 'text/plain': 1,
@@ -724,7 +796,7 @@ async function buildStudent(b, existing, opts = {}) {
     const out = {
         name: str(b.name, 80), fatherName: str(b.fatherName, 80), phone: digits(b.phone),
         email: str(b.email, 120).toLowerCase(), course: str(b.course, 100),
-        sessionYear: str(b.sessionYear, 30) || (existing && existing.sessionYear) || '',
+        sessionYear: str(b.sessionYear, 30) || (existing && existing.sessionYear) || '2026-2027',
         address: str(b.address, 250),
         admissionDate: str(b.admissionDate, 20) || (existing && existing.admissionDate) || (existing && String(existing.createdAt || '').slice(0, 10)) || new Date().toISOString().slice(0, 10)
     };
@@ -1591,7 +1663,10 @@ async function applyReferralBonus(targetUser, rawCode, rawTs = null) {
 
 app.get('/api/me', auth(), wrap(async (req, res) => {
     await ensureUserReferralCode(req.user);
-    res.json({ user: pub(req.user) });
+    const [feeDoc, allPays] = await Promise.all([getClassFeesDoc(), db.all('payments').catch(() => [])]);
+    const userOut = pub(req.user);
+    userOut.feeSummary = computeStudentFeeSummary(req.user, feeDoc.rules || [], allPays);
+    res.json({ user: userOut });
 }));
 
 app.get('/api/referrals/me', auth(), wrap(async (req, res) => {
@@ -1715,12 +1790,14 @@ app.get('/api/students', auth(), wrap(async (req, res) => {
         || (req.user.role === 'director' && (hasPerm(req.user, 'students_view') || hasPerm(req.user, 'students_manage') || hasPerm(req.user, 'access_grant') || hasPerm(req.user, 'push_send')));
     if (!ok) return bad(res, 'आपको Students देखने की अनुमति नहीं है', 403);
     const role = normalizeRole(req.user.role);
-    const list = (await db.all('users'))
+    const [allUsers, feeDoc, allPays] = await Promise.all([db.all('users'), getClassFeesDoc(), db.all('payments').catch(() => [])]);
+    const list = allUsers
         .filter((u) => u.role === 'student' && (role !== 'director' || userHasCourseAccess(req.user, u.course)))
         .sort((a, b) => (b.seq || 0) - (a.seq || 0));
     const isTeacher = role === 'teacher';
     const teacherCanSeeContacts = isTeacher && Boolean(req.user.canViewStudentContacts);
     const isTopStaff = role === 'admin' || role === 'director';
+    const istToday = getIstNowParts().date;
     res.json({
         students: list.map((u) => {
             const p = pub(u);
@@ -1730,6 +1807,7 @@ app.get('/api/students', auth(), wrap(async (req, res) => {
                 p.contactHidden = true;
             }
             p.admissionDate = u.admissionDate || String(u.createdAt || '').slice(0, 10);
+            p.feeSummary = computeStudentFeeSummary(u, feeDoc.rules || [], allPays, istToday);
             if (isTopStaff) p.plainPassword = u.plainPassword || '';
             return p;
         })
@@ -2073,12 +2151,13 @@ app.delete('/api/staff/:id', authStaffPerm('teachers_manage'), wrap(async (req, 
 }));
 
 app.get('/api/stats', auth('admin', 'teacher', 'director'), wrap(async (req, res) => {
-    const [users, books, seriesList, enqs, pays] = await Promise.all([
+    const [users, books, seriesList, enqs, pays, feeDoc] = await Promise.all([
         db.all('users'),
         db.all('library'),
         db.all('series'),
         db.all('enquiries'),
-        db.all('payments').catch(() => [])
+        db.all('payments').catch(() => []),
+        getClassFeesDoc()
     ]);
     const n = (r) => users.filter((u) => normalizeRole(u.role) === r).length;
     const isDir = normalizeRole(req.user.role) === 'director';
@@ -2087,8 +2166,10 @@ app.get('/api/stats', auth('admin', 'teacher', 'director'), wrap(async (req, res
     const stuIdSet = new Set(stuList.map((s) => s.id));
     const scopedEnqs = isDir ? enqs.filter((e) => userHasCourseAccess(req.user, e.studentClass || e.course)) : enqs;
     const scopedPays = isDir ? pays.filter((p) => stuIdSet.has(p.userId)) : pays;
-    const totalDue = stuList.reduce((acc, s) => acc + Math.max(0, Math.round(Number(s.offlineDueFee) || 0)), 0);
-    const dueStudentsCount = stuList.filter((s) => (Number(s.offlineDueFee) || 0) > 0).length;
+    const istToday = getIstNowParts().date;
+    const stuDues = stuList.map((s) => computeStudentFeeSummary(s, feeDoc.rules || [], pays, istToday).effectiveDue);
+    const totalDue = stuDues.reduce((acc, d) => acc + d, 0);
+    const dueStudentsCount = stuDues.filter((d) => d > 0).length;
     const activeStudents = stuList.filter((s) => s.status !== 'inactive').length;
     const blockedStudents = stuList.filter((s) => s.status === 'inactive').length;
     const missingPhoneCount = stuList.filter((s) => s.status !== 'inactive' && !/^\d{10}$/.test(digits(s.phone))).length;
@@ -2605,6 +2686,244 @@ app.get('/api/payments', authStaffPerm('payments_view'), wrap(async (req, res) =
     res.json({ payments: list });
 }));
 
+// ---- Class Fees Config, Monthly Auto-Calculation Ledger, Manual & Admin/Director Fee Payments & Reminders
+app.get('/api/class-fees', auth(), wrap(async (req, res) => {
+    const doc = await getClassFeesDoc();
+    res.json({ rules: doc.rules || [] });
+}));
+
+app.post('/api/class-fees', authStaffPerm('students_manage'), wrap(async (req, res) => {
+    const sessionYear = str(req.body.sessionYear, 30) || '2026-2027';
+    const course = str(req.body.course, 100);
+    const monthlyFee = Math.max(0, Math.round(Number(req.body.monthlyFee) || 0));
+    if (!course) return bad(res, 'Class / Course चुनें');
+    if (monthlyFee <= 0) return bad(res, 'सही Monthly Fee (₹) लिखें');
+    if (normalizeRole(req.user.role) === 'director' && !userHasCourseAccess(req.user, course)) {
+        return bad(res, 'आपको इस Class की फीस सेट करने की अनुमति नहीं है', 403);
+    }
+    const doc = await getClassFeesDoc();
+    const rules = Array.isArray(doc.rules) ? doc.rules.slice() : [];
+    const idx = rules.findIndex((r) => String(r.course || '').trim().toLowerCase() === course.toLowerCase() && String(r.sessionYear || '').trim().toLowerCase() === sessionYear.toLowerCase());
+    const entry = {
+        id: idx >= 0 ? rules[idx].id : ('cf_' + uid()),
+        sessionYear,
+        course,
+        monthlyFee,
+        updatedBy: req.user.name || req.user.role,
+        updatedAt: new Date().toISOString()
+    };
+    if (idx >= 0) rules[idx] = entry;
+    else rules.unshift(entry);
+    await db.upsert('settings', 'class_fees', { id: 'class_fees', rules });
+    res.json({ ok: true, rule: entry, rules });
+}));
+
+app.delete('/api/class-fees/:id', authStaffPerm('students_manage'), wrap(async (req, res) => {
+    const doc = await getClassFeesDoc();
+    const rules = (doc.rules || []).filter((r) => r.id !== req.params.id);
+    await db.upsert('settings', 'class_fees', { id: 'class_fees', rules });
+    res.json({ ok: true, rules });
+}));
+
+app.get('/api/fees/ledger', auth(), wrap(async (req, res) => {
+    const role = normalizeRole(req.user.role);
+    const ok = role === 'admin' || (role === 'director' && (hasPerm(req.user, 'students_view') || hasPerm(req.user, 'students_manage') || hasPerm(req.user, 'payments_view')));
+    if (!ok) return bad(res, 'आपको Fee Ledger देखने की अनुमति नहीं है', 403);
+    const [users, pays, feeDoc] = await Promise.all([db.all('users'), db.all('payments').catch(() => []), getClassFeesDoc()]);
+    const studentsRaw = users.filter((u) => normalizeRole(u.role) === 'student' && (role !== 'director' || userHasCourseAccess(req.user, u.course)))
+        .sort((a, b) => (b.seq || 0) - (a.seq || 0));
+    const istToday = getIstNowParts().date;
+    const students = studentsRaw.map((u) => {
+        const p = pub(u);
+        p.feeSummary = computeStudentFeeSummary(u, feeDoc.rules || [], pays, istToday);
+        return p;
+    });
+    const stuIdSet = new Set(students.map((s) => s.id));
+    const pendingManualPayments = pays
+        .filter((p) => p.status === 'pending' && p.isManualSubmission && (role === 'admin' || stuIdSet.has(p.userId)))
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    res.json({ rules: feeDoc.rules || [], students, pendingManualPayments });
+}));
+
+app.post('/api/fees/record-payment', authStaffPerm('students_manage'), wrap(async (req, res) => {
+    const userId = str(req.body.userId, 80);
+    const amount = Math.max(0, Math.round(Number(req.body.amount) || 0));
+    const paymentMode = req.body.paymentMode === 'Online' ? 'Online' : 'Cash';
+    const paidToName = str(req.body.paidToName, 100);
+    const note = str(req.body.note, 200);
+    const paidDate = str(req.body.paidDate, 30);
+    if (!userId) return bad(res, 'Student चुनें');
+    if (amount <= 0) return bad(res, 'सही राशि (₹) लिखें');
+    if (!paidToName) return bad(res, 'किसको जमा किया / किसने लिया (नाम) लिखें');
+    const stu = await db.get('users', userId);
+    if (!stu || normalizeRole(stu.role) !== 'student') return bad(res, 'Student नहीं मिला', 404);
+    if (normalizeRole(req.user.role) === 'director' && !userHasCourseAccess(req.user, stu.course)) {
+        return bad(res, 'इस Student के लिए अनुमति नहीं है', 403);
+    }
+    const nowIso = paidDate && /^\d{4}-\d{2}-\d{2}$/.test(paidDate) ? `${paidDate}T12:00:00.000Z` : new Date().toISOString();
+    const payId = 'fee_' + uid();
+    const title = note ? `Class Fee: ${note}` : `Coaching Fee (${paymentMode})`;
+    const payDoc = {
+        id: payId,
+        userId: stu.id,
+        userName: stu.name,
+        userRoll: stu.roll || '',
+        kind: 'monthly_fee',
+        title,
+        amount,
+        paymentMode,
+        paidToName,
+        recordedBy: `${req.user.name || req.user.role} (${req.user.role})`,
+        paymentId: payId,
+        status: 'paid',
+        paidAt: nowIso,
+        createdAt: new Date().toISOString()
+    };
+    await db.insert('payments', payDoc);
+    const rem = Math.max(0, (Number(stu.offlineDueFee) || 0) - amount);
+    const prevNotices = Array.isArray(stu.autoNotices) ? stu.autoNotices : [];
+    const newNotice = {
+        id: 'pn_' + uid(),
+        title: `${title} — Paid to ${paidToName}`,
+        amount,
+        paymentId: payId,
+        kind: 'monthly_fee',
+        createdAt: new Date().toISOString()
+    };
+    await db.update('users', stu.id, {
+        offlineDueFee: rem,
+        autoNotices: [newNotice, ...prevNotices].slice(0, 25),
+        ...(rem === 0 ? { offlineDueNote: '' } : {})
+    });
+    if (stu.phone && /^\d{10}$/.test(digits(stu.phone))) {
+        sendWaNotificationSafe(stu.phone, `✅ *फीस रसीद — BBCC Skill Hub*\nनमस्ते *${stu.name}* (${stu.roll || '-'}),\nआपकी *₹${amount}* फीस (${paymentMode}) जमा हो गई है।\n👤 *प्राप्तकर्ता (Paid To):* ${paidToName}\n📝 *विवरण:* ${title}\n🆔 *Receipt ID:* ${payId}`).catch(() => { });
+        sendPushNotificationToUsers({
+            userIds: [stu.id],
+            targetPhones: [digits(stu.phone)],
+            title: `✅ ₹${amount} Fee Receipt`,
+            body: `${paymentMode} payment received by ${paidToName}.`,
+            url: '/#/payments'
+        }).catch(() => { });
+    }
+    res.json({ ok: true, payment: payDoc });
+}));
+
+app.post('/api/fees/student-manual-payment', auth(), wrap(async (req, res) => {
+    if (normalizeRole(req.user.role) !== 'student') return bad(res, 'केवल Student ही Manual Payment सबमिट कर सकते हैं', 403);
+    const amount = Math.max(0, Math.round(Number(req.body.amount) || 0));
+    const paymentMode = req.body.paymentMode === 'Online' ? 'Online' : 'Cash';
+    const paidToName = str(req.body.paidToName, 100);
+    const note = str(req.body.note, 200);
+    const paidDate = str(req.body.paidDate, 30);
+    if (amount <= 0) return bad(res, 'सही राशि (₹) लिखें');
+    if (!paidToName) return bad(res, 'किसको भुगतान किया (नाम) लिखें');
+    const payId = 'mfee_' + uid();
+    const nowIso = paidDate && /^\d{4}-\d{2}-\d{2}$/.test(paidDate) ? `${paidDate}T12:00:00.000Z` : new Date().toISOString();
+    const title = note ? `Manual Fee: ${note}` : `Manual Fee (${paymentMode})`;
+    const payDoc = {
+        id: payId,
+        userId: req.user.id,
+        userName: req.user.name,
+        userRoll: req.user.roll || '',
+        kind: 'manual_fee',
+        title,
+        amount,
+        paymentMode,
+        paidToName,
+        isManualSubmission: true,
+        status: 'pending',
+        paidAt: nowIso,
+        createdAt: new Date().toISOString()
+    };
+    await db.insert('payments', payDoc);
+    notifyStaffWa(`💵 *Manual Fee Verification Request*\n\n👤 *Student:* ${req.user.name} (${req.user.roll || '-'})\n📚 *Class:* ${req.user.course || '-'}\n💰 *Amount:* ₹${amount} (${paymentMode})\n🤝 *Paid To:* ${paidToName}\n📝 *Note:* ${note || '-'}\n\n👉 Admin/Director #/fees में जाकर Approve करें।`, req.user.course || '').catch(() => { });
+    res.json({ ok: true, payment: payDoc, message: 'आपका Manual Payment सबमिट हो गया है — Admin/Director के Verify करते ही जुड़ जाएगा ✅' });
+}));
+
+app.post('/api/fees/manual-payment/:id/decide', authStaffPerm('students_manage'), wrap(async (req, res) => {
+    const pay = await db.get('payments', req.params.id);
+    if (!pay) return bad(res, 'Payment record नहीं मिला', 404);
+    if (pay.status !== 'pending') return bad(res, 'यह भुगतान पहले ही प्रोसेस हो चुका है');
+    const action = req.body.action === 'reject' ? 'reject' : 'approve';
+    const stu = await db.get('users', pay.userId);
+    if (stu && normalizeRole(req.user.role) === 'director' && !userHasCourseAccess(req.user, stu.course)) {
+        return bad(res, 'इस Student के लिए अनुमति नहीं है', 403);
+    }
+    if (action === 'reject') {
+        await db.update('payments', pay.id, { status: 'cancelled', cancelledAt: new Date().toISOString(), decidedBy: req.user.name || req.user.role });
+        if (stu) {
+            sendPushNotificationToUsers({
+                userIds: [stu.id],
+                targetPhones: stu.phone ? [digits(stu.phone)] : [],
+                title: `❌ Manual Fee Rejected (₹${pay.amount})`,
+                body: `कृपया Office/Admin से संपर्क करें।`,
+                url: '/#/payments'
+            }).catch(() => { });
+        }
+        return res.json({ ok: true, status: 'cancelled' });
+    }
+    await db.update('payments', pay.id, {
+        status: 'paid',
+        paymentId: pay.id,
+        recordedBy: `${req.user.name || req.user.role} (Verified)`,
+        paidAt: pay.paidAt || new Date().toISOString()
+    });
+    if (stu) {
+        const rem = Math.max(0, (Number(stu.offlineDueFee) || 0) - (Number(pay.amount) || 0));
+        const prevNotices = Array.isArray(stu.autoNotices) ? stu.autoNotices : [];
+        const newNotice = {
+            id: 'pn_' + uid(),
+            title: `${pay.title} — Paid to ${pay.paidToName || '-'}`,
+            amount: Number(pay.amount) || 0,
+            paymentId: pay.id,
+            kind: pay.kind,
+            createdAt: new Date().toISOString()
+        };
+        await db.update('users', stu.id, { offlineDueFee: rem, autoNotices: [newNotice, ...prevNotices].slice(0, 25), ...(rem === 0 ? { offlineDueNote: '' } : {}) });
+        if (stu.phone && /^\d{10}$/.test(digits(stu.phone))) {
+            sendWaNotificationSafe(stu.phone, `✅ *फीस रसीद (Verified) — BBCC Skill Hub*\nनमस्ते *${stu.name}*,\nआपका *₹${pay.amount}* (${pay.paymentMode || 'Cash'}) भुगतान वेरीफाई हो गया है।\n🤝 *Paid To:* ${pay.paidToName || '-'}\n🆔 *Receipt ID:* ${pay.id}`).catch(() => { });
+        }
+        sendPushNotificationToUsers({
+            userIds: [stu.id],
+            targetPhones: stu.phone ? [digits(stu.phone)] : [],
+            title: `✅ ₹${pay.amount} Fee Verified!`,
+            body: `आपका Manual Payment वेरीफाई होकर Transactions में जुड़ गया है।`,
+            url: '/#/payments'
+        }).catch(() => { });
+    }
+    res.json({ ok: true, status: 'paid' });
+}));
+
+app.post('/api/fees/remind', authStaffPerm('students_manage'), wrap(async (req, res) => {
+    const targetUserId = str(req.body.userId, 80);
+    const filterSession = str(req.body.sessionYear, 30);
+    const filterCourse = str(req.body.course, 100);
+    const [users, pays, feeDoc] = await Promise.all([db.all('users'), db.all('payments').catch(() => []), getClassFeesDoc()]);
+    const isDir = normalizeRole(req.user.role) === 'director';
+    const istToday = getIstNowParts().date;
+    let targets = users.filter((u) => normalizeRole(u.role) === 'student' && u.status !== 'inactive' && (!isDir || userHasCourseAccess(req.user, u.course)));
+    if (targetUserId) targets = targets.filter((u) => u.id === targetUserId);
+    if (filterSession) targets = targets.filter((u) => String(u.sessionYear || '').trim() === filterSession);
+    if (filterCourse) targets = targets.filter((u) => String(u.course || '').trim() === filterCourse);
+    let sentCount = 0;
+    for (const stu of targets) {
+        const fs = computeStudentFeeSummary(stu, feeDoc.rules || [], pays, istToday);
+        if (fs.effectiveDue <= 0) continue;
+        const ph = digits(stu.phone);
+        const msg = `💰 *फीस रिमाइंडर — BBCC Skill Hub*\nनमस्ते *${stu.name}* (${stu.roll || '-'}),\n📚 *Class:* ${stu.course || '-'} (${stu.sessionYear || '-'})\n📅 *Admission:* ${fs.admissionDate}\n💳 *कुल बकाया फीस:* *₹${fs.effectiveDue}*\n\nकृपया समय पर अपनी फीस जमा करें या ऐप से Pay करें:\nhttps://balbharticoachingcenter.onrender.com/#/payments`;
+        if (/^\d{10}$/.test(ph)) sendWaNotificationSafe(ph, msg).catch(() => { });
+        sendPushNotificationToUsers({
+            userIds: [stu.id],
+            targetPhones: /^\d{10}$/.test(ph) ? [ph] : [],
+            title: `💰 बकाया फीस अलर्ट: ₹${fs.effectiveDue}`,
+            body: `${stu.course || 'Class'} की बकाया फीस ₹${fs.effectiveDue} जल्द जमा करें।`,
+            url: '/#/payments'
+        }).catch(() => { });
+        sentCount++;
+    }
+    res.json({ ok: true, sentCount, message: `✅ ${sentCount} छात्रों को Fee Reminder (WhatsApp + Push) भेजा गया` });
+}));
+
 // ---- Admin Dual Database Storage Inspector & Cleaner (MongoDB + JSON File + Optional Astra DB)
 async function getAstraConfig() {
     const endpoint = (process.env.ASTRA_DB_API_ENDPOINT || '').trim().replace(/\/$/, '');
@@ -3103,9 +3422,11 @@ app.post('/api/pay/order', auth(), wrap(async (req, res) => {
 
     if (kind === 'due_fee') {
         targetId = req.user.id;
-        price = Math.max(0, Math.round(Number(req.user.offlineDueFee) || 0));
+        const [feeDoc, allPays] = await Promise.all([getClassFeesDoc(), db.all('payments').catch(() => [])]);
+        const fs = computeStudentFeeSummary(req.user, feeDoc.rules || [], allPays);
+        price = Math.max(0, Math.round(Number(fs.effectiveDue) || 0));
         if (price <= 0) return bad(res, 'आपकी कोई बकाया फीस नहीं है');
-        title = req.user.offlineDueNote ? `Coaching Due Fee (${req.user.offlineDueNote})` : 'Offline Coaching Due Fee';
+        title = req.user.offlineDueNote ? `Coaching Due Fee (${req.user.offlineDueNote})` : `Coaching Fee (${req.user.course || 'BBCC'})`;
     } else {
         const doc = await db.get(kind, targetId);
         if (!doc) return bad(res, 'बुक या सीरीज़ नहीं मिली', 404);
@@ -3226,9 +3547,11 @@ app.post('/api/pay/upi-link', auth(), wrap(async (req, res) => {
 
     if (kind === 'due_fee') {
         targetId = req.user.id;
-        price = Math.max(0, Math.round(Number(req.user.offlineDueFee) || 0));
+        const [feeDoc, allPays] = await Promise.all([getClassFeesDoc(), db.all('payments').catch(() => [])]);
+        const fs = computeStudentFeeSummary(req.user, feeDoc.rules || [], allPays);
+        price = Math.max(0, Math.round(Number(fs.effectiveDue) || 0));
         if (price <= 0) return bad(res, 'आपकी कोई बकाया फीस नहीं है');
-        title = req.user.offlineDueNote ? `Coaching Due Fee (${req.user.offlineDueNote})` : 'Offline Coaching Due Fee';
+        title = req.user.offlineDueNote ? `Coaching Due Fee (${req.user.offlineDueNote})` : `Coaching Fee (${req.user.course || 'BBCC'})`;
     } else {
         const doc = await db.get(kind, targetId);
         if (!doc) return bad(res, 'बुक या सीरीज़ नहीं मिली', 404);
