@@ -283,7 +283,8 @@
     return ov;
   }
   function onForm(ov, fn) {
-    const f = $('form', ov); if (!f) return;
+    const f = (ov && ov.tagName === 'FORM') ? ov : $('form', ov);
+    if (!f) return;
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       const b = $('button[type=submit]', f) || $('.btn', f);
@@ -369,9 +370,23 @@
   }
 
   const targetCourseComboHtml = (val = '') => `<label>📚 किस Class/Course के लिए? (Paid होने पर सिर्फ इसी क्लास को दिखेगा)</label><div class="course-ac-wrap"><input name="targetCourse" type="text" value="${esc(val || '')}" maxlength="120" autocomplete="off" placeholder="Class / Course चुनें या लिखें (जैसे BSEB Class 10th, ADCA)"><div class="course-ac-list"></div></div>`;
+  function getAdmissionSessions() {
+    const tod = getIstTodayStr();
+    const [y, m] = tod.split('-').map(Number);
+    const yr = Number.isFinite(y) ? y : new Date().getFullYear();
+    const mo = Number.isFinite(m) ? m : (new Date().getMonth() + 1);
+    const cur = `${yr}-${yr + 1}`;
+    const prev = `${yr - 1}-${yr}`;
+    return mo <= 2 ? [cur, prev] : [cur];
+  }
   const fld = (n, l, v = '', t = 'text', ex = '') => `<label>${l}</label><input name="${n}" type="${t}" value="${esc(v)}" ${ex}>`;
   function stuFields(s = {}, o = {}) {
     const reqExtra = o.reqAll ? 'required' : '';
+    const admSess = getAdmissionSessions();
+    const sessOpts = o.adminMeta
+      ? [...new Set(['2025-2026', '2026-2027', '2027-2028', '2028-2029', ...admSess, s.sessionYear].filter(Boolean))]
+      : admSess;
+    const defSess = (s.sessionYear && sessOpts.includes(s.sessionYear)) ? s.sessionYear : sessOpts[0];
     return photoFieldHtml(s.photoUrl || '', '📸 छात्र का फोटो (Auto Compress)') +
       fld('name', 'पूरा नाम *', s.name, 'text', 'required maxlength="80"') +
       fld('fatherName', 'पिता का नाम' + (o.reqAll ? ' *' : ''), s.fatherName, 'text', `${reqExtra} maxlength="80"`) +
@@ -379,7 +394,7 @@
       (o.noEmail ? '' : fld('email', o.lockEmail ? 'Verified Email (लॉक्ड)' : 'Email (वैकल्पिक)', s.email, 'email', o.lockEmail ? 'readonly' : '')) +
       `<label>📅 Current Session / Batch Year${o.reqAll ? ' *' : ''}</label>
      <select name="sessionYear" ${o.reqAll ? 'required' : ''}>
-       ${['2025-2026', '2026-2027', '2027-2028', '2028-2029'].map((yr) => `<option value="${yr}" ${(s.sessionYear || '2026-2027') === yr ? 'selected' : ''}>${yr}</option>`).join('')}
+       ${sessOpts.map((yr, idx) => `<option value="${esc(yr)}" ${defSess === yr ? 'selected' : ''}>${esc(yr)}${!o.adminMeta && idx === 0 ? ' (Current Session)' : (!o.adminMeta && idx === 1 ? ' (Feb तक मान्य)' : '')}</option>`).join('')}
      </select>` +
       `<label>Course / Class${o.reqAll ? ' *' : ''} (चुनें या टाइप करें)</label>
      <div class="course-ac-wrap">
@@ -3447,7 +3462,8 @@ function openMcqBuilderModal() {
     v.innerHTML = `<div class="page"><h2>${greetTxt}</h2>${skel}</div>`;
     const loadDash = async () => {
       if (u.role === 'student') {
-        const [lib, ser, liveSt, mcqRes, ntfRes, cfRes] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null })), api('/mcq/tests').catch(() => ({ tests: [] })), api('/notifications/my').catch(() => ({ notifications: [], todayClassOff: [] })), api('/class-fees').catch(() => ({ rules: [] }))]);
+        const [lib, ser, liveSt, mcqRes, ntfRes, cfRes, meRes] = await Promise.all([api('/library'), api('/series'), api('/live/status').catch(() => ({ live: null })), api('/mcq/tests').catch(() => ({ tests: [] })), api('/notifications/my').catch(() => ({ notifications: [], todayClassOff: [] })), api('/class-fees').catch(() => ({ rules: [] })), api('/me').catch(() => null)]);
+        if (meRes && meRes.user) S.user = meRes.user;
         const liveNow = liveSt && liveSt.live;
         const mcqTests = (mcqRes && mcqRes.tests) || [];
         const classFeeRules = (cfRes && Array.isArray(cfRes.rules)) ? cfRes.rules : [];
@@ -3865,7 +3881,7 @@ function openMcqBuilderModal() {
             { lbl: '📩 Enquiries', val: st.enquiries || 0, max: Math.max(1, st.students, st.enquiries || 1), col: '#38bdf8', href: '#/dash', tag: 'Enquiries ↓' },
             { lbl: '📚 E-Library & Series', val: st.library || 0, max: Math.max(1, st.students, st.library || 1), col: '#c084fc', href: '#/library', tag: 'Library Tab ↗' }
           ];
-          const dueStudentsList = ((sl && sl.students) || []).filter((s) => (Number(s.offlineDueFee) || 0) > 0).sort((a, b) => (Number(b.offlineDueFee) || 0) - (Number(a.offlineDueFee) || 0));
+          const dueStudentsList = ((sl && sl.students) || []).map((s) => Object.assign({}, s, { _effDue: Math.max(0, Number(s.feeSummary ? s.feeSummary.effectiveDue : s.offlineDueFee) || 0) })).filter((s) => s._effDue > 0).sort((a, b) => b._effDue - a._effDue);
           const dirScopeLabel = (u.role === 'director' && st.courseScope === 'selected' && Array.isArray(st.assignedCourses) && st.assignedCourses.length)
             ? `🎯 Course Scope: ${st.assignedCourses.join(', ')}`
             : (u.role === 'director' ? '🌐 All Classes / Courses' : '');
@@ -3954,7 +3970,7 @@ function openMcqBuilderModal() {
               ${dueStudentsList.length ? `<div style="display:grid;gap:6px;max-height:260px;overflow-y:auto">
                 ${dueStudentsList.slice(0, 25).map((ds) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:rgba(15,23,42,.04);border:1px solid rgba(148,163,184,.25)">
                   <div style="min-width:0"><b style="font-size:.86rem">${esc(ds.name)}</b><div class="mut" style="font-size:.73rem">${esc(ds.roll || '-')} • ${esc(ds.course || '-')}${ds.phone ? ' • 📱 ' + esc(ds.phone) : ''}</div></div>
-                  <span class="tag off" style="flex:none;font-variant-numeric:tabular-nums">Due ₹${Math.round(Number(ds.offlineDueFee) || 0).toLocaleString('en-IN')}</span>
+                  <span class="tag off" style="flex:none;font-variant-numeric:tabular-nums">Due ₹${Math.round(ds._effDue || 0).toLocaleString('en-IN')}</span>
                 </div>`).join('')}
               </div>` : '<div class="mut" style="font-size:.82rem">आपके कोर्स में अभी कोई बकाया फीस नहीं है ✅</div>'}
             </div>` : ''}
@@ -4800,7 +4816,7 @@ function openMcqBuilderModal() {
               <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="course" value="${esc(s.course || '')}" style="${inpS};min-width:140px">` : esc(s.course || '-')}</td>
               <td><code>${esc(s.roll || '-')}</code></td>
               <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="password" placeholder="नया पासवर्ड" style="${inpS}">` : `<code>${esc(pwTxt)}</code>`}</td>
-              <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="offlineDueFee" type="number" min="0" value="${Number(s.offlineDueFee) || 0}" style="${inpS};min-width:75px">` : `<b class="tabular-nums" style="color:${Number(s.offlineDueFee) > 0 ? '#b91c1c' : '#047857'}">₹${Number(s.offlineDueFee) || 0}</b>`}</td>
+              <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="offlineDueFee" type="number" min="0" value="${Number(s.offlineDueFee) || 0}" style="${inpS};min-width:75px">` : `<b class="tabular-nums" style="color:${((s.feeSummary ? s.feeSummary.effectiveDue : s.offlineDueFee) || 0) > 0 ? '#b91c1c' : '#047857'}">₹${Math.round(Number(s.feeSummary ? s.feeSummary.effectiveDue : s.offlineDueFee) || 0)}</b>${s.feeSummary?.hasRule ? '<small class="mut" style="display:block;font-size:.66rem">Auto</small>' : ''}`}</td>
               <td onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="offlineDueNote" value="${esc(s.offlineDueNote || '')}" style="${inpS}">` : esc(s.offlineDueNote || '-')}</td>
               <td title="${esc(s.specialNotice || '')}" onclick="${isQ ? 'event.stopPropagation()' : ''}">${isQ ? `<input data-qe="specialNotice" value="${esc(s.specialNotice || '')}" style="${inpS}">` : esc(s.specialNotice || '-')}</td>
               <td class="act-cell" onclick="event.stopPropagation()">

@@ -792,11 +792,29 @@ async function phoneTaken(phone, exceptId) {
     const u = await db.findOne('users', { phone });
     return !!(u && u.id !== exceptId);
 }
+function getAllowedAdmissionSessions(istDateStr = null) {
+    const tod = String(istDateStr || getIstNowParts().date).slice(0, 10);
+    const [y, m] = tod.split('-').map(Number);
+    const yr = Number.isFinite(y) ? y : new Date().getFullYear();
+    const mo = Number.isFinite(m) ? m : (new Date().getMonth() + 1);
+    const currentSess = `${yr}-${yr + 1}`;
+    const prevSess = `${yr - 1}-${yr}`;
+    return mo <= 2 ? [currentSess, prevSess] : [currentSess];
+}
+
 async function buildStudent(b, existing, opts = {}) {
+    const allowedSess = getAllowedAdmissionSessions();
+    const reqSess = str(b.sessionYear, 30);
+    let sessionYear = reqSess || (existing && existing.sessionYear) || allowedSess[0];
+    if (!existing && !opts.allowAnySession) {
+        if (!allowedSess.includes(sessionYear)) {
+            return { error: `नया एडमिशन केवल ${allowedSess.join(' या ')} सेशन में ही मान्य है` };
+        }
+    }
     const out = {
         name: str(b.name, 80), fatherName: str(b.fatherName, 80), phone: digits(b.phone),
         email: str(b.email, 120).toLowerCase(), course: str(b.course, 100),
-        sessionYear: str(b.sessionYear, 30) || (existing && existing.sessionYear) || '2026-2027',
+        sessionYear,
         address: str(b.address, 250),
         admissionDate: str(b.admissionDate, 20) || (existing && existing.admissionDate) || (existing && String(existing.createdAt || '').slice(0, 10)) || new Date().toISOString().slice(0, 10)
     };
@@ -1817,7 +1835,7 @@ app.get('/api/students', auth(), wrap(async (req, res) => {
 app.post('/api/students', authStaffPerm('students_manage'), wrap(async (req, res) => {
     const pw = String(req.body.password || '');
     if (pw.length < 6) return bad(res, 'पासवर्ड कम से कम 6 अक्षर का रखें');
-    const r = await buildStudent(req.body, null, { allowOptionalPhone: true, allowSharedContact: true });
+    const r = await buildStudent(req.body, null, { allowOptionalPhone: true, allowSharedContact: true, allowAnySession: true });
     if (r.error) return bad(res, r.error);
     const { seq, roll } = await nextRoll();
     const u = Object.assign({
