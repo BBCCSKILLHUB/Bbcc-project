@@ -412,8 +412,11 @@ async function handleAdminWaMessage({
           return Math.abs((ah * 60 + am) - nowMin) - Math.abs((bh * 60 + bm) - nowMin);
         })[0];
       if (target) {
+        const sMap = Object.assign({}, target.scheduledStatusMap || {});
+        sMap[ist.date] = { status: nextStatus, confirmedBy: `${member.name || member.role.toUpperCase()} (${member.role})`, updatedAt: new Date().toISOString() };
         await db.update('wa_class_schedules', target.id, {
-          todayStatus: nextStatus, todayStatusDate: ist.date,
+          todayStatus: nextStatus, todayStatusDate: ist.date, lastPromptDate: ist.date,
+          scheduledStatusMap: sMap,
           confirmedBy: `${member.name || member.role.toUpperCase()} (${member.role})`
         });
         if (typeof runOpenWaAutomationTick === 'function') runOpenWaAutomationTick().catch(() => { });
@@ -804,12 +807,17 @@ async function handleAdminWaMessage({
     const targets = draft.scope === 'single' ? allCs.filter((x) => x.id === draft.batchId) : allCs;
     const fb = await getOpenWaDbFallback();
     for (const cs of targets) {
+      const sMap = Object.assign({}, cs.scheduledStatusMap || {});
+      sMap[draft.targetDate] = { status: draft.status, confirmedBy: `${member.name || member.role.toUpperCase()} (${member.role})`, updatedAt: new Date().toISOString() };
       if (draft.isToday) {
         await db.update('wa_class_schedules', cs.id, {
-          todayStatus: draft.status, todayStatusDate: draft.targetDate,
+          todayStatus: draft.status, todayStatusDate: draft.targetDate, lastPromptDate: draft.targetDate,
+          scheduledStatusMap: sMap,
           ...(draft.status === 'off' ? { offSentDate: draft.targetDate } : {}),
           confirmedBy: `${member.name || member.role.toUpperCase()} (${member.role})`
         });
+      } else {
+        await db.update('wa_class_schedules', cs.id, { scheduledStatusMap: sMap });
       }
       const tpl = draft.status === 'off' ? (cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE) : (cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE);
       const txt = typeof renderClassTemplate === 'function' ? renderClassTemplate(tpl, cs, draft.targetDate) : `${cs.batchName} ${draft.status.toUpperCase()}`;

@@ -4,15 +4,35 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const S = { token: null, user: null, cfg: {}, pubLib: { books: [], series: [] }, pendingAction: null };
   try { S.token = localStorage.getItem('bbcc_t'); } catch (e) { }
+  const REF_TTL_MS = 2 * 24 * 60 * 60 * 1000; // 2 days (48h)
+  function clearSavedRefCode() {
+    try { localStorage.removeItem('bbcc_ref_code'); localStorage.removeItem('bbcc_ref_ts'); } catch { }
+  }
   try {
-    const _refQ = new URLSearchParams(location.search).get('ref');
-    if (_refQ) localStorage.setItem('bbcc_ref_code', _refQ.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''));
+    const _usp = new URLSearchParams(location.search);
+    const _refQ = _usp.get('ref');
+    const _refTsQ = Number(_usp.get('refts') || 0);
+    if (_refQ) {
+      if (_refTsQ > 0 && (Date.now() - _refTsQ) > REF_TTL_MS) {
+        clearSavedRefCode();
+        setTimeout(() => toast('यह Referral Link 2 दिन (48 घंटे) बाद Expire हो चुका है ⏳', 'err'), 800);
+      } else {
+        localStorage.setItem('bbcc_ref_code', _refQ.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''));
+        localStorage.setItem('bbcc_ref_ts', String(_refTsQ > 0 ? _refTsQ : Date.now()));
+      }
+    }
   } catch (e) { }
   function getSavedRefCode() {
-    try { return (localStorage.getItem('bbcc_ref_code') || '').trim().toUpperCase(); } catch { return ''; }
+    try {
+      const code = (localStorage.getItem('bbcc_ref_code') || '').trim().toUpperCase();
+      if (!code) return '';
+      const ts = Number(localStorage.getItem('bbcc_ref_ts') || 0);
+      if (ts > 0 && (Date.now() - ts) > REF_TTL_MS) { clearSavedRefCode(); return ''; }
+      return code;
+    } catch { return ''; }
   }
-  function clearSavedRefCode() {
-    try { localStorage.removeItem('bbcc_ref_code'); } catch { }
+  function getSavedRefTs() {
+    try { return Number(localStorage.getItem('bbcc_ref_ts') || 0) || null; } catch { return null; }
   }
   const ROLE = { admin: 'Admin', director: 'Director', teacher: 'Teacher', student: 'Student' };
   const DIRECTOR_PERMS = [
@@ -669,7 +689,7 @@
     try { localStorage.setItem('bbcc_t', r.token); } catch (e) { }
     const _pendingRef = getSavedRefCode();
     if (_pendingRef && S.user && !S.user.referredBy) {
-      api('/referral/apply', { method: 'POST', body: { referralCode: _pendingRef } })
+      api('/referral/apply', { method: 'POST', body: { referralCode: _pendingRef, referralTs: getSavedRefTs() } })
         .then((res) => {
           if (res && res.user) S.user = res.user;
           clearSavedRefCode();
@@ -3355,7 +3375,7 @@ function openMcqBuilderModal() {
     const coins = Math.max(0, Math.round(Number(S.user.bbccCoins) || 0));
     const rs = (coins / 10).toFixed(coins % 10 === 0 ? 0 : 1);
     const code = S.user.referralCode || '';
-    const refLink = location.origin + '/?ref=' + encodeURIComponent(code);
+    const refLink = location.origin + '/?ref=' + encodeURIComponent(code) + '&refts=' + Date.now();
     const ov = sheet(`<div style="text-align:center">
       <div class="gift-bounce">🎁</div>
       <h3 style="color:var(--gold);margin:6px 0 4px">Refer &amp; Earn — BBCC Coins कमाएं!</h3>
@@ -3370,6 +3390,7 @@ function openMcqBuilderModal() {
         <div style="font-size:.76rem" class="mut">आपका Referral Code</div>
         <b style="font-size:1.25rem;letter-spacing:.08em;color:var(--gold)">${esc(code)}</b>
         <div class="mut" style="font-size:.7rem;margin-top:4px;word-break:break-all">${esc(refLink)}</div>
+        <div style="font-size:.72rem;color:#fbbf24;margin-top:4px;font-weight:700">⏳ यह Referral Link 2 दिन (48 घंटे) में Expire हो जाएगा</div>
       </div>` : ''}
       <div class="two" style="margin-bottom:8px">
         <a class="btn" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`🎓 BBCC Skill Hub ऐप इंस्टॉल करें और पाएं ₹5 (50 BBCC Coins)!
@@ -7038,19 +7059,50 @@ function openMcqBuilderModal() {
                 <h3 style="margin:0 0 6px;color:#25d366">🏫 Daily Class Group / Community Alert Setting</h3>
                 <p class="mut" style="font-size:.76rem;margin:0 0 10px">यहाँ रोज़ की क्लास का समय सेट करें। सेव करते ही Admin/Director को <b>Test SMS</b> जाएगा। रोज़ क्लास से पहले Admin व Director से <b>ON / OFF</b> पूछा जाएगा: <b>ON</b> बोलने पर ठीक <b>30 मिनट पहले</b> और <b>10 मिनट पहले</b> कक्षा सूचना जाएगी, और <b>OFF</b> बोलने पर अवकाश सूचना जाएगी।</p>
                 <form id="owaClsForm">
-                  <label>1. Community या Group चुनें *</label>
-                  <select name="groupJid" id="owaClsGroup" required>
-                    <option value="">-- Group / Community चुनें --</option>
-                    ${waGroups.map((g) => `<option value="${esc(g.id)}" data-gname="${esc(g.name)}">${g.isCommunityAnnounce ? '📢 [Community] ' : '👥 '}${esc(g.name)}</option>`).join('')}
+                  ${(() => {
+                    const clsSessions = [...new Set(['2026-2027', '2027-2028', ...allStudents.map((s) => String(s.sessionYear || '').trim()).filter(Boolean)])].sort();
+                    const clsCourses = [...new Set([...COURSE_LIST, ...allStudents.map((s) => String(s.course || '').trim()).filter(Boolean)])];
+                    return `
+                  <label>1. कहाँ भेजना है? (Target: WhatsApp Group या Class Students) *</label>
+                  <select name="targetType" id="owaClsTargetType" required>
+                    <option value="group">👥 WhatsApp Group / Community में</option>
+                    <option value="class_students">🎓 Selected Class के Students को (WA + App Push)</option>
+                    <option value="both">🚀 दोनों (Group + Class Students)</option>
                   </select>
-                  <div class="two">
-                    ${fld('batchName', '2. Class / Batch का नाम *', '', 'text', 'required maxlength="100" placeholder="जैसे: 10th Crash Course / 9th Foundation"')}
-                    ${fld('classTime', '3. Daily Class Time (IST) *', '08:00', 'time', 'required')}
+                  <div id="owaClsGroupWrap">
+                    <label>👥 Community या Group चुनें</label>
+                    <select name="groupJid" id="owaClsGroup">
+                      <option value="">-- Group / Community चुनें --</option>
+                      ${waGroups.map((g) => `<option value="${esc(g.id)}" data-gname="${esc(g.name)}">${g.isCommunityAnnounce ? '📢 [Community] ' : '👥 '}${esc(g.name)}</option>`).join('')}
+                    </select>
                   </div>
                   <div class="two">
-                    ${fld('askBeforeMinutes', '👑 Admin/Director से ON/OFF पूछने का समय (मिनट पहले)', String(clsDefs.askBeforeMinutes || 45), 'number', 'min="5" max="240" required')}
-                    ${fld('reminderMinutes', '⏰ Students को Reminder (कॉमा से, जैसे 30, 10)', clsDefs.reminderMinutes || '30, 10', 'text', 'required maxlength="60" placeholder="30, 10"')}
+                    <div>
+                      <label>2. Select Session *</label>
+                      <select name="sessionYear" id="owaClsSession">
+                        <option value="">All Sessions</option>
+                        ${clsSessions.map((y) => `<option value="${esc(y)}">${esc(y)}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <label>3. Select Class / Course *</label>
+                      <select name="batchName" id="owaClsCourse" required>
+                        <option value="">-- Class चुनें --</option>
+                        ${clsCourses.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+                      </select>
+                    </div>
                   </div>
+                  <div class="two">
+                    ${fld('classTime', '4. Select Class Timing (IST) *', '08:00', 'time', 'required')}
+                    ${fld('adminAskTime', '5. 👑 Admin & Director Reminder Timing (IST) *', '07:15', 'time', 'required')}
+                  </div>
+                  <label>6. ⏰ Send Group / Class Students Reminder Timing (2 से 3 Time चुनें)</label>
+                  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px">
+                    <div><small class="mut">Time 1 *</small><input type="time" name="remTime1" value="07:30" required style="margin:2px 0 0"></div>
+                    <div><small class="mut">Time 2</small><input type="time" name="remTime2" value="07:50" style="margin:2px 0 0"></div>
+                    <div><small class="mut">Time 3 (Optional)</small><input type="time" name="remTime3" value="" style="margin:2px 0 0"></div>
+                  </div>`;
+                  })()}
                   <label>📢 कक्षा सूचना (ON Template)</label>
                   <textarea name="onTemplate" rows="4" required maxlength="2500">${esc(clsDefs.onTemplate || '')}</textarea>
                   <label>🚫 अवकाश सूचना (OFF Template)</label>
@@ -7065,11 +7117,14 @@ function openMcqBuilderModal() {
                 <h3 style="margin:0 0 8px">📋 Active Class Schedules (${classSchedules.length})</h3>
                 ${classSchedules.length ? classSchedules.map((cs) => {
                   const stToday = cs.todayStatusDate === (auto.istNow && auto.istNow.date) ? (cs.todayStatus || 'pending') : 'pending';
-                  const remTxt = (Array.isArray(cs.reminderMinutes) && cs.reminderMinutes.length ? cs.reminderMinutes : [30, 10]).map((m) => m + 'm').join(', ');
+                  const remTxt = (Array.isArray(cs.reminderTimes) && cs.reminderTimes.length)
+                    ? cs.reminderTimes.join(', ')
+                    : (Array.isArray(cs.reminderMinutes) && cs.reminderMinutes.length ? cs.reminderMinutes : [30, 10]).map((m) => m + 'm पहले').join(', ');
+                  const askTxt = cs.adminAskTime ? `👑 ${cs.adminAskTime}` : `👑 ${cs.askBeforeMinutes || 45}m पहले`;
                   return `<div style="border-top:1px solid #2a3942;padding:10px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                     <div style="min-width:0;flex:1">
-                      <b>${esc(cs.batchName)}</b> <span class="tag ${stToday === 'on' ? 'open' : (stToday === 'off' ? 'off' : '')}">${stToday.toUpperCase()}</span>
-                      <div class="mut" style="font-size:.74rem">👥 ${esc(cs.groupName)} • 🕒 रोज़ ${esc(cs.classTime)} IST (${esc(remTxt)} पहले)</div>
+                      <b>${esc(cs.batchName)}</b> ${cs.sessionYear ? `<small class="mut">(${esc(cs.sessionYear)})</small>` : ''} <span class="tag ${stToday === 'on' ? 'open' : (stToday === 'off' ? 'off' : '')}">${stToday.toUpperCase()}</span>
+                      <div class="mut" style="font-size:.74rem">🎯 ${esc(cs.targetType === 'class_students' ? 'Class Students' : (cs.targetType === 'both' ? 'Group + Students' : (cs.groupName || 'Group')))} • 🕒 रोज़ ${esc(cs.classTime)} IST • ${esc(askTxt)} • ⏰ ${esc(remTxt)}</div>
                     </div>
                     <div style="display:flex;gap:5px;flex-wrap:wrap">
                       <button type="button" class="btn sm owa-btn" data-cls-act="${esc(cs.id)}:on">✅ ON</button>
@@ -7425,22 +7480,37 @@ function openMcqBuilderModal() {
         });
       }
       if ($('#owaClsForm', v)) {
+        const tgtSel = $('#owaClsTargetType', v);
+        const grpWrap = $('#owaClsGroupWrap', v);
+        const grpSel = $('#owaClsGroup', v);
+        const syncTargetVis = () => {
+          if (!tgtSel || !grpWrap) return;
+          const needGrp = tgtSel.value !== 'class_students';
+          grpWrap.style.display = needGrp ? 'block' : 'none';
+          if (grpSel) grpSel.required = needGrp;
+        };
+        if (tgtSel) { tgtSel.onchange = syncTargetVis; syncTargetVis(); }
+
         $('#owaClsForm', v).onsubmit = async (e) => {
           e.preventDefault();
           const sel = $('#owaClsGroup', v);
           const groupName = sel && sel.selectedOptions && sel.selectedOptions[0] ? (sel.selectedOptions[0].dataset.gname || sel.selectedOptions[0].textContent) : '';
           const fd = new FormData(e.target);
+          const tType = String(fd.get('targetType') || 'group');
+          const reminderTimes = [fd.get('remTime1'), fd.get('remTime2'), fd.get('remTime3')].map((x) => String(x || '').trim()).filter(Boolean);
           const b = $('#btnSaveClsSched', v); if (b) { b.disabled = true; b.textContent = '⏳ Save व Test SMS भेजा जा रहा है...'; }
           try {
             const out = await api('/openwa/class-schedules', {
               method: 'POST',
               body: {
-                groupJid: String(fd.get('groupJid') || ''),
-                groupName: String(groupName || '').trim(),
+                targetType: tType,
+                groupJid: tType === 'class_students' ? '' : String(fd.get('groupJid') || ''),
+                groupName: tType === 'class_students' ? 'Class Students' : String(groupName || '').trim(),
+                sessionYear: String(fd.get('sessionYear') || ''),
                 batchName: String(fd.get('batchName') || ''),
                 classTime: String(fd.get('classTime') || ''),
-                askBeforeMinutes: Number(fd.get('askBeforeMinutes') || 45),
-                reminderMinutes: String(fd.get('reminderMinutes') || '30, 10'),
+                adminAskTime: String(fd.get('adminAskTime') || ''),
+                reminderTimes,
                 onTemplate: String(fd.get('onTemplate') || ''),
                 offTemplate: String(fd.get('offTemplate') || ''),
                 pendingTemplate: String(fd.get('pendingTemplate') || '')
@@ -7459,13 +7529,21 @@ function openMcqBuilderModal() {
         b.onclick = () => {
           const cs = classSchedules.find((x) => x.id === b.dataset.clsEdit);
           if (!cs) return;
-          const remVal = (Array.isArray(cs.reminderMinutes) && cs.reminderMinutes.length ? cs.reminderMinutes : [30, 10]).join(', ');
+          const rt = Array.isArray(cs.reminderTimes) ? cs.reminderTimes : [];
+          const clsSessions = [...new Set(['2026-2027', '2027-2028', cs.sessionYear || '', ...allStudents.map((s) => String(s.sessionYear || '').trim())].filter(Boolean))].sort();
+          const clsCourses = [...new Set([cs.batchName || '', ...COURSE_LIST, ...allStudents.map((s) => String(s.course || '').trim())].filter(Boolean))];
           const ov = sheet(`<h3>✏️ Class Alert Edit: ${esc(cs.batchName)}</h3><form>
-            ${fld('batchName', 'Batch नाम', cs.batchName, 'text', 'required maxlength="100"')}
-            ${fld('classTime', 'Daily Class Time (IST)', cs.classTime, 'time', 'required')}
+            <label>Session</label><select name="sessionYear"><option value="">All Sessions</option>${clsSessions.map((y) => `<option value="${esc(y)}" ${y === (cs.sessionYear || '') ? 'selected' : ''}>${esc(y)}</option>`).join('')}</select>
+            <label>Class / Course *</label><select name="batchName" required>${clsCourses.map((c) => `<option value="${esc(c)}" ${c === cs.batchName ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
             <div class="two">
-              ${fld('askBeforeMinutes', '👑 Admin/Director से ON/OFF पूछें (मिनट पहले)', String(cs.askBeforeMinutes || 45), 'number', 'min="5" max="240" required')}
-              ${fld('reminderMinutes', '⏰ Students Reminder (जैसे 30, 10)', remVal, 'text', 'required maxlength="60"')}
+              ${fld('classTime', 'Class Timing (IST)', cs.classTime, 'time', 'required')}
+              ${fld('adminAskTime', '👑 Admin/Director Reminder Time', cs.adminAskTime || '07:15', 'time', '')}
+            </div>
+            <label>⏰ Group / Student Reminder Times (2 से 3 Time)</label>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px">
+              <input type="time" name="remTime1" value="${esc(rt[0] || '07:30')}">
+              <input type="time" name="remTime2" value="${esc(rt[1] || '07:50')}">
+              <input type="time" name="remTime3" value="${esc(rt[2] || '')}">
             </div>
             <label>📢 कक्षा सूचना (ON Template)</label><textarea name="onTemplate" rows="4" required maxlength="2500">${esc(cs.onTemplate || clsDefs.onTemplate || '')}</textarea>
             <label>🚫 अवकाश सूचना (OFF Template)</label><textarea name="offTemplate" rows="3" required maxlength="2500">${esc(cs.offTemplate || clsDefs.offTemplate || '')}</textarea>
@@ -7473,6 +7551,8 @@ function openMcqBuilderModal() {
             <button type="submit" class="btn block">💾 अपडेट Save करें</button>
           </form>`);
           onForm(ov, async (d) => {
+            d.reminderTimes = [d.remTime1, d.remTime2, d.remTime3].map((x) => String(x || '').trim()).filter(Boolean);
+            delete d.remTime1; delete d.remTime2; delete d.remTime3;
             await api('/openwa/class-schedules/' + encodeURIComponent(cs.id), { method: 'PUT', body: d });
             ov.close();
             toast('Class Alert अपडेट हो गया ✅', 'ok');
@@ -7582,7 +7662,7 @@ function openMcqBuilderModal() {
       const box = $('#profRefBox');
       if (!box) return;
       const code = rr.referralCode || u.referralCode || '';
-      const link = location.origin + '/?ref=' + encodeURIComponent(code);
+      const link = location.origin + '/?ref=' + encodeURIComponent(code) + '&refts=' + Date.now();
       const list = rr.referrals || [];
       box.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.25);border:1px dashed rgba(245,197,66,.45);margin-bottom:8px">

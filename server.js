@@ -1239,7 +1239,7 @@ app.post('/api/register', authLimit, wrap(async (req, res) => {
     const myRefCode = await makeUniqueReferralCode();
     const u = Object.assign({ id: uid(), role: 'student', seq, roll, passHash: await hash(pw), plainPassword: pw, status: 'active', unlockedLibrary: [], unlockedSeries: [], bbccCoins: 20, bbccGift20Given: true, referralCode: myRefCode, referredBy: '', createdAt: new Date().toISOString() }, r.data);
     await db.insert('users', u);
-    if (req.body.referralCode) await applyReferralBonus(u, req.body.referralCode);
+    if (req.body.referralCode) await applyReferralBonus(u, req.body.referralCode, req.body.referralTs);
     const freshU = await db.get('users', u.id);
     const site = await getSiteSettings();
     sendLoginAlertEmail(freshU, req, 'Student Registration', site.helpline);
@@ -1525,7 +1525,7 @@ app.post('/api/register/verified', authLimit, wrap(async (req, res) => {
         createdAt: new Date().toISOString()
     }, r.data);
     await db.insert('users', u);
-    if (req.body.referralCode) await applyReferralBonus(u, req.body.referralCode);
+    if (req.body.referralCode) await applyReferralBonus(u, req.body.referralCode, req.body.referralTs);
     const freshU = await db.get('users', u.id);
     const site = await getSiteSettings();
     sendLoginAlertEmail(freshU, req, (payload.authType === 'otp' ? 'Email OTP' : 'Google One-Tap') + ' (New Registration)', site.helpline);
@@ -1553,8 +1553,16 @@ async function ensureUserReferralCode(u) {
     return code;
 }
 
-async function applyReferralBonus(targetUser, rawCode) {
+const REFERRAL_LINK_TTL_MS = 2 * 24 * 60 * 60 * 1000; // 2 days (48 hours)
+
+async function applyReferralBonus(targetUser, rawCode, rawTs = null) {
     if (!targetUser || targetUser.referredBy) return { applied: false, reason: 'already_referred' };
+    if (rawTs !== null && rawTs !== undefined && String(rawTs).trim() !== '') {
+        const tsNum = Number(rawTs);
+        if (!Number.isFinite(tsNum) || tsNum <= 0 || (Date.now() - tsNum) > REFERRAL_LINK_TTL_MS) {
+            return { applied: false, reason: 'expired' };
+        }
+    }
     const code = str(rawCode, 32).toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!code) return { applied: false, reason: 'empty' };
     const users = await db.all('users');
@@ -1599,8 +1607,11 @@ app.post('/api/referral/apply', auth(), wrap(async (req, res) => {
     if (req.user.referredBy) return bad(res, 'आपका Referral Bonus पहले ही मिल चुका है');
     const code = str(req.body.referralCode || req.body.code, 32);
     if (!code) return bad(res, 'सही Referral Code लिखें');
-    const out = await applyReferralBonus(req.user, code);
-    if (!out.applied) return bad(res, out.reason === 'invalid_code' ? 'यह Referral Code मान्य नहीं है' : 'Referral लागू नहीं हो सका');
+    const out = await applyReferralBonus(req.user, code, req.body.referralTs);
+    if (!out.applied) {
+        if (out.reason === 'expired') return bad(res, 'यह Referral Link 2 दिन (48 घंटे) बाद Expire हो चुका है ⏳');
+        return bad(res, out.reason === 'invalid_code' ? 'यह Referral Code मान्य नहीं है' : 'Referral लागू नहीं हो सका');
+    }
     const fresh = await db.get('users', req.user.id);
     res.json({ ok: true, coinsEarned: out.refereeCoins, referrerName: out.referrerName, user: pub(fresh) });
 }));
@@ -5470,7 +5481,11 @@ async function runOpenWaAutomationTick() {
             });
         }
 
-        // Daily Class Group/Community Schedule: Ask Admin & Director before class; on ON -> 30m & 10m reminders; on OFF -> holiday notice
+        // Daily Class Group/Community/Class-Students Schedule:
+        // - Supports targetType: 'group' | 'class_students' | 'both'
+        // - Supports exact adminAskTime (HH:MM) or askBeforeMinutes
+        // - Supports 2-3 exact reminderTimes (HH:MM) or reminderMinutes
+        // - If Admin/Director already manually marked OFF/ON for today (or via scheduledStatusMap[ist.date]), NEVER prompt again!
         const classSchedules = await db.all('wa_class_schedules').catch(() => []);
         const [nh, nmin] = ist.time.split(':').map(Number);
         const nowTotalMin = nh * 60 + nmin;
@@ -5478,67 +5493,136 @@ async function runOpenWaAutomationTick() {
         const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
         const approverPhones = waAdminBot.getAdminDirectorPhones(staffAccess);
         const fb = await getOpenWaDbFallback();
+        const allUsersForCls = await db.all('users').catch(() => []);
+
+        const hhmmToMin = (hhmm) => {
+            if (!/^\d{2}:\d{2}$/.test(String(hhmm || ''))) return null;
+            const [h, m] = String(hhmm).split(':').map(Number);
+            return h * 60 + m;
+        };
+
+        const dispatchClassAlertToTarget = async (cs, textMsg, pushTitle) => {
+            const tType = cs.targetType || 'group';
+            if ((tType === 'group' || tType === 'both') && cs.groupJid) {
+                await openwa.sendOpenWaText({ to: cs.groupJid, text: textMsg }, fb).catch(() => { });
+            }
+            const cleanBody = String(textMsg || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+            if (tType === 'class_students' || tType === 'both') {
+                const matchedStudents = allUsersForCls.filter((u) =>
+                    normalizeRole(u.role) === 'student'
+                    && u.status !== 'inactive'
+                    && (!cs.batchName || coursesMatch(u.course, cs.batchName))
+                    && (!cs.sessionYear || !u.sessionYear || String(u.sessionYear).trim() === String(cs.sessionYear).trim())
+                );
+                const stuIdSet = new Set(matchedStudents.map((u) => u.id));
+                for (const stu of matchedStudents) {
+                    if (/^\d{10}$/.test(digits(stu.phone))) {
+                        await openwa.sendOpenWaText({ to: digits(stu.phone), text: textMsg }, fb).catch(() => { });
+                    }
+                    await db.insert('app_notifications', {
+                        id: 'ntf_' + uid(), target: 'student', targetUserId: stu.id,
+                        title: pushTitle, body: cleanBody, url: '/#/dash', from: 'BBCC Class Alert', createdAt: new Date().toISOString()
+                    }).catch(() => { });
+                }
+                if (stuIdSet.size) {
+                    dispatchPushToSubs((s) => stuIdSet.has(s.userId), { title: pushTitle, body: cleanBody, icon: '/icons/icon-192.png?v=3', url: '/#/dash' }).catch(() => { });
+                }
+            } else {
+                dispatchPushToSubs((s) => s.role === 'student' || !s.userId, { title: pushTitle, body: cleanBody, icon: '/icons/icon-192.png?v=3', url: '/#/dash' }).catch(() => { });
+            }
+        };
 
         for (const cs of classSchedules) {
-            if (!cs || cs.enabled === false || !/^\d{2}:\d{2}$/.test(cs.classTime || '') || !cs.groupJid) continue;
+            if (!cs || cs.enabled === false || !/^\d{2}:\d{2}$/.test(cs.classTime || '')) continue;
+            if ((cs.targetType || 'group') === 'group' && !cs.groupJid) continue;
             const [ch, cm] = cs.classTime.split(':').map(Number);
             const classTotalMin = ch * 60 + cm;
             const minsToStart = classTotalMin - nowTotalMin;
-            const curStatus = cs.todayStatusDate === ist.date ? (cs.todayStatus || 'pending') : 'pending';
 
+            const scheduledForToday = cs.scheduledStatusMap && cs.scheduledStatusMap[ist.date];
+            let curStatus = cs.todayStatusDate === ist.date ? (cs.todayStatus || 'pending') : 'pending';
+            if (scheduledForToday && (scheduledForToday.status === 'off' || scheduledForToday.status === 'on') && curStatus === 'pending') {
+                curStatus = scheduledForToday.status;
+                await db.update('wa_class_schedules', cs.id, {
+                    todayStatus: curStatus, todayStatusDate: ist.date, lastPromptDate: ist.date,
+                    confirmedBy: scheduledForToday.confirmedBy || 'Admin/Director'
+                }).catch(() => { });
+            }
+
+            const alreadyDecidedToday = curStatus === 'off' || curStatus === 'on';
+            const askAtMin = hhmmToMin(cs.adminAskTime);
             const remList = (Array.isArray(cs.reminderMinutes) && cs.reminderMinutes.length)
                 ? cs.reminderMinutes.map((x) => parseInt(x, 10)).filter((n) => Number.isFinite(n) && n > 0 && n <= 180)
                 : [30, 10];
             const firstAskMin = Math.max(5, Math.min(240, parseInt(cs.askBeforeMinutes, 10) || Math.max(45, (Math.max(...remList, 30) + 15))));
 
-            // 1. Ask Admin & Director before class if today's status is not decided yet
-            if (minsToStart <= firstAskMin && minsToStart > 0 && cs.lastPromptDate !== ist.date) {
-                await db.update('wa_class_schedules', cs.id, { lastPromptDate: ist.date, todayStatusDate: ist.date, todayStatus: curStatus });
-                const askMsg = `⏰ *Class Confirmation (${ist.date})*\n\n📚 *Class/Batch:* ${cs.batchName}\n👥 *Group:* ${cs.groupName || cs.groupJid}\n🕒 *Time:* ${format12hTime(cs.classTime)}\n\nकृपया बताएं आज की क्लास *ON* है या *OFF*?\nरिप्लाई में सिर्फ *ON* या *OFF* लिखें।`;
+            const shouldAskNow = askAtMin !== null
+                ? (nowTotalMin >= askAtMin && nowTotalMin <= askAtMin + 15 && minsToStart > 0)
+                : (minsToStart <= firstAskMin && minsToStart > 0);
+
+            // 1. Ask Admin & Director ONLY if NOT already decided/OFF today and NOT already prompted today
+            if (!alreadyDecidedToday && shouldAskNow && cs.lastPromptDate !== ist.date) {
+                await db.update('wa_class_schedules', cs.id, { lastPromptDate: ist.date, todayStatusDate: ist.date, todayStatus: 'pending' });
+                const askMsg = `⏰ *Class Confirmation (${ist.date})*\n\n📚 *Class/Batch:* ${cs.batchName}${cs.sessionYear ? ` (${cs.sessionYear})` : ''}\n👥 *Target:* ${cs.groupName || 'Class Students'}\n🕒 *Time:* ${format12hTime(cs.classTime)}\n\nकृपया बताएं आज की क्लास *ON* है या *OFF*?\nरिप्लाई में सिर्फ *ON* या *OFF* लिखें।`;
                 for (const ap of approverPhones) {
                     await openwa.sendOpenWaText({ to: ap, text: askMsg }, fb).catch(() => { });
-                    pushMirrorForPhone(ap, askMsg, `⏰ Class Confirmation: ${cs.batchName}`, '/#/openwa').catch(() => { });
+                    pushMirrorForPhone(ap, askMsg, `⏰ Class Confirmation: ${cs.batchName}`, '/#/openwa?tab=classalert').catch(() => { });
                 }
             }
 
-            // 1b. If Admin/Director did NOT reply until class start time (pending at minsToStart <= 0) -> send customizable no-reply SMS + Push
+            // 1b. If Admin/Director did NOT reply until class start time (still pending at minsToStart <= 0)
             if (curStatus === 'pending' && minsToStart <= 0 && minsToStart >= -15 && cs.pendingSentDate !== ist.date) {
                 await db.update('wa_class_schedules', cs.id, { pendingSentDate: ist.date });
                 const pendText = renderClassTemplate(cs.pendingTemplate || DEFAULT_CLASS_PENDING_TEMPLATE, cs, ist.date);
-                await openwa.sendOpenWaText({ to: cs.groupJid, text: pendText }, fb).catch(() => { });
-                dispatchPushToSubs((s) => s.role === 'student' || !s.userId, { title: `📢 Class Update: ${cs.batchName}`, body: pendText.replace(/\*/g, '').slice(0, 200), icon: '/icons/icon-192.png?v=3', url: '/#/dash' }).catch(() => { });
+                await dispatchClassAlertToTarget(cs, pendText, `📢 Class Update: ${cs.batchName}`);
             }
 
-            // 2. If Admin/Director replied OFF (even after class start time) -> send OFF notice + Push
-            if (curStatus === 'off' && minsToStart <= firstAskMin && minsToStart >= -120 && cs.offSentDate !== ist.date) {
-                await db.update('wa_class_schedules', cs.id, { offSentDate: ist.date });
-                const isLateOff = cs.pendingSentDate === ist.date || minsToStart <= 0;
-                const offText = renderClassTemplate(isLateOff ? DEFAULT_CLASS_LATE_OFF_TEMPLATE : (cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE), cs, ist.date);
-                await openwa.sendOpenWaText({ to: cs.groupJid, text: offText }, fb).catch(() => { });
-                dispatchPushToSubs((s) => s.role === 'student' || !s.userId, { title: `🚫 Class OFF: ${cs.batchName}`, body: offText.replace(/\*/g, '').slice(0, 200), icon: '/icons/icon-192.png?v=3', url: '/#/dash' }).catch(() => { });
-            }
-
-            // 3. If Admin/Director replied ON -> send reminders at configured minutes before class + Push
-            if (curStatus === 'on') {
-                const sentMap = Object.assign({}, cs.sentMinutesMap || {});
-                const sentToday = Array.isArray(sentMap[ist.date]) ? sentMap[ist.date].slice() : [];
-                let anySentToday = sentToday.length > 0;
-                for (const rm of remList.sort((a, b) => b - a)) {
-                    if (minsToStart <= rm && minsToStart >= Math.max(1, rm - 6) && !sentToday.includes(rm)) {
-                        sentToday.push(rm);
-                        sentMap[ist.date] = sentToday;
-                        anySentToday = true;
-                        await db.update('wa_class_schedules', cs.id, { sentMinutesMap: sentMap, sent30Date: ist.date, sent10Date: rm <= 12 ? ist.date : (cs.sent10Date || '') });
-                        const onText = renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
-                        await openwa.sendOpenWaText({ to: cs.groupJid, text: onText }, fb).catch(() => { });
-                        dispatchPushToSubs((s) => s.role === 'student' || !s.userId, { title: `📢 Class ON: ${cs.batchName}`, body: onText.replace(/\*/g, '').slice(0, 200), icon: '/icons/icon-192.png?v=3', url: '/#/dash' }).catch(() => { });
-                    }
+            // 2. If Admin/Director replied OFF (or scheduled OFF in advance) -> send OFF notice once
+            if (curStatus === 'off' && cs.offSentDate !== ist.date) {
+                const triggerWindow = askAtMin !== null ? (nowTotalMin >= askAtMin && minsToStart >= -120) : (minsToStart <= firstAskMin && minsToStart >= -120);
+                if (triggerWindow) {
+                    await db.update('wa_class_schedules', cs.id, { offSentDate: ist.date });
+                    const isLateOff = cs.pendingSentDate === ist.date || minsToStart <= 0;
+                    const offText = renderClassTemplate(isLateOff ? DEFAULT_CLASS_LATE_OFF_TEMPLATE : (cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE), cs, ist.date);
+                    await dispatchClassAlertToTarget(cs, offText, `🚫 Class OFF: ${cs.batchName}`);
                 }
-                if (minsToStart <= 0 && minsToStart >= -120 && !anySentToday && cs.runningSentDate !== ist.date) {
-                    await db.update('wa_class_schedules', cs.id, { runningSentDate: ist.date });
-                    const runText = renderClassTemplate(DEFAULT_CLASS_RUNNING_TEMPLATE, cs, ist.date);
-                    await openwa.sendOpenWaText({ to: cs.groupJid, text: runText }, fb).catch(() => { });
-                    dispatchPushToSubs((s) => s.role === 'student' || !s.userId, { title: `📢 Class Running: ${cs.batchName}`, body: runText.replace(/\*/g, '').slice(0, 200), icon: '/icons/icon-192.png?v=3', url: '/#/dash' }).catch(() => { });
+            }
+
+            // 3. If Admin/Director replied ON -> send reminders at configured exact times (2-3 boxes) OR minutes before
+            if (curStatus === 'on') {
+                const exactTimes = Array.isArray(cs.reminderTimes) ? cs.reminderTimes.filter((t) => /^\d{2}:\d{2}$/.test(String(t || ''))) : [];
+                if (exactTimes.length) {
+                    const sentTimesMap = Object.assign({}, cs.sentTimesMap || {});
+                    const sentTodayTimes = Array.isArray(sentTimesMap[ist.date]) ? sentTimesMap[ist.date].slice() : [];
+                    for (const rt of exactTimes) {
+                        const rMin = hhmmToMin(rt);
+                        if (rMin !== null && nowTotalMin >= rMin && nowTotalMin <= rMin + 6 && !sentTodayTimes.includes(rt)) {
+                            sentTodayTimes.push(rt);
+                            sentTimesMap[ist.date] = sentTodayTimes;
+                            await db.update('wa_class_schedules', cs.id, { sentTimesMap, sent30Date: ist.date });
+                            const onText = renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
+                            await dispatchClassAlertToTarget(cs, onText, `📢 Class ON: ${cs.batchName}`);
+                        }
+                    }
+                } else {
+                    const sentMap = Object.assign({}, cs.sentMinutesMap || {});
+                    const sentToday = Array.isArray(sentMap[ist.date]) ? sentMap[ist.date].slice() : [];
+                    let anySentToday = sentToday.length > 0;
+                    for (const rm of remList.sort((a, b) => b - a)) {
+                        if (minsToStart <= rm && minsToStart >= Math.max(1, rm - 6) && !sentToday.includes(rm)) {
+                            sentToday.push(rm);
+                            sentMap[ist.date] = sentToday;
+                            anySentToday = true;
+                            await db.update('wa_class_schedules', cs.id, { sentMinutesMap: sentMap, sent30Date: ist.date, sent10Date: rm <= 12 ? ist.date : (cs.sent10Date || '') });
+                            const onText = renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
+                            await dispatchClassAlertToTarget(cs, onText, `📢 Class ON: ${cs.batchName}`);
+                        }
+                    }
+                    if (minsToStart <= 0 && minsToStart >= -120 && !anySentToday && cs.runningSentDate !== ist.date) {
+                        await db.update('wa_class_schedules', cs.id, { runningSentDate: ist.date });
+                        const runText = renderClassTemplate(DEFAULT_CLASS_RUNNING_TEMPLATE, cs, ist.date);
+                        await dispatchClassAlertToTarget(cs, runText, `📢 Class Running: ${cs.batchName}`);
+                    }
                 }
             }
         }
@@ -5859,25 +5943,36 @@ function parseReminderMinutes(raw) {
 }
 
 app.post('/api/openwa/class-schedules', auth('admin', 'director'), wrap(async (req, res) => {
+    const targetType = ['group', 'class_students', 'both'].includes(req.body.targetType) ? req.body.targetType : 'group';
     const groupJid = str(req.body.groupJid, 120);
-    const groupName = str(req.body.groupName, 120) || groupJid;
+    const groupName = str(req.body.groupName, 120) || (targetType === 'class_students' ? 'Class Students' : groupJid);
+    const sessionYear = str(req.body.sessionYear, 30);
     const batchName = str(req.body.batchName, 100);
     const classTime = str(req.body.classTime, 10);
+    const adminAskTime = /^\d{2}:\d{2}$/.test(String(req.body.adminAskTime || '')) ? String(req.body.adminAskTime) : '';
+    const reminderTimes = (Array.isArray(req.body.reminderTimes) ? req.body.reminderTimes : [])
+        .map((t) => String(t || '').trim())
+        .filter((t) => /^\d{2}:\d{2}$/.test(t))
+        .slice(0, 3);
     const onTemplate = str(req.body.onTemplate, 2500) || DEFAULT_CLASS_ON_TEMPLATE;
     const offTemplate = str(req.body.offTemplate, 2500) || DEFAULT_CLASS_OFF_TEMPLATE;
     const pendingTemplate = str(req.body.pendingTemplate, 2500) || DEFAULT_CLASS_PENDING_TEMPLATE;
     const reminderMinutes = parseReminderMinutes(req.body.reminderMinutes);
     const askBeforeMinutes = Math.max(5, Math.min(240, parseInt(req.body.askBeforeMinutes, 10) || 45));
-    if (!groupJid) return bad(res, 'कृपया Community या Group चुनें');
-    if (!batchName) return bad(res, 'कृपया Class / Batch का नाम लिखें');
+    if ((targetType === 'group' || targetType === 'both') && !groupJid) return bad(res, 'कृपया Community या Group चुनें');
+    if (!batchName) return bad(res, 'कृपया Class / Course चुनें');
     if (!/^\d{2}:\d{2}$/.test(classTime)) return bad(res, 'सही Class Time (HH:MM) चुनें');
 
     const doc = {
         id: 'wcs_' + uid(),
+        targetType,
         groupJid,
         groupName,
+        sessionYear,
         batchName,
         classTime,
+        adminAskTime,
+        reminderTimes,
         askBeforeMinutes,
         reminderMinutes,
         onTemplate,
@@ -5887,6 +5982,8 @@ app.post('/api/openwa/class-schedules', auth('admin', 'director'), wrap(async (r
         todayStatus: 'pending',
         todayStatusDate: '',
         lastPromptDate: '',
+        scheduledStatusMap: {},
+        sentTimesMap: {},
         sentMinutesMap: {},
         sent30Date: '',
         sent10Date: '',
@@ -5916,17 +6013,44 @@ app.post('/api/openwa/class-schedules/:id/status', auth('admin', 'director'), wr
     if (!cs) return bad(res, 'Class Schedule नहीं मिला', 404);
     const st = ['on', 'off', 'pending'].includes(req.body.status) ? req.body.status : 'on';
     const ist = getIstNowParts();
-    await db.update('wa_class_schedules', cs.id, { todayStatus: st, todayStatusDate: ist.date, confirmedBy: `${req.user.name} (${req.user.role})` });
+    const sMap = Object.assign({}, cs.scheduledStatusMap || {});
+    if (st === 'on' || st === 'off') {
+        sMap[ist.date] = { status: st, confirmedBy: `${req.user.name} (${req.user.role})`, updatedAt: new Date().toISOString() };
+    }
+    await db.update('wa_class_schedules', cs.id, {
+        todayStatus: st, todayStatusDate: ist.date,
+        lastPromptDate: st === 'pending' ? '' : ist.date,
+        scheduledStatusMap: sMap,
+        ...(st === 'off' && req.body.sendNow === true ? { offSentDate: ist.date } : {}),
+        confirmedBy: `${req.user.name} (${req.user.role})`
+    });
     const fb = await getOpenWaDbFallback();
     if (req.body.sendNow === true) {
         const txt = st === 'off'
             ? renderClassTemplate(cs.offTemplate || DEFAULT_CLASS_OFF_TEMPLATE, cs, ist.date)
             : renderClassTemplate(cs.onTemplate || DEFAULT_CLASS_ON_TEMPLATE, cs, ist.date);
-        await openwa.sendOpenWaText({ to: cs.groupJid, text: txt }, fb).catch(() => { });
+        if ((cs.targetType || 'group') !== 'class_students' && cs.groupJid) {
+            await openwa.sendOpenWaText({ to: cs.groupJid, text: txt }, fb).catch(() => { });
+        }
         const pushTitle = st === 'off' ? `🚫 Class OFF: ${cs.batchName}` : `📢 Class ON: ${cs.batchName}`;
         const cleanBody = txt.replace(/\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
-        dispatchPushToSubs((s) => s.role === 'student' || !s.userId, { title: pushTitle, body: cleanBody, icon: '/icons/icon-192.png?v=3', url: '/#/dash' }).catch(() => { });
-        db.insert('app_notifications', { id: 'ntf_' + uid(), target: 'all', targetUserId: '', title: pushTitle, body: cleanBody, url: '/#/dash', from: req.user.name, createdAt: new Date().toISOString() }).catch(() => { });
+        if (cs.targetType === 'class_students' || cs.targetType === 'both') {
+            const allUsers = await db.all('users').catch(() => []);
+            const matchedStudents = allUsers.filter((u) =>
+                normalizeRole(u.role) === 'student' && u.status !== 'inactive'
+                && (!cs.batchName || coursesMatch(u.course, cs.batchName))
+                && (!cs.sessionYear || !u.sessionYear || String(u.sessionYear).trim() === String(cs.sessionYear).trim())
+            );
+            const stuIdSet = new Set(matchedStudents.map((u) => u.id));
+            for (const stu of matchedStudents) {
+                if (/^\d{10}$/.test(digits(stu.phone))) await openwa.sendOpenWaText({ to: digits(stu.phone), text: txt }, fb).catch(() => { });
+                await db.insert('app_notifications', { id: 'ntf_' + uid(), target: 'student', targetUserId: stu.id, title: pushTitle, body: cleanBody, url: '/#/dash', from: req.user.name, createdAt: new Date().toISOString() }).catch(() => { });
+            }
+            if (stuIdSet.size) dispatchPushToSubs((s) => stuIdSet.has(s.userId), { title: pushTitle, body: cleanBody, icon: '/icons/icon-192.png?v=3', url: '/#/dash' }).catch(() => { });
+        } else {
+            dispatchPushToSubs((s) => s.role === 'student' || !s.userId, { title: pushTitle, body: cleanBody, icon: '/icons/icon-192.png?v=3', url: '/#/dash' }).catch(() => { });
+            db.insert('app_notifications', { id: 'ntf_' + uid(), target: 'all', targetUserId: '', title: pushTitle, body: cleanBody, url: '/#/dash', from: req.user.name, createdAt: new Date().toISOString() }).catch(() => { });
+        }
     }
     const staffAccessRaw = await db.get('settings', 'openwa_staff_access').catch(() => null);
     const staffAccess = waAdminBot.normalizeWaStaffConfig(staffAccessRaw || {});
@@ -5945,7 +6069,13 @@ app.put('/api/openwa/class-schedules/:id', auth('admin', 'director'), wrap(async
     if (!cs) return bad(res, 'Class Schedule नहीं मिला', 404);
     const patch = {};
     if (req.body.classTime && /^\d{2}:\d{2}$/.test(String(req.body.classTime))) patch.classTime = String(req.body.classTime);
+    if (req.body.targetType && ['group', 'class_students', 'both'].includes(req.body.targetType)) patch.targetType = req.body.targetType;
+    if (req.body.sessionYear !== undefined) patch.sessionYear = str(req.body.sessionYear, 30);
     if (req.body.batchName) patch.batchName = str(req.body.batchName, 100);
+    if (req.body.adminAskTime !== undefined) patch.adminAskTime = /^\d{2}:\d{2}$/.test(String(req.body.adminAskTime || '')) ? String(req.body.adminAskTime) : '';
+    if (Array.isArray(req.body.reminderTimes)) {
+        patch.reminderTimes = req.body.reminderTimes.map((t) => String(t || '').trim()).filter((t) => /^\d{2}:\d{2}$/.test(t)).slice(0, 3);
+    }
     if (req.body.askBeforeMinutes !== undefined) patch.askBeforeMinutes = Math.max(5, Math.min(240, parseInt(req.body.askBeforeMinutes, 10) || 45));
     if (req.body.reminderMinutes !== undefined) patch.reminderMinutes = parseReminderMinutes(req.body.reminderMinutes);
     if (req.body.onTemplate) patch.onTemplate = str(req.body.onTemplate, 2500);
